@@ -205,17 +205,17 @@
     }
   },
   "firestore": {
-    "/users/{userId}/settings/{settingId}": {
+    "/users/{userId}/settings/profile": {
       "schema": { "$ref": "#/entities/KeyboardSettings" },
-      "description": "Stores the user's synced keyboard configuration document (e.g. profile)."
+      "description": "Singleton synced keyboard configuration document per user (get/create/update/delete only; list disabled)."
     },
     "/users/{userId}/shortcuts/{shortcutId}": {
       "schema": { "$ref": "#/entities/TextShortcut" },
-      "description": "Stores the user's custom Vietnamese text expansion shortcuts."
+      "description": "User's Vietnamese text expansion shortcuts; queried with bounded pagination and composite indexes on (category, createdAt DESC) and (enabled, createdAt DESC)."
     },
     "/users/{userId}/themes/{themeId}": {
       "schema": { "$ref": "#/entities/CustomThemePreset" },
-      "description": "Stores the user's custom Liquid Glass keyboard color themes."
+      "description": "User's custom Liquid Glass keyboard color themes; queried with bounded cursor pagination ordered by createdAt DESC."
     }
   }
 }

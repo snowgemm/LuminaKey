@@ -1,0 +1,369 @@
+﻿2026-12-21T10:50:21.4293333Z Current runner version: '2.338.2'
+2026-12-21T10:50:21.4309371Z ##[group]Runner Image Provisioner
+2026-12-21T10:50:21.4310024Z Hosted Compute Agent
+2026-12-21T10:50:21.4310384Z Version: 20261207.648
+2026-12-21T10:50:21.4310790Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-21T10:50:21.4311265Z Build Date: 2026-12-07T12:11:09Z
+2026-12-21T10:50:21.4311691Z Worker ID: {a543a129-538e-464a-8978-3f4813df0c60}
+2026-12-21T10:50:21.4312154Z Region: centralus
+2026-12-21T10:50:21.4312494Z Cloud: Azure
+2026-12-21T10:50:21.4312850Z ##[endgroup]
+2026-12-21T10:50:21.4313914Z ##[group]Operating System
+2026-12-21T10:50:21.4314275Z Ubuntu
+2026-12-21T10:50:21.4314657Z 26.04.1
+2026-12-21T10:50:21.4314975Z LTS
+2026-12-21T10:50:21.4315383Z ##[endgroup]
+2026-12-21T10:50:21.4315732Z ##[group]Runner Image
+2026-12-21T10:50:21.4316288Z Image: ubuntu-26.04
+2026-12-21T10:50:21.4316784Z Version: 20261214.36.1
+2026-12-21T10:50:21.4317526Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-21T10:50:21.4318460Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-21T10:50:21.4319069Z ##[endgroup]
+2026-12-21T10:50:21.4319763Z ##[group]GITHUB_TOKEN Permissions
+2026-12-21T10:50:21.4321038Z Contents: write
+2026-12-21T10:50:21.4321433Z Metadata: read
+2026-12-21T10:50:21.4321782Z ##[endgroup]
+2026-12-21T10:50:21.4323184Z Secret source: Actions
+2026-12-21T10:50:21.4323818Z Cache mode: write
+2026-12-21T10:50:21.4324338Z Prepare workflow directory
+2026-12-21T10:50:21.4529833Z Prepare all required actions
+2026-12-21T10:50:21.4559855Z Getting action download info
+2026-12-21T10:50:21.8097565Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-21T10:50:21.9083278Z Download action repository 'actions/setup-java@v4' (SHA:cf277c60eb25467037889841efdb72551f06f6c3)
+2026-12-21T10:50:22.7255930Z Download action repository 'gradle/actions@v4' (SHA:ed408507eac070d1f99cc633dbcf757c94c7933a)
+2026-12-21T10:50:24.3995270Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-21T10:50:24.7223916Z Complete job name: Test, Sign & Publish Release APK
+2026-12-21T10:50:24.7709201Z ##[group]Run actions/checkout@v4
+2026-12-21T10:50:24.7709490Z with:
+2026-12-21T10:50:24.7709641Z   repository: snowgemm/LuminaKey
+2026-12-21T10:50:24.7711322Z   token: ***
+2026-12-21T10:50:24.7711457Z   ssh-strict: true
+2026-12-21T10:50:24.7711593Z   ssh-user: git
+2026-12-21T10:50:24.7711738Z   persist-credentials: true
+2026-12-21T10:50:24.7711895Z   clean: true
+2026-12-21T10:50:24.7712045Z   sparse-checkout-cone-mode: true
+2026-12-21T10:50:24.7712217Z   fetch-depth: 1
+2026-12-21T10:50:24.7712349Z   fetch-tags: false
+2026-12-21T10:50:24.7712486Z   show-progress: true
+2026-12-21T10:50:24.7712630Z   lfs: false
+2026-12-21T10:50:24.7712774Z   submodules: false
+2026-12-21T10:50:24.7712921Z   set-safe-directory: true
+2026-12-21T10:50:24.7713085Z   allow-unsafe-pr-checkout: false
+2026-12-21T10:50:24.7713329Z ##[endgroup]
+2026-12-21T10:50:24.8688574Z Syncing repository: snowgemm/LuminaKey
+2026-12-21T10:50:24.8689946Z ##[group]Getting Git version info
+2026-12-21T10:50:24.8690387Z Working directory is '/home/runner/work/LuminaKey/LuminaKey'
+2026-12-21T10:50:24.8691004Z [command]/usr/bin/git version
+2026-12-21T10:50:24.8691276Z git version 2.56.1
+2026-12-21T10:50:24.8692086Z ##[endgroup]
+2026-12-21T10:50:24.8696663Z Temporarily overriding HOME='/home/runner/work/_temp/2dae4e82-1209-4c68-8389-22b0cd76774e' before making global git config changes
+2026-12-21T10:50:24.8697382Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-21T10:50:24.8697984Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/LuminaKey/LuminaKey
+2026-12-21T10:50:24.8698834Z Deleting the contents of '/home/runner/work/LuminaKey/LuminaKey'
+2026-12-21T10:50:24.8699377Z ##[group]Initializing the repository
+2026-12-21T10:50:24.8699765Z [command]/usr/bin/git init /home/runner/work/LuminaKey/LuminaKey
+2026-12-21T10:50:24.8791589Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-21T10:50:24.8797401Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-21T10:50:24.8798545Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-21T10:50:24.8799235Z hint: call:
+2026-12-21T10:50:24.8799702Z hint:
+2026-12-21T10:50:24.8800166Z hint: 	git config --global init.defaultBranch <name>
+2026-12-21T10:50:24.8800954Z hint:
+2026-12-21T10:50:24.8801413Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-21T10:50:24.8802045Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-21T10:50:24.8802555Z hint:
+2026-12-21T10:50:24.8803084Z hint: 	git branch -m <name>
+2026-12-21T10:50:24.8803451Z hint:
+2026-12-21T10:50:24.8803907Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-21T10:50:24.8818306Z Initialized empty Git repository in /home/runner/work/LuminaKey/LuminaKey/.git/
+2026-12-21T10:50:24.8819827Z [command]/usr/bin/git remote add origin https://github.com/snowgemm/LuminaKey
+2026-12-21T10:50:24.8896923Z ##[endgroup]
+2026-12-21T10:50:24.8897545Z ##[group]Disabling automatic garbage collection
+2026-12-21T10:50:24.8898062Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-21T10:50:24.8960803Z ##[endgroup]
+2026-12-21T10:50:24.8961332Z ##[group]Setting up auth
+2026-12-21T10:50:24.8961990Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-21T10:50:24.9054595Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-21T10:50:24.9467725Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-21T10:50:24.9496890Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-21T10:50:24.9733213Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-21T10:50:24.9755804Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-21T10:50:24.9977116Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-21T10:50:25.0017960Z ##[endgroup]
+2026-12-21T10:50:25.0024371Z ##[group]Fetching the repository
+2026-12-21T10:50:25.0025456Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +7b369002bf8c8e22297e04dc012d7e897f7262dc:refs/remotes/origin/main
+2026-12-21T10:50:25.6662503Z From https://github.com/snowgemm/LuminaKey
+2026-12-21T10:50:25.6663297Z  * [new ref]         7b369002bf8c8e22297e04dc012d7e897f7262dc -> origin/main
+2026-12-21T10:50:25.6665616Z ##[endgroup]
+2026-12-21T10:50:25.6666356Z ##[group]Determining the checkout info
+2026-12-21T10:50:25.6668208Z ##[endgroup]
+2026-12-21T10:50:25.6673542Z [command]/usr/bin/git sparse-checkout disable
+2026-12-21T10:50:25.6720443Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-21T10:50:25.6746740Z ##[group]Checking out the ref
+2026-12-21T10:50:25.6750099Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-21T10:50:25.6912768Z Switched to a new branch 'main'
+2026-12-21T10:50:25.6917838Z branch 'main' set up to track 'origin/main'.
+2026-12-21T10:50:25.6925050Z ##[endgroup]
+2026-12-21T10:50:25.6959089Z [command]/usr/bin/git log -1 --format=%H
+2026-12-21T10:50:25.6982333Z 7b369002bf8c8e22297e04dc012d7e897f7262dc
+2026-12-21T10:50:25.7191553Z ##[group]Run actions/setup-java@v4
+2026-12-21T10:50:25.7191726Z with:
+2026-12-21T10:50:25.7191855Z   distribution: temurin
+2026-12-21T10:50:25.7192144Z   java-version: 21
+2026-12-21T10:50:25.7192279Z   java-package: jdk
+2026-12-21T10:50:25.7192427Z   check-latest: false
+2026-12-21T10:50:25.7192561Z   server-id: github
+2026-12-21T10:50:25.7192708Z   server-username: GITHUB_ACTOR
+2026-12-21T10:50:25.7192868Z   server-password: GITHUB_TOKEN
+2026-12-21T10:50:25.7193026Z   overwrite-settings: true
+2026-12-21T10:50:25.7193173Z   job-status: success
+2026-12-21T10:50:25.7194601Z   token: ***
+2026-12-21T10:50:25.7194735Z ##[endgroup]
+2026-12-21T10:50:25.8300175Z ##[warning]setup-java v4 is deprecated and will no longer receive updates. Please migrate to actions/setup-java@v5.
+2026-12-21T10:50:25.8307890Z ##[group]Installed distributions
+2026-12-21T10:50:25.8324758Z Resolved Java 21.0.13+2 from tool-cache
+2026-12-21T10:50:25.8325291Z Setting Java 21.0.13+2 as the default
+2026-12-21T10:50:25.8345161Z (node:2022) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-21T10:50:25.8345550Z Creating toolchains.xml for JDK version 21 from temurin
+2026-12-21T10:50:25.8345983Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-21T10:50:25.8395644Z Writing to /home/runner/.m2/toolchains.xml
+2026-12-21T10:50:25.8396361Z 
+2026-12-21T10:50:25.8396745Z Java configuration:
+2026-12-21T10:50:25.8397150Z   Distribution: temurin
+2026-12-21T10:50:25.8397553Z   Version: 21.0.13+2
+2026-12-21T10:50:25.8398268Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:25.8398897Z 
+2026-12-21T10:50:25.8399731Z ##[endgroup]
+2026-12-21T10:50:25.8417504Z Creating settings.xml with server-id: github
+2026-12-21T10:50:25.8453016Z Writing to /home/runner/.m2/settings.xml
+2026-12-21T10:50:25.8754153Z ##[group]Run gradle/actions/setup-gradle@v4
+2026-12-21T10:50:25.8754466Z with:
+2026-12-21T10:50:25.8754671Z   cache-disabled: false
+2026-12-21T10:50:25.8754908Z   cache-read-only: false
+2026-12-21T10:50:25.8755130Z   cache-write-only: false
+2026-12-21T10:50:25.8755363Z   cache-overwrite-existing: false
+2026-12-21T10:50:25.8755644Z   cache-cleanup: on-success
+2026-12-21T10:50:25.8755929Z   gradle-home-cache-includes: caches
+notifications
+
+2026-12-21T10:50:25.8756347Z   add-job-summary: always
+2026-12-21T10:50:25.8756603Z   add-job-summary-as-pr-comment: never
+2026-12-21T10:50:25.8756879Z   dependency-graph: disabled
+2026-12-21T10:50:25.8757184Z   dependency-graph-report-dir: dependency-graph-reports
+2026-12-21T10:50:25.8757520Z   dependency-graph-continue-on-failure: true
+2026-12-21T10:50:25.8757805Z   build-scan-publish: false
+2026-12-21T10:50:25.8758041Z   validate-wrappers: true
+2026-12-21T10:50:25.8758286Z   allow-snapshot-wrappers: false
+2026-12-21T10:50:25.8758607Z   gradle-home-cache-strict-match: false
+2026-12-21T10:50:25.8758889Z   workflow-job-context: null
+2026-12-21T10:50:25.8761571Z   github-token: ***
+2026-12-21T10:50:25.8761786Z env:
+2026-12-21T10:50:25.8762074Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:25.8762542Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:25.8762911Z ##[endgroup]
+2026-12-21T10:50:26.3476022Z Merged default JDK locations into /home/runner/.m2/toolchains.xml
+2026-12-21T10:50:26.3482747Z Preparing cache for cleanup.
+2026-12-21T10:50:26.3483493Z ##[group]Restore Gradle state from cache
+2026-12-21T10:50:26.4965405Z Cache hit for restore-key: gradle-home-v1|Linux-X64|build-release-apk[c3dbb633571e5599293d63da921ce29d]-53b95cffc2af678e6cebc7bdcf1883e3a7e0923a
+2026-12-21T10:50:27.1835557Z Received 12190944 of 12190944 (100.0%), 21.1 MBs/sec
+2026-12-21T10:50:27.1840847Z Cache Size: ~12 MB (12190944 B)
+2026-12-21T10:50:27.2027374Z [command]/usr/bin/tar -xf /home/runner/work/_temp/d1877736-1141-437b-94ef-76d4e430ba59/cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --use-compress-program unzstd
+2026-12-21T10:50:27.3112812Z Cache restored successfully
+2026-12-21T10:50:27.3114787Z Restored cache entry with key gradle-home-v1|Linux-X64|build-release-apk[c3dbb633571e5599293d63da921ce29d]-7b369002bf8c8e22297e04dc012d7e897f7262dc to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 963ms
+2026-12-21T10:50:27.4403193Z Cache hit for: gradle-wrapper-zips-v1-8c0de4c6bda6041d6e054bf825a89c98
+2026-12-21T10:50:27.4620557Z Cache hit for: gradle-instrumented-jars-v1-da27189608cc64b8ccdc1e8234084779
+2026-12-21T10:50:27.4624259Z Cache hit for: gradle-kotlin-dsl-v1-c5a836f3ed0c911d5cb6bb32b1b8abf6
+2026-12-21T10:50:27.4626682Z Cache hit for: gradle-generated-gradle-jars-v1-cb4b032a7d08b9bf1e84e9eacaebcc29
+2026-12-21T10:50:27.4649791Z Cache hit for: gradle-groovy-dsl-v1-28b9a41f693ba754e53f6f5a3dfc445c
+2026-12-21T10:50:27.6899460Z Cache hit for: gradle-dependencies-v1-f69fcf567fe1b19027b89808ef8b729c
+2026-12-21T10:50:27.6900750Z Cache hit for: gradle-transforms-v1-0fd52a386f08d306a0fa772e7b2d4793
+2026-12-21T10:50:27.9528097Z Received 88142 of 88142 (100.0%), 1.0 MBs/sec
+2026-12-21T10:50:27.9529810Z Cache Size: ~0 MB (88142 B)
+2026-12-21T10:50:27.9552130Z [command]/usr/bin/tar -xf /home/runner/work/_temp/5485beae-4a5b-4fe2-b482-6a8f73aab71c/cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --use-compress-program unzstd
+2026-12-21T10:50:27.9876253Z Cache restored successfully
+2026-12-21T10:50:27.9878387Z Restored cache entry with key gradle-kotlin-dsl-v1-c5a836f3ed0c911d5cb6bb32b1b8abf6 to /home/runner/.gradle/caches/*/kotlin-dsl/accessors/*/,/home/runner/.gradle/caches/*/kotlin-dsl/scripts/*/ in 677ms
+2026-12-21T10:50:28.0318625Z Received 60811 of 60811 (100.0%), 0.1 MBs/sec
+2026-12-21T10:50:28.0320519Z Cache Size: ~0 MB (60811 B)
+2026-12-21T10:50:28.0338388Z [command]/usr/bin/tar -xf /home/runner/work/_temp/c6b89326-0a5b-4eb5-aa16-9e3d97506b3b/cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --use-compress-program unzstd
+2026-12-21T10:50:28.0526697Z Cache restored successfully
+2026-12-21T10:50:28.0527692Z Restored cache entry with key gradle-instrumented-jars-v1-da27189608cc64b8ccdc1e8234084779 to /home/runner/.gradle/caches/jars-*/*/ in 741ms
+2026-12-21T10:50:28.0859737Z Received 90674 of 90674 (100.0%), 0.4 MBs/sec
+2026-12-21T10:50:28.0860964Z Cache Size: ~0 MB (90674 B)
+2026-12-21T10:50:28.0877076Z [command]/usr/bin/tar -xf /home/runner/work/_temp/d0016019-36df-4d38-aecb-a156b84b8963/cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --use-compress-program unzstd
+2026-12-21T10:50:28.1024567Z Cache restored successfully
+2026-12-21T10:50:28.1027496Z Restored cache entry with key gradle-groovy-dsl-v1-28b9a41f693ba754e53f6f5a3dfc445c to /home/runner/.gradle/caches/*/groovy-dsl/*/ in 792ms
+2026-12-21T10:50:28.6893618Z Received 41993404 of 41993404 (100.0%), 48.0 MBs/sec
+2026-12-21T10:50:28.6894573Z Cache Size: ~40 MB (41993404 B)
+2026-12-21T10:50:28.8079405Z Received 100663296 of 136331603 (73.8%), 95.5 MBs/sec
+2026-12-21T10:50:28.8102126Z [command]/usr/bin/tar -xf /home/runner/work/_temp/d1129204-c3df-4f35-ae8d-7d8161418ebc/cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --use-compress-program unzstd
+2026-12-21T10:50:29.0087256Z Received 71303168 of 546993714 (13.0%), 67.9 MBs/sec
+2026-12-21T10:50:29.0504137Z Received 41943040 of 176555311 (23.8%), 39.5 MBs/sec
+2026-12-21T10:50:29.3677696Z Received 136331603 of 136331603 (100.0%), 83.1 MBs/sec
+2026-12-21T10:50:29.3696889Z Cache Size: ~130 MB (136331603 B)
+2026-12-21T10:50:29.3974214Z Cache restored successfully
+2026-12-21T10:50:29.3996999Z [command]/usr/bin/tar -xf /home/runner/work/_temp/9cdce9bd-5c21-4fce-97e3-e583bad2878a/cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --use-compress-program unzstd
+2026-12-21T10:50:29.4254854Z Restored cache entry with key gradle-generated-gradle-jars-v1-cb4b032a7d08b9bf1e84e9eacaebcc29 to /home/runner/.gradle/caches/9.3.1/generated-gradle-jars/gradle-api-9.3.1.jar in 2113ms
+2026-12-21T10:50:30.1267209Z Received 159383552 of 546993714 (29.1%), 71.8 MBs/sec
+2026-12-21T10:50:30.1267904Z Received 134217728 of 176555311 (76.0%), 61.4 MBs/sec
+2026-12-21T10:50:30.1501341Z Cache restored successfully
+2026-12-21T10:50:30.1657678Z Restored cache entry with key gradle-wrapper-zips-v1-8c0de4c6bda6041d6e054bf825a89c98 to /home/runner/.gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks in 2851ms
+2026-12-21T10:50:30.4694083Z Received 176555311 of 176555311 (100.0%), 69.3 MBs/sec
+2026-12-21T10:50:30.4695183Z Cache Size: ~168 MB (176555311 B)
+2026-12-21T10:50:30.4719989Z [command]/usr/bin/tar -xf /home/runner/work/_temp/aa3b819a-1f1a-4e10-a829-4c9abd3678c1/cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --use-compress-program unzstd
+2026-12-21T10:50:31.4327445Z Received 268435456 of 546993714 (49.1%), 74.7 MBs/sec
+2026-12-21T10:50:34.2087294Z Received 402653184 of 546993714 (73.6%), 62.0 MBs/sec
+2026-12-21T10:50:35.7957488Z Received 536870912 of 546993714 (98.1%), 65.8 MBs/sec
+2026-12-21T10:50:35.9527525Z Received 546993714 of 546993714 (100.0%), 65.7 MBs/sec
+2026-12-21T10:50:35.9576970Z Cache Size: ~522 MB (546993714 B)
+2026-12-21T10:50:35.9717714Z [command]/usr/bin/tar -xf /home/runner/work/_temp/fa1e7697-fd12-4d6a-b69b-2ed10dd3d838/cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --use-compress-program unzstd
+2026-12-21T10:50:40.5289834Z Cache restored successfully
+2026-12-21T10:50:40.5511338Z Restored cache entry with key gradle-transforms-v1-0fd52a386f08d306a0fa772e7b2d4793 to /home/runner/.gradle/caches/transforms-4/*/,/home/runner/.gradle/caches/*/transforms/*/ in 13239ms
+2026-12-21T10:50:45.0836601Z Cache restored successfully
+2026-12-21T10:50:45.1047072Z Restored cache entry with key gradle-dependencies-v1-f69fcf567fe1b19027b89808ef8b729c to /home/runner/.gradle/caches/modules-*/files-*/*/*/*/* in 17794ms
+2026-12-21T10:50:45.3396992Z ##[endgroup]
+2026-12-21T10:50:45.3444179Z ##[group]All Gradle Wrapper jars are valid
+2026-12-21T10:50:45.3445549Z ✓ Found known Gradle Wrapper JAR files:
+2026-12-21T10:50:45.3446285Z   b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13 gradle/wrapper/gradle-wrapper.jar
+2026-12-21T10:50:45.3447254Z ##[endgroup]
+2026-12-21T10:50:45.4711010Z ##[group]Run chmod +x gradlew
+2026-12-21T10:50:45.4711322Z [36;1mchmod +x gradlew[0m
+2026-12-21T10:50:45.4711632Z [36;1mif [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then[0m
+2026-12-21T10:50:45.4712039Z [36;1m  yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true[0m
+2026-12-21T10:50:45.4712326Z [36;1mfi[0m
+2026-12-21T10:50:45.4743926Z shell: /usr/bin/bash -e {0}
+2026-12-21T10:50:45.4744110Z env:
+2026-12-21T10:50:45.4744328Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:45.4744642Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:45.4744919Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-21T10:50:45.4745131Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-21T10:50:45.4745335Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-21T10:50:45.4745571Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-21T10:50:45.4745861Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-21T10:50:45.4746261Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-21T10:50:45.4746478Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-21T10:50:45.4746672Z ##[endgroup]
+2026-12-21T10:50:50.0845497Z yes: standard output: Broken pipe
+2026-12-21T10:50:50.0895185Z ##[group]Run ./gradlew :app:testDebugUnitTest --tests com.example.VietnameseInputEngineTest --no-daemon
+2026-12-21T10:50:50.0895970Z [36;1m./gradlew :app:testDebugUnitTest --tests com.example.VietnameseInputEngineTest --no-daemon[0m
+2026-12-21T10:50:50.0932066Z shell: /usr/bin/bash -e {0}
+2026-12-21T10:50:50.0932263Z env:
+2026-12-21T10:50:50.0932482Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:50.0932800Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:50.0933082Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-21T10:50:50.0933296Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-21T10:50:50.0933642Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-21T10:50:50.0933849Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-21T10:50:50.0934139Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-21T10:50:50.0934481Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-21T10:50:50.0934704Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-21T10:50:50.0934896Z ##[endgroup]
+2026-12-21T10:50:50.8537897Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-21T10:50:52.1521177Z Daemon will be stopped at the end of the build 
+2026-12-21T10:50:53.3547700Z Calculating task graph as no cached configuration is available for tasks: :app:testDebugUnitTest --tests com.example.VietnameseInputEngineTest
+2026-12-21T10:51:01.6562284Z > Task :app:preBuild UP-TO-DATE
+2026-12-21T10:51:01.6575129Z > Task :app:generateDebugAssets UP-TO-DATE
+2026-12-21T10:51:01.6606646Z > Task :app:preDebugUnitTestBuild UP-TO-DATE
+2026-12-21T10:51:01.6613110Z > Task :app:preDebugBuild UP-TO-DATE
+2026-12-21T10:51:01.6613793Z > Task :app:processDebugGoogleServices FROM-CACHE
+2026-12-21T10:51:01.6636420Z > Task :app:generateDebugResources FROM-CACHE
+2026-12-21T10:51:01.6656420Z > Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+2026-12-21T10:51:01.6656842Z > Task :app:generateDebugBuildConfig FROM-CACHE
+2026-12-21T10:51:01.6676386Z > Task :app:javaPreCompileDebug FROM-CACHE
+2026-12-21T10:51:01.8535719Z > Task :app:packageDebugResources FROM-CACHE
+2026-12-21T10:51:01.8549231Z > Task :app:mapDebugSourceSetPaths
+2026-12-21T10:51:01.8578748Z > Task :app:createDebugCompatibleScreenManifests
+2026-12-21T10:51:01.8608044Z > Task :app:extractDeepLinksDebug FROM-CACHE
+2026-12-21T10:51:02.1540684Z > Task :app:processDebugNavigationResources FROM-CACHE
+2026-12-21T10:51:02.3538803Z > Task :app:mergeDebugResources FROM-CACHE
+2026-12-21T10:51:02.3556964Z > Task :app:compileDebugNavigationResources FROM-CACHE
+2026-12-21T10:51:03.3567675Z > Task :app:parseDebugLocalResources FROM-CACHE
+2026-12-21T10:51:03.3572768Z > Task :app:generateDebugRFile FROM-CACHE
+2026-12-21T10:51:03.4577448Z > Task :app:checkDebugAarMetadata
+2026-12-21T10:51:03.5532506Z > Task :app:mergeDebugAssets
+2026-12-21T10:51:03.5549170Z > Task :app:kspDebugKotlin
+2026-12-21T10:51:03.8535382Z > Task :app:processDebugMainManifest
+2026-12-21T10:51:04.1529068Z > Task :app:processDebugUnitTestManifest
+2026-12-21T10:51:04.3532560Z > Task :app:processDebugManifest
+2026-12-21T10:51:04.3556859Z > Task :app:processDebugManifestForPackage
+2026-12-21T10:51:05.2547068Z > Task :app:processDebugResources
+2026-12-21T10:51:05.2582161Z > Task :app:packageDebugUnitTestForUnitTest
+2026-12-21T10:51:05.3533551Z > Task :app:generateDebugUnitTestConfig
+2026-12-21T10:51:19.1557750Z e: file:///home/runner/work/LuminaKey/LuminaKey/app/src/main/java/com/example/data/AuthManager.kt:51:36 Unresolved reference 'default_web_client_id'.
+2026-12-21T10:51:19.1558427Z 
+2026-12-21T10:51:19.1558879Z > Task :app:compileDebugKotlin
+2026-12-21T10:51:19.1617408Z e: file:///home/runner/work/LuminaKey/LuminaKey/app/src/main/java/com/example/data/AuthManager.kt:97:36 Unresolved reference 'default_web_client_id'.
+2026-12-21T10:51:19.2526927Z 
+2026-12-21T10:51:19.2547460Z > Task :app:compileDebugKotlin FAILED
+2026-12-21T10:51:19.2554971Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797850254248.json
+2026-12-21T10:51:19.3536909Z 
+2026-12-21T10:51:19.3536937Z 
+2026-12-21T10:51:19.3557055Z FAILURE: Build failed with an exception.
+2026-12-21T10:51:19.3557370Z 
+2026-12-21T10:51:19.3557484Z * What went wrong:
+2026-12-21T10:51:19.3557762Z Execution failed for task ':app:compileDebugKotlin'.
+2026-12-21T10:51:19.3558150Z > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+2026-12-21T10:51:19.3558798Z    > Kotlin compiler: UNRESOLVED_REFERENCE
+2026-12-21T10:51:19.3559016Z        Kotlin compiler error
+2026-12-21T10:51:19.3559234Z          Unresolved reference 'default_web_client_id'.
+2026-12-21T10:51:19.3559595Z          Location: /home/runner/work/LuminaKey/LuminaKey/app/src/main/java/com/example/data/AuthManager.kt line 51
+2026-12-21T10:51:19.3559855Z 
+2026-12-21T10:51:19.3559925Z * Try:
+2026-12-21T10:51:19.3560121Z > Run with --stacktrace option to get the stack trace.
+2026-12-21T10:51:19.3560391Z > Run with --info or --debug option to get more log output.
+2026-12-21T10:51:19.3560692Z > Run with --scan to get full insights from a Build Scan (powered by Develocity).
+2026-12-21T10:51:19.3561017Z > Get more help at https://help.gradle.org.
+2026-12-21T10:51:19.3561163Z 
+2026-12-21T10:51:19.3561236Z BUILD FAILED in 29s
+2026-12-21T10:51:19.3567232Z [Incubating] Problems report is available at: file:///home/runner/work/LuminaKey/LuminaKey/build/reports/problems/problems-report.html
+2026-12-21T10:51:19.3586696Z 25 actionable tasks: 13 executed, 12 from cache
+2026-12-21T10:51:19.3606576Z Configuration cache entry stored.
+2026-12-21T10:51:19.6249689Z ##[error]Process completed with exit code 1.
+2026-12-21T10:51:19.6301426Z ##[group]Run rm -f my-upload-key.jks
+2026-12-21T10:51:19.6301676Z [36;1mrm -f my-upload-key.jks[0m
+2026-12-21T10:51:19.6341479Z shell: /usr/bin/bash -e {0}
+2026-12-21T10:51:19.6341754Z env:
+2026-12-21T10:51:19.6342066Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:51:19.6342408Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:51:19.6342678Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-21T10:51:19.6342886Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-21T10:51:19.6343086Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-21T10:51:19.6343296Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-21T10:51:19.6343574Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-21T10:51:19.6343883Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-21T10:51:19.6344096Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-21T10:51:19.6344314Z ##[endgroup]
+2026-12-21T10:51:19.6518557Z Post job cleanup.
+2026-12-21T10:51:19.8035779Z In post-action step
+2026-12-21T10:51:19.8037345Z ##[group]Stopping Gradle daemons
+2026-12-21T10:51:19.8038108Z Stopping Gradle daemons for /home/runner/.gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1
+2026-12-21T10:51:19.8049433Z [command]/home/runner/.gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1/bin/gradle --stop
+2026-12-21T10:51:20.5469151Z No Gradle daemons are running.
+2026-12-21T10:51:20.5571008Z ##[endgroup]
+2026-12-21T10:51:20.5571817Z Not performing cache-cleanup due to build failure
+2026-12-21T10:51:20.5572576Z ##[group]Caching Gradle state
+2026-12-21T10:51:20.5682025Z Not saving configuration-cache state, as no encryption key was provided
+2026-12-21T10:51:22.8957208Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --files-from manifest.txt --use-compress-program zstdmt
+2026-12-21T10:51:23.8062901Z Sent 14687630 of 14687630 (100.0%), 22.4 MBs/sec
+2026-12-21T10:51:23.9973769Z Saved cache entry with key gradle-home-v1|Linux-X64|build-release-apk[c3dbb633571e5599293d63da921ce29d]-7b369002bf8c8e22297e04dc012d7e897f7262dc from /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 1112ms
+2026-12-21T10:51:23.9974965Z ##[endgroup]
+2026-12-21T10:51:23.9975214Z Generating Job Summary
+2026-12-21T10:51:23.9981376Z Completed post-action step
+2026-12-21T10:51:24.0168778Z Post job cleanup.
+2026-12-21T10:51:24.1080767Z (node:2421) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-21T10:51:24.1081741Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-21T10:51:24.1273901Z Post job cleanup.
+2026-12-21T10:51:24.2026771Z [command]/usr/bin/git version
+2026-12-21T10:51:24.2071485Z git version 2.56.1
+2026-12-21T10:51:24.2166049Z Temporarily overriding HOME='/home/runner/work/_temp/a7601b88-11ea-4b26-9326-cb8214944ce1' before making global git config changes
+2026-12-21T10:51:24.2190023Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-21T10:51:24.2190906Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/LuminaKey/LuminaKey
+2026-12-21T10:51:24.2240975Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-21T10:51:24.2367063Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-21T10:51:24.2807658Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-21T10:51:24.2836756Z http.https://github.com/.extraheader
+2026-12-21T10:51:24.2849309Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-21T10:51:24.2909418Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-21T10:51:24.3160301Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-21T10:51:24.3189249Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-21T10:51:24.3542445Z Cleaning up orphan processes
+2026-12-21T10:51:24.3770926Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-java@v4, gradle/actions/setup-gradle@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

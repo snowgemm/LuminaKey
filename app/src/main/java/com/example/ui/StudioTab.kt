@@ -97,7 +97,7 @@ fun StudioTab(
     val recentEmojis by viewModel.recentEmojis.collectAsStateWithLifecycle()
     val clipboardItems by viewModel.clipboardItems.collectAsStateWithLifecycle()
     val freshClipboardChip by viewModel.freshClipboardChip.collectAsStateWithLifecycle()
-    val shortcutsState by viewModel.shortcutsState.collectAsStateWithLifecycle()
+    val shortcutsState by viewModel.activeShortcutsState.collectAsStateWithLifecycle()
     val imeStatus by viewModel.imeStatus.collectAsStateWithLifecycle()
 
     val shortcutList = (shortcutsState as? DataUiState.Success)?.data.orEmpty()

@@ -112,7 +112,7 @@ fun SettingsTab(
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
-    val shortcutsState by viewModel.shortcutsState.collectAsStateWithLifecycle()
+    val shortcutsState by viewModel.activeShortcutsState.collectAsStateWithLifecycle()
     val shortcutCount = (shortcutsState as? DataUiState.Success)?.data?.size ?: 0
     val currentUser = remember { Firebase.auth.currentUser }
 

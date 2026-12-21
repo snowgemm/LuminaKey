@@ -77,6 +77,8 @@ private fun LuminaKeyRoot() {
                     }
                 }
             )
+            // Keep settings listener subscribed while signed in; key(uid) detaches it on sign-out.
+            viewModel.settingsState.collectAsStateWithLifecycle()
             val activeSettings by viewModel.activeSettings.collectAsStateWithLifecycle()
             LuminaKeyTheme(settings = activeSettings) {
                 LuminaAppShell(

@@ -13,12 +13,18 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function isBoundedQuery(maxLimit) {
+      return request.query.limit is int &&
+             request.query.limit > 0 &&
+             request.query.limit <= maxLimit;
     }
 
     function incoming() {
@@ -29,12 +35,25 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isNonBlankString(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen &&
+             val.trim().size() >= 1;
+    }
+
     function isValidHexColor(val) {
       return val is string && val.size() >= 7 && val.size() <= 9 && val.matches('^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$');
     }
 
     function isValidTimestamp(val) {
       return val is timestamp && val <= request.time;
+    }
+
+    function isMonotonicUpdate() {
+      return incoming().userId == existing().userId &&
+             incoming().createdAt == existing().createdAt &&
+             incoming().updatedAt >= existing().updatedAt;
     }
 
     // Validation Helper: KeyboardSettings
@@ -55,7 +74,7 @@ service cloud.firestore {
              data.inputMethod is string && data.inputMethod in ['TELEX', 'VNI'] &&
              data.languageMode is string && data.languageMode in ['VI', 'EN', 'VI_EN'] &&
              data.themeMode is string && data.themeMode in ['SYSTEM_DYNAMIC', 'PRESET', 'CUSTOM'] &&
-             data.selectedPresetId is string && data.selectedPresetId.size() >= 1 && data.selectedPresetId.size() <= 64 &&
+             isNonBlankString(data.selectedPresetId, 1, 64) &&
              isValidHexColor(data.customAccentHex) &&
              data.glassOpacity is number && data.glassOpacity >= 0.15 && data.glassOpacity <= 0.95 &&
              data.keyCornerRadiusDp is number && data.keyCornerRadiusDp >= 4 && data.keyCornerRadiusDp <= 24 &&
@@ -80,8 +99,8 @@ service cloud.firestore {
                'userId', 'trigger', 'expansion', 'category', 'enabled', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
-             data.trigger is string && data.trigger.size() >= 1 && data.trigger.size() <= 24 &&
-             data.expansion is string && data.expansion.size() >= 1 && data.expansion.size() <= 300 &&
+             isNonBlankString(data.trigger, 1, 24) &&
+             isNonBlankString(data.expansion, 1, 300) &&
              data.category is string && data.category in ['PERSONAL', 'WORK', 'CHAT', 'GENERAL'] &&
              data.enabled is bool &&
              isValidTimestamp(data.createdAt) &&
@@ -97,7 +116,7 @@ service cloud.firestore {
                'userId', 'name', 'accentHex', 'tintHex', 'glassOpacity', 'darkSurface', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
-             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+             isNonBlankString(data.name, 1, 40) &&
              isValidHexColor(data.accentHex) &&
              isValidHexColor(data.tintHex) &&
              data.glassOpacity is number && data.glassOpacity >= 0.15 && data.glassOpacity <= 0.95 &&
@@ -107,20 +126,22 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // User-scoped keyboard settings
+      // Disallow storing arbitrary unvalidated data directly on the parent user document
+      allow read, write: if false;
+
+      // User-scoped singleton keyboard settings document (profile only; list disabled)
       match /settings/{settingId} {
-        allow get: if isOwner(userId) && isValidId(settingId);
-        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && settingId == 'profile';
+        allow list: if false;
 
         allow create: if isOwner(userId) &&
-                         isValidId(settingId) &&
+                         settingId == 'profile' &&
                          isValidKeyboardSettings(incoming(), userId);
 
         allow update: if isOwner(userId) &&
-                         isValidId(settingId) &&
+                         settingId == 'profile' &&
                          isValidKeyboardSettings(incoming(), userId) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
+                         isMonotonicUpdate() &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'inputMethod', 'languageMode', 'themeMode', 'selectedPresetId',
                            'customAccentHex', 'glassOpacity', 'keyCornerRadiusDp', 'keyboardHeightScale',
@@ -128,13 +149,13 @@ service cloud.firestore {
                            'ecoBatteryMode', 'incognitoMode', 'offlinePrivacyMode', 'updatedAt'
                          ]);
 
-        allow delete: if isOwner(userId) && isValidId(settingId);
+        allow delete: if isOwner(userId) && settingId == 'profile';
       }
 
-      // User-scoped Vietnamese text expansion shortcuts
+      // User-scoped Vietnamese text expansion shortcuts (bounded list queries <= 100)
       match /shortcuts/{shortcutId} {
         allow get: if isOwner(userId) && isValidId(shortcutId);
-        allow list: if isOwner(userId);
+        allow list: if isOwner(userId) && isBoundedQuery(100);
 
         allow create: if isOwner(userId) &&
                          isValidId(shortcutId) &&
@@ -143,8 +164,7 @@ service cloud.firestore {
         allow update: if isOwner(userId) &&
                          isValidId(shortcutId) &&
                          isValidTextShortcut(incoming(), userId) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
+                         isMonotonicUpdate() &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'trigger', 'expansion', 'category', 'enabled', 'updatedAt'
                          ]);
@@ -152,10 +172,10 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(shortcutId);
       }
 
-      // User-scoped custom Liquid Glass theme presets
+      // User-scoped custom Liquid Glass theme presets (bounded list queries <= 100)
       match /themes/{themeId} {
         allow get: if isOwner(userId) && isValidId(themeId);
-        allow list: if isOwner(userId);
+        allow list: if isOwner(userId) && isBoundedQuery(100);
 
         allow create: if isOwner(userId) &&
                          isValidId(themeId) &&
@@ -164,8 +184,7 @@ service cloud.firestore {
         allow update: if isOwner(userId) &&
                          isValidId(themeId) &&
                          isValidCustomThemePreset(incoming(), userId) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
+                         isMonotonicUpdate() &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'name', 'accentHex', 'tintHex', 'glassOpacity', 'darkSurface', 'updatedAt'
                          ]);

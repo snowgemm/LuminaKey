@@ -1,0 +1,75 @@
+﻿2026-12-21T10:50:50.0895174Z ##[group]Run ./gradlew :app:testDebugUnitTest --tests com.example.VietnameseInputEngineTest --no-daemon
+2026-12-21T10:50:50.0895960Z [36;1m./gradlew :app:testDebugUnitTest --tests com.example.VietnameseInputEngineTest --no-daemon[0m
+2026-12-21T10:50:50.0932059Z shell: /usr/bin/bash -e {0}
+2026-12-21T10:50:50.0932261Z env:
+2026-12-21T10:50:50.0932479Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:50.0932797Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-21T10:50:50.0933080Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-21T10:50:50.0933294Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-21T10:50:50.0933640Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-21T10:50:50.0933847Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-21T10:50:50.0934136Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-21T10:50:50.0934442Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-21T10:50:50.0934702Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-21T10:50:50.0934894Z ##[endgroup]
+2026-12-21T10:50:50.8537848Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-21T10:50:52.1521133Z Daemon will be stopped at the end of the build 
+2026-12-21T10:50:53.3547651Z Calculating task graph as no cached configuration is available for tasks: :app:testDebugUnitTest --tests com.example.VietnameseInputEngineTest
+2026-12-21T10:51:01.6562235Z > Task :app:preBuild UP-TO-DATE
+2026-12-21T10:51:01.6575117Z > Task :app:generateDebugAssets UP-TO-DATE
+2026-12-21T10:51:01.6606635Z > Task :app:preDebugUnitTestBuild UP-TO-DATE
+2026-12-21T10:51:01.6613099Z > Task :app:preDebugBuild UP-TO-DATE
+2026-12-21T10:51:01.6613790Z > Task :app:processDebugGoogleServices FROM-CACHE
+2026-12-21T10:51:01.6636383Z > Task :app:generateDebugResources FROM-CACHE
+2026-12-21T10:51:01.6656417Z > Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+2026-12-21T10:51:01.6656840Z > Task :app:generateDebugBuildConfig FROM-CACHE
+2026-12-21T10:51:01.6676381Z > Task :app:javaPreCompileDebug FROM-CACHE
+2026-12-21T10:51:01.8535674Z > Task :app:packageDebugResources FROM-CACHE
+2026-12-21T10:51:01.8549215Z > Task :app:mapDebugSourceSetPaths
+2026-12-21T10:51:01.8578735Z > Task :app:createDebugCompatibleScreenManifests
+2026-12-21T10:51:01.8608031Z > Task :app:extractDeepLinksDebug FROM-CACHE
+2026-12-21T10:51:02.1540637Z > Task :app:processDebugNavigationResources FROM-CACHE
+2026-12-21T10:51:02.3538770Z > Task :app:mergeDebugResources FROM-CACHE
+2026-12-21T10:51:02.3556953Z > Task :app:compileDebugNavigationResources FROM-CACHE
+2026-12-21T10:51:03.3567623Z > Task :app:parseDebugLocalResources FROM-CACHE
+2026-12-21T10:51:03.3572760Z > Task :app:generateDebugRFile FROM-CACHE
+2026-12-21T10:51:03.4577355Z > Task :app:checkDebugAarMetadata
+2026-12-21T10:51:03.5532455Z > Task :app:mergeDebugAssets
+2026-12-21T10:51:03.5549158Z > Task :app:kspDebugKotlin
+2026-12-21T10:51:03.8535329Z > Task :app:processDebugMainManifest
+2026-12-21T10:51:04.1529014Z > Task :app:processDebugUnitTestManifest
+2026-12-21T10:51:04.3532523Z > Task :app:processDebugManifest
+2026-12-21T10:51:04.3556838Z > Task :app:processDebugManifestForPackage
+2026-12-21T10:51:05.2547022Z > Task :app:processDebugResources
+2026-12-21T10:51:05.2582134Z > Task :app:packageDebugUnitTestForUnitTest
+2026-12-21T10:51:05.3533508Z > Task :app:generateDebugUnitTestConfig
+2026-12-21T10:51:19.1557696Z e: file:///home/runner/work/LuminaKey/LuminaKey/app/src/main/java/com/example/data/AuthManager.kt:51:36 Unresolved reference 'default_web_client_id'.
+2026-12-21T10:51:19.1558423Z 
+2026-12-21T10:51:19.1558876Z > Task :app:compileDebugKotlin
+2026-12-21T10:51:19.1616823Z e: file:///home/runner/work/LuminaKey/LuminaKey/app/src/main/java/com/example/data/AuthManager.kt:97:36 Unresolved reference 'default_web_client_id'.
+2026-12-21T10:51:19.2526865Z 
+2026-12-21T10:51:19.2547451Z > Task :app:compileDebugKotlin FAILED
+2026-12-21T10:51:19.2554966Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797850254248.json
+2026-12-21T10:51:19.3536846Z 
+2026-12-21T10:51:19.3536934Z 
+2026-12-21T10:51:19.3557045Z FAILURE: Build failed with an exception.
+2026-12-21T10:51:19.3557366Z 
+2026-12-21T10:51:19.3557481Z * What went wrong:
+2026-12-21T10:51:19.3557760Z Execution failed for task ':app:compileDebugKotlin'.
+2026-12-21T10:51:19.3558148Z > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+2026-12-21T10:51:19.3558796Z    > Kotlin compiler: UNRESOLVED_REFERENCE
+2026-12-21T10:51:19.3559014Z        Kotlin compiler error
+2026-12-21T10:51:19.3559231Z          Unresolved reference 'default_web_client_id'.
+2026-12-21T10:51:19.3559584Z          Location: /home/runner/work/LuminaKey/LuminaKey/app/src/main/java/com/example/data/AuthManager.kt line 51
+2026-12-21T10:51:19.3559853Z 
+2026-12-21T10:51:19.3559923Z * Try:
+2026-12-21T10:51:19.3560120Z > Run with --stacktrace option to get the stack trace.
+2026-12-21T10:51:19.3560389Z > Run with --info or --debug option to get more log output.
+2026-12-21T10:51:19.3560690Z > Run with --scan to get full insights from a Build Scan (powered by Develocity).
+2026-12-21T10:51:19.3561015Z > Get more help at https://help.gradle.org.
+2026-12-21T10:51:19.3561162Z 
+2026-12-21T10:51:19.3561234Z BUILD FAILED in 29s
+2026-12-21T10:51:19.3567222Z [Incubating] Problems report is available at: file:///home/runner/work/LuminaKey/LuminaKey/build/reports/problems/problems-report.html
+2026-12-21T10:51:19.3586684Z 25 actionable tasks: 13 executed, 12 from cache
+2026-12-21T10:51:19.3606569Z Configuration cache entry stored.
+2026-12-21T10:51:19.6249655Z ##[error]Process completed with exit code 1.

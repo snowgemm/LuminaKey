@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,10 +29,12 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -79,6 +82,8 @@ fun ThemesTab(
 ) {
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val themesState by viewModel.themesState.collectAsStateWithLifecycle()
+    val hasMoreThemes by viewModel.hasMoreThemes.collectAsStateWithLifecycle()
+    val isLoadingMoreThemes by viewModel.isLoadingMoreThemes.collectAsStateWithLifecycle()
     val currentMode = ThemeMode.fromRaw(settings.themeMode)
     val oneHanded = OneHandedMode.fromRaw(settings.oneHandedMode)
 
@@ -536,6 +541,28 @@ fun ThemesTab(
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
+                        }
+                    }
+                }
+                if (hasMoreThemes) {
+                    OutlinedButton(
+                        onClick = { viewModel.loadMoreThemes() },
+                        enabled = !isLoadingMoreThemes,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("load_more_themes_button")
+                    ) {
+                        if (isLoadingMoreThemes) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Đang tải thêm chủ đề...")
+                        } else {
+                            Text("Tải thêm chủ đề")
                         }
                     }
                 }

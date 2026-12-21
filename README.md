@@ -1,27 +1,28 @@
 # LuminaKey — Bàn Phím Tiếng Việt Thông Minh Liquid Glass
 
-Ứng dụng bàn phím tiếng Việt cho Android theo phong cách **Liquid Glass** thích ứng màu sắc hệ thống, hỗ trợ đầy đủ **Telex & VNI**, kho **gõ tắt** đồng bộ đám mây qua Firebase Firestore, bảng **Emoji** đa danh mục, **chế độ gõ một tay**, **Lá chắn Bảo mật**, và **Trợ lý AI** (gợi ý từ thông minh, sửa chính tả, viết lại tư duy sâu).
+Ứng dụng bàn phím tiếng Việt cho Android theo phong cách **Liquid Glass** kết hợp đầy đủ bố cục & tính năng chuẩn **Gboard**: hỗ trợ **Telex & VNI**, **Gõ lướt (Glide Typing)** kèm vệt sáng, **kéo trái phím Xóa để xóa nguyên từ + Hoàn tác**, **Bảng nhớ tạm cục bộ** (ghim vĩnh viễn, tự xóa sau 1 giờ), **Dịch trực tiếp trên phím**, **nhập giọng nói Android**, **bảng chỉnh sửa văn bản 4 chiều**, **bàn phím số**, **Emoji/Kaomoji/Ký hiệu**, **Bàn phím nổi**, **Lá chắn Bảo mật**, và **Trợ lý AI**.
 
 ---
 
-## Tự động Build Release APK bằng GitHub Actions
+## Tự động Build APK bằng GitHub Actions
 
-Kho lưu trữ đã được tích hợp sẵn workflow `.github/workflows/build-release-apk.yml` sẽ tự động:
-1. Chạy unit test bộ gõ tiếng Việt (`VietnameseInputEngineTest`).
-2. Ký số và biên dịch **Release APK** (`LuminaKey-release.apk`).
+Kho lưu trữ đã tích hợp sẵn workflow `.github/workflows/build-release-apk.yml` sẽ tự động:
+1. Chạy unit test bộ gõ tiếng Việt (`VietnameseInputEngineTest`) và gõ lướt (`GlideTypingEngineTest`).
+2. Tự động đóng gói **Signed Release APK** (`LuminaKey-release.apk`) nếu đã cài đủ 3 Secrets khóa ký, hoặc tự động chuyển sang **Signed Debug APK** (`LuminaKey-debug.apk`) cài trực tiếp nếu chưa cài Secrets.
 3. Lưu file APK vào **Actions → Artifacts** (30 ngày) và tự động tạo **GitHub Release** đính kèm file `.apk`.
 
 > **Khuyến nghị bảo mật:** Nên để kho GitHub ở chế độ **Private**.
 
-### Cấu hình 3 GitHub Secrets (Thực hiện 1 lần)
+### Cấu hình GitHub Secrets (Tùy chọn cho Release & Firebase)
 
-Vào **Settings → Secrets and variables → Actions → New repository secret** trên kho GitHub của bạn và thêm đủ 3 mục sau:
+Vào **Settings → Secrets and variables → Actions → New repository secret** trên kho GitHub của bạn:
 
-| Tên Secret | Ý nghĩa |
-| :--- | :--- |
-| `KEYSTORE_BASE64` | Chuỗi Base64 một dòng của file khóa `.jks` (bắt buộc tạo với `-alias upload`) |
-| `STORE_PASSWORD` | Mật khẩu kho khóa (keystore password) |
-| `KEY_PASSWORD` | Mật khẩu khóa ký cho alias `upload` |
+| Tên Secret | Bắt buộc? | Ý nghĩa |
+| :--- | :---: | :--- |
+| `KEYSTORE_BASE64` | Khi xuất Release | Chuỗi Base64 một dòng của file khóa `.jks` (tạo với `-alias upload`) |
+| `STORE_PASSWORD` | Khi xuất Release | Mật khẩu kho khóa (keystore password) |
+| `KEY_PASSWORD` | Khi xuất Release | Mật khẩu khóa ký cho alias `upload` |
+| `GOOGLE_SERVICES_JSON_BASE64` | Tùy chọn | Chuỗi Base64 của file `app/google-services.json` nếu muốn bật đầy đủ Đăng nhập Google & Đồng bộ Firebase trên bản APK build từ GitHub |
 
 #### Cách tạo khóa ký `.jks` và lấy chuỗi Base64 nhanh
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -67,8 +69,10 @@ fun ShortcutsTab(
     modifier: Modifier = Modifier
 ) {
     val shortcutsState by viewModel.shortcutsState.collectAsStateWithLifecycle()
+    val selectedCategory by viewModel.selectedShortcutCategory.collectAsStateWithLifecycle()
+    val hasMoreShortcuts by viewModel.hasMoreShortcuts.collectAsStateWithLifecycle()
+    val isLoadingMore by viewModel.isLoadingMoreShortcuts.collectAsStateWithLifecycle()
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<ShortcutCategory?>(null) }
     var editingShortcut by remember { mutableStateOf<TextShortcut?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
@@ -137,7 +141,7 @@ fun ShortcutsTab(
                     .testTag("shortcut_search_input")
             )
 
-            // Category Filter Chips
+            // Category Filter Chips (server-side Firestore query filter)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -146,14 +150,18 @@ fun ShortcutsTab(
             ) {
                 FilterChip(
                     selected = selectedCategory == null,
-                    onClick = { selectedCategory = null },
-                    label = { Text("Tất cả") }
+                    onClick = { viewModel.setShortcutCategoryFilter(null) },
+                    label = { Text("Tất cả") },
+                    modifier = Modifier.testTag("shortcut_filter_all")
                 )
                 ShortcutCategory.entries.forEach { cat ->
                     FilterChip(
                         selected = selectedCategory == cat,
-                        onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                        label = { Text(cat.displayLabel) }
+                        onClick = {
+                            viewModel.setShortcutCategoryFilter(if (selectedCategory == cat) null else cat)
+                        },
+                        label = { Text(cat.displayLabel) },
+                        modifier = Modifier.testTag("shortcut_filter_${cat.name.lowercase()}")
                     )
                 }
             }
@@ -247,6 +255,37 @@ fun ShortcutsTab(
                                     onEdit = { editingShortcut = item },
                                     onDelete = { viewModel.deleteShortcut(item.id) }
                                 )
+                            }
+                            if (hasMoreShortcuts) {
+                                item(key = "load_more_shortcuts") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.loadMoreShortcuts() },
+                                            enabled = !isLoadingMore,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("load_more_shortcuts_button")
+                                        ) {
+                                            if (isLoadingMore) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    strokeWidth = 2.dp
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Đang tải thêm...")
+                                            } else {
+                                                Text("Tải thêm phím tắt")
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

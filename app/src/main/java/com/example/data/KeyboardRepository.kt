@@ -20,6 +20,17 @@ import kotlinx.coroutines.tasks.await
 
 private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
 
+const val SHORTCUTS_PAGE_SIZE = 20L
+const val ACTIVE_SHORTCUTS_LIMIT = 50L
+const val THEMES_PAGE_SIZE = 15L
+private const val MAX_RULE_QUERY_LIMIT = 100L
+
+data class FirestorePage<T>(
+    val items: List<T>,
+    val lastDocument: DocumentSnapshot?,
+    val hasMore: Boolean
+)
+
 class KeyboardRepository(
     private val db: FirebaseFirestore,
     private val localMirror: LocalKeyboardMirror
@@ -32,6 +43,9 @@ class KeyboardRepository(
     )
 
     private val auth = Firebase.auth
+
+    @Volatile
+    private var settingsProfileExists: Boolean? = null
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -72,6 +86,7 @@ class KeyboardRepository(
                 .collection("settings").document("profile")
                 .snapshots()
                 .map { snapshot ->
+                    settingsProfileExists = snapshot.exists()
                     val settings = snapshot.toObject(
                         KeyboardSettings::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
@@ -93,13 +108,20 @@ class KeyboardRepository(
         )
     }
 
-    fun observeShortcuts(): Flow<List<TextShortcut>> = flow {
+    /**
+     * Bounded server-filtered listener for enabled shortcuts used by the typing engine
+     * and Android IME local mirror. Uses composite index (enabled ASC, createdAt DESC).
+     */
+    fun observeActiveShortcuts(limit: Long = ACTIVE_SHORTCUTS_LIMIT): Flow<List<TextShortcut>> = flow {
         val uid = requireUserId()
         val path = "users/$uid/shortcuts"
+        val boundedLimit = limit.coerceIn(1L, MAX_RULE_QUERY_LIMIT)
         emitAll(
             db.collection("users").document(uid)
                 .collection("shortcuts")
+                .whereEqualTo("enabled", true)
                 .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(boundedLimit)
                 .snapshots()
                 .map { snapshot ->
                     val list = snapshot.toObjects(
@@ -123,18 +145,37 @@ class KeyboardRepository(
         )
     }
 
-    fun observeThemes(): Flow<List<CustomThemePreset>> = flow {
+    /**
+     * Live first page for the Shortcuts management screen with optional server-side
+     * category filter. Requests pageSize + 1 documents (capped at rule limit 100) to
+     * determine hasMore without issuing a separate count query.
+     */
+    fun observeShortcutsFirstPage(
+        category: ShortcutCategory? = null,
+        pageSize: Long = SHORTCUTS_PAGE_SIZE
+    ): Flow<FirestorePage<TextShortcut>> = flow {
         val uid = requireUserId()
-        val path = "users/$uid/themes"
+        val path = "users/$uid/shortcuts"
+        val safePageSize = pageSize.coerceIn(1L, MAX_RULE_QUERY_LIMIT - 1L)
+        val fetchLimit = (safePageSize + 1L).coerceAtMost(MAX_RULE_QUERY_LIMIT)
         emitAll(
-            db.collection("users").document(uid)
-                .collection("themes")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
+            buildShortcutsQuery(uid, category)
+                .limit(fetchLimit)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        CustomThemePreset::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    val docs = snapshot.documents
+                    val hasMore = docs.size > safePageSize
+                    val pageDocs = if (hasMore) docs.take(safePageSize.toInt()) else docs
+                    val items = pageDocs.mapNotNull { doc ->
+                        doc.toObject(
+                            TextShortcut::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    }
+                    FirestorePage(
+                        items = items,
+                        lastDocument = pageDocs.lastOrNull(),
+                        hasMore = hasMore
                     )
                 }
                 .catch { error ->
@@ -151,76 +192,231 @@ class KeyboardRepository(
         )
     }
 
+    /**
+     * Cursor-based next page fetch for shortcuts using startAfter(lastDocument) so
+     * previously loaded pages are never re-read.
+     */
+    suspend fun fetchNextShortcutsPage(
+        category: ShortcutCategory?,
+        startAfterDocument: DocumentSnapshot,
+        pageSize: Long = SHORTCUTS_PAGE_SIZE
+    ): Result<FirestorePage<TextShortcut>> {
+        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts"
+        return try {
+            val uid = requireUserId()
+            colPath = "users/$uid/shortcuts"
+            val safePageSize = pageSize.coerceIn(1L, MAX_RULE_QUERY_LIMIT - 1L)
+            val fetchLimit = (safePageSize + 1L).coerceAtMost(MAX_RULE_QUERY_LIMIT)
+
+            val snapshot = buildShortcutsQuery(uid, category)
+                .startAfter(startAfterDocument)
+                .limit(fetchLimit)
+                .get()
+                .await()
+
+            val docs = snapshot.documents
+            val hasMore = docs.size > safePageSize
+            val pageDocs = if (hasMore) docs.take(safePageSize.toInt()) else docs
+            val items = pageDocs.mapNotNull { doc ->
+                doc.toObject(
+                    TextShortcut::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
+            Result.success(
+                FirestorePage(
+                    items = items,
+                    lastDocument = pageDocs.lastOrNull(),
+                    hasMore = hasMore
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, colPath)
+            Result.failure(e)
+        }
+    }
+
+    private fun buildShortcutsQuery(uid: String, category: ShortcutCategory?): Query {
+        val base = db.collection("users").document(uid).collection("shortcuts")
+        val filtered = if (category != null) {
+            base.whereEqualTo("category", category.name)
+        } else {
+            base
+        }
+        return filtered.orderBy("createdAt", Query.Direction.DESCENDING)
+    }
+
+    /**
+     * Live first page for custom Liquid Glass themes (bounded by pageSize + 1).
+     */
+    fun observeThemesFirstPage(
+        pageSize: Long = THEMES_PAGE_SIZE
+    ): Flow<FirestorePage<CustomThemePreset>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/themes"
+        val safePageSize = pageSize.coerceIn(1L, MAX_RULE_QUERY_LIMIT - 1L)
+        val fetchLimit = (safePageSize + 1L).coerceAtMost(MAX_RULE_QUERY_LIMIT)
+        emitAll(
+            db.collection("users").document(uid)
+                .collection("themes")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(fetchLimit)
+                .snapshots()
+                .map { snapshot ->
+                    val docs = snapshot.documents
+                    val hasMore = docs.size > safePageSize
+                    val pageDocs = if (hasMore) docs.take(safePageSize.toInt()) else docs
+                    val items = pageDocs.mapNotNull { doc ->
+                        doc.toObject(
+                            CustomThemePreset::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    }
+                    FirestorePage(
+                        items = items,
+                        lastDocument = pageDocs.lastOrNull(),
+                        hasMore = hasMore
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    /**
+     * Cursor-based next page fetch for custom themes using startAfter(lastDocument).
+     */
+    suspend fun fetchNextThemesPage(
+        startAfterDocument: DocumentSnapshot,
+        pageSize: Long = THEMES_PAGE_SIZE
+    ): Result<FirestorePage<CustomThemePreset>> {
+        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/themes"
+        return try {
+            val uid = requireUserId()
+            colPath = "users/$uid/themes"
+            val safePageSize = pageSize.coerceIn(1L, MAX_RULE_QUERY_LIMIT - 1L)
+            val fetchLimit = (safePageSize + 1L).coerceAtMost(MAX_RULE_QUERY_LIMIT)
+
+            val snapshot = db.collection("users").document(uid)
+                .collection("themes")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(startAfterDocument)
+                .limit(fetchLimit)
+                .get()
+                .await()
+
+            val docs = snapshot.documents
+            val hasMore = docs.size > safePageSize
+            val pageDocs = if (hasMore) docs.take(safePageSize.toInt()) else docs
+            val items = pageDocs.mapNotNull { doc ->
+                doc.toObject(
+                    CustomThemePreset::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
+            Result.success(
+                FirestorePage(
+                    items = items,
+                    lastDocument = pageDocs.lastOrNull(),
+                    hasMore = hasMore
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, colPath)
+            Result.failure(e)
+        }
+    }
+
+    private fun normalizeSettings(uid: String, settings: KeyboardSettings): KeyboardSettings {
+        val sanitizedAccent = if (HEX_COLOR_REGEX.matches(settings.customAccentHex)) {
+            settings.customAccentHex
+        } else {
+            "#0E7490"
+        }
+        val sanitizedPreset = settings.selectedPresetId.trim().take(64).ifEmpty { "arctic_crystal" }
+        return settings.copy(
+            userId = uid,
+            inputMethod = InputMethodMode.fromRaw(settings.inputMethod).name,
+            languageMode = LanguageMode.fromRaw(settings.languageMode).name,
+            themeMode = ThemeMode.fromRaw(settings.themeMode).name,
+            selectedPresetId = sanitizedPreset,
+            customAccentHex = sanitizedAccent,
+            glassOpacity = settings.glassOpacity.coerceIn(0.15, 0.95),
+            keyCornerRadiusDp = settings.keyCornerRadiusDp.coerceIn(4.0, 24.0),
+            keyboardHeightScale = settings.keyboardHeightScale.coerceIn(0.8, 1.3),
+            oneHandedMode = OneHandedMode.fromRaw(settings.oneHandedMode).name
+        )
+    }
+
+    private fun buildSettingsUpdatePayload(normalized: KeyboardSettings): Map<String, Any> = mapOf(
+        "inputMethod" to normalized.inputMethod,
+        "languageMode" to normalized.languageMode,
+        "themeMode" to normalized.themeMode,
+        "selectedPresetId" to normalized.selectedPresetId,
+        "customAccentHex" to normalized.customAccentHex,
+        "glassOpacity" to normalized.glassOpacity,
+        "keyCornerRadiusDp" to normalized.keyCornerRadiusDp,
+        "keyboardHeightScale" to normalized.keyboardHeightScale,
+        "oneHandedMode" to normalized.oneHandedMode,
+        "showNumberRow" to normalized.showNumberRow,
+        "autoSpellCheck" to normalized.autoSpellCheck,
+        "hapticFeedback" to normalized.hapticFeedback,
+        "ecoBatteryMode" to normalized.ecoBatteryMode,
+        "incognitoMode" to normalized.incognitoMode,
+        "offlinePrivacyMode" to normalized.offlinePrivacyMode,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    private fun buildSettingsCreatePayload(uid: String, normalized: KeyboardSettings): Map<String, Any> =
+        buildSettingsUpdatePayload(normalized) + mapOf(
+            "userId" to uid,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+
+    /**
+     * Saves user settings without an extra pre-write .get() read.
+     * Attempts a direct update() (preserving immutable createdAt) and falls back
+     * to set() only on NOT_FOUND or when observeSettings() reported no profile yet.
+     */
     suspend fun saveSettings(settings: KeyboardSettings): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/settings/profile"
         return try {
             val uid = requireUserId()
-            val sanitizedAccent = if (HEX_COLOR_REGEX.matches(settings.customAccentHex)) {
-                settings.customAccentHex
-            } else {
-                "#0E7490"
-            }
-            val sanitizedPreset = settings.selectedPresetId.trim().take(64).ifEmpty { "arctic_crystal" }
-            val normalized = settings.copy(
-                userId = uid,
-                inputMethod = InputMethodMode.fromRaw(settings.inputMethod).name,
-                languageMode = LanguageMode.fromRaw(settings.languageMode).name,
-                themeMode = ThemeMode.fromRaw(settings.themeMode).name,
-                selectedPresetId = sanitizedPreset,
-                customAccentHex = sanitizedAccent,
-                glassOpacity = settings.glassOpacity.coerceIn(0.15, 0.95),
-                keyCornerRadiusDp = settings.keyCornerRadiusDp.coerceIn(4.0, 24.0),
-                keyboardHeightScale = settings.keyboardHeightScale.coerceIn(0.8, 1.3),
-                oneHandedMode = OneHandedMode.fromRaw(settings.oneHandedMode).name
-            )
+            val normalized = normalizeSettings(uid, settings)
             localMirror.saveSettings(normalized)
 
             val docRef = db.collection("users").document(uid)
                 .collection("settings").document("profile")
             docPath = docRef.path
-            val existingSnap = docRef.get().await()
-            if (existingSnap.exists()) {
-                val updatePayload = mapOf(
-                    "inputMethod" to normalized.inputMethod,
-                    "languageMode" to normalized.languageMode,
-                    "themeMode" to normalized.themeMode,
-                    "selectedPresetId" to normalized.selectedPresetId,
-                    "customAccentHex" to normalized.customAccentHex,
-                    "glassOpacity" to normalized.glassOpacity,
-                    "keyCornerRadiusDp" to normalized.keyCornerRadiusDp,
-                    "keyboardHeightScale" to normalized.keyboardHeightScale,
-                    "oneHandedMode" to normalized.oneHandedMode,
-                    "showNumberRow" to normalized.showNumberRow,
-                    "autoSpellCheck" to normalized.autoSpellCheck,
-                    "hapticFeedback" to normalized.hapticFeedback,
-                    "ecoBatteryMode" to normalized.ecoBatteryMode,
-                    "incognitoMode" to normalized.incognitoMode,
-                    "offlinePrivacyMode" to normalized.offlinePrivacyMode,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.update(updatePayload).await()
+
+            if (settingsProfileExists == false) {
+                docRef.set(buildSettingsCreatePayload(uid, normalized)).await()
+                settingsProfileExists = true
             } else {
-                val createPayload = mapOf(
-                    "userId" to uid,
-                    "inputMethod" to normalized.inputMethod,
-                    "languageMode" to normalized.languageMode,
-                    "themeMode" to normalized.themeMode,
-                    "selectedPresetId" to normalized.selectedPresetId,
-                    "customAccentHex" to normalized.customAccentHex,
-                    "glassOpacity" to normalized.glassOpacity,
-                    "keyCornerRadiusDp" to normalized.keyCornerRadiusDp,
-                    "keyboardHeightScale" to normalized.keyboardHeightScale,
-                    "oneHandedMode" to normalized.oneHandedMode,
-                    "showNumberRow" to normalized.showNumberRow,
-                    "autoSpellCheck" to normalized.autoSpellCheck,
-                    "hapticFeedback" to normalized.hapticFeedback,
-                    "ecoBatteryMode" to normalized.ecoBatteryMode,
-                    "incognitoMode" to normalized.incognitoMode,
-                    "offlinePrivacyMode" to normalized.offlinePrivacyMode,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.set(createPayload).await()
+                try {
+                    docRef.update(buildSettingsUpdatePayload(normalized)).await()
+                    settingsProfileExists = true
+                } catch (e: FirebaseFirestoreException) {
+                    if (e.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                        docRef.set(buildSettingsCreatePayload(uid, normalized)).await()
+                        settingsProfileExists = true
+                    } else {
+                        throw e
+                    }
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -379,13 +575,18 @@ class KeyboardRepository(
         }
     }
 
-    suspend fun addCustomTheme(
+    /**
+     * Atomically creates a custom Liquid Glass theme preset and activates it in
+     * users/{uid}/settings/profile using a single Firestore WriteBatch (1 round-trip, 0 extra reads).
+     */
+    suspend fun saveCustomThemeAndActivate(
         name: String,
         accentHex: String,
         tintHex: String,
         glassOpacity: Double,
-        darkSurface: Boolean
-    ): Result<Unit> {
+        darkSurface: Boolean,
+        currentSettings: KeyboardSettings
+    ): Result<KeyboardSettings> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/themes"
         return try {
             val uid = requireUserId()
@@ -394,25 +595,65 @@ class KeyboardRepository(
             require(HEX_COLOR_REGEX.matches(accentHex)) { "Mã màu nhấn không hợp lệ (#RRGGBB)." }
             require(HEX_COLOR_REGEX.matches(tintHex)) { "Mã màu kính không hợp lệ (#RRGGBB)." }
 
-            val docRef = db.collection("users").document(uid).collection("themes").document()
-            docPath = docRef.path
-            docRef.set(
-                mapOf(
-                    "userId" to uid,
-                    "name" to cleanName,
-                    "accentHex" to accentHex,
-                    "tintHex" to tintHex,
-                    "glassOpacity" to glassOpacity.coerceIn(0.15, 0.95),
-                    "darkSurface" to darkSurface,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val clampedOpacity = glassOpacity.coerceIn(0.15, 0.95)
+            val normalizedSettings = normalizeSettings(
+                uid = uid,
+                settings = currentSettings.copy(
+                    themeMode = ThemeMode.CUSTOM.name,
+                    customAccentHex = accentHex,
+                    glassOpacity = clampedOpacity
                 )
-            ).await()
-            Result.success(Unit)
+            )
+            localMirror.saveSettings(normalizedSettings)
+
+            val themeRef = db.collection("users").document(uid).collection("themes").document()
+            val settingsRef = db.collection("users").document(uid)
+                .collection("settings").document("profile")
+            docPath = themeRef.path
+
+            val themePayload = mapOf(
+                "userId" to uid,
+                "name" to cleanName,
+                "accentHex" to accentHex,
+                "tintHex" to tintHex,
+                "glassOpacity" to clampedOpacity,
+                "darkSurface" to darkSurface,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+
+            suspend fun commitAtomicBatch(createSettingsDoc: Boolean) {
+                val batch = db.batch()
+                batch.set(themeRef, themePayload)
+                if (createSettingsDoc) {
+                    batch.set(settingsRef, buildSettingsCreatePayload(uid, normalizedSettings))
+                } else {
+                    batch.update(settingsRef, buildSettingsUpdatePayload(normalizedSettings))
+                }
+                batch.commit().await()
+            }
+
+            if (settingsProfileExists == false) {
+                commitAtomicBatch(createSettingsDoc = true)
+                settingsProfileExists = true
+            } else {
+                try {
+                    commitAtomicBatch(createSettingsDoc = false)
+                    settingsProfileExists = true
+                } catch (e: FirebaseFirestoreException) {
+                    if (e.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                        commitAtomicBatch(createSettingsDoc = true)
+                        settingsProfileExists = true
+                    } else {
+                        throw e
+                    }
+                }
+            }
+            Result.success(normalizedSettings)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
+            handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
         }
     }

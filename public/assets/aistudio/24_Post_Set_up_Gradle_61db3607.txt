@@ -1,0 +1,16 @@
+﻿2026-12-21T10:51:19.6518548Z Post job cleanup.
+2026-12-21T10:51:19.8035730Z In post-action step
+2026-12-21T10:51:19.8037340Z ##[group]Stopping Gradle daemons
+2026-12-21T10:51:19.8038102Z Stopping Gradle daemons for /home/runner/.gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1
+2026-12-21T10:51:19.8049424Z [command]/home/runner/.gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1/bin/gradle --stop
+2026-12-21T10:51:20.5469120Z No Gradle daemons are running.
+2026-12-21T10:51:20.5570983Z ##[endgroup]
+2026-12-21T10:51:20.5571811Z Not performing cache-cleanup due to build failure
+2026-12-21T10:51:20.5572572Z ##[group]Caching Gradle state
+2026-12-21T10:51:20.5682010Z Not saving configuration-cache state, as no encryption key was provided
+2026-12-21T10:51:22.8957176Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/LuminaKey/LuminaKey --files-from manifest.txt --use-compress-program zstdmt
+2026-12-21T10:51:23.8062765Z Sent 14687630 of 14687630 (100.0%), 22.4 MBs/sec
+2026-12-21T10:51:23.9973756Z Saved cache entry with key gradle-home-v1|Linux-X64|build-release-apk[c3dbb633571e5599293d63da921ce29d]-7b369002bf8c8e22297e04dc012d7e897f7262dc from /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 1112ms
+2026-12-21T10:51:23.9974962Z ##[endgroup]
+2026-12-21T10:51:23.9975212Z Generating Job Summary
+2026-12-21T10:51:23.9981366Z Completed post-action step

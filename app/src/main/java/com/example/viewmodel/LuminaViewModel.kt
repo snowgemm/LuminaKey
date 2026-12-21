@@ -24,8 +24,10 @@ import com.example.data.ShortcutCategory
 import com.example.data.TextShortcut
 import com.example.data.ThemeMode
 import com.example.engine.VietnameseInputEngine
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -34,7 +36,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -136,6 +141,7 @@ data class ImeStatus(
     val isSelectedDefault: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LuminaViewModel(
     private val repository: KeyboardRepository,
     private val aiService: LuminaAiService = LuminaAiService()
@@ -164,7 +170,8 @@ class LuminaViewModel(
 
     val activeSettings: StateFlow<KeyboardSettings> = _localSettings.asStateFlow()
 
-    val shortcutsState: StateFlow<DataUiState<List<TextShortcut>>> = repository.observeShortcuts()
+    // Bounded active-only shortcuts stream for the typing engine, Studio quick drawer, and IME mirror.
+    val activeShortcutsState: StateFlow<DataUiState<List<TextShortcut>>> = repository.observeActiveShortcuts()
         .map<List<TextShortcut>, DataUiState<List<TextShortcut>>> { list ->
             DataUiState.Success(list)
         }
@@ -174,7 +181,7 @@ class LuminaViewModel(
                 .firstOrNull()
             if (firestoreError == null && error is CancellationException) throw error
             val root = firestoreError ?: error
-            emit(DataUiState.Error(root.message ?: "Không thể tải danh sách gõ tắt."))
+            emit(DataUiState.Error(root.message ?: "Không thể tải phím tắt đang bật."))
         }
         .stateIn(
             scope = viewModelScope,
@@ -182,23 +189,128 @@ class LuminaViewModel(
             initialValue = DataUiState.Loading
         )
 
-    val themesState: StateFlow<DataUiState<List<CustomThemePreset>>> = repository.observeThemes()
-        .map<List<CustomThemePreset>, DataUiState<List<CustomThemePreset>>> { list ->
-            DataUiState.Success(list)
+    // --- Paginated & server-filtered Shortcuts for ShortcutsTab ---
+
+    private val _selectedShortcutCategory = MutableStateFlow<ShortcutCategory?>(null)
+    val selectedShortcutCategory: StateFlow<ShortcutCategory?> = _selectedShortcutCategory.asStateFlow()
+
+    private val _extraShortcutPages = MutableStateFlow<List<TextShortcut>>(emptyList())
+    private val _shortcutsFirstPageCursor = MutableStateFlow<DocumentSnapshot?>(null)
+    private val _shortcutsFirstPageHasMore = MutableStateFlow(false)
+    private val _shortcutsExtraCursor = MutableStateFlow<DocumentSnapshot?>(null)
+    private val _shortcutsExtraHasMore = MutableStateFlow<Boolean?>(null)
+
+    private val _isLoadingMoreShortcuts = MutableStateFlow(false)
+    val isLoadingMoreShortcuts: StateFlow<Boolean> = _isLoadingMoreShortcuts.asStateFlow()
+
+    val hasMoreShortcuts: StateFlow<Boolean> = combine(
+        _shortcutsFirstPageHasMore,
+        _shortcutsExtraHasMore
+    ) { firstHasMore, extraHasMore ->
+        extraHasMore ?: firstHasMore
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = false
+    )
+
+    val shortcutsState: StateFlow<DataUiState<List<TextShortcut>>> = combine(
+        _selectedShortcutCategory.flatMapLatest { category ->
+            repository.observeShortcutsFirstPage(category = category)
+                .onEach { page ->
+                    _shortcutsFirstPageCursor.value = page.lastDocument
+                    _shortcutsFirstPageHasMore.value = page.hasMore
+                }
+                .map<com.example.data.FirestorePage<TextShortcut>, DataUiState<List<TextShortcut>>> { page ->
+                    DataUiState.Success(page.items)
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val root = firestoreError ?: error
+                    emit(DataUiState.Error(root.message ?: "Không thể tải danh sách gõ tắt."))
+                }
+        },
+        _extraShortcutPages
+    ) { firstPageState, extraItems ->
+        when (firstPageState) {
+            is DataUiState.Success -> {
+                if (extraItems.isEmpty()) {
+                    firstPageState
+                } else {
+                    val seenIds = firstPageState.data.mapTo(HashSet()) { it.id }
+                    val merged = firstPageState.data + extraItems.filter { it.id !in seenIds }
+                    DataUiState.Success(merged)
+                }
+            }
+            else -> firstPageState
         }
-        .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val root = firestoreError ?: error
-            emit(DataUiState.Error(root.message ?: "Không thể tải danh sách chủ đề cá nhân."))
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = DataUiState.Loading
+    )
+
+    // --- Paginated Custom Themes for ThemesTab ---
+
+    private val _extraThemePages = MutableStateFlow<List<CustomThemePreset>>(emptyList())
+    private val _themesFirstPageCursor = MutableStateFlow<DocumentSnapshot?>(null)
+    private val _themesFirstPageHasMore = MutableStateFlow(false)
+    private val _themesExtraCursor = MutableStateFlow<DocumentSnapshot?>(null)
+    private val _themesExtraHasMore = MutableStateFlow<Boolean?>(null)
+
+    private val _isLoadingMoreThemes = MutableStateFlow(false)
+    val isLoadingMoreThemes: StateFlow<Boolean> = _isLoadingMoreThemes.asStateFlow()
+
+    val hasMoreThemes: StateFlow<Boolean> = combine(
+        _themesFirstPageHasMore,
+        _themesExtraHasMore
+    ) { firstHasMore, extraHasMore ->
+        extraHasMore ?: firstHasMore
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = false
+    )
+
+    val themesState: StateFlow<DataUiState<List<CustomThemePreset>>> = combine(
+        repository.observeThemesFirstPage()
+            .onEach { page ->
+                _themesFirstPageCursor.value = page.lastDocument
+                _themesFirstPageHasMore.value = page.hasMore
+            }
+            .map<com.example.data.FirestorePage<CustomThemePreset>, DataUiState<List<CustomThemePreset>>> { page ->
+                DataUiState.Success(page.items)
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val root = firestoreError ?: error
+                emit(DataUiState.Error(root.message ?: "Không thể tải danh sách chủ đề cá nhân."))
+            },
+        _extraThemePages
+    ) { firstPageState, extraItems ->
+        when (firstPageState) {
+            is DataUiState.Success -> {
+                if (extraItems.isEmpty()) {
+                    firstPageState
+                } else {
+                    val seenIds = firstPageState.data.mapTo(HashSet()) { it.id }
+                    val merged = firstPageState.data + extraItems.filter { it.id !in seenIds }
+                    DataUiState.Success(merged)
+                }
+            }
+            else -> firstPageState
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = DataUiState.Loading
-        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = DataUiState.Loading
+    )
 
     private val _playground = MutableStateFlow(PlaygroundState())
     val playground: StateFlow<PlaygroundState> = _playground.asStateFlow()
@@ -264,7 +376,71 @@ class LuminaViewModel(
     }
 
     private fun currentShortcuts(): List<TextShortcut> {
-        return (shortcutsState.value as? DataUiState.Success)?.data.orEmpty()
+        return (activeShortcutsState.value as? DataUiState.Success)?.data.orEmpty()
+    }
+
+    fun setShortcutCategoryFilter(category: ShortcutCategory?) {
+        if (_selectedShortcutCategory.value == category) return
+        _selectedShortcutCategory.value = category
+        _extraShortcutPages.value = emptyList()
+        _shortcutsExtraCursor.value = null
+        _shortcutsExtraHasMore.value = null
+    }
+
+    fun loadMoreShortcuts() {
+        if (_isLoadingMoreShortcuts.value || !hasMoreShortcuts.value) return
+        val cursor = _shortcutsExtraCursor.value ?: _shortcutsFirstPageCursor.value ?: return
+        val activeCategory = _selectedShortcutCategory.value
+        _isLoadingMoreShortcuts.value = true
+        viewModelScope.launch {
+            try {
+                repository.fetchNextShortcutsPage(
+                    category = activeCategory,
+                    startAfterDocument = cursor
+                ).onSuccess { page ->
+                    if (_selectedShortcutCategory.value == activeCategory) {
+                        _extraShortcutPages.update { existing ->
+                            val existingIds = existing.mapTo(HashSet()) { it.id }
+                            existing + page.items.filter { it.id !in existingIds }
+                        }
+                        if (page.lastDocument != null) {
+                            _shortcutsExtraCursor.value = page.lastDocument
+                        }
+                        _shortcutsExtraHasMore.value = page.hasMore
+                    }
+                }.onFailure { err ->
+                    _snackbarMessage.value = err.localizedMessage ?: "Không thể tải thêm phím tắt."
+                }
+            } finally {
+                _isLoadingMoreShortcuts.value = false
+            }
+        }
+    }
+
+    fun loadMoreThemes() {
+        if (_isLoadingMoreThemes.value || !hasMoreThemes.value) return
+        val cursor = _themesExtraCursor.value ?: _themesFirstPageCursor.value ?: return
+        _isLoadingMoreThemes.value = true
+        viewModelScope.launch {
+            try {
+                repository.fetchNextThemesPage(
+                    startAfterDocument = cursor
+                ).onSuccess { page ->
+                    _extraThemePages.update { existing ->
+                        val existingIds = existing.mapTo(HashSet()) { it.id }
+                        existing + page.items.filter { it.id !in existingIds }
+                    }
+                    if (page.lastDocument != null) {
+                        _themesExtraCursor.value = page.lastDocument
+                    }
+                    _themesExtraHasMore.value = page.hasMore
+                }.onFailure { err ->
+                    _snackbarMessage.value = err.localizedMessage ?: "Không thể tải thêm chủ đề."
+                }
+            } finally {
+                _isLoadingMoreThemes.value = false
+            }
+        }
     }
 
     // --- Gboard Feature Preferences (Local Only) ---
@@ -1247,7 +1423,23 @@ class LuminaViewModel(
     ) {
         viewModelScope.launch {
             repository.updateShortcut(id, trigger, expansion, category, enabled)
-                .onSuccess { _snackbarMessage.value = "Đã cập nhật phím tắt \"$trigger\"." }
+                .onSuccess {
+                    _extraShortcutPages.update { list ->
+                        list.map { item ->
+                            if (item.id == id) {
+                                item.copy(
+                                    trigger = trigger.trim(),
+                                    expansion = expansion.trim(),
+                                    category = category.name,
+                                    enabled = enabled
+                                )
+                            } else {
+                                item
+                            }
+                        }
+                    }
+                    _snackbarMessage.value = "Đã cập nhật phím tắt \"$trigger\"."
+                }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể cập nhật phím tắt." }
         }
     }
@@ -1255,6 +1447,13 @@ class LuminaViewModel(
     fun toggleShortcut(id: String, enabled: Boolean) {
         viewModelScope.launch {
             repository.toggleShortcut(id, enabled)
+                .onSuccess {
+                    _extraShortcutPages.update { list ->
+                        list.map { item ->
+                            if (item.id == id) item.copy(enabled = enabled) else item
+                        }
+                    }
+                }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể thay đổi trạng thái." }
         }
     }
@@ -1262,7 +1461,10 @@ class LuminaViewModel(
     fun deleteShortcut(id: String) {
         viewModelScope.launch {
             repository.deleteShortcut(id)
-                .onSuccess { _snackbarMessage.value = "Đã xóa phím tắt." }
+                .onSuccess {
+                    _extraShortcutPages.update { list -> list.filterNot { it.id == id } }
+                    _snackbarMessage.value = "Đã xóa phím tắt."
+                }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể xóa phím tắt." }
         }
     }
@@ -1276,17 +1478,25 @@ class LuminaViewModel(
         glassOpacity: Double,
         darkSurface: Boolean
     ) {
+        settingsSaveJob?.cancel()
+        val optimisticSettings = _localSettings.value.copy(
+            themeMode = ThemeMode.CUSTOM.name,
+            customAccentHex = accentHex,
+            glassOpacity = glassOpacity.coerceIn(0.15, 0.95)
+        )
+        _localSettings.value = optimisticSettings
         viewModelScope.launch {
-            repository.addCustomTheme(name, accentHex, tintHex, glassOpacity, darkSurface)
-                .onSuccess {
-                    updateSettings {
-                        it.copy(
-                            themeMode = ThemeMode.CUSTOM.name,
-                            customAccentHex = accentHex,
-                            glassOpacity = glassOpacity
-                        )
-                    }
-                    _snackbarMessage.value = "Đã lưu chủ đề kính lỏng \"$name\"."
+            repository.saveCustomThemeAndActivate(
+                name = name,
+                accentHex = accentHex,
+                tintHex = tintHex,
+                glassOpacity = glassOpacity,
+                darkSurface = darkSurface,
+                currentSettings = optimisticSettings
+            )
+                .onSuccess { savedSettings ->
+                    _localSettings.value = savedSettings
+                    _snackbarMessage.value = "Đã lưu & kích hoạt chủ đề kính lỏng \"$name\"."
                 }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể lưu chủ đề." }
         }
@@ -1295,7 +1505,10 @@ class LuminaViewModel(
     fun deleteCustomTheme(id: String) {
         viewModelScope.launch {
             repository.deleteCustomTheme(id)
-                .onSuccess { _snackbarMessage.value = "Đã xóa chủ đề." }
+                .onSuccess {
+                    _extraThemePages.update { list -> list.filterNot { it.id == id } }
+                    _snackbarMessage.value = "Đã xóa chủ đề."
+                }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể xóa chủ đề." }
         }
     }
