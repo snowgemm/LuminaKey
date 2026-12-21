@@ -52,12 +52,15 @@ sealed interface AiAssistUiState {
 
 data class PlaygroundState(
     val committedText: String = "",
+    val cursorPosition: Int = 0,
     val composingWord: String = "",
     val isShifted: Boolean = true,
     val isCapsLock: Boolean = false,
     val isSymbolsLayer: Boolean = false,
     val isEmojiDrawerOpen: Boolean = false,
     val isAiPanelOpen: Boolean = false,
+    val isQuickShortcutDrawerOpen: Boolean = false,
+    val isToolbarPinned: Boolean = true,
     val isSensitivePreviewMode: Boolean = false,
     val localSuggestions: List<String> = listOf("Xin chào", "Cảm ơn", "Hôm nay", "Được nhé"),
     val aiSuggestions: List<String> = emptyList(),
@@ -65,8 +68,17 @@ data class PlaygroundState(
     val matchingShortcutExpansion: String? = null,
     val isFetchingAiSuggestions: Boolean = false
 ) {
+    val safeCursor: Int
+        get() = cursorPosition.coerceIn(0, committedText.length)
+
+    val beforeCursorText: String
+        get() = committedText.substring(0, safeCursor)
+
+    val afterCursorText: String
+        get() = committedText.substring(safeCursor)
+
     val fullDisplayText: String
-        get() = committedText + composingWord
+        get() = beforeCursorText + composingWord + afterCursorText
 }
 
 data class ImeStatus(
@@ -279,7 +291,9 @@ class LuminaViewModel(
         _playground.update {
             it.copy(
                 composingWord = newComposing,
-                isShifted = nextShift
+                isShifted = nextShift,
+                isToolbarPinned = false,
+                isQuickShortcutDrawerOpen = false
             )
         }
         refreshLocalSuggestions()
@@ -305,16 +319,23 @@ class LuminaViewModel(
             }
         }
 
-        val newCommitted = state.committedText + wordToCommit + " "
-        val shouldAutoCap = newCommitted.trimEnd().endsWith(".") ||
-            newCommitted.trimEnd().endsWith("!") ||
-            newCommitted.trimEnd().endsWith("?")
+        val insertChunk = "$wordToCommit "
+        val before = state.beforeCursorText
+        val after = state.afterCursorText
+        val newCommitted = before + insertChunk + after
+        val newCursor = before.length + insertChunk.length
+        val trimmedBefore = (before + insertChunk).trimEnd()
+        val shouldAutoCap = trimmedBefore.endsWith(".") ||
+            trimmedBefore.endsWith("!") ||
+            trimmedBefore.endsWith("?")
 
         _playground.update {
             it.copy(
                 committedText = newCommitted,
+                cursorPosition = newCursor,
                 composingWord = "",
-                isShifted = it.isCapsLock || shouldAutoCap
+                isShifted = it.isCapsLock || shouldAutoCap,
+                isToolbarPinned = false
             )
         }
         refreshLocalSuggestions()
@@ -323,10 +344,14 @@ class LuminaViewModel(
 
     fun onEnterPressed() {
         val state = _playground.value
-        val newCommitted = state.committedText + state.composingWord + "\n"
+        val insertChunk = "${state.composingWord}\n"
+        val before = state.beforeCursorText
+        val after = state.afterCursorText
+        val newCommitted = before + insertChunk + after
         _playground.update {
             it.copy(
                 committedText = newCommitted,
+                cursorPosition = before.length + insertChunk.length,
                 composingWord = "",
                 isShifted = true
             )
@@ -338,12 +363,15 @@ class LuminaViewModel(
         val state = _playground.value
         if (state.composingWord.isNotEmpty()) {
             _playground.update { it.copy(composingWord = it.composingWord.dropLast(1)) }
-        } else if (state.committedText.isNotEmpty()) {
-            val updated = state.committedText.dropLast(1)
+        } else if (state.safeCursor > 0) {
+            val before = state.beforeCursorText.dropLast(1)
+            val after = state.afterCursorText
+            val updated = before + after
             _playground.update {
                 it.copy(
                     committedText = updated,
-                    isShifted = updated.isEmpty() || it.isCapsLock
+                    cursorPosition = before.length,
+                    isShifted = before.isEmpty() || it.isCapsLock
                 )
             }
         }
@@ -352,13 +380,37 @@ class LuminaViewModel(
 
     fun onPunctuationPressed(symbol: String) {
         val state = _playground.value
-        val newCommitted = state.committedText + state.composingWord + symbol
+        val insertChunk = state.composingWord + symbol
+        val before = state.beforeCursorText
+        val after = state.afterCursorText
+        val newCommitted = before + insertChunk + after
         val autoCap = symbol == "." || symbol == "!" || symbol == "?"
         _playground.update {
             it.copy(
                 committedText = newCommitted,
+                cursorPosition = before.length + insertChunk.length,
                 composingWord = "",
-                isShifted = it.isCapsLock || autoCap
+                isShifted = it.isCapsLock || autoCap,
+                isToolbarPinned = false
+            )
+        }
+        refreshLocalSuggestions()
+    }
+
+    fun moveCursor(delta: Int) {
+        if (delta == 0) return
+        _playground.update { state ->
+            val mergedCommitted = if (state.composingWord.isNotEmpty()) {
+                state.beforeCursorText + state.composingWord + state.afterCursorText
+            } else {
+                state.committedText
+            }
+            val baseCursor = state.safeCursor + state.composingWord.length
+            val nextCursor = (baseCursor + delta).coerceIn(0, mergedCommitted.length)
+            state.copy(
+                committedText = mergedCommitted,
+                cursorPosition = nextCursor,
+                composingWord = ""
             )
         }
         refreshLocalSuggestions()
@@ -374,11 +426,27 @@ class LuminaViewModel(
         }
     }
 
+    fun toggleToolbarPinned() {
+        _playground.update { state ->
+            if (state.isEmojiDrawerOpen || state.isAiPanelOpen || state.isQuickShortcutDrawerOpen) {
+                state.copy(
+                    isEmojiDrawerOpen = false,
+                    isAiPanelOpen = false,
+                    isQuickShortcutDrawerOpen = false,
+                    isToolbarPinned = true
+                )
+            } else {
+                state.copy(isToolbarPinned = !state.isToolbarPinned)
+            }
+        }
+    }
+
     fun toggleSymbolsLayer() {
         _playground.update {
             it.copy(
                 isSymbolsLayer = !it.isSymbolsLayer,
-                isEmojiDrawerOpen = false
+                isEmojiDrawerOpen = false,
+                isQuickShortcutDrawerOpen = false
             )
         }
     }
@@ -387,7 +455,8 @@ class LuminaViewModel(
         _playground.update {
             it.copy(
                 isEmojiDrawerOpen = !it.isEmojiDrawerOpen,
-                isAiPanelOpen = false
+                isAiPanelOpen = false,
+                isQuickShortcutDrawerOpen = false
             )
         }
     }
@@ -396,9 +465,38 @@ class LuminaViewModel(
         _playground.update {
             it.copy(
                 isAiPanelOpen = !it.isAiPanelOpen,
-                isEmojiDrawerOpen = false
+                isEmojiDrawerOpen = false,
+                isQuickShortcutDrawerOpen = false
             )
         }
+    }
+
+    fun toggleQuickShortcutDrawer() {
+        _playground.update {
+            it.copy(
+                isQuickShortcutDrawerOpen = !it.isQuickShortcutDrawerOpen,
+                isEmojiDrawerOpen = false,
+                isAiPanelOpen = false
+            )
+        }
+    }
+
+    fun onQuickShortcutInsert(expansion: String) {
+        val state = _playground.value
+        val before = state.beforeCursorText + state.composingWord
+        val separator = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
+        val insertChunk = "$separator$expansion "
+        val newCommitted = before + insertChunk + state.afterCursorText
+        _playground.update {
+            it.copy(
+                committedText = newCommitted,
+                cursorPosition = before.length + insertChunk.length,
+                composingWord = "",
+                isQuickShortcutDrawerOpen = false,
+                isToolbarPinned = false
+            )
+        }
+        refreshLocalSuggestions()
     }
 
     fun toggleSensitivePreviewMode() {
@@ -412,6 +510,7 @@ class LuminaViewModel(
             state.copy(
                 isSensitivePreviewMode = nextSensitive,
                 isAiPanelOpen = if (nextSensitive) false else state.isAiPanelOpen,
+                isQuickShortcutDrawerOpen = if (nextSensitive) false else state.isQuickShortcutDrawerOpen,
                 aiSuggestions = if (nextSensitive) emptyList() else state.aiSuggestions,
                 isFetchingAiSuggestions = false
             )
@@ -421,10 +520,13 @@ class LuminaViewModel(
 
     fun onEmojiSelected(emoji: String) {
         val state = _playground.value
-        val newCommitted = state.committedText + state.composingWord + emoji
+        val insertChunk = state.composingWord + emoji
+        val before = state.beforeCursorText
+        val after = state.afterCursorText
         _playground.update {
             it.copy(
-                committedText = newCommitted,
+                committedText = before + insertChunk + after,
+                cursorPosition = before.length + insertChunk.length,
                 composingWord = ""
             )
         }
@@ -437,21 +539,21 @@ class LuminaViewModel(
 
     fun onSuggestionPicked(suggestion: String) {
         val state = _playground.value
-        val nextText = if (state.composingWord.isNotEmpty()) {
-            state.committedText + suggestion + " "
+        val before = state.beforeCursorText
+        val after = state.afterCursorText
+        val insertChunk = if (state.composingWord.isNotEmpty()) {
+            "$suggestion "
         } else {
-            val separator = if (state.committedText.isEmpty() || state.committedText.endsWith(" ") || state.committedText.endsWith("\n")) {
-                ""
-            } else {
-                " "
-            }
-            state.committedText + separator + suggestion + " "
+            val separator = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
+            "$separator$suggestion "
         }
         _playground.update {
             it.copy(
-                committedText = nextText,
+                committedText = before + insertChunk + after,
+                cursorPosition = before.length + insertChunk.length,
                 composingWord = "",
-                spellFixSuggestion = null
+                spellFixSuggestion = null,
+                isToolbarPinned = false
             )
         }
         refreshLocalSuggestions()
@@ -462,8 +564,10 @@ class LuminaViewModel(
         _playground.update {
             it.copy(
                 committedText = "",
+                cursorPosition = 0,
                 composingWord = "",
                 isShifted = true,
+                isToolbarPinned = true,
                 aiSuggestions = emptyList(),
                 spellFixSuggestion = null,
                 matchingShortcutExpansion = null
@@ -474,11 +578,14 @@ class LuminaViewModel(
     }
 
     fun loadSampleVietnameseText() {
+        val sample = "Chao ban, hnay minh muon test ban phim tieng Viet LuminaKey ko bi loi chinh ta va viet lai that lich su."
         _playground.update {
             it.copy(
-                committedText = "Chao ban, hnay minh muon test ban phim tieng Viet LuminaKey ko bi loi chinh ta va viet lai that lich su.",
+                committedText = sample,
+                cursorPosition = sample.length,
                 composingWord = "",
-                isShifted = false
+                isShifted = false,
+                isToolbarPinned = false
             )
         }
         refreshLocalSuggestions()
@@ -501,7 +608,7 @@ class LuminaViewModel(
         val lang = LanguageMode.fromRaw(settings.languageMode)
         val shortcutMatch = VietnameseInputEngine.findMatchingShortcut(state.composingWord, shortcuts)
         val localList = VietnameseInputEngine.getLocalSuggestions(
-            fullText = state.committedText,
+            fullText = state.beforeCursorText,
             composingWord = state.composingWord,
             shortcuts = shortcuts,
             languageMode = lang,
@@ -627,6 +734,7 @@ class LuminaViewModel(
         _playground.update {
             it.copy(
                 committedText = textToApply,
+                cursorPosition = textToApply.length,
                 composingWord = "",
                 isShifted = false
             )

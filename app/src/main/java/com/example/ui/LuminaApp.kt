@@ -12,13 +12,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Shortcut
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Shortcut
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -53,9 +49,7 @@ enum class LuminaTab(
     val testTag: String
 ) {
     STUDIO("Gõ thử", Icons.Rounded.Keyboard, Icons.Outlined.Keyboard, "nav_studio"),
-    SHORTCUTS("Gõ tắt", Icons.Rounded.Shortcut, Icons.Outlined.Shortcut, "nav_shortcuts"),
-    THEMES("Giao diện", Icons.Rounded.Palette, Icons.Outlined.Palette, "nav_themes"),
-    SETTINGS("Bảo mật", Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_settings")
+    SETTINGS("Cài đặt", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 }
 
 @Composable
@@ -68,7 +62,6 @@ fun LuminaAppShell(
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val glass = LocalLiquidGlass.current
 
-    // Return to primary Studio tab on system back when viewing secondary tabs
     BackHandler(enabled = activeTab != LuminaTab.STUDIO) {
         activeTab = LuminaTab.STUDIO
     }
@@ -119,6 +112,7 @@ fun LuminaAppShell(
                         LuminaTabContent(
                             tab = activeTab,
                             viewModel = viewModel,
+                            onOpenSettings = { activeTab = LuminaTab.SETTINGS },
                             onSignedOut = onSignedOut,
                             modifier = Modifier.padding(innerPadding)
                         )
@@ -161,6 +155,7 @@ fun LuminaAppShell(
                         LuminaTabContent(
                             tab = activeTab,
                             viewModel = viewModel,
+                            onOpenSettings = { activeTab = LuminaTab.SETTINGS },
                             onSignedOut = onSignedOut
                         )
                     }
@@ -174,13 +169,16 @@ fun LuminaAppShell(
 private fun LuminaTabContent(
     tab: LuminaTab,
     viewModel: LuminaViewModel,
+    onOpenSettings: () -> Unit,
     onSignedOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (tab) {
-        LuminaTab.STUDIO -> StudioTab(viewModel = viewModel, modifier = modifier)
-        LuminaTab.SHORTCUTS -> ShortcutsTab(viewModel = viewModel, modifier = modifier)
-        LuminaTab.THEMES -> ThemesTab(viewModel = viewModel, modifier = modifier)
+        LuminaTab.STUDIO -> StudioTab(
+            viewModel = viewModel,
+            onOpenSettings = onOpenSettings,
+            modifier = modifier
+        )
         LuminaTab.SETTINGS -> SettingsTab(
             viewModel = viewModel,
             onSignedOut = onSignedOut,

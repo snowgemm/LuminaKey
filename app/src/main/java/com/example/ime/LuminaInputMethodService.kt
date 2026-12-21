@@ -69,6 +69,8 @@ class LuminaInputMethodService :
     private var isCapsLock by mutableStateOf(false)
     private var isSymbolsLayer by mutableStateOf(false)
     private var isEmojiDrawerOpen by mutableStateOf(false)
+    private var isQuickShortcutDrawerOpen by mutableStateOf(false)
+    private var isToolbarPinned by mutableStateOf(true)
     private var isSensitiveField by mutableStateOf(false)
     private var localSuggestions by mutableStateOf<List<String>>(emptyList())
     private var spellFix by mutableStateOf<String?>(null)
@@ -100,6 +102,8 @@ class LuminaInputMethodService :
                             isSymbolsLayer = isSymbolsLayer,
                             isEmojiDrawerOpen = isEmojiDrawerOpen,
                             isAiPanelOpen = false,
+                            isQuickShortcutDrawerOpen = isQuickShortcutDrawerOpen,
+                            isToolbarPinned = isToolbarPinned,
                             isSensitiveField = isSensitiveField,
                             suggestions = localSuggestions,
                             aiSuggestions = emptyList(),
@@ -108,21 +112,38 @@ class LuminaInputMethodService :
                             isFetchingAiSuggestions = false,
                             aiAssistState = AiAssistUiState.Idle,
                             recentEmojis = recentEmojis,
+                            shortcuts = shortcuts,
                             showAiControls = false,
                             onCharKey = ::handleCharKey,
                             onPunctuationKey = ::handlePunctuation,
                             onBackspace = ::handleBackspace,
                             onSpace = ::handleSpace,
+                            onCursorMove = ::handleCursorMove,
                             onEnter = ::handleEnter,
                             onShift = ::handleShift,
+                            onToggleToolbar = {
+                                if (isEmojiDrawerOpen || isQuickShortcutDrawerOpen) {
+                                    isEmojiDrawerOpen = false
+                                    isQuickShortcutDrawerOpen = false
+                                    isToolbarPinned = true
+                                } else {
+                                    isToolbarPinned = !isToolbarPinned
+                                }
+                            },
                             onToggleSymbols = {
                                 isSymbolsLayer = !isSymbolsLayer
                                 isEmojiDrawerOpen = false
+                                isQuickShortcutDrawerOpen = false
                             },
                             onToggleEmoji = {
                                 isEmojiDrawerOpen = !isEmojiDrawerOpen
+                                isQuickShortcutDrawerOpen = false
                             },
                             onToggleAiPanel = {},
+                            onToggleQuickShortcuts = {
+                                isQuickShortcutDrawerOpen = !isQuickShortcutDrawerOpen
+                                isEmojiDrawerOpen = false
+                            },
                             onToggleInputMethod = {
                                 val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) {
                                     InputMethodMode.VNI
@@ -152,7 +173,8 @@ class LuminaInputMethodService :
                                 refreshSuggestions()
                             },
                             onSuggestionClick = ::handleSuggestionPicked,
-                            onEmojiClick = ::handleEmojiSelected
+                            onEmojiClick = ::handleEmojiSelected,
+                            onQuickShortcutInsert = ::handleQuickShortcutInsert
                         )
                     }
                 }
@@ -175,6 +197,8 @@ class LuminaInputMethodService :
         reloadLocalConfig()
         composingWord = ""
         isEmojiDrawerOpen = false
+        isQuickShortcutDrawerOpen = false
+        isToolbarPinned = true
         isSymbolsLayer = false
         isSensitiveField = detectSensitiveInput(editorInfo)
         isShifted = !isSensitiveField
@@ -234,6 +258,28 @@ class LuminaInputMethodService :
         )
         ic.setComposingText(composingWord, 1)
         if (!isCapsLock) isShifted = false
+        isToolbarPinned = false
+        refreshSuggestions()
+    }
+
+    private fun handleCursorMove(delta: Int) {
+        if (delta == 0) return
+        val ic = currentInputConnection ?: return
+        commitComposingRaw()
+        val keyCode = if (delta > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        repeat(kotlin.math.abs(delta)) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        }
+        refreshSuggestions()
+    }
+
+    private fun handleQuickShortcutInsert(expansion: String) {
+        val ic = currentInputConnection ?: return
+        commitComposingRaw()
+        ic.commitText("$expansion ", 1)
+        isQuickShortcutDrawerOpen = false
+        isToolbarPinned = false
         refreshSuggestions()
     }
 

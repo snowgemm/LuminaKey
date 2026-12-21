@@ -64,11 +64,13 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassPill
 import com.example.ui.theme.ShieldEmerald
+import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
 
 @Composable
 fun StudioTab(
     viewModel: LuminaViewModel,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -78,7 +80,10 @@ fun StudioTab(
     val playground by viewModel.playground.collectAsStateWithLifecycle()
     val aiAssistState by viewModel.aiAssistState.collectAsStateWithLifecycle()
     val recentEmojis by viewModel.recentEmojis.collectAsStateWithLifecycle()
+    val shortcutsState by viewModel.shortcutsState.collectAsStateWithLifecycle()
     val imeStatus by viewModel.imeStatus.collectAsStateWithLifecycle()
+
+    val shortcutList = (shortcutsState as? DataUiState.Success)?.data.orEmpty()
 
     DisposableEffect(lifecycleOwner, context) {
         viewModel.refreshImeStatus(context)
@@ -104,37 +109,39 @@ fun StudioTab(
                 .fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Scrollable Area: IME Setup Card + Live Liquid Glass Editor
+            // Top Scrollable Area: Compact Header + Optional IME Banner + Live Editor with Movable Cursor
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "LuminaKey Studio",
+                            text = "LuminaKey",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Gõ thử trực tiếp • ${inputMode.label} • ${langMode.displayLabel}",
+                            text = "Bố cục Gboard • ${inputMode.label} • ${langMode.displayLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         if (settings.ecoBatteryMode) {
                             LiquidGlassPill(selected = true) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -142,7 +149,7 @@ fun StudioTab(
                                         imageVector = Icons.Rounded.BatterySaver,
                                         contentDescription = "Tiết kiệm pin",
                                         tint = EcoAmber,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
                                     Text(
                                         text = "Eco",
@@ -154,7 +161,7 @@ fun StudioTab(
                         }
                         LiquidGlassPill(selected = imeStatus.isSelectedDefault) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -166,7 +173,7 @@ fun StudioTab(
                                     },
                                     contentDescription = "Trạng thái bàn phím hệ thống",
                                     tint = if (imeStatus.isSelectedDefault) ShieldEmerald else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = if (imeStatus.isSelectedDefault) "IME Bật" else "IME",
@@ -175,21 +182,32 @@ fun StudioTab(
                                 )
                             }
                         }
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("studio_open_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Mở cài đặt bàn phím",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 
-                // System Keyboard Activation Banner (shown whenever not yet selected as default IME)
+                // Compact System Keyboard Activation Banner
                 if (!imeStatus.isSelectedDefault) {
                     LiquidGlassCard(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "Kích hoạt LuminaKey cho toàn hệ thống Android",
+                                text = "Kích hoạt bàn phím hệ thống LuminaKey",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -206,7 +224,7 @@ fun StudioTab(
                                         )
                                     },
                                     shape = RoundedCornerShape(14.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("ime_enable_settings_button")
@@ -214,11 +232,11 @@ fun StudioTab(
                                     Icon(
                                         imageVector = Icons.Rounded.Settings,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (imeStatus.isEnabledInSystem) "1. Đã bật ✓" else "1. Bật bàn phím",
+                                        text = if (imeStatus.isEnabledInSystem) "1. Đã bật ✓" else "1. Bật IME",
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }
@@ -228,7 +246,7 @@ fun StudioTab(
                                         imm?.showInputMethodPicker()
                                     },
                                     shape = RoundedCornerShape(14.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -240,7 +258,7 @@ fun StudioTab(
                                     Icon(
                                         imageVector = Icons.Rounded.SwapHoriz,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -253,20 +271,20 @@ fun StudioTab(
                     }
                 }
 
-                // Live Interactive Liquid Glass Editor Card
+                // Live Interactive Editor Card with Movable Cursor Support
                 LiquidGlassCard(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(22.dp),
                     elevated = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 148.dp)
+                        .heightIn(min = 140.dp)
                         .testTag("live_editor_card")
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -281,7 +299,7 @@ fun StudioTab(
                                     imageVector = if (playground.isSensitivePreviewMode) {
                                         Icons.Rounded.Lock
                                     } else {
-                                        Icons.Rounded.AutoAwesome
+                                        Icons.Rounded.Keyboard
                                     },
                                     contentDescription = null,
                                     tint = if (playground.isSensitivePreviewMode) ShieldEmerald else MaterialTheme.colorScheme.primary,
@@ -289,7 +307,7 @@ fun StudioTab(
                                 )
                                 Text(
                                     text = if (playground.isSensitivePreviewMode) {
-                                        "Ô Mật Khẩu Mô Phỏng (Bảo mật)"
+                                        "Ô Mật Khẩu (Bảo mật)"
                                     } else {
                                         "Khung gõ thử trực tiếp"
                                     },
@@ -325,7 +343,7 @@ fun StudioTab(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = "Ô mật khẩu",
+                                            text = "Mật khẩu",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (playground.isSensitivePreviewMode) ShieldEmerald else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -358,11 +376,11 @@ fun StudioTab(
                             }
                         }
 
-                        // Composing & Committed Text Display
+                        // Composing & Committed Text with Live Cursor at cursorPosition
                         val displayAnnotated = buildAnnotatedString {
                             if (playground.fullDisplayText.isEmpty()) {
                                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                                    append("Thử gõ Telex (vd: tiengs Vieetj, dc + Space) hoặc VNI (vd: tie6ng1 Vie6t5), rồi chạm AI Viết...")
+                                    append("Gõ thử Telex/VNI, giữ phím chữ để nhập số nhanh hoặc trượt ngang phím Cách để di chuyển con trỏ...")
                                 }
                             } else if (playground.isSensitivePreviewMode) {
                                 withStyle(
@@ -372,11 +390,23 @@ fun StudioTab(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 ) {
-                                    append("•".repeat(playground.fullDisplayText.length))
+                                    append("•".repeat(playground.beforeCursorText.length + playground.composingWord.length))
+                                }
+                                withStyle(SpanStyle(color = ShieldEmerald, fontWeight = FontWeight.Bold)) {
+                                    append("│")
+                                }
+                                withStyle(
+                                    SpanStyle(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                ) {
+                                    append("•".repeat(playground.afterCursorText.length))
                                 }
                             } else {
                                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
-                                    append(playground.committedText)
+                                    append(playground.beforeCursorText)
                                 }
                                 if (playground.composingWord.isNotEmpty()) {
                                     withStyle(
@@ -392,6 +422,9 @@ fun StudioTab(
                                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
                                     append("│")
                                 }
+                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
+                                    append(playground.afterCursorText)
+                                }
                             }
                         }
 
@@ -400,7 +433,7 @@ fun StudioTab(
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 64.dp)
+                                .heightIn(min = 60.dp)
                                 .testTag("live_editor_text")
                         )
 
@@ -419,11 +452,7 @@ fun StudioTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = if (inputMode == InputMethodMode.TELEX) {
-                                    "Telex: s f r x j · aa ee oo w dd"
-                                } else {
-                                    "VNI: 1 2 3 4 5 · 6 7 8 9"
-                                },
+                                text = "Giữ phím nhập số · Trượt Space dời con trỏ",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -434,7 +463,7 @@ fun StudioTab(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Docked Tactile Liquid Glass Keyboard
+            // Docked Gboard-Style Liquid Glass Keyboard
             LiquidGlassKeyboard(
                 settings = settings,
                 isShifted = playground.isShifted,
@@ -442,6 +471,8 @@ fun StudioTab(
                 isSymbolsLayer = playground.isSymbolsLayer,
                 isEmojiDrawerOpen = playground.isEmojiDrawerOpen,
                 isAiPanelOpen = playground.isAiPanelOpen,
+                isQuickShortcutDrawerOpen = playground.isQuickShortcutDrawerOpen,
+                isToolbarPinned = playground.isToolbarPinned,
                 isSensitiveField = playground.isSensitivePreviewMode,
                 suggestions = playground.localSuggestions,
                 aiSuggestions = playground.aiSuggestions,
@@ -450,22 +481,27 @@ fun StudioTab(
                 isFetchingAiSuggestions = playground.isFetchingAiSuggestions,
                 aiAssistState = aiAssistState,
                 recentEmojis = recentEmojis,
+                shortcuts = shortcutList,
                 showAiControls = true,
                 onCharKey = viewModel::onKeyCharacter,
                 onPunctuationKey = viewModel::onPunctuationPressed,
                 onBackspace = viewModel::onBackspacePressed,
                 onSpace = viewModel::onSpacePressed,
+                onCursorMove = viewModel::moveCursor,
                 onEnter = viewModel::onEnterPressed,
                 onShift = viewModel::onShiftPressed,
+                onToggleToolbar = viewModel::toggleToolbarPinned,
                 onToggleSymbols = viewModel::toggleSymbolsLayer,
                 onToggleEmoji = viewModel::toggleEmojiDrawer,
                 onToggleAiPanel = viewModel::toggleAiPanel,
+                onToggleQuickShortcuts = viewModel::toggleQuickShortcutDrawer,
                 onToggleInputMethod = viewModel::toggleInputMethod,
                 onCycleLanguage = viewModel::cycleLanguageMode,
                 onSetOneHanded = viewModel::setOneHandedMode,
                 onToggleIncognito = viewModel::toggleIncognitoMode,
                 onSuggestionClick = viewModel::onSuggestionPicked,
                 onEmojiClick = viewModel::onEmojiSelected,
+                onQuickShortcutInsert = viewModel::onQuickShortcutInsert,
                 onRunAiAction = viewModel::runDeepAiAssist,
                 onApplyAiResult = viewModel::applyAiAssistResult,
                 onDismissAiResult = viewModel::dismissAiAssistResult,
