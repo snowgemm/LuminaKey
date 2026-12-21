@@ -16,6 +16,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
 import android.text.InputType
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -180,6 +181,8 @@ class LuminaInputMethodService :
     private var isToolbarPinned by mutableStateOf(true)
     private var isSensitiveField by mutableStateOf(false)
     private var isSelectionActive by mutableStateOf(false)
+    private var currentSelStart: Int = -1
+    private var currentSelEnd: Int = -1
 
     // Suggestions, inline math, emoji prediction, undo/redo, smart punctuation, double-space
     private var localSuggestions by mutableStateOf<List<String>>(emptyList())
@@ -617,6 +620,11 @@ class LuminaInputMethodService :
         isToolbarPinned = true
         isSymbolsLayer = false
         isSelectionActive = false
+        currentSelStart = editorInfo?.initialSelStart ?: -1
+        currentSelEnd = editorInfo?.initialSelEnd ?: -1
+        if (currentSelStart >= 0 && currentSelEnd >= 0 && currentSelStart != currentSelEnd) {
+            isSelectionActive = true
+        }
         lastDeletedWordUndo = null
         lastAutoCorrectionPair = null
         lastAutoSpaceInserted = false
@@ -648,11 +656,23 @@ class LuminaInputMethodService :
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        currentSelStart = newSelStart
+        currentSelEnd = newSelEnd
         isSelectionActive = newSelStart != newSelEnd
-        // If user manually moved cursor outside our composing span, reset composing cleanly
-        if (composingWord.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
-            if (candidatesStart == -1 && candidatesEnd == -1) {
+
+        // If user selected text or moved cursor outside our composing span, reset composing cleanly so Backspace never desyncs!
+        if (composingWord.isNotEmpty()) {
+            val cursorLeftSpan = candidatesStart >= 0 && (newSelStart < candidatesStart || newSelEnd > candidatesEnd)
+            val noActiveSpan = candidatesStart == -1 && candidatesEnd == -1
+            if (isSelectionActive || cursorLeftSpan) {
                 resetAllComposingStates()
+            } else if (noActiveSpan) {
+                val tail = runCatching {
+                    currentInputConnection?.getTextBeforeCursor(composingWord.length, 0)?.toString()
+                }.getOrNull()
+                if (tail != composingWord) {
+                    resetAllComposingStates()
+                }
             }
         }
         if (composingWord.isEmpty() && !isSelectionActive) {
@@ -1042,12 +1062,14 @@ class LuminaInputMethodService :
     }
 
     /**
-     * CRITICAL GBOARD BACKSPACE FIX:
-     * 1. If text is selected (e.g. after Select All or drag selection) -> DELETE ENTIRE SELECTION IN 1 TAP!
-     * 2. If composing -> engine-accurate backspace (Vietnamese/Hangul Jamo-by-Jamo/Japanese/Pinyin).
-     * 3. If just auto-corrected -> 1-tap Undo Auto-Correct back to raw typed word!
-     * 4. Otherwise -> delete 1 full Unicode grapheme cluster (full Emoji/Flag/Skin-tone in 1 tap!).
-     * 5. On single tap (not rapid repeat), re-attach previous Vietnamese word with accurate English protection.
+     * ROCK-SOLID GBOARD BACKSPACE PIPELINE:
+     * 1. Active selection (via getSelectedText OR onUpdateSelection span) -> finishComposingText + KEYCODE_DEL
+     *    deletes the ENTIRE selection in 1 tap across EVERY Android EditText, WebView, Chrome, Zalo, Compose field!
+     * 2. Active composing word -> atomic batch edit with engine-accurate backspace (Vietnamese/Hangul/JA/ZH),
+     *    explicitly clearing composing span when empty (zero phantom underline / zero duplication!).
+     * 3. Just auto-corrected (single tap) -> 1-tap Undo Auto-Correct back to raw typed word.
+     * 4. Multi-code-unit grapheme cluster (😂, 👍🏻, 🇻🇳, 👨‍👩‍👧‍👦) -> atomic deleteSurroundingText(graphemeLen, 0).
+     * 5. Single character OR editors where getTextBeforeCursor returns null/empty -> universal KEYCODE_DEL!
      */
     private fun handleBackspace(isRepeat: Boolean = false) {
         if (panelMode == KeyboardPanelMode.TRANSLATE) {
@@ -1063,20 +1085,39 @@ class LuminaInputMethodService :
 
         val ic = currentInputConnection ?: return
 
-        // 1. Check active selection FIRST (fixes Select-All deleting 1 char at a time!)
-        val selected = ic.getSelectedText(0)?.toString()
-        if (!selected.isNullOrEmpty()) {
-            pushUndo(selected)
-            lastDeletedWordUndo = selected.take(64)
+        // 1. Check active selection FIRST (both getSelectedText AND tracked selection range for WebView/Chrome/Compose!)
+        val selected = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull()
+        val hasTrackedSelection = isSelectionActive ||
+            (currentSelStart >= 0 && currentSelEnd >= 0 && currentSelStart != currentSelEnd)
+        if (!selected.isNullOrEmpty() || hasTrackedSelection) {
+            if (!selected.isNullOrEmpty()) {
+                pushUndo(selected)
+                lastDeletedWordUndo = selected.take(64)
+            }
             resetAllComposingStates()
-            ic.commitText("", 1)
+            lastAutoCorrectionPair = null
+            lastAutoSpaceInserted = false
+            ic.finishComposingText()
+            if (!selected.isNullOrEmpty()) {
+                val replaced = ic.commitText("", 1)
+                if (!replaced) {
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                }
+            } else {
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            }
             isSelectionActive = false
+            if (currentSelStart >= 0 && currentSelEnd >= 0) {
+                val collapsed = minOf(currentSelStart, currentSelEnd)
+                currentSelStart = collapsed
+                currentSelEnd = collapsed
+            }
             updateAutoCapitalization()
-            refreshSuggestions()
+            if (!isRepeat) refreshSuggestions()
             return
         }
 
-        // 2. Active composing word backspace
+        // 2. Active composing word backspace (batched, zero desync!)
         if (composingWord.isNotEmpty()) {
             when (activeLanguage) {
                 KeyboardLanguage.VI -> {
@@ -1096,12 +1137,15 @@ class LuminaInputMethodService :
                     composingWord = composingWord.dropLast(1)
                 }
             }
+            ic.beginBatchEdit()
             if (composingWord.isEmpty()) {
-                ic.commitText("", 1)
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
             } else {
                 ic.setComposingText(composingWord, 1)
             }
-            refreshSuggestions()
+            ic.endBatchEdit()
+            if (!isRepeat) refreshSuggestions()
             return
         }
 
@@ -1110,44 +1154,35 @@ class LuminaInputMethodService :
         if (!isRepeat && autoFix != null && featurePrefs.undoAutoCorrectOnBackspace) {
             val (rawTyped, correctedOut) = autoFix
             val expectedSuffix = "$correctedOut "
-            val before = ic.getTextBeforeCursor(expectedSuffix.length + 2, 0)?.toString().orEmpty()
+            val before = runCatching { ic.getTextBeforeCursor(expectedSuffix.length + 2, 0)?.toString() }.getOrNull().orEmpty()
             if (before.endsWith(expectedSuffix)) {
                 lastAutoCorrectionPair = null
+                ic.beginBatchEdit()
                 ic.deleteSurroundingText(expectedSuffix.length, 0)
                 ic.commitText("$rawTyped ", 1)
+                ic.endBatchEdit()
                 refreshSuggestions()
                 return
             }
             lastAutoCorrectionPair = null
         }
 
-        // 4. Grapheme-cluster-safe deletion (deletes 😂, 👍🏻, 🇻🇳, 👨‍👩‍👧‍👦 in 1 tap!)
-        val before = ic.getTextBeforeCursor(16, 0)?.toString().orEmpty()
-        if (before.isEmpty()) return
-        val graphemeLen = lastGraphemeClusterLength(before)
-        val deletedChunk = before.takeLast(graphemeLen)
-        ic.deleteSurroundingText(graphemeLen, 0)
+        // 4. Synchronous grapheme-cluster-safe deletion with official sendDownUpKeyEvents(KEYCODE_DEL) fallback!
+        // Works across standard EditText, Compose TextField, Chrome, WebView, password fields, and Emoji clusters.
         lastAutoSpaceInserted = false
-
-        // 5. Re-attach previous Vietnamese word into composingWord ONLY on single tap (zero flicker on hold-repeat!)
-        if (!isRepeat && activeLanguage == KeyboardLanguage.VI && !isSensitiveField && deletedChunk.none { it.isWhitespace() }) {
-            val afterDel = ic.getTextBeforeCursor(28, 0)?.toString().orEmpty()
-            val prevWord = afterDel.takeLastWhile { it.isLetter() }
-            if (prevWord.isNotEmpty() && prevWord.length <= 12) {
-                ic.deleteSurroundingText(prevWord.length, 0)
-                val looksEnglish = !VietnameseInputEngine.isValidVietnameseSyllable(prevWord)
-                viState = VietnameseCompositionState(
-                    rawKeys = prevWord,
-                    displayText = prevWord,
-                    autoRestored = looksEnglish
-                )
-                composingWord = prevWord
-                ic.setComposingText(composingWord, 1)
+        val before = runCatching { ic.getTextBeforeCursor(16, 0)?.toString() }.getOrNull()
+        if (before.isNullOrEmpty()) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        } else {
+            val graphemeLen = lastGraphemeClusterLength(before)
+            val deleted = ic.deleteSurroundingText(graphemeLen, 0)
+            if (!deleted) {
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             }
         }
 
-        updateAutoCapitalization()
         if (!isRepeat) {
+            updateAutoCapitalization()
             refreshSuggestions()
         }
     }
@@ -1171,34 +1206,43 @@ class LuminaInputMethodService :
         if (wordCount <= 0) return
 
         val removed = StringBuilder()
-        if (composingWord.isNotEmpty()) {
-            removed.append(composingWord)
-            resetAllComposingStates()
-            ic.commitText("", 1)
-            if (wordCount == 1) {
-                val txt = removed.toString()
-                pushUndo(txt)
-                lastDeletedWordUndo = txt
-                refreshSuggestions()
-                return
+        var remaining = wordCount
+
+        ic.beginBatchEdit()
+        try {
+            if (composingWord.isNotEmpty()) {
+                removed.append(composingWord)
+                resetAllComposingStates()
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
+                remaining--
             }
+
+            if (remaining > 0) {
+                val before = runCatching { ic.getTextBeforeCursor(160, 0)?.toString() }.getOrNull().orEmpty()
+                if (before.isNotEmpty()) {
+                    var idx = before.length
+                    while (remaining > 0 && idx > 0) {
+                        while (idx > 0 && before[idx - 1].isWhitespace()) idx--
+                        while (idx > 0 && !before[idx - 1].isWhitespace()) idx--
+                        remaining--
+                    }
+                    val deleteLen = before.length - idx
+                    if (deleteLen > 0) {
+                        val deletedText = before.substring(idx)
+                        ic.deleteSurroundingText(deleteLen, 0)
+                        removed.insert(0, deletedText)
+                    }
+                }
+            }
+        } finally {
+            ic.endBatchEdit()
         }
 
-        val before = ic.getTextBeforeCursor(160, 0)?.toString().orEmpty()
-        if (before.isEmpty()) return
-        var idx = before.length
-        var remaining = wordCount
-        while (remaining > 0 && idx > 0) {
-            while (idx > 0 && before[idx - 1].isWhitespace()) idx--
-            while (idx > 0 && !before[idx - 1].isWhitespace()) idx--
-            remaining--
-        }
-        val deleteLen = before.length - idx
-        if (deleteLen > 0) {
-            val deletedText = before.substring(idx)
-            ic.deleteSurroundingText(deleteLen, 0)
-            pushUndo(deletedText)
-            lastDeletedWordUndo = deletedText.take(64)
+        val totalDeleted = removed.toString()
+        if (totalDeleted.isNotEmpty()) {
+            pushUndo(totalDeleted)
+            lastDeletedWordUndo = totalDeleted.take(64)
         }
         updateAutoCapitalization()
         refreshSuggestions()
@@ -1617,9 +1661,10 @@ class LuminaInputMethodService :
     private fun sendDpadKey(keyCode: Int, withShift: Boolean) {
         val ic = currentInputConnection ?: return
         val meta = if (withShift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
         val now = SystemClock.uptimeMillis()
-        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
-        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags))
     }
 
     // --- Voice Typing & Commands ---

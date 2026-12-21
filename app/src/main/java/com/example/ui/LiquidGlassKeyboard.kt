@@ -1650,54 +1650,92 @@ private fun GboardBackspaceKey(
     Box(
         modifier = modifier
             .height(slotHeight)
+            .testTag("key_backspace")
             .pointerInput(gestureDeleteEnabled) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     isPressed = true
                     currentFeedback()
+
+                    var enteredSwipeMode = false
                     var swipingWords = 0
                     var didRepeat = false
-                    val wordStepPx = with(density) { 44.dp.toPx() }
+                    val wordStepPx = with(density) { 46.dp.toPx() }
+                    val swipeEngagePx = with(density) { 38.dp.toPx() }
                     val startX = down.position.x
 
-                    val repeatJob = scope.launch {
-                        delay(330L)
-                        var interval = 78L
-                        while (isPressed && swipingWords == 0) {
-                            didRepeat = true
-                            currentRepeat()
-                            delay(interval)
-                            interval = (interval - 8L).coerceAtLeast(32L)
-                        }
+                    // When gesture-delete is disabled, fire tap immediately on DOWN for 0ms latency!
+                    val firedImmediateDown = !gestureDeleteEnabled
+                    if (firedImmediateDown) {
+                        currentTap()
                     }
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        if (gestureDeleteEnabled) {
-                            val leftDrag = startX - change.position.x
-                            if (leftDrag > wordStepPx * 0.6f) {
-                                change.consume()
-                                repeatJob.cancel()
-                                val count = (leftDrag / wordStepPx).roundToInt().coerceIn(1, 14)
-                                if (count != swipingWords) {
-                                    swipingWords = count
-                                    currentSwipeChanged(count)
-                                }
-                            } else if (swipingWords > 0) {
-                                swipingWords = 0
-                                currentSwipeChanged(0)
+                    val repeatJob = scope.launch {
+                        delay(300L)
+                        if (isPressed && !enteredSwipeMode) {
+                            didRepeat = true
+                            // First hold-delete tick uses currentTap() when not yet fired on DOWN
+                            // so holding Backspace on a selection still deletes the selection cleanly!
+                            if (!firedImmediateDown) {
+                                currentTap()
+                            } else {
+                                currentRepeat()
+                            }
+                            var interval = 72L
+                            while (isPressed && !enteredSwipeMode) {
+                                delay(interval)
+                                if (!isPressed || enteredSwipeMode) break
+                                currentRepeat()
+                                interval = (interval - 7L).coerceAtLeast(32L)
                             }
                         }
                     }
 
-                    repeatJob.cancel()
-                    isPressed = false
-                    if (swipingWords > 0) {
-                        currentCommitSwipe(swipingWords)
-                    } else if (!didRepeat) {
-                        currentTap()
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+
+                            // Only enter swipe-to-delete-words if gestureDeleteEnabled AND hold-repeat hasn't started!
+                            if (gestureDeleteEnabled && !didRepeat) {
+                                val leftDrag = startX - change.position.x
+                                if (!enteredSwipeMode && leftDrag > swipeEngagePx) {
+                                    enteredSwipeMode = true
+                                    repeatJob.cancel()
+                                }
+                                if (enteredSwipeMode) {
+                                    change.consume()
+                                    val count = if (leftDrag < swipeEngagePx * 0.45f) {
+                                        0
+                                    } else {
+                                        ((leftDrag - swipeEngagePx * 0.35f) / wordStepPx).toInt().coerceIn(1, 14)
+                                    }
+                                    if (count != swipingWords) {
+                                        swipingWords = count
+                                        currentSwipeChanged(count)
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        repeatJob.cancel()
+                        isPressed = false
+                        if (swipingWords > 0) {
+                            currentSwipeChanged(0)
+                        }
+                    }
+
+                    when {
+                        enteredSwipeMode -> {
+                            if (swipingWords > 0) {
+                                currentCommitSwipe(swipingWords)
+                            }
+                            // If user slid back right to cancel swipe (swipingWords == 0), do NOT delete!
+                        }
+                        !didRepeat && !firedImmediateDown -> {
+                            currentTap()
+                        }
                     }
                 }
             }
