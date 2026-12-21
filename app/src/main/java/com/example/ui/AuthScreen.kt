@@ -199,6 +199,7 @@ fun AuthScreen(
                             scope = scope,
                             onAuthCancelled = {
                                 isLoading = false
+                                errorMessage = "Đăng nhập Google chưa hoàn tất. Nếu bạn đang cài bản Release APK, hãy thêm SHA-1 của keystore vào Firebase Console (com.aistudio.luminakey.vnkqpx) và cập nhật lại google-services.json."
                             }
                         )
                     },

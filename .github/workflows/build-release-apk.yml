@@ -92,6 +92,7 @@ jobs:
           fi
 
       - name: Decode Release Upload Keystore
+        id: keystore
         if: steps.mode.outputs.build_type == 'release'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -122,6 +123,12 @@ jobs:
               -keypass "$KEY_PASSWORD"
             echo "Normalized temporary CI keystore entry alias to 'upload' (certificate unchanged)."
           fi
+
+          CERT_INFO=$(keytool -list -v -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload)
+          SHA1=$(printf '%s\n' "$CERT_INFO" | awk '/SHA1:|SHA-1:/ { print $2; exit }')
+          SHA256=$(printf '%s\n' "$CERT_INFO" | awk '/SHA256:|SHA-256:/ { print $2; exit }')
+          echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
       - name: Build Signed Release APK
         if: steps.mode.outputs.build_type == 'release'
@@ -214,4 +221,10 @@ jobs:
             echo "- **Phiên bản / Tag:** \`${{ steps.apk.outputs.tag_name }}\`"
             echo "- **Cấu hình Firebase:** ${{ steps.firebase.outputs.status }}"
             echo "- **Kiểm thử bộ gõ:** Telex/VNI + Glide Typing"
+            if [ "${{ steps.mode.outputs.build_type }}" = "release" ] && [ -n "${{ steps.keystore.outputs.sha1 }}" ]; then
+              echo ""
+              echo "### Chứng chỉ ký Release (cần thêm vào Firebase Console để Đăng nhập Google hoạt động)"
+              echo "- **SHA-1:** \`${{ steps.keystore.outputs.sha1 }}\`"
+              echo "- **SHA-256:** \`${{ steps.keystore.outputs.sha256 }}\`"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
