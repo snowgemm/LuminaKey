@@ -1,0 +1,6 @@
+{
+  "name": "LuminaKey",
+  "description": "Smart Vietnamese Liquid Glass keyboard with Telex/VNI, AI word suggestions & deep-thinking rewrite, shortcuts cloud sync, emoji drawer, one-handed mode, and privacy shield.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

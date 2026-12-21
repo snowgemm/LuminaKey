@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "KeyboardSettings": {
+      "title": "KeyboardSettings",
+      "description": "Per-user keyboard preferences, Liquid Glass theme configuration, privacy shield toggles, and battery optimization settings. Never stores typed text or sensitive inputs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "inputMethod": {
+          "type": "string",
+          "enum": ["TELEX", "VNI"],
+          "description": "Active Vietnamese input method"
+        },
+        "languageMode": {
+          "type": "string",
+          "enum": ["VI", "EN", "VI_EN"],
+          "description": "Active keyboard language mode"
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["SYSTEM_DYNAMIC", "PRESET", "CUSTOM"],
+          "description": "Theme selection mode"
+        },
+        "selectedPresetId": {
+          "type": "string",
+          "description": "Selected preset theme identifier"
+        },
+        "customAccentHex": {
+          "type": "string",
+          "description": "Custom accent color hex string (#RRGGBB)"
+        },
+        "glassOpacity": {
+          "type": "number",
+          "description": "Translucent glass surface opacity from 0.15 to 0.95"
+        },
+        "keyCornerRadiusDp": {
+          "type": "number",
+          "description": "Key corner radius in dp from 4 to 24"
+        },
+        "keyboardHeightScale": {
+          "type": "number",
+          "description": "Keyboard height scale factor from 0.8 to 1.3"
+        },
+        "oneHandedMode": {
+          "type": "string",
+          "enum": ["NONE", "LEFT", "RIGHT"],
+          "description": "One-handed keyboard alignment"
+        },
+        "showNumberRow": {
+          "type": "boolean",
+          "description": "Whether the top numeric row is shown"
+        },
+        "autoSpellCheck": {
+          "type": "boolean",
+          "description": "Whether automatic spell check is active"
+        },
+        "hapticFeedback": {
+          "type": "boolean",
+          "description": "Whether subtle haptic feedback on key tap is active"
+        },
+        "ecoBatteryMode": {
+          "type": "boolean",
+          "description": "Reduces animations and background AI polling to maximize battery life"
+        },
+        "incognitoMode": {
+          "type": "boolean",
+          "description": "Pauses cloud AI suggestions and local suggestion memory"
+        },
+        "offlinePrivacyMode": {
+          "type": "boolean",
+          "description": "Keeps all text processing strictly on-device"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp written via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp written via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "inputMethod",
+        "languageMode",
+        "themeMode",
+        "selectedPresetId",
+        "customAccentHex",
+        "glassOpacity",
+        "keyCornerRadiusDp",
+        "keyboardHeightScale",
+        "oneHandedMode",
+        "showNumberRow",
+        "autoSpellCheck",
+        "hapticFeedback",
+        "ecoBatteryMode",
+        "incognitoMode",
+        "offlinePrivacyMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TextShortcut": {
+      "title": "TextShortcut",
+      "description": "User-authored text expansion shorthand rule (gõ tắt) synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "trigger": {
+          "type": "string",
+          "description": "Short trigger sequence (1-24 characters)"
+        },
+        "expansion": {
+          "type": "string",
+          "description": "Expanded replacement text (1-300 characters)"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["PERSONAL", "WORK", "CHAT", "GENERAL"],
+          "description": "Category tag for organization"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether this shortcut is active"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp written via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp written via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "trigger",
+        "expansion",
+        "category",
+        "enabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomThemePreset": {
+      "title": "CustomThemePreset",
+      "description": "User-designed custom Liquid Glass keyboard color theme.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the theme preset (1-40 chars)"
+        },
+        "accentHex": {
+          "type": "string",
+          "description": "Accent color hex (#RRGGBB)"
+        },
+        "tintHex": {
+          "type": "string",
+          "description": "Glass surface tint hex (#RRGGBB)"
+        },
+        "glassOpacity": {
+          "type": "number",
+          "description": "Glass opacity from 0.15 to 0.95"
+        },
+        "darkSurface": {
+          "type": "boolean",
+          "description": "Whether this preset uses a dark glass base"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp written via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp written via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "accentHex",
+        "tintHex",
+        "glassOpacity",
+        "darkSurface",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/KeyboardSettings" },
+      "description": "Stores the user's synced keyboard configuration document (e.g. profile)."
+    },
+    "/users/{userId}/shortcuts/{shortcutId}": {
+      "schema": { "$ref": "#/entities/TextShortcut" },
+      "description": "Stores the user's custom Vietnamese text expansion shortcuts."
+    },
+    "/users/{userId}/themes/{themeId}": {
+      "schema": { "$ref": "#/entities/CustomThemePreset" },
+      "description": "Stores the user's custom Liquid Glass keyboard color themes."
+    }
+  }
+}

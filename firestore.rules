@@ -1,0 +1,177 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened global primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.size() >= 7 && val.size() <= 9 && val.matches('^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$');
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // Validation Helper: KeyboardSettings
+    function isValidKeyboardSettings(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'inputMethod', 'languageMode', 'themeMode', 'selectedPresetId',
+               'customAccentHex', 'glassOpacity', 'keyCornerRadiusDp', 'keyboardHeightScale',
+               'oneHandedMode', 'showNumberRow', 'autoSpellCheck', 'hapticFeedback',
+               'ecoBatteryMode', 'incognitoMode', 'offlinePrivacyMode', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'inputMethod', 'languageMode', 'themeMode', 'selectedPresetId',
+               'customAccentHex', 'glassOpacity', 'keyCornerRadiusDp', 'keyboardHeightScale',
+               'oneHandedMode', 'showNumberRow', 'autoSpellCheck', 'hapticFeedback',
+               'ecoBatteryMode', 'incognitoMode', 'offlinePrivacyMode', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.inputMethod is string && data.inputMethod in ['TELEX', 'VNI'] &&
+             data.languageMode is string && data.languageMode in ['VI', 'EN', 'VI_EN'] &&
+             data.themeMode is string && data.themeMode in ['SYSTEM_DYNAMIC', 'PRESET', 'CUSTOM'] &&
+             data.selectedPresetId is string && data.selectedPresetId.size() >= 1 && data.selectedPresetId.size() <= 64 &&
+             isValidHexColor(data.customAccentHex) &&
+             data.glassOpacity is number && data.glassOpacity >= 0.15 && data.glassOpacity <= 0.95 &&
+             data.keyCornerRadiusDp is number && data.keyCornerRadiusDp >= 4 && data.keyCornerRadiusDp <= 24 &&
+             data.keyboardHeightScale is number && data.keyboardHeightScale >= 0.8 && data.keyboardHeightScale <= 1.3 &&
+             data.oneHandedMode is string && data.oneHandedMode in ['NONE', 'LEFT', 'RIGHT'] &&
+             data.showNumberRow is bool &&
+             data.autoSpellCheck is bool &&
+             data.hapticFeedback is bool &&
+             data.ecoBatteryMode is bool &&
+             data.incognitoMode is bool &&
+             data.offlinePrivacyMode is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Validation Helper: TextShortcut
+    function isValidTextShortcut(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'trigger', 'expansion', 'category', 'enabled', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'trigger', 'expansion', 'category', 'enabled', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.trigger is string && data.trigger.size() >= 1 && data.trigger.size() <= 24 &&
+             data.expansion is string && data.expansion.size() >= 1 && data.expansion.size() <= 300 &&
+             data.category is string && data.category in ['PERSONAL', 'WORK', 'CHAT', 'GENERAL'] &&
+             data.enabled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Validation Helper: CustomThemePreset
+    function isValidCustomThemePreset(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'name', 'accentHex', 'tintHex', 'glassOpacity', 'darkSurface', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'name', 'accentHex', 'tintHex', 'glassOpacity', 'darkSurface', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+             isValidHexColor(data.accentHex) &&
+             isValidHexColor(data.tintHex) &&
+             data.glassOpacity is number && data.glassOpacity >= 0.15 && data.glassOpacity <= 0.95 &&
+             data.darkSurface is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      // User-scoped keyboard settings
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         isValidKeyboardSettings(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         isValidKeyboardSettings(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'inputMethod', 'languageMode', 'themeMode', 'selectedPresetId',
+                           'customAccentHex', 'glassOpacity', 'keyCornerRadiusDp', 'keyboardHeightScale',
+                           'oneHandedMode', 'showNumberRow', 'autoSpellCheck', 'hapticFeedback',
+                           'ecoBatteryMode', 'incognitoMode', 'offlinePrivacyMode', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+
+      // User-scoped Vietnamese text expansion shortcuts
+      match /shortcuts/{shortcutId} {
+        allow get: if isOwner(userId) && isValidId(shortcutId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(shortcutId) &&
+                         isValidTextShortcut(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(shortcutId) &&
+                         isValidTextShortcut(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'trigger', 'expansion', 'category', 'enabled', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(shortcutId);
+      }
+
+      // User-scoped custom Liquid Glass theme presets
+      match /themes/{themeId} {
+        allow get: if isOwner(userId) && isValidId(themeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(themeId) &&
+                         isValidCustomThemePreset(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(themeId) &&
+                         isValidCustomThemePreset(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'accentHex', 'tintHex', 'glassOpacity', 'darkSurface', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(themeId);
+      }
+    }
+  }
+}
