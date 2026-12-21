@@ -33,9 +33,13 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Shortcut
 import androidx.compose.material.icons.rounded.Spellcheck
@@ -516,6 +520,7 @@ private fun LanguagesDetailSection(viewModel: LuminaViewModel) {
 @Composable
 private fun PreferencesDetailSection(viewModel: LuminaViewModel) {
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
+    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val oneHanded = OneHandedMode.fromRaw(settings.oneHandedMode)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -532,7 +537,37 @@ private fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("Bố cục phím kiểu Gboard", style = MaterialTheme.typography.titleMedium)
+                    Text("Bố cục & Tính năng chuẩn Gboard", style = MaterialTheme.typography.titleMedium)
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Gesture,
+                        title = "Gõ lướt thông minh (Glide Typing)",
+                        subtitle = "Lướt ngón tay qua các phím chữ để ghép từ nhanh kèm vệt sáng kính lỏng",
+                        checked = featurePrefs.glideTypingEnabled,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(glideTypingEnabled = checked) }
+                        }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Mic,
+                        title = "Hiển thị nút Micro nhập giọng nói",
+                        subtitle = "Đặt nút nhận diện giọng nói Android trực tiếp ở góc phải thanh công cụ",
+                        checked = featurePrefs.voiceButtonEnabled,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(voiceButtonEnabled = checked) }
+                        }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.PictureInPictureAlt,
+                        title = "Chế độ Bàn phím nổi (Floating)",
+                        subtitle = "Thu gọn bàn phím để kéo tự do trên màn hình lớn hoặc gõ linh hoạt",
+                        checked = featurePrefs.floatingKeyboardMode,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(floatingKeyboardMode = checked) }
+                        }
+                    )
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Keyboard,
@@ -676,6 +711,8 @@ private fun PrivacyBatteryDetailSection(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
+    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+    val clipboardItems by viewModel.clipboardItems.collectAsStateWithLifecycle()
     val currentUser = remember { Firebase.auth.currentUser }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -694,7 +731,7 @@ private fun PrivacyBatteryDetailSection(
                 ) {
                     SectionHeader(
                         icon = Icons.Rounded.Shield,
-                        title = "Lá chắn Bảo mật & Quyền riêng tư",
+                        title = "Lá chắn Bảo mật & Bảng nhớ tạm",
                         tint = ShieldEmerald
                     )
                     Text(
@@ -703,9 +740,18 @@ private fun PrivacyBatteryDetailSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     SettingSwitchRow(
+                        icon = Icons.Rounded.ContentPaste,
+                        title = "Lịch sử Bảng nhớ tạm cục bộ",
+                        subtitle = "Chỉ lưu trên máy, giữ vĩnh viễn mục đã ghim và tự động xóa mục thường sau 1 giờ (${clipboardItems.size} mục hiện có)",
+                        checked = featurePrefs.clipboardHistoryEnabled,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = checked) }
+                        }
+                    )
+                    SettingSwitchRow(
                         icon = Icons.Rounded.VisibilityOff,
                         title = "Chế độ Ẩn danh (Incognito)",
-                        subtitle = "Tạm dừng AI gợi ý và không lưu emoji gần đây",
+                        subtitle = "Tạm dừng AI gợi ý và không lưu emoji hay bảng nhớ tạm",
                         checked = settings.incognitoMode,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(incognitoMode = checked) }
@@ -720,6 +766,21 @@ private fun PrivacyBatteryDetailSection(
                             viewModel.updateSettings { it.copy(offlinePrivacyMode = checked) }
                         }
                     )
+                    OutlinedButton(
+                        onClick = { viewModel.clearUnpinnedClipboardItems() },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clear_unpinned_clipboard_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentPaste,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Xóa mục bảng nhớ tạm chưa ghim")
+                    }
                     OutlinedButton(
                         onClick = { viewModel.clearLocalCacheAndHistory() },
                         shape = RoundedCornerShape(14.dp),

@@ -360,6 +360,12 @@ internal fun QuickShortcutsDrawer(
     }
 }
 
+private enum class ExpressionTab(val label: String) {
+    EMOJI("Emoji"),
+    KAOMOJI("Kaomoji"),
+    SYMBOLS("Ký hiệu")
+}
+
 @Composable
 internal fun EmojiKeyboardDrawer(
     recentEmojis: List<String>,
@@ -368,7 +374,10 @@ internal fun EmojiKeyboardDrawer(
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
+    var activeTab by remember { mutableStateOf(ExpressionTab.EMOJI) }
     var selectedCategoryId by remember { mutableStateOf("recent") }
+    var selectedKaomojiCat by remember { mutableStateOf(EmojiCatalog.kaomojiCategories.first().id) }
+    var selectedSymbolCat by remember { mutableStateOf(EmojiCatalog.specialSymbolCategories.first().id) }
     var searchQuery by remember { mutableStateOf("") }
 
     val displayedEmojis = remember(selectedCategoryId, searchQuery, recentEmojis) {
@@ -386,122 +395,236 @@ internal fun EmojiKeyboardDrawer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(232.dp)
+            .height(246.dp)
             .padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // Top Tab Strip: Emoji | Kaomoji | Ký hiệu + Return to ABC
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = glass.keySurface,
-                border = BorderStroke(1.dp, glass.specularBorderTop),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Tìm biểu tượng cảm xúc",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-                        cursorBrush = SolidColor(colors.primary),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner ->
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Tìm biểu tượng cảm xúc...",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                            }
-                            inner()
-                        }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExpressionTab.entries.forEach { tab ->
+                    EmojiCategoryPill(
+                        label = tab.label,
+                        selected = activeTab == tab,
+                        onClick = { activeTab = tab }
                     )
                 }
             }
-
             IconButton(onClick = onClose) {
                 Icon(
                     imageVector = Icons.Rounded.Keyboard,
                     contentDescription = "Quay lại bàn phím chữ",
                     tint = colors.primary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            EmojiCategoryPill(
-                label = "🕒 Gần đây",
-                selected = selectedCategoryId == "recent" && searchQuery.isBlank(),
-                onClick = {
-                    searchQuery = ""
-                    selectedCategoryId = "recent"
-                }
-            )
-            EmojiCatalog.categories.forEach { cat ->
-                EmojiCategoryPill(
-                    label = "${cat.icon} ${cat.title}",
-                    selected = selectedCategoryId == cat.id && searchQuery.isBlank(),
-                    onClick = {
-                        searchQuery = ""
-                        selectedCategoryId = cat.id
+        when (activeTab) {
+            ExpressionTab.EMOJI -> {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = glass.keySurface,
+                    border = BorderStroke(1.dp, glass.specularBorderTop),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Tìm biểu tượng cảm xúc",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.onSurface),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Tìm emoji (vui, tim, phở, sen)...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                                inner()
+                            }
+                        )
                     }
-                )
-            }
-        }
+                }
 
-        if (displayedEmojis.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Không tìm thấy biểu tượng phù hợp",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(7),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(displayedEmojis) { symbol ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    EmojiCategoryPill(
+                        label = "🕒 Gần đây",
+                        selected = selectedCategoryId == "recent" && searchQuery.isBlank(),
+                        onClick = {
+                            searchQuery = ""
+                            selectedCategoryId = "recent"
+                        }
+                    )
+                    EmojiCatalog.categories.forEach { cat ->
+                        EmojiCategoryPill(
+                            label = "${cat.icon} ${cat.title}",
+                            selected = selectedCategoryId == cat.id && searchQuery.isBlank(),
+                            onClick = {
+                                searchQuery = ""
+                                selectedCategoryId = cat.id
+                            }
+                        )
+                    }
+                }
+
+                if (displayedEmojis.isEmpty()) {
                     Box(
                         modifier = Modifier
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onEmojiSelected(symbol) },
+                            .fillMaxWidth()
+                            .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = symbol, fontSize = 24.sp)
+                        Text(
+                            text = "Không tìm thấy biểu tượng phù hợp",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(7),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(displayedEmojis) { symbol ->
+                            Box(
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onEmojiSelected(symbol) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = symbol, fontSize = 23.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            ExpressionTab.KAOMOJI -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    EmojiCatalog.kaomojiCategories.forEach { cat ->
+                        EmojiCategoryPill(
+                            label = cat.title,
+                            selected = selectedKaomojiCat == cat.id,
+                            onClick = { selectedKaomojiCat = cat.id }
+                        )
+                    }
+                }
+                val kaomojiItems = remember(selectedKaomojiCat) {
+                    EmojiCatalog.kaomojiCategories.firstOrNull { it.id == selectedKaomojiCat }?.items.orEmpty()
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(kaomojiItems) { kao ->
+                        Surface(
+                            onClick = { onEmojiSelected(kao) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = glass.keySurface,
+                            border = BorderStroke(1.dp, glass.specularBorderTop)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = kao,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            ExpressionTab.SYMBOLS -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    EmojiCatalog.specialSymbolCategories.forEach { cat ->
+                        EmojiCategoryPill(
+                            label = cat.title,
+                            selected = selectedSymbolCat == cat.id,
+                            onClick = { selectedSymbolCat = cat.id }
+                        )
+                    }
+                }
+                val symbolItems = remember(selectedSymbolCat) {
+                    EmojiCatalog.specialSymbolCategories.firstOrNull { it.id == selectedSymbolCat }?.items.orEmpty()
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(6),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(symbolItems) { sym ->
+                        Surface(
+                            onClick = { onEmojiSelected(sym) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = glass.keySurface,
+                            border = BorderStroke(1.dp, glass.specularBorderTop)
+                        ) {
+                            Box(
+                                modifier = Modifier.height(42.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = sym,
+                                    fontSize = 20.sp,
+                                    color = colors.onSurface
+                                )
+                            }
+                        }
                     }
                 }
             }

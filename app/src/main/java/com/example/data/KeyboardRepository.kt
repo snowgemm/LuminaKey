@@ -44,6 +44,24 @@ class KeyboardRepository(
 
     fun saveRecentEmojis(emojis: List<String>) = localMirror.saveRecentEmojis(emojis)
 
+    fun loadClipboardItems(): List<ClipboardItem> = localMirror.loadClipboardItems()
+
+    fun addClipboardItem(text: String, pinned: Boolean = false): List<ClipboardItem> =
+        localMirror.addClipboardItem(text = text, pinned = pinned)
+
+    fun togglePinClipboardItem(id: String): List<ClipboardItem> =
+        localMirror.togglePinClipboardItem(id)
+
+    fun deleteClipboardItem(id: String): List<ClipboardItem> =
+        localMirror.deleteClipboardItem(id)
+
+    fun clearUnpinnedClipboardItems(): List<ClipboardItem> =
+        localMirror.clearUnpinnedClipboardItems()
+
+    fun loadGboardFeaturePrefs(): GboardFeaturePrefs = localMirror.loadGboardFeaturePrefs()
+
+    fun saveGboardFeaturePrefs(prefs: GboardFeaturePrefs) = localMirror.saveGboardFeaturePrefs(prefs)
+
     fun clearLocalCache() = localMirror.clearLocalCache()
 
     fun observeSettings(): Flow<KeyboardSettings> = flow {

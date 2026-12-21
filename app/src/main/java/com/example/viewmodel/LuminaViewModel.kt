@@ -1,5 +1,7 @@
 package com.example.viewmodel
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
@@ -9,7 +11,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.AiAssistAction
 import com.example.ai.AiStreamEvent
 import com.example.ai.LuminaAiService
+import com.example.ai.TranslateLanguage
+import com.example.data.ClipboardItem
 import com.example.data.CustomThemePreset
+import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
 import com.example.data.KeyboardRepository
 import com.example.data.KeyboardSettings
@@ -36,6 +41,32 @@ import kotlinx.coroutines.launch
 
 private const val VM_TAG = "LuminaViewModel"
 
+enum class KeyboardPanelMode {
+    NONE,
+    AI,
+    EMOJI,
+    CLIPBOARD,
+    TRANSLATE,
+    TEXT_EDIT,
+    NUMPAD,
+    QUICK_SHORTCUTS,
+    RESIZE
+}
+
+enum class TextEditAction {
+    LEFT,
+    RIGHT,
+    UP,
+    DOWN,
+    HOME,
+    END,
+    TOGGLE_SELECT,
+    SELECT_ALL,
+    CUT,
+    COPY,
+    PASTE
+}
+
 sealed interface DataUiState<out T> {
     data object Loading : DataUiState<Nothing>
     data class Success<T>(val data: T) : DataUiState<T>
@@ -50,26 +81,45 @@ sealed interface AiAssistUiState {
     data class Error(val action: AiAssistAction, val message: String) : AiAssistUiState
 }
 
+data class InlineTranslateState(
+    val sourceLang: TranslateLanguage = TranslateLanguage.VI,
+    val targetLang: TranslateLanguage = TranslateLanguage.EN,
+    val inputText: String = "",
+    val composingWord: String = "",
+    val translatedText: String = "",
+    val isTranslating: Boolean = false,
+    val error: String? = null
+) {
+    val fullSourceText: String get() = inputText + composingWord
+}
+
 data class PlaygroundState(
     val committedText: String = "",
     val cursorPosition: Int = 0,
+    val selectionAnchor: Int? = null,
     val composingWord: String = "",
     val isShifted: Boolean = true,
     val isCapsLock: Boolean = false,
     val isSymbolsLayer: Boolean = false,
-    val isEmojiDrawerOpen: Boolean = false,
-    val isAiPanelOpen: Boolean = false,
-    val isQuickShortcutDrawerOpen: Boolean = false,
+    val panelMode: KeyboardPanelMode = KeyboardPanelMode.NONE,
     val isToolbarPinned: Boolean = true,
     val isSensitivePreviewMode: Boolean = false,
     val localSuggestions: List<String> = listOf("Xin chào", "Cảm ơn", "Hôm nay", "Được nhé"),
     val aiSuggestions: List<String> = emptyList(),
     val spellFixSuggestion: String? = null,
     val matchingShortcutExpansion: String? = null,
+    val lastDeletedWordUndo: String? = null,
     val isFetchingAiSuggestions: Boolean = false
 ) {
     val safeCursor: Int
         get() = cursorPosition.coerceIn(0, committedText.length)
+
+    val selectionRange: IntRange?
+        get() {
+            val anchor = selectionAnchor?.coerceIn(0, committedText.length) ?: return null
+            val cursor = safeCursor
+            return if (anchor == cursor) null else minOf(anchor, cursor) until maxOf(anchor, cursor)
+        }
 
     val beforeCursorText: String
         get() = committedText.substring(0, safeCursor)
@@ -156,8 +206,20 @@ class LuminaViewModel(
     private val _aiAssistState = MutableStateFlow<AiAssistUiState>(AiAssistUiState.Idle)
     val aiAssistState: StateFlow<AiAssistUiState> = _aiAssistState.asStateFlow()
 
+    private val _inlineTranslateState = MutableStateFlow(InlineTranslateState())
+    val inlineTranslateState: StateFlow<InlineTranslateState> = _inlineTranslateState.asStateFlow()
+
     private val _recentEmojis = MutableStateFlow(repository.loadRecentEmojis())
     val recentEmojis: StateFlow<List<String>> = _recentEmojis.asStateFlow()
+
+    private val _clipboardItems = MutableStateFlow(repository.loadClipboardItems())
+    val clipboardItems: StateFlow<List<ClipboardItem>> = _clipboardItems.asStateFlow()
+
+    private val _freshClipboardChip = MutableStateFlow<String?>(null)
+    val freshClipboardChip: StateFlow<String?> = _freshClipboardChip.asStateFlow()
+
+    private val _gboardFeaturePrefs = MutableStateFlow(repository.loadGboardFeaturePrefs())
+    val gboardFeaturePrefs: StateFlow<GboardFeaturePrefs> = _gboardFeaturePrefs.asStateFlow()
 
     private val _imeStatus = MutableStateFlow(ImeStatus())
     val imeStatus: StateFlow<ImeStatus> = _imeStatus.asStateFlow()
@@ -167,7 +229,9 @@ class LuminaViewModel(
 
     private var suggestionJob: Job? = null
     private var deepAssistJob: Job? = null
+    private var inlineTranslateJob: Job? = null
     private var settingsSaveJob: Job? = null
+    private var lastSyncedSystemClip: String? = null
 
     init {
         viewModelScope.launch {
@@ -203,6 +267,22 @@ class LuminaViewModel(
         return (shortcutsState.value as? DataUiState.Success)?.data.orEmpty()
     }
 
+    // --- Gboard Feature Preferences (Local Only) ---
+
+    fun updateGboardFeaturePrefs(transform: (GboardFeaturePrefs) -> GboardFeaturePrefs) {
+        val updated = transform(_gboardFeaturePrefs.value)
+        _gboardFeaturePrefs.value = updated
+        repository.saveGboardFeaturePrefs(updated)
+    }
+
+    fun toggleFloatingMode() {
+        updateGboardFeaturePrefs { it.copy(floatingKeyboardMode = !it.floatingKeyboardMode) }
+    }
+
+    fun setKeyboardHeightDirect(scale: Float) {
+        updateSettings { it.copy(keyboardHeightScale = scale.toDouble().coerceIn(0.8, 1.3)) }
+    }
+
     // --- Settings Updates (optimistic local + debounced Firestore sync) ---
 
     fun updateSettings(transform: (KeyboardSettings) -> KeyboardSettings) {
@@ -210,6 +290,7 @@ class LuminaViewModel(
         _localSettings.value = updated
         if (updated.incognitoMode || updated.offlinePrivacyMode) {
             suggestionJob?.cancel()
+            inlineTranslateJob?.cancel()
             _playground.update {
                 it.copy(aiSuggestions = emptyList(), isFetchingAiSuggestions = false)
             }
@@ -247,17 +328,6 @@ class LuminaViewModel(
         }
     }
 
-    fun cycleOneHandedMode() {
-        updateSettings {
-            val next = when (OneHandedMode.fromRaw(it.oneHandedMode)) {
-                OneHandedMode.NONE -> OneHandedMode.RIGHT
-                OneHandedMode.RIGHT -> OneHandedMode.LEFT
-                OneHandedMode.LEFT -> OneHandedMode.NONE
-            }
-            it.copy(oneHandedMode = next.name)
-        }
-    }
-
     fun setOneHandedMode(mode: OneHandedMode) {
         updateSettings { it.copy(oneHandedMode = mode.name) }
     }
@@ -266,36 +336,152 @@ class LuminaViewModel(
         updateSettings { it.copy(incognitoMode = !it.incognitoMode) }
     }
 
-    // --- Live Studio Keyboard Input Handlers ---
+    // --- Panel Switching ---
+
+    fun setPanelMode(mode: KeyboardPanelMode) {
+        _playground.update { state ->
+            val nextMode = if (state.panelMode == mode) KeyboardPanelMode.NONE else mode
+            if (nextMode == KeyboardPanelMode.CLIPBOARD) {
+                _clipboardItems.value = repository.loadClipboardItems()
+            }
+            state.copy(
+                panelMode = nextMode,
+                isSymbolsLayer = if (nextMode != KeyboardPanelMode.NONE && nextMode != KeyboardPanelMode.TRANSLATE) {
+                    false
+                } else {
+                    state.isSymbolsLayer
+                }
+            )
+        }
+    }
+
+    fun toggleToolbarPinned() {
+        _playground.update { state ->
+            if (state.panelMode != KeyboardPanelMode.NONE) {
+                state.copy(panelMode = KeyboardPanelMode.NONE, isToolbarPinned = true)
+            } else {
+                state.copy(isToolbarPinned = !state.isToolbarPinned)
+            }
+        }
+    }
+
+    fun toggleSymbolsLayer() {
+        _playground.update {
+            it.copy(
+                isSymbolsLayer = !it.isSymbolsLayer,
+                panelMode = if (it.panelMode == KeyboardPanelMode.TRANSLATE) KeyboardPanelMode.TRANSLATE else KeyboardPanelMode.NONE
+            )
+        }
+    }
+
+    // --- Local Clipboard Manager (1h auto-expiry for unpinned, never synced to cloud) ---
+
+    fun syncSystemClipboard(context: Context) {
+        val settings = _localSettings.value
+        val state = _playground.value
+        if (!_gboardFeaturePrefs.value.clipboardHistoryEnabled ||
+            settings.incognitoMode ||
+            state.isSensitivePreviewMode
+        ) {
+            return
+        }
+        _clipboardItems.value = repository.loadClipboardItems()
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            val clip = cm.primaryClip ?: return
+            if (clip.itemCount == 0) return
+            val isSensitiveClip = clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true
+            if (isSensitiveClip) return
+            val text = clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+            if (text.isNotEmpty() && text != lastSyncedSystemClip) {
+                lastSyncedSystemClip = text
+                _clipboardItems.value = repository.addClipboardItem(text = text, pinned = false)
+                _freshClipboardChip.value = text
+            }
+        } catch (e: Exception) {
+            Log.w(VM_TAG, "Unable to read system clipboard", e)
+        }
+    }
+
+    fun dismissFreshClipboardChip() {
+        _freshClipboardChip.value = null
+    }
+
+    fun addManualClipboardItem(text: String, pinned: Boolean = true) {
+        if (text.isBlank()) return
+        _clipboardItems.value = repository.addClipboardItem(text = text, pinned = pinned)
+    }
+
+    fun togglePinClipboardItem(id: String) {
+        _clipboardItems.value = repository.togglePinClipboardItem(id)
+    }
+
+    fun deleteClipboardItem(id: String) {
+        _clipboardItems.value = repository.deleteClipboardItem(id)
+    }
+
+    fun clearUnpinnedClipboardItems() {
+        _clipboardItems.value = repository.clearUnpinnedClipboardItems()
+        _freshClipboardChip.value = null
+        _snackbarMessage.value = "Đã xóa các mục bảng nhớ tạm chưa ghim."
+    }
+
+    fun pasteClipboardText(text: String) {
+        _freshClipboardChip.value = null
+        insertDirectText(text)
+    }
+
+    // --- Live Studio Keyboard Input Handlers (routes to Inline Translate when open) ---
+
+    private fun deleteSelectionIfAny(state: PlaygroundState): PlaygroundState {
+        val range = state.selectionRange ?: return state
+        val newText = state.committedText.removeRange(range.first, range.last + 1)
+        return state.copy(
+            committedText = newText,
+            cursorPosition = range.first,
+            selectionAnchor = null
+        )
+    }
 
     fun onKeyCharacter(rawChar: Char) {
         val settings = _localSettings.value
         val state = _playground.value
         val ch = if (state.isShifted || state.isCapsLock) rawChar.uppercaseChar() else rawChar.lowercaseChar()
-
         val mode = InputMethodMode.fromRaw(settings.inputMethod)
         val lang = LanguageMode.fromRaw(settings.languageMode)
 
-        val newComposing = if (state.isSensitivePreviewMode) {
-            state.composingWord + ch
+        if (state.panelMode == KeyboardPanelMode.TRANSLATE) {
+            val tState = _inlineTranslateState.value
+            val nextComp = VietnameseInputEngine.processChar(
+                currentWord = tState.composingWord,
+                typedChar = ch,
+                mode = mode,
+                languageMode = lang
+            )
+            _inlineTranslateState.update { it.copy(composingWord = nextComp, error = null) }
+            _playground.update { it.copy(isShifted = if (it.isCapsLock) true else false) }
+            scheduleInlineTranslate()
+            return
+        }
+
+        val cleanedState = deleteSelectionIfAny(state)
+        val newComposing = if (cleanedState.isSensitivePreviewMode) {
+            cleanedState.composingWord + ch
         } else {
             VietnameseInputEngine.processChar(
-                currentWord = state.composingWord,
+                currentWord = cleanedState.composingWord,
                 typedChar = ch,
                 mode = mode,
                 languageMode = lang
             )
         }
 
-        val nextShift = if (state.isCapsLock) true else false
-        _playground.update {
-            it.copy(
-                composingWord = newComposing,
-                isShifted = nextShift,
-                isToolbarPinned = false,
-                isQuickShortcutDrawerOpen = false
-            )
-        }
+        _playground.value = cleanedState.copy(
+            composingWord = newComposing,
+            isShifted = if (cleanedState.isCapsLock) true else false,
+            isToolbarPinned = false,
+            lastDeletedWordUndo = null
+        )
         refreshLocalSuggestions()
         scheduleAiSuggestionsIfAllowed()
     }
@@ -304,24 +490,33 @@ class LuminaViewModel(
         val settings = _localSettings.value
         val state = _playground.value
         val lang = LanguageMode.fromRaw(settings.languageMode)
-        val shortcuts = currentShortcuts()
 
-        var wordToCommit = state.composingWord
-        if (wordToCommit.isNotEmpty() && !state.isSensitivePreviewMode) {
+        if (state.panelMode == KeyboardPanelMode.TRANSLATE) {
+            _inlineTranslateState.update {
+                it.copy(
+                    inputText = it.inputText + it.composingWord + " ",
+                    composingWord = ""
+                )
+            }
+            scheduleInlineTranslate()
+            return
+        }
+
+        val cleanedState = deleteSelectionIfAny(state)
+        val shortcuts = currentShortcuts()
+        var wordToCommit = cleanedState.composingWord
+        if (wordToCommit.isNotEmpty() && !cleanedState.isSensitivePreviewMode) {
             val shortcut = VietnameseInputEngine.findMatchingShortcut(wordToCommit, shortcuts)
             if (shortcut != null) {
                 wordToCommit = shortcut.expansion
             } else if (settings.autoSpellCheck) {
-                val fixed = VietnameseInputEngine.suggestAutoCorrection(wordToCommit, lang)
-                if (fixed != null) {
-                    wordToCommit = fixed
-                }
+                VietnameseInputEngine.suggestAutoCorrection(wordToCommit, lang)?.let { wordToCommit = it }
             }
         }
 
         val insertChunk = "$wordToCommit "
-        val before = state.beforeCursorText
-        val after = state.afterCursorText
+        val before = cleanedState.beforeCursorText
+        val after = cleanedState.afterCursorText
         val newCommitted = before + insertChunk + after
         val newCursor = before.length + insertChunk.length
         val trimmedBefore = (before + insertChunk).trimEnd()
@@ -329,47 +524,66 @@ class LuminaViewModel(
             trimmedBefore.endsWith("!") ||
             trimmedBefore.endsWith("?")
 
-        _playground.update {
-            it.copy(
-                committedText = newCommitted,
-                cursorPosition = newCursor,
-                composingWord = "",
-                isShifted = it.isCapsLock || shouldAutoCap,
-                isToolbarPinned = false
-            )
-        }
+        _playground.value = cleanedState.copy(
+            committedText = newCommitted,
+            cursorPosition = newCursor,
+            selectionAnchor = null,
+            composingWord = "",
+            isShifted = cleanedState.isCapsLock || shouldAutoCap,
+            isToolbarPinned = false,
+            lastDeletedWordUndo = null
+        )
         refreshLocalSuggestions()
         scheduleAiSuggestionsIfAllowed()
     }
 
     fun onEnterPressed() {
         val state = _playground.value
-        val insertChunk = "${state.composingWord}\n"
-        val before = state.beforeCursorText
-        val after = state.afterCursorText
-        val newCommitted = before + insertChunk + after
-        _playground.update {
-            it.copy(
-                committedText = newCommitted,
-                cursorPosition = before.length + insertChunk.length,
-                composingWord = "",
-                isShifted = true
-            )
+        if (state.panelMode == KeyboardPanelMode.TRANSLATE) {
+            insertTranslatedText()
+            return
         }
+        val cleanedState = deleteSelectionIfAny(state)
+        val insertChunk = "${cleanedState.composingWord}\n"
+        val before = cleanedState.beforeCursorText
+        val after = cleanedState.afterCursorText
+        _playground.value = cleanedState.copy(
+            committedText = before + insertChunk + after,
+            cursorPosition = before.length + insertChunk.length,
+            selectionAnchor = null,
+            composingWord = "",
+            isShifted = true
+        )
         refreshLocalSuggestions()
     }
 
     fun onBackspacePressed() {
         val state = _playground.value
+        if (state.panelMode == KeyboardPanelMode.TRANSLATE) {
+            _inlineTranslateState.update { t ->
+                when {
+                    t.composingWord.isNotEmpty() -> t.copy(composingWord = t.composingWord.dropLast(1))
+                    t.inputText.isNotEmpty() -> t.copy(inputText = t.inputText.dropLast(1))
+                    else -> t
+                }
+            }
+            scheduleInlineTranslate()
+            return
+        }
+
+        if (state.selectionRange != null) {
+            _playground.value = deleteSelectionIfAny(state)
+            refreshLocalSuggestions()
+            return
+        }
         if (state.composingWord.isNotEmpty()) {
             _playground.update { it.copy(composingWord = it.composingWord.dropLast(1)) }
         } else if (state.safeCursor > 0) {
             val before = state.beforeCursorText.dropLast(1)
             val after = state.afterCursorText
-            val updated = before + after
             _playground.update {
                 it.copy(
-                    committedText = updated,
+                    committedText = before + after,
                     cursorPosition = before.length,
                     isShifted = before.isEmpty() || it.isCapsLock
                 )
@@ -378,42 +592,383 @@ class LuminaViewModel(
         refreshLocalSuggestions()
     }
 
-    fun onPunctuationPressed(symbol: String) {
+    /**
+     * Gboard Swipe-to-Delete word: removes the last whole word before cursor and stores it for 1-tap Undo.
+     */
+    fun onDeleteWord() {
         val state = _playground.value
-        val insertChunk = state.composingWord + symbol
+        if (state.panelMode == KeyboardPanelMode.TRANSLATE) {
+            _inlineTranslateState.update { t ->
+                val full = t.fullSourceText.trimEnd()
+                val lastSpace = full.lastIndexOf(' ')
+                val remaining = if (lastSpace >= 0) full.substring(0, lastSpace + 1) else ""
+                t.copy(inputText = remaining, composingWord = "")
+            }
+            scheduleInlineTranslate()
+            return
+        }
+
+        if (state.composingWord.isNotEmpty()) {
+            val deleted = state.composingWord
+            _playground.update {
+                it.copy(
+                    composingWord = "",
+                    lastDeletedWordUndo = deleted,
+                    isToolbarPinned = false
+                )
+            }
+            refreshLocalSuggestions()
+            return
+        }
+
         val before = state.beforeCursorText
+        if (before.isEmpty()) return
         val after = state.afterCursorText
-        val newCommitted = before + insertChunk + after
-        val autoCap = symbol == "." || symbol == "!" || symbol == "?"
+        var cutIdx = before.length
+        while (cutIdx > 0 && before[cutIdx - 1].isWhitespace()) cutIdx--
+        while (cutIdx > 0 && !before[cutIdx - 1].isWhitespace()) cutIdx--
+        val deletedWord = before.substring(cutIdx)
+        val newBefore = before.substring(0, cutIdx)
+
         _playground.update {
             it.copy(
-                committedText = newCommitted,
-                cursorPosition = before.length + insertChunk.length,
-                composingWord = "",
-                isShifted = it.isCapsLock || autoCap,
+                committedText = newBefore + after,
+                cursorPosition = newBefore.length,
+                selectionAnchor = null,
+                isShifted = newBefore.isEmpty() || it.isCapsLock,
+                lastDeletedWordUndo = deletedWord.trim().ifEmpty { null },
                 isToolbarPinned = false
             )
         }
         refreshLocalSuggestions()
     }
 
-    fun moveCursor(delta: Int) {
+    fun onUndoDeletedWord() {
+        val word = _playground.value.lastDeletedWordUndo ?: return
+        insertDirectText("$word ")
+        _playground.update { it.copy(lastDeletedWordUndo = null) }
+    }
+
+    fun onGlideWordDecoded(candidates: List<String>) {
+        if (candidates.isEmpty()) return
+        val best = candidates.first()
+        val state = _playground.value
+
+        if (state.panelMode == KeyboardPanelMode.TRANSLATE) {
+            _inlineTranslateState.update { t ->
+                val base = t.fullSourceText
+                val sep = if (base.isEmpty() || base.endsWith(" ")) "" else " "
+                t.copy(inputText = "$base$sep$best ", composingWord = "")
+            }
+            scheduleInlineTranslate()
+            return
+        }
+
+        val cleanedState = deleteSelectionIfAny(state)
+        val before = cleanedState.beforeCursorText + cleanedState.composingWord
+        val sep = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
+        val chunk = "$sep$best "
+        val newCommitted = before + chunk + cleanedState.afterCursorText
+        _playground.value = cleanedState.copy(
+            committedText = newCommitted,
+            cursorPosition = before.length + chunk.length,
+            composingWord = "",
+            isShifted = cleanedState.isCapsLock,
+            isToolbarPinned = false,
+            localSuggestions = candidates,
+            lastDeletedWordUndo = null
+        )
+        scheduleAiSuggestionsIfAllowed()
+    }
+
+    fun onPunctuationPressed(symbol: String) {
+        val state = _playground.value
+        if (state.panelMode == KeyboardPanelMode.TRANSLATE) {
+            _inlineTranslateState.update { t ->
+                t.copy(inputText = t.fullSourceText + symbol, composingWord = "")
+            }
+            scheduleInlineTranslate()
+            return
+        }
+        val cleanedState = deleteSelectionIfAny(state)
+        val insertChunk = cleanedState.composingWord + symbol
+        val before = cleanedState.beforeCursorText
+        val after = cleanedState.afterCursorText
+        val autoCap = symbol == "." || symbol == "!" || symbol == "?"
+        _playground.value = cleanedState.copy(
+            committedText = before + insertChunk + after,
+            cursorPosition = before.length + insertChunk.length,
+            selectionAnchor = null,
+            composingWord = "",
+            isShifted = cleanedState.isCapsLock || autoCap,
+            isToolbarPinned = false,
+            lastDeletedWordUndo = null
+        )
+        refreshLocalSuggestions()
+    }
+
+    fun insertDirectText(text: String) {
+        if (text.isEmpty()) return
+        val state = _playground.value
+        if (state.panelMode == KeyboardPanelMode.TRANSLATE) {
+            _inlineTranslateState.update { t ->
+                t.copy(inputText = t.fullSourceText + text, composingWord = "")
+            }
+            scheduleInlineTranslate()
+            return
+        }
+        val cleanedState = deleteSelectionIfAny(state)
+        val before = cleanedState.beforeCursorText + cleanedState.composingWord
+        val newCommitted = before + text + cleanedState.afterCursorText
+        _playground.value = cleanedState.copy(
+            committedText = newCommitted,
+            cursorPosition = before.length + text.length,
+            selectionAnchor = null,
+            composingWord = "",
+            isShifted = cleanedState.isCapsLock,
+            isToolbarPinned = false
+        )
+        refreshLocalSuggestions()
+    }
+
+    fun onVoiceFinalResult(spokenText: String) {
+        val clean = spokenText.trim()
+        if (clean.isEmpty()) return
+        val state = _playground.value
+        val before = state.beforeCursorText + state.composingWord
+        val sep = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
+        insertDirectText("$sep$clean ")
+    }
+
+    fun moveCursor(delta: Int, extendSelection: Boolean = false) {
         if (delta == 0) return
         _playground.update { state ->
-            val mergedCommitted = if (state.composingWord.isNotEmpty()) {
+            val merged = if (state.composingWord.isNotEmpty()) {
                 state.beforeCursorText + state.composingWord + state.afterCursorText
             } else {
                 state.committedText
             }
             val baseCursor = state.safeCursor + state.composingWord.length
-            val nextCursor = (baseCursor + delta).coerceIn(0, mergedCommitted.length)
+            val nextCursor = (baseCursor + delta).coerceIn(0, merged.length)
+            val nextAnchor = if (extendSelection) {
+                state.selectionAnchor ?: baseCursor
+            } else {
+                null
+            }
             state.copy(
-                committedText = mergedCommitted,
+                committedText = merged,
                 cursorPosition = nextCursor,
+                selectionAnchor = nextAnchor,
                 composingWord = ""
             )
         }
         refreshLocalSuggestions()
+    }
+
+    // --- Gboard 4-Way Text Editing Panel Handler ---
+
+    fun onTextEditAction(action: TextEditAction, context: Context) {
+        val state = _playground.value
+        val selecting = state.selectionAnchor != null
+        when (action) {
+            TextEditAction.LEFT -> moveCursor(-1, extendSelection = selecting)
+            TextEditAction.RIGHT -> moveCursor(1, extendSelection = selecting)
+            TextEditAction.UP -> moveCursorVertical(-1, extendSelection = selecting)
+            TextEditAction.DOWN -> moveCursorVertical(1, extendSelection = selecting)
+            TextEditAction.HOME -> {
+                val before = state.beforeCursorText
+                val lineStart = before.lastIndexOf('\n').let { if (it < 0) 0 else it + 1 }
+                moveCursor(lineStart - state.safeCursor, extendSelection = selecting)
+            }
+            TextEditAction.END -> {
+                val afterIdx = state.committedText.indexOf('\n', state.safeCursor)
+                val lineEnd = if (afterIdx < 0) state.committedText.length else afterIdx
+                moveCursor(lineEnd - state.safeCursor, extendSelection = selecting)
+            }
+            TextEditAction.TOGGLE_SELECT -> {
+                _playground.update { s ->
+                    if (s.selectionAnchor != null) s.copy(selectionAnchor = null)
+                    else s.copy(selectionAnchor = s.safeCursor)
+                }
+            }
+            TextEditAction.SELECT_ALL -> {
+                val merged = state.fullDisplayText
+                _playground.update {
+                    it.copy(
+                        committedText = merged,
+                        composingWord = "",
+                        selectionAnchor = 0,
+                        cursorPosition = merged.length
+                    )
+                }
+            }
+            TextEditAction.COPY -> {
+                val copied = extractSelectedOrFullText(state)
+                if (copied.isNotEmpty()) {
+                    writeToSystemClipboard(context, copied)
+                    _snackbarMessage.value = "Đã sao chép vào bảng nhớ tạm."
+                }
+            }
+            TextEditAction.CUT -> {
+                val range = state.selectionRange
+                if (range != null) {
+                    val cut = state.committedText.substring(range.first, range.last + 1)
+                    writeToSystemClipboard(context, cut)
+                    _playground.value = deleteSelectionIfAny(state)
+                    _snackbarMessage.value = "Đã cắt văn bản."
+                } else if (state.fullDisplayText.isNotEmpty()) {
+                    writeToSystemClipboard(context, state.fullDisplayText)
+                    clearPlaygroundText()
+                    _snackbarMessage.value = "Đã cắt toàn bộ văn bản."
+                }
+            }
+            TextEditAction.PASTE -> {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                val textToPaste = clipText.ifEmpty { _clipboardItems.value.firstOrNull()?.text.orEmpty() }
+                if (textToPaste.isNotEmpty()) {
+                    insertDirectText(textToPaste)
+                }
+            }
+        }
+    }
+
+    private fun moveCursorVertical(lineDelta: Int, extendSelection: Boolean) {
+        val state = _playground.value
+        val text = state.committedText
+        val pos = state.safeCursor
+        val currentLineStart = text.lastIndexOf('\n', (pos - 1).coerceAtLeast(0)).let {
+            if (pos == 0 || it < 0) 0 else it + 1
+        }
+        val col = pos - currentLineStart
+        val targetPos = if (lineDelta < 0) {
+            if (currentLineStart == 0) 0
+            else {
+                val prevLineEnd = currentLineStart - 1
+                val prevLineStart = text.lastIndexOf('\n', (prevLineEnd - 1).coerceAtLeast(0)).let {
+                    if (prevLineEnd == 0 || it < 0) 0 else it + 1
+                }
+                (prevLineStart + col).coerceAtMost(prevLineEnd)
+            }
+        } else {
+            val nextBreak = text.indexOf('\n', pos)
+            if (nextBreak < 0) text.length
+            else {
+                val nextLineStart = nextBreak + 1
+                val nextLineEnd = text.indexOf('\n', nextLineStart).let { if (it < 0) text.length else it }
+                (nextLineStart + col).coerceAtMost(nextLineEnd)
+            }
+        }
+        moveCursor(targetPos - pos, extendSelection = extendSelection)
+    }
+
+    private fun extractSelectedOrFullText(state: PlaygroundState): String {
+        val range = state.selectionRange
+        return if (range != null) {
+            state.committedText.substring(range.first, range.last + 1)
+        } else {
+            state.fullDisplayText
+        }
+    }
+
+    private fun writeToSystemClipboard(context: Context, text: String) {
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("LuminaKey", text))
+            lastSyncedSystemClip = text
+            if (_gboardFeaturePrefs.value.clipboardHistoryEnabled &&
+                !_localSettings.value.incognitoMode &&
+                !_playground.value.isSensitivePreviewMode
+            ) {
+                _clipboardItems.value = repository.addClipboardItem(text = text, pinned = false)
+            }
+        } catch (e: Exception) {
+            Log.w(VM_TAG, "Unable to write clipboard", e)
+        }
+    }
+
+    // --- Inline Gboard Translate Handlers ---
+
+    fun setTranslateSourceLang(lang: TranslateLanguage) {
+        _inlineTranslateState.update { it.copy(sourceLang = lang) }
+        scheduleInlineTranslate(immediate = true)
+    }
+
+    fun setTranslateTargetLang(lang: TranslateLanguage) {
+        _inlineTranslateState.update { it.copy(targetLang = lang) }
+        scheduleInlineTranslate(immediate = true)
+    }
+
+    fun swapTranslateLanguages() {
+        _inlineTranslateState.update { t ->
+            t.copy(
+                sourceLang = t.targetLang,
+                targetLang = t.sourceLang,
+                inputText = t.translatedText,
+                composingWord = "",
+                translatedText = t.fullSourceText
+            )
+        }
+        scheduleInlineTranslate(immediate = true)
+    }
+
+    fun clearInlineTranslate() {
+        inlineTranslateJob?.cancel()
+        _inlineTranslateState.update {
+            it.copy(inputText = "", composingWord = "", translatedText = "", isTranslating = false, error = null)
+        }
+    }
+
+    fun insertTranslatedText() {
+        val translated = _inlineTranslateState.value.translatedText.trim()
+        if (translated.isEmpty()) return
+        _playground.update { it.copy(panelMode = KeyboardPanelMode.NONE) }
+        val state = _playground.value
+        val before = state.beforeCursorText + state.composingWord
+        val sep = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
+        insertDirectText("$sep$translated ")
+        clearInlineTranslate()
+    }
+
+    private fun scheduleInlineTranslate(immediate: Boolean = false) {
+        inlineTranslateJob?.cancel()
+        val settings = _localSettings.value
+        if (_playground.value.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
+            _inlineTranslateState.update {
+                it.copy(
+                    isTranslating = false,
+                    error = "Lá chắn Bảo mật đang bật — Dịch trực tuyến tạm dừng."
+                )
+            }
+            return
+        }
+        val sourceText = _inlineTranslateState.value.fullSourceText.trim()
+        if (sourceText.isEmpty()) {
+            _inlineTranslateState.update { it.copy(translatedText = "", isTranslating = false, error = null) }
+            return
+        }
+        inlineTranslateJob = viewModelScope.launch {
+            if (!immediate) delay(480L)
+            _inlineTranslateState.update { it.copy(isTranslating = true, error = null) }
+            try {
+                val tState = _inlineTranslateState.value
+                val result = aiService.translateInlineText(
+                    sourceText = sourceText,
+                    sourceLang = tState.sourceLang,
+                    targetLang = tState.targetLang
+                )
+                _inlineTranslateState.update {
+                    it.copy(translatedText = result, isTranslating = false, error = null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _inlineTranslateState.update {
+                    it.copy(isTranslating = false, error = "Chưa thể dịch lúc này, thử lại sau.")
+                }
+            }
+        }
     }
 
     fun onShiftPressed() {
@@ -426,77 +981,12 @@ class LuminaViewModel(
         }
     }
 
-    fun toggleToolbarPinned() {
-        _playground.update { state ->
-            if (state.isEmojiDrawerOpen || state.isAiPanelOpen || state.isQuickShortcutDrawerOpen) {
-                state.copy(
-                    isEmojiDrawerOpen = false,
-                    isAiPanelOpen = false,
-                    isQuickShortcutDrawerOpen = false,
-                    isToolbarPinned = true
-                )
-            } else {
-                state.copy(isToolbarPinned = !state.isToolbarPinned)
-            }
-        }
-    }
-
-    fun toggleSymbolsLayer() {
-        _playground.update {
-            it.copy(
-                isSymbolsLayer = !it.isSymbolsLayer,
-                isEmojiDrawerOpen = false,
-                isQuickShortcutDrawerOpen = false
-            )
-        }
-    }
-
-    fun toggleEmojiDrawer() {
-        _playground.update {
-            it.copy(
-                isEmojiDrawerOpen = !it.isEmojiDrawerOpen,
-                isAiPanelOpen = false,
-                isQuickShortcutDrawerOpen = false
-            )
-        }
-    }
-
-    fun toggleAiPanel() {
-        _playground.update {
-            it.copy(
-                isAiPanelOpen = !it.isAiPanelOpen,
-                isEmojiDrawerOpen = false,
-                isQuickShortcutDrawerOpen = false
-            )
-        }
-    }
-
-    fun toggleQuickShortcutDrawer() {
-        _playground.update {
-            it.copy(
-                isQuickShortcutDrawerOpen = !it.isQuickShortcutDrawerOpen,
-                isEmojiDrawerOpen = false,
-                isAiPanelOpen = false
-            )
-        }
-    }
-
     fun onQuickShortcutInsert(expansion: String) {
+        _playground.update { it.copy(panelMode = KeyboardPanelMode.NONE) }
         val state = _playground.value
         val before = state.beforeCursorText + state.composingWord
-        val separator = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
-        val insertChunk = "$separator$expansion "
-        val newCommitted = before + insertChunk + state.afterCursorText
-        _playground.update {
-            it.copy(
-                committedText = newCommitted,
-                cursorPosition = before.length + insertChunk.length,
-                composingWord = "",
-                isQuickShortcutDrawerOpen = false,
-                isToolbarPinned = false
-            )
-        }
-        refreshLocalSuggestions()
+        val sep = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
+        insertDirectText("$sep$expansion ")
     }
 
     fun toggleSensitivePreviewMode() {
@@ -505,12 +995,17 @@ class LuminaViewModel(
             if (nextSensitive) {
                 suggestionJob?.cancel()
                 deepAssistJob?.cancel()
+                inlineTranslateJob?.cancel()
                 _aiAssistState.value = AiAssistUiState.Idle
+                _freshClipboardChip.value = null
             }
             state.copy(
                 isSensitivePreviewMode = nextSensitive,
-                isAiPanelOpen = if (nextSensitive) false else state.isAiPanelOpen,
-                isQuickShortcutDrawerOpen = if (nextSensitive) false else state.isQuickShortcutDrawerOpen,
+                panelMode = if (nextSensitive && (state.panelMode == KeyboardPanelMode.AI || state.panelMode == KeyboardPanelMode.TRANSLATE)) {
+                    KeyboardPanelMode.NONE
+                } else {
+                    state.panelMode
+                },
                 aiSuggestions = if (nextSensitive) emptyList() else state.aiSuggestions,
                 isFetchingAiSuggestions = false
             )
@@ -519,18 +1014,8 @@ class LuminaViewModel(
     }
 
     fun onEmojiSelected(emoji: String) {
-        val state = _playground.value
-        val insertChunk = state.composingWord + emoji
-        val before = state.beforeCursorText
-        val after = state.afterCursorText
-        _playground.update {
-            it.copy(
-                committedText = before + insertChunk + after,
-                cursorPosition = before.length + insertChunk.length,
-                composingWord = ""
-            )
-        }
-        if (!_localSettings.value.incognitoMode && !state.isSensitivePreviewMode) {
+        insertDirectText(emoji)
+        if (!_localSettings.value.incognitoMode && !_playground.value.isSensitivePreviewMode) {
             val updatedRecent = (listOf(emoji) + _recentEmojis.value.filterNot { it == emoji }).take(24)
             _recentEmojis.value = updatedRecent
             repository.saveRecentEmojis(updatedRecent)
@@ -539,23 +1024,23 @@ class LuminaViewModel(
 
     fun onSuggestionPicked(suggestion: String) {
         val state = _playground.value
-        val before = state.beforeCursorText
-        val after = state.afterCursorText
-        val insertChunk = if (state.composingWord.isNotEmpty()) {
+        val cleanedState = deleteSelectionIfAny(state)
+        val before = cleanedState.beforeCursorText
+        val after = cleanedState.afterCursorText
+        val insertChunk = if (cleanedState.composingWord.isNotEmpty()) {
             "$suggestion "
         } else {
             val separator = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
             "$separator$suggestion "
         }
-        _playground.update {
-            it.copy(
-                committedText = before + insertChunk + after,
-                cursorPosition = before.length + insertChunk.length,
-                composingWord = "",
-                spellFixSuggestion = null,
-                isToolbarPinned = false
-            )
-        }
+        _playground.value = cleanedState.copy(
+            committedText = before + insertChunk + after,
+            cursorPosition = before.length + insertChunk.length,
+            composingWord = "",
+            spellFixSuggestion = null,
+            isToolbarPinned = false,
+            lastDeletedWordUndo = null
+        )
         refreshLocalSuggestions()
         scheduleAiSuggestionsIfAllowed()
     }
@@ -565,12 +1050,14 @@ class LuminaViewModel(
             it.copy(
                 committedText = "",
                 cursorPosition = 0,
+                selectionAnchor = null,
                 composingWord = "",
                 isShifted = true,
                 isToolbarPinned = true,
                 aiSuggestions = emptyList(),
                 spellFixSuggestion = null,
-                matchingShortcutExpansion = null
+                matchingShortcutExpansion = null,
+                lastDeletedWordUndo = null
             )
         }
         _aiAssistState.value = AiAssistUiState.Idle
@@ -583,6 +1070,7 @@ class LuminaViewModel(
             it.copy(
                 committedText = sample,
                 cursorPosition = sample.length,
+                selectionAnchor = null,
                 composingWord = "",
                 isShifted = false,
                 isToolbarPinned = false
@@ -632,7 +1120,6 @@ class LuminaViewModel(
         suggestionJob?.cancel()
         val settings = _localSettings.value
         val state = _playground.value
-        // Privacy Shield & Eco Battery guard: never send sensitive/incognito/offline text to cloud AI
         if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
             return
         }
@@ -645,7 +1132,7 @@ class LuminaViewModel(
             _playground.update { it.copy(isFetchingAiSuggestions = true) }
             try {
                 val result = aiService.fetchSmartSuggestions(
-                    contextText = state.committedText,
+                    contextText = state.beforeCursorText,
                     currentWord = state.composingWord,
                     languageMode = LanguageMode.fromRaw(settings.languageMode)
                 )
@@ -695,23 +1182,14 @@ class LuminaViewModel(
                     languageMode = LanguageMode.fromRaw(settings.languageMode)
                 ).collect { event ->
                     when (event) {
-                        is AiStreamEvent.Thinking -> {
-                            _aiAssistState.value = AiAssistUiState.Thinking(action)
-                        }
-                        is AiStreamEvent.Chunk -> {
-                            _aiAssistState.value = AiAssistUiState.Streaming(action, event.accumulatedText)
-                        }
-                        is AiStreamEvent.Completed -> {
-                            _aiAssistState.value = AiAssistUiState.Success(action, event.finalText)
-                        }
+                        is AiStreamEvent.Thinking -> _aiAssistState.value = AiAssistUiState.Thinking(action)
+                        is AiStreamEvent.Chunk -> _aiAssistState.value = AiAssistUiState.Streaming(action, event.accumulatedText)
+                        is AiStreamEvent.Completed -> _aiAssistState.value = AiAssistUiState.Success(action, event.finalText)
                     }
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(VM_TAG, "Deep AI assist timed out", e)
-                _aiAssistState.value = AiAssistUiState.Error(
-                    action = action,
-                    message = "Hết thời gian phản hồi từ AI. Vui lòng thử lại."
-                )
+                _aiAssistState.value = AiAssistUiState.Error(action, "Hết thời gian phản hồi từ AI. Vui lòng thử lại.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -735,6 +1213,7 @@ class LuminaViewModel(
             it.copy(
                 committedText = textToApply,
                 cursorPosition = textToApply.length,
+                selectionAnchor = null,
                 composingWord = "",
                 isShifted = false
             )
@@ -824,7 +1303,9 @@ class LuminaViewModel(
     fun clearLocalCacheAndHistory() {
         repository.clearLocalCache()
         _recentEmojis.value = repository.loadRecentEmojis()
+        _clipboardItems.value = emptyList()
+        _freshClipboardChip.value = null
         clearPlaygroundText()
-        _snackbarMessage.value = "Đã xóa sạch bộ nhớ đệm cục bộ."
+        _snackbarMessage.value = "Đã xóa sạch bộ nhớ đệm & bảng nhớ tạm cục bộ."
     }
 }

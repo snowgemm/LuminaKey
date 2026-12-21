@@ -158,6 +158,68 @@ object EmojiCatalog {
         )
     )
 
+    val kaomojiCategories: List<KaomojiCategory> = listOf(
+        KaomojiCategory(
+            id = "happy",
+            title = "Vui vẻ",
+            items = listOf(
+                "(◕‿◕)", "(*^‿^*)", "(づ｡◕‿‿◕｡)づ", "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧",
+                "╰(*°▽°*)╯", "(＾▽＾)", "o(*￣▽￣*)ブ", "(☆▽☆)",
+                "(✿◠‿◠)", "＼(＾▽＾)／", "(≧◡≦)", "(●'◡'●)"
+            )
+        ),
+        KaomojiCategory(
+            id = "love",
+            title = "Yêu thương",
+            items = listOf(
+                "(♥ω♥*)", "(♡˙︶˙♡)", "(´∀｀)♡", "( ˘ ³˘)♥",
+                "♡(ŐωŐ人)", "(●♡∀♡)", "(づ￣ ³￣)づ", "(*˘︶˘*).｡.:*♡",
+                "(✿ ♥‿♥)", "(/▽＼*)", "(｡♥‿♥｡)", "ღ( ´･ᴗ･` )ღ"
+            )
+        ),
+        KaomojiCategory(
+            id = "shrug",
+            title = "Hài & Bất ngờ",
+            items = listOf(
+                "¯\\_(ツ)_/¯", "(⊙_⊙;)", "(・_・;)", "(°o°)",
+                "(ง •̀_•́)ง", "(╯°□°)╯︵ ┻━┻", "┬─┬ノ( º _ ºノ)", "(☞ﾟヮﾟ)☞",
+                "☜(ﾟヮﾟ☜)", "(⌐■_■)", "(¬_¬ )", "(•_•)"
+            )
+        ),
+        KaomojiCategory(
+            id = "sad",
+            title = "Buồn & Ngủ",
+            items = listOf(
+                "(╥_╥)", "(T_T)", "(ಥ﹏ಥ)", "(；′⌒`)",
+                "(っ˘̩╭╮˘̩)っ", "(´；ω；`)", "(－_－) zzZ", "(∪.∪ )...zzz",
+                "(｡•́︿•̀｡)", "(ノ_<。)", "(︶︹︺)", "(´-﹏-`；)"
+            )
+        )
+    )
+
+    val specialSymbolCategories: List<SymbolCategory> = listOf(
+        SymbolCategory(
+            id = "arrows",
+            title = "Mũi tên",
+            items = listOf("→", "←", "↑", "↓", "↔", "↕", "↗", "↘", "↙", "↖", "⇒", "⇐", "⇔", "➔", "➜", "➤")
+        ),
+        SymbolCategory(
+            id = "math",
+            title = "Toán học",
+            items = listOf("±", "×", "÷", "≠", "≈", "≤", "≥", "∞", "√", "π", "∑", "∆", "°", "‰", "²", "³")
+        ),
+        SymbolCategory(
+            id = "currency",
+            title = "Tiền tệ",
+            items = listOf("₫", "$", "€", "£", "¥", "₩", "₹", "฿", "¢", "₿", "₽", "₱", "₦", "₴", "₪", "¤")
+        ),
+        SymbolCategory(
+            id = "decor",
+            title = "Trang trí",
+            items = listOf("★", "☆", "♥", "♡", "♦", "♣", "♠", "♪", "♫", "✓", "✗", "•", "·", "—", "…", "©", "®", "™", "§", "¶")
+        )
+    )
+
     fun search(query: String): List<String> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
@@ -168,3 +230,15 @@ object EmojiCatalog {
             .distinct()
     }
 }
+
+data class KaomojiCategory(
+    val id: String,
+    val title: String,
+    val items: List<String>
+)
+
+data class SymbolCategory(
+    val id: String,
+    val title: String,
+    val items: List<String>
+)

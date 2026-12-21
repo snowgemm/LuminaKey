@@ -62,6 +62,15 @@ sealed interface AiStreamEvent {
     data class Completed(val finalText: String) : AiStreamEvent
 }
 
+enum class TranslateLanguage(val code: String, val displayLabel: String) {
+    VI("vi", "Tiếng Việt"),
+    EN("en", "Tiếng Anh"),
+    JA("ja", "Tiếng Nhật"),
+    KO("ko", "Tiếng Hàn"),
+    ZH("zh", "Tiếng Trung"),
+    FR("fr", "Tiếng Pháp")
+}
+
 class LuminaAiService {
 
     private val suggestionSchema = Schema.obj(
@@ -194,6 +203,34 @@ class LuminaAiService {
             .takeIf { it.isNotEmpty() && !it.equals(currentWord, ignoreCase = false) }
 
         return SmartSuggestionResult(nextWords = suggestions, spellFix = fix)
+    }
+
+    /**
+     * Ultra-fast Gboard-style inline keyboard translation using gemini-3.5-flash-lite (MINIMAL thinking).
+     */
+    suspend fun translateInlineText(
+        sourceText: String,
+        sourceLang: TranslateLanguage,
+        targetLang: TranslateLanguage
+    ): String {
+        val clean = sourceText.trim()
+        if (clean.isEmpty()) return ""
+        if (sourceLang == targetLang) return clean
+
+        val prompt = """
+            Dịch chính xác và tự nhiên đoạn văn sau từ ${sourceLang.displayLabel} sang ${targetLang.displayLabel}.
+            Chỉ trả về duy nhất văn bản đã dịch, không giải thích, không thêm dấu ngoặc kép thừa.
+            Văn bản:
+            $clean
+        """.trimIndent()
+
+        return withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
+            val buffer = StringBuilder()
+            deepFallbackModel.generateContentStream(prompt).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            buffer.toString().trim()
+        }
     }
 
     fun streamDeepAssist(

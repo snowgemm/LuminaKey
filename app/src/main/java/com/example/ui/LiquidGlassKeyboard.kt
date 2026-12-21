@@ -11,12 +11,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,23 +33,34 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.KeyboardCapslock
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Shortcut
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Upgrade
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -55,6 +69,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,7 +86,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,16 +109,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.ai.AiAssistAction
+import com.example.ai.TranslateLanguage
+import com.example.data.ClipboardItem
+import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
 import com.example.data.KeyboardSettings
 import com.example.data.LanguageMode
 import com.example.data.OneHandedMode
 import com.example.data.TextShortcut
+import com.example.engine.GlideTypingEngine
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalLiquidGlass
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.AiAssistUiState
+import com.example.viewmodel.InlineTranslateState
+import com.example.viewmodel.KeyboardPanelMode
+import com.example.viewmodel.TextEditAction
+import com.example.voice.VoiceInputState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -125,8 +154,7 @@ private data class KeyPopupState(
     val label: String,
     val isSecondary: Boolean,
     val centerXInRoot: Float,
-    val topYInRoot: Float,
-    val keyWidthPx: Float
+    val topYInRoot: Float
 )
 
 private data class SuggestionSlotModel(
@@ -139,50 +167,73 @@ private data class SuggestionSlotModel(
 @Composable
 fun LiquidGlassKeyboard(
     settings: KeyboardSettings,
+    featurePrefs: GboardFeaturePrefs = GboardFeaturePrefs(),
     isShifted: Boolean,
     isCapsLock: Boolean,
     isSymbolsLayer: Boolean,
-    isEmojiDrawerOpen: Boolean,
-    isAiPanelOpen: Boolean,
-    isQuickShortcutDrawerOpen: Boolean = false,
+    panelMode: KeyboardPanelMode = KeyboardPanelMode.NONE,
     isToolbarPinned: Boolean = true,
     isSensitiveField: Boolean,
+    isSelectionActive: Boolean = false,
     suggestions: List<String>,
     aiSuggestions: List<String>,
     spellFix: String?,
     matchingShortcutExpansion: String?,
+    freshClipboardChip: String? = null,
+    lastDeletedWordUndo: String? = null,
     isFetchingAiSuggestions: Boolean,
     aiAssistState: AiAssistUiState,
+    inlineTranslateState: InlineTranslateState = InlineTranslateState(),
+    voiceState: VoiceInputState = VoiceInputState.Idle,
     recentEmojis: List<String>,
     shortcuts: List<TextShortcut> = emptyList(),
+    clipboardItems: List<ClipboardItem> = emptyList(),
     showAiControls: Boolean = true,
     onCharKey: (Char) -> Unit,
     onPunctuationKey: (String) -> Unit,
+    onGlideWord: (List<String>) -> Unit = {},
     onBackspace: () -> Unit,
+    onDeleteWord: () -> Unit = {},
+    onUndoDeletedWord: () -> Unit = {},
     onSpace: () -> Unit,
     onCursorMove: (Int) -> Unit = {},
     onEnter: () -> Unit,
     onShift: () -> Unit,
     onToggleToolbar: () -> Unit = {},
+    onSelectPanel: (KeyboardPanelMode) -> Unit = {},
     onToggleSymbols: () -> Unit,
-    onToggleEmoji: () -> Unit,
-    onToggleAiPanel: () -> Unit,
-    onToggleQuickShortcuts: () -> Unit = {},
     onToggleInputMethod: () -> Unit,
     onCycleLanguage: () -> Unit,
     onSetOneHanded: (OneHandedMode) -> Unit,
     onToggleIncognito: () -> Unit,
+    onToggleFloating: () -> Unit = {},
+    onHeightScaleChange: (Float) -> Unit = {},
+    onVoiceToggle: () -> Unit = {},
     onSuggestionClick: (String) -> Unit,
     onEmojiClick: (String) -> Unit,
     onQuickShortcutInsert: (String) -> Unit = {},
+    onClipboardPaste: (String) -> Unit = {},
+    onClipboardTogglePin: (String) -> Unit = {},
+    onClipboardDelete: (String) -> Unit = {},
+    onClipboardAddManual: (String) -> Unit = {},
+    onClipboardClearUnpinned: () -> Unit = {},
+    onClipboardToggleEnabled: (Boolean) -> Unit = {},
+    onTextEditAction: (TextEditAction) -> Unit = {},
+    onTranslateSourceSelect: (TranslateLanguage) -> Unit = {},
+    onTranslateTargetSelect: (TranslateLanguage) -> Unit = {},
+    onTranslateSwap: () -> Unit = {},
+    onTranslateInsert: () -> Unit = {},
+    onTranslateClear: () -> Unit = {},
     onRunAiAction: (AiAssistAction) -> Unit = {},
     onApplyAiResult: () -> Unit = {},
     onDismissAiResult: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val glass = LocalLiquidGlass.current
+    val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
     val inputMode = InputMethodMode.fromRaw(settings.inputMethod)
     val langMode = LanguageMode.fromRaw(settings.languageMode)
@@ -197,7 +248,28 @@ fun LiquidGlassKeyboard(
     var showQuickPunctuationBar by remember { mutableStateOf(false) }
     var activePopup by remember { mutableStateOf<KeyPopupState?>(null) }
     var keyboardRootOrigin by remember { mutableStateOf(Offset.Zero) }
-    var keyboardWidthPx by remember { mutableStateOf(0f) }
+    var keyboardWidthPx by remember { mutableFloatStateOf(0f) }
+
+    // Floating keyboard drag offsets (in-layout, zero overlay permission needed)
+    var floatOffsetX by remember(featurePrefs.floatingKeyboardMode) { mutableFloatStateOf(0f) }
+    var floatOffsetY by remember(featurePrefs.floatingKeyboardMode) { mutableFloatStateOf(0f) }
+
+    // Glide Typing state (letter key bounds relative to letter grid + glowing trail points)
+    var letterGridOrigin by remember { mutableStateOf(Offset.Zero) }
+    val letterBoundsInGrid = remember { mutableStateMapOf<Char, Rect>() }
+    val glideTrail = remember { mutableStateListOf<Offset>() }
+    var activeGlideKey by remember { mutableStateOf<Char?>(null) }
+    var longPressedLetter by remember { mutableStateOf<Char?>(null) }
+
+    val currentOnChar by rememberUpdatedState(onCharKey)
+    val currentOnPunct by rememberUpdatedState(onPunctuationKey)
+    val currentOnGlide by rememberUpdatedState(onGlideWord)
+    val currentShifted by rememberUpdatedState(isShifted || isCapsLock)
+    val currentLang by rememberUpdatedState(langMode)
+    val currentShowNumberRow by rememberUpdatedState(settings.showNumberRow)
+    val currentGlideEnabled by rememberUpdatedState(
+        featurePrefs.glideTypingEnabled && !isSymbolsLayer && !isSensitiveField
+    )
 
     fun triggerHaptic(strong: Boolean = false) {
         if (settings.hapticFeedback) {
@@ -205,6 +277,16 @@ fun LiquidGlassKeyboard(
                 if (strong) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
             )
         }
+    }
+
+    fun subHintForLetter(raw: Char): String? {
+        val r1 = ROW_1.indexOf(raw.toString())
+        if (r1 >= 0) return if (!currentShowNumberRow) ROW_1_SUB[r1] else null
+        val r2 = ROW_2.indexOf(raw.toString())
+        if (r2 >= 0) return ROW_2_SUB[r2]
+        val r3 = ROW_3.indexOf(raw.toString())
+        if (r3 >= 0) return ROW_3_SUB[r3]
+        return null
     }
 
     val mergedSuggestions = remember(
@@ -233,12 +315,28 @@ fun LiquidGlassKeyboard(
         }.take(3)
     }
 
-    val anyDrawerOpen = isEmojiDrawerOpen || isAiPanelOpen || isQuickShortcutDrawerOpen
-    val showToolbarMode = isToolbarPinned || anyDrawerOpen || mergedSuggestions.isEmpty()
+    val anyFullPanelOpen = panelMode == KeyboardPanelMode.EMOJI ||
+        panelMode == KeyboardPanelMode.CLIPBOARD ||
+        panelMode == KeyboardPanelMode.TEXT_EDIT ||
+        panelMode == KeyboardPanelMode.NUMPAD ||
+        panelMode == KeyboardPanelMode.QUICK_SHORTCUTS
+    val anyDrawerOpen = panelMode != KeyboardPanelMode.NONE
+    val showToolbarMode = (isToolbarPinned || anyDrawerOpen || mergedSuggestions.isEmpty()) &&
+        lastDeletedWordUndo == null &&
+        freshClipboardChip == null
+
+    val floatingModifier = if (featurePrefs.floatingKeyboardMode) {
+        Modifier
+            .fillMaxWidth(0.90f)
+            .offset { IntOffset(floatOffsetX.roundToInt(), floatOffsetY.roundToInt()) }
+            .shadow(16.dp, RoundedCornerShape(24.dp))
+    } else {
+        Modifier.fillMaxWidth()
+    }
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
+            .then(floatingModifier)
             .onGloballyPositioned { coords ->
                 keyboardRootOrigin = coords.positionInRoot()
                 keyboardWidthPx = coords.size.width.toFloat()
@@ -247,8 +345,13 @@ fun LiquidGlassKeyboard(
     ) {
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
-            elevated = false
+            shape = RoundedCornerShape(
+                topStart = 24.dp,
+                topEnd = 24.dp,
+                bottomStart = if (featurePrefs.floatingKeyboardMode) 24.dp else 18.dp,
+                bottomEnd = if (featurePrefs.floatingKeyboardMode) 24.dp else 18.dp
+            ),
+            elevated = featurePrefs.floatingKeyboardMode
         ) {
             Column(
                 modifier = Modifier
@@ -256,37 +359,33 @@ fun LiquidGlassKeyboard(
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // 1. Unified 44dp Gboard Top Strip (Toolbar <-> 3-Column Suggestions <-> Privacy Shield)
+                // 1. Unified 44dp Gboard Top Strip + Voice Mic Button
                 GboardUnifiedHeaderStrip(
                     isSensitiveField = isSensitiveField,
                     privacyActive = privacyActive,
                     showToolbarMode = showToolbarMode,
                     anyDrawerOpen = anyDrawerOpen,
                     showAiControls = showAiControls,
-                    isAiPanelOpen = isAiPanelOpen,
-                    isEmojiDrawerOpen = isEmojiDrawerOpen,
-                    isQuickShortcutDrawerOpen = isQuickShortcutDrawerOpen,
+                    showVoiceButton = featurePrefs.voiceButtonEnabled && !isSensitiveField,
+                    panelMode = panelMode,
                     oneHanded = oneHanded,
+                    isFloatingMode = featurePrefs.floatingKeyboardMode,
                     inputMode = inputMode,
                     incognitoActive = settings.incognitoMode,
                     suggestions = mergedSuggestions,
+                    freshClipboardChip = if (isSensitiveField || settings.incognitoMode) null else freshClipboardChip,
+                    lastDeletedWordUndo = lastDeletedWordUndo,
                     isFetchingAiSuggestions = isFetchingAiSuggestions && !privacyActive,
+                    voiceState = voiceState,
                     onToggleToolbar = {
                         triggerHaptic()
                         showQuickPunctuationBar = false
                         onToggleToolbar()
                     },
-                    onToggleAiPanel = {
+                    onSelectPanel = { mode ->
                         triggerHaptic()
-                        onToggleAiPanel()
-                    },
-                    onToggleEmoji = {
-                        triggerHaptic()
-                        onToggleEmoji()
-                    },
-                    onToggleQuickShortcuts = {
-                        triggerHaptic()
-                        onToggleQuickShortcuts()
+                        showQuickPunctuationBar = false
+                        onSelectPanel(mode)
                     },
                     onCycleOneHanded = {
                         triggerHaptic()
@@ -297,6 +396,10 @@ fun LiquidGlassKeyboard(
                         }
                         onSetOneHanded(next)
                     },
+                    onToggleFloating = {
+                        triggerHaptic()
+                        onToggleFloating()
+                    },
                     onToggleIncognito = {
                         triggerHaptic()
                         if (!isSensitiveField) onToggleIncognito()
@@ -305,15 +408,50 @@ fun LiquidGlassKeyboard(
                         triggerHaptic()
                         onToggleInputMethod()
                     },
+                    onVoiceToggle = {
+                        triggerHaptic(strong = true)
+                        onVoiceToggle()
+                    },
                     onSuggestionClick = { word ->
                         triggerHaptic()
                         onSuggestionClick(word)
+                    },
+                    onClipboardQuickPaste = { clip ->
+                        triggerHaptic()
+                        onClipboardPaste(clip)
+                    },
+                    onUndoDeleteWord = {
+                        triggerHaptic()
+                        onUndoDeletedWord()
                     }
                 )
 
-                // 2. Expandable Deep-Thinking AI Studio Panel
+                // 2. Contextual Above-Key Strips (Translate | Deep AI | Inline Resize | Quick Punctuation)
                 AnimatedVisibility(
-                    visible = showAiControls && isAiPanelOpen,
+                    visible = showAiControls && panelMode == KeyboardPanelMode.TRANSLATE,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    InlineTranslateBar(
+                        state = inlineTranslateState,
+                        privacyBlocked = privacyActive,
+                        onSelectSource = onTranslateSourceSelect,
+                        onSelectTarget = onTranslateTargetSelect,
+                        onSwapLanguages = {
+                            triggerHaptic()
+                            onTranslateSwap()
+                        },
+                        onInsertResult = {
+                            triggerHaptic()
+                            onTranslateInsert()
+                        },
+                        onClear = onTranslateClear,
+                        onClose = { onSelectPanel(KeyboardPanelMode.NONE) }
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showAiControls && panelMode == KeyboardPanelMode.AI,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut()
                 ) {
@@ -332,9 +470,20 @@ fun LiquidGlassKeyboard(
                     )
                 }
 
-                // 3. Quick Punctuation Strip (opened via long-press on '.')
                 AnimatedVisibility(
-                    visible = showQuickPunctuationBar && !isEmojiDrawerOpen && !isQuickShortcutDrawerOpen,
+                    visible = panelMode == KeyboardPanelMode.RESIZE,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    InlineResizeBar(
+                        currentScale = heightScale,
+                        onScaleChange = onHeightScaleChange,
+                        onDone = { onSelectPanel(KeyboardPanelMode.NONE) }
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showQuickPunctuationBar && !anyFullPanelOpen,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut()
                 ) {
@@ -348,9 +497,9 @@ fun LiquidGlassKeyboard(
                     )
                 }
 
-                // 4. Active Content Surface: Emoji Drawer | Quick Shortcuts Drawer | Gboard Key Matrix
-                when {
-                    isEmojiDrawerOpen -> {
+                // 3. Main Interactive Keyboard Surface
+                when (panelMode) {
+                    KeyboardPanelMode.EMOJI -> {
                         EmojiKeyboardDrawer(
                             recentEmojis = recentEmojis,
                             onEmojiSelected = {
@@ -359,12 +508,88 @@ fun LiquidGlassKeyboard(
                             },
                             onClose = {
                                 triggerHaptic()
-                                onToggleEmoji()
+                                onSelectPanel(KeyboardPanelMode.NONE)
                             }
                         )
                     }
 
-                    isQuickShortcutDrawerOpen -> {
+                    KeyboardPanelMode.CLIPBOARD -> {
+                        ClipboardKeyboardDrawer(
+                            items = clipboardItems,
+                            clipboardEnabled = featurePrefs.clipboardHistoryEnabled,
+                            onToggleEnabled = onClipboardToggleEnabled,
+                            onPasteItem = { clip ->
+                                triggerHaptic()
+                                onClipboardPaste(clip)
+                            },
+                            onTogglePin = { id ->
+                                triggerHaptic()
+                                onClipboardTogglePin(id)
+                            },
+                            onDeleteItem = { id ->
+                                triggerHaptic()
+                                onClipboardDelete(id)
+                            },
+                            onAddManualPin = { note ->
+                                triggerHaptic()
+                                onClipboardAddManual(note)
+                            },
+                            onClearUnpinned = {
+                                triggerHaptic()
+                                onClipboardClearUnpinned()
+                            },
+                            onClose = { onSelectPanel(KeyboardPanelMode.NONE) }
+                        )
+                    }
+
+                    KeyboardPanelMode.TEXT_EDIT -> {
+                        TextEditingPanel(
+                            isSelectionActive = isSelectionActive,
+                            keyHeight = keyHeight,
+                            cornerRadius = keyCornerRadius,
+                            onAction = { action ->
+                                triggerHaptic()
+                                onTextEditAction(action)
+                            },
+                            onBackspace = {
+                                triggerHaptic()
+                                onBackspace()
+                            },
+                            onClose = {
+                                triggerHaptic()
+                                onSelectPanel(KeyboardPanelMode.NONE)
+                            }
+                        )
+                    }
+
+                    KeyboardPanelMode.NUMPAD -> {
+                        NumpadKeyboardPanel(
+                            keyHeight = keyHeight,
+                            cornerRadius = keyCornerRadius,
+                            onSymbol = { sym ->
+                                triggerHaptic()
+                                onPunctuationKey(sym)
+                            },
+                            onSpace = {
+                                triggerHaptic()
+                                onSpace()
+                            },
+                            onBackspace = {
+                                triggerHaptic()
+                                onBackspace()
+                            },
+                            onEnter = {
+                                triggerHaptic()
+                                onEnter()
+                            },
+                            onClose = {
+                                triggerHaptic()
+                                onSelectPanel(KeyboardPanelMode.NONE)
+                            }
+                        )
+                    }
+
+                    KeyboardPanelMode.QUICK_SHORTCUTS -> {
                         QuickShortcutsDrawer(
                             shortcuts = shortcuts,
                             onInsertShortcut = { expansion ->
@@ -373,7 +598,7 @@ fun LiquidGlassKeyboard(
                             },
                             onClose = {
                                 triggerHaptic()
-                                onToggleQuickShortcuts()
+                                onSelectPanel(KeyboardPanelMode.NONE)
                             }
                         )
                     }
@@ -401,14 +626,14 @@ fun LiquidGlassKeyboard(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                // Optional dedicated Number Row (for VNI or power users)
+                                // Optional dedicated Number Row
                                 if (settings.showNumberRow && !isSymbolsLayer) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         ROW_NUMBERS.forEach { num ->
-                                            GboardKeyCap(
+                                            GboardStandaloneKeyCap(
                                                 label = num,
                                                 subHint = null,
                                                 height = (keyHeight.value * 0.78f).dp,
@@ -447,145 +672,376 @@ fun LiquidGlassKeyboard(
                                     else -> SYM1_ROW_3
                                 }
 
-                                // Row 1 (Q–P with 1–0 long-press sub-hints when number row hidden)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    row1.forEachIndexed { idx, raw ->
-                                        val display = if (!isSymbolsLayer && (isShifted || isCapsLock)) raw.uppercase() else raw
-                                        val subHint = if (!isSymbolsLayer && !settings.showNumberRow) ROW_1_SUB[idx] else null
-                                        GboardKeyCap(
-                                            label = display,
-                                            subHint = subHint,
-                                            height = keyHeight,
-                                            cornerRadius = keyCornerRadius,
-                                            ecoMode = glass.ecoBatteryMode,
-                                            modifier = Modifier.weight(1f),
-                                            onPopupChange = { activePopup = it },
-                                            onPrimaryClick = {
-                                                triggerHaptic()
-                                                showQuickPunctuationBar = false
-                                                if (isSymbolsLayer) onPunctuationKey(raw) else onCharKey(raw.first())
-                                            },
-                                            onSecondaryClick = { sec ->
-                                                triggerHaptic(strong = true)
-                                                showQuickPunctuationBar = false
-                                                onPunctuationKey(sec)
-                                            }
-                                        )
-                                    }
-                                }
-
-                                // Row 2 (A–L with classic Gboard subtle side inset & symbol sub-hints)
-                                Row(
+                                // Unified 3-Row Letter Box supporting Tap + 320ms Long-Press Sub-Hint + Glide Typing Trail!
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    row2.forEachIndexed { idx, raw ->
-                                        val display = if (!isSymbolsLayer && (isShifted || isCapsLock)) raw.uppercase() else raw
-                                        val subHint = if (!isSymbolsLayer) ROW_2_SUB[idx] else null
-                                        GboardKeyCap(
-                                            label = display,
-                                            subHint = subHint,
-                                            height = keyHeight,
-                                            cornerRadius = keyCornerRadius,
-                                            ecoMode = glass.ecoBatteryMode,
-                                            modifier = Modifier.weight(1f),
-                                            onPopupChange = { activePopup = it },
-                                            onPrimaryClick = {
-                                                triggerHaptic()
-                                                showQuickPunctuationBar = false
-                                                if (isSymbolsLayer) onPunctuationKey(raw) else onCharKey(raw.first())
-                                            },
-                                            onSecondaryClick = { sec ->
-                                                triggerHaptic(strong = true)
-                                                showQuickPunctuationBar = false
-                                                onPunctuationKey(sec)
-                                            }
-                                        )
-                                    }
-                                }
-
-                                // Row 3 (Shift / =\< + Z–M + Hold-to-Repeat Backspace)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    if (isSymbolsLayer) {
-                                        GboardPillTextKey(
-                                            label = if (isSymbolsPage2) "?123" else "=\\<",
-                                            height = keyHeight,
-                                            shape = RoundedCornerShape(keyCornerRadius),
-                                            ecoMode = glass.ecoBatteryMode,
-                                            modifier = Modifier
-                                                .weight(1.48f)
-                                                .testTag("kb_symbols_page2_key"),
-                                            onClick = {
-                                                triggerHaptic()
-                                                isSymbolsPage2 = !isSymbolsPage2
-                                            }
-                                        )
-                                    } else {
-                                        GboardActionKeyCap(
-                                            icon = if (isCapsLock) Icons.Rounded.KeyboardCapslock else Icons.Rounded.Upgrade,
-                                            contentDescription = "Viết hoa",
-                                            height = keyHeight,
-                                            shape = RoundedCornerShape(keyCornerRadius),
-                                            ecoMode = glass.ecoBatteryMode,
-                                            highlighted = isShifted || isCapsLock,
-                                            modifier = Modifier
-                                                .weight(1.48f)
-                                                .testTag("kb_shift_key"),
-                                            onClick = {
-                                                triggerHaptic()
-                                                onShift()
-                                            }
-                                        )
-                                    }
-
-                                    row3.forEachIndexed { idx, raw ->
-                                        val display = if (!isSymbolsLayer && (isShifted || isCapsLock)) raw.uppercase() else raw
-                                        val subHint = if (!isSymbolsLayer) ROW_3_SUB[idx] else null
-                                        GboardKeyCap(
-                                            label = display,
-                                            subHint = subHint,
-                                            height = keyHeight,
-                                            cornerRadius = keyCornerRadius,
-                                            ecoMode = glass.ecoBatteryMode,
-                                            modifier = Modifier.weight(1f),
-                                            onPopupChange = { activePopup = it },
-                                            onPrimaryClick = {
-                                                triggerHaptic()
-                                                showQuickPunctuationBar = false
-                                                if (isSymbolsLayer) onPunctuationKey(raw) else onCharKey(raw.first())
-                                            },
-                                            onSecondaryClick = { sec ->
-                                                triggerHaptic(strong = true)
-                                                showQuickPunctuationBar = false
-                                                onPunctuationKey(sec)
-                                            }
-                                        )
-                                    }
-
-                                    GboardRepeatBackspaceKey(
-                                        height = keyHeight,
-                                        shape = RoundedCornerShape(keyCornerRadius),
-                                        ecoMode = glass.ecoBatteryMode,
-                                        modifier = Modifier
-                                            .weight(1.48f)
-                                            .testTag("kb_backspace_key"),
-                                        onBackspaceTick = {
-                                            triggerHaptic()
-                                            onBackspace()
+                                        .onGloballyPositioned { coords ->
+                                            letterGridOrigin = coords.positionInRoot()
                                         }
-                                    )
+                                        .pointerInput(isSymbolsLayer) {
+                                            if (isSymbolsLayer) return@pointerInput
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown(requireUnconsumed = false)
+                                                val startKey = letterBoundsInGrid.entries
+                                                    .firstOrNull { it.value.contains(down.position) }
+                                                    ?.key ?: return@awaitEachGesture
+
+                                                val startBounds = letterBoundsInGrid[startKey]
+                                                activeGlideKey = startKey
+                                                longPressedLetter = null
+                                                val subHint = subHintForLetter(startKey)
+                                                val dispStart = if (currentShifted) startKey.uppercaseChar().toString() else startKey.toString()
+
+                                                if (startBounds != null) {
+                                                    activePopup = KeyPopupState(
+                                                        label = dispStart,
+                                                        isSecondary = false,
+                                                        centerXInRoot = letterGridOrigin.x + startBounds.center.x,
+                                                        topYInRoot = letterGridOrigin.y + startBounds.top
+                                                    )
+                                                }
+
+                                                val traversed = mutableListOf(startKey)
+                                                var isGliding = false
+                                                val longPressJob = if (subHint != null) {
+                                                    scope.launch {
+                                                        delay(320L)
+                                                        if (!isGliding) {
+                                                            longPressedLetter = startKey
+                                                            if (startBounds != null) {
+                                                                activePopup = KeyPopupState(
+                                                                    label = subHint,
+                                                                    isSecondary = true,
+                                                                    centerXInRoot = letterGridOrigin.x + startBounds.center.x,
+                                                                    topYInRoot = letterGridOrigin.y + startBounds.top
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    null
+                                                }
+
+                                                var cancelled = false
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                                        ?: event.changes.firstOrNull()
+                                                    if (change == null) {
+                                                        cancelled = true
+                                                        break
+                                                    }
+                                                    if (!change.pressed) {
+                                                        break
+                                                    }
+                                                    val pos = change.position
+                                                    val hitKey = letterBoundsInGrid.entries
+                                                        .firstOrNull { it.value.contains(pos) }
+                                                        ?.key
+
+                                                    if (currentGlideEnabled && hitKey != null && hitKey != traversed.last()) {
+                                                        if (!isGliding) {
+                                                            isGliding = true
+                                                            longPressJob?.cancel()
+                                                            longPressedLetter = null
+                                                            activePopup = null
+                                                            glideTrail.clear()
+                                                            glideTrail.add(down.position)
+                                                        }
+                                                        traversed.add(hitKey)
+                                                        activeGlideKey = hitKey
+                                                    }
+                                                    if (isGliding) {
+                                                        change.consume()
+                                                        glideTrail.add(pos)
+                                                        if (glideTrail.size > 48) {
+                                                            glideTrail.removeAt(0)
+                                                        }
+                                                    }
+                                                }
+
+                                                longPressJob?.cancel()
+                                                val firedSecondary = longPressedLetter == startKey && subHint != null
+                                                activeGlideKey = null
+                                                longPressedLetter = null
+                                                activePopup = null
+                                                glideTrail.clear()
+
+                                                if (!cancelled) {
+                                                    if (isGliding && traversed.distinct().size >= 2) {
+                                                        val decoded = GlideTypingEngine.decode(
+                                                            traversedKeys = traversed,
+                                                            languageMode = currentLang,
+                                                            capitalizeFirst = currentShifted
+                                                        )
+                                                        if (decoded.isNotEmpty()) {
+                                                            triggerHaptic()
+                                                            showQuickPunctuationBar = false
+                                                            currentOnGlide(decoded)
+                                                        }
+                                                    } else if (firedSecondary && subHint != null) {
+                                                        triggerHaptic(strong = true)
+                                                        showQuickPunctuationBar = false
+                                                        currentOnPunct(subHint)
+                                                    } else {
+                                                        triggerHaptic()
+                                                        showQuickPunctuationBar = false
+                                                        currentOnChar(startKey)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        // Row 1
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            row1.forEachIndexed { idx, raw ->
+                                                if (isSymbolsLayer) {
+                                                    GboardStandaloneKeyCap(
+                                                        label = raw,
+                                                        subHint = null,
+                                                        height = keyHeight,
+                                                        cornerRadius = keyCornerRadius,
+                                                        ecoMode = glass.ecoBatteryMode,
+                                                        modifier = Modifier.weight(1f),
+                                                        onPopupChange = { activePopup = it },
+                                                        onPrimaryClick = {
+                                                            triggerHaptic()
+                                                            onPunctuationKey(raw)
+                                                        },
+                                                        onSecondaryClick = {}
+                                                    )
+                                                } else {
+                                                    val ch = raw.first()
+                                                    val display = if (isShifted || isCapsLock) raw.uppercase() else raw
+                                                    val subHint = if (!settings.showNumberRow) ROW_1_SUB[idx] else null
+                                                    GboardLetterKeyVisual(
+                                                        label = display,
+                                                        subHint = subHint,
+                                                        height = keyHeight,
+                                                        cornerRadius = keyCornerRadius,
+                                                        ecoMode = glass.ecoBatteryMode,
+                                                        isPressed = activeGlideKey == ch,
+                                                        isLongPressed = longPressedLetter == ch,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .onGloballyPositioned { coords ->
+                                                                val b = coords.boundsInRoot()
+                                                                letterBoundsInGrid[ch] = Rect(
+                                                                    left = b.left - letterGridOrigin.x,
+                                                                    top = b.top - letterGridOrigin.y,
+                                                                    right = b.right - letterGridOrigin.x,
+                                                                    bottom = b.bottom - letterGridOrigin.y
+                                                                )
+                                                            }
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // Row 2
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            row2.forEachIndexed { idx, raw ->
+                                                if (isSymbolsLayer) {
+                                                    GboardStandaloneKeyCap(
+                                                        label = raw,
+                                                        subHint = null,
+                                                        height = keyHeight,
+                                                        cornerRadius = keyCornerRadius,
+                                                        ecoMode = glass.ecoBatteryMode,
+                                                        modifier = Modifier.weight(1f),
+                                                        onPopupChange = { activePopup = it },
+                                                        onPrimaryClick = {
+                                                            triggerHaptic()
+                                                            onPunctuationKey(raw)
+                                                        },
+                                                        onSecondaryClick = {}
+                                                    )
+                                                } else {
+                                                    val ch = raw.first()
+                                                    val display = if (isShifted || isCapsLock) raw.uppercase() else raw
+                                                    GboardLetterKeyVisual(
+                                                        label = display,
+                                                        subHint = ROW_2_SUB[idx],
+                                                        height = keyHeight,
+                                                        cornerRadius = keyCornerRadius,
+                                                        ecoMode = glass.ecoBatteryMode,
+                                                        isPressed = activeGlideKey == ch,
+                                                        isLongPressed = longPressedLetter == ch,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .onGloballyPositioned { coords ->
+                                                                val b = coords.boundsInRoot()
+                                                                letterBoundsInGrid[ch] = Rect(
+                                                                    left = b.left - letterGridOrigin.x,
+                                                                    top = b.top - letterGridOrigin.y,
+                                                                    right = b.right - letterGridOrigin.x,
+                                                                    bottom = b.bottom - letterGridOrigin.y
+                                                                )
+                                                            }
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // Row 3 (Shift / =\< + Z–M + Swipe-to-Delete Backspace)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (isSymbolsLayer) {
+                                                GboardPillTextKey(
+                                                    label = if (isSymbolsPage2) "?123" else "=\\<",
+                                                    height = keyHeight,
+                                                    shape = RoundedCornerShape(keyCornerRadius),
+                                                    ecoMode = glass.ecoBatteryMode,
+                                                    modifier = Modifier
+                                                        .weight(1.48f)
+                                                        .testTag("kb_symbols_page2_key"),
+                                                    onClick = {
+                                                        triggerHaptic()
+                                                        isSymbolsPage2 = !isSymbolsPage2
+                                                    }
+                                                )
+                                            } else {
+                                                GboardActionKeyCap(
+                                                    icon = if (isCapsLock) Icons.Rounded.KeyboardCapslock else Icons.Rounded.Upgrade,
+                                                    contentDescription = "Viết hoa",
+                                                    height = keyHeight,
+                                                    shape = RoundedCornerShape(keyCornerRadius),
+                                                    ecoMode = glass.ecoBatteryMode,
+                                                    highlighted = isShifted || isCapsLock,
+                                                    modifier = Modifier
+                                                        .weight(1.48f)
+                                                        .testTag("kb_shift_key"),
+                                                    onClick = {
+                                                        triggerHaptic()
+                                                        onShift()
+                                                    }
+                                                )
+                                            }
+
+                                            row3.forEachIndexed { idx, raw ->
+                                                if (isSymbolsLayer) {
+                                                    GboardStandaloneKeyCap(
+                                                        label = raw,
+                                                        subHint = null,
+                                                        height = keyHeight,
+                                                        cornerRadius = keyCornerRadius,
+                                                        ecoMode = glass.ecoBatteryMode,
+                                                        modifier = Modifier.weight(1f),
+                                                        onPopupChange = { activePopup = it },
+                                                        onPrimaryClick = {
+                                                            triggerHaptic()
+                                                            onPunctuationKey(raw)
+                                                        },
+                                                        onSecondaryClick = {}
+                                                    )
+                                                } else {
+                                                    val ch = raw.first()
+                                                    val display = if (isShifted || isCapsLock) raw.uppercase() else raw
+                                                    GboardLetterKeyVisual(
+                                                        label = display,
+                                                        subHint = ROW_3_SUB[idx],
+                                                        height = keyHeight,
+                                                        cornerRadius = keyCornerRadius,
+                                                        ecoMode = glass.ecoBatteryMode,
+                                                        isPressed = activeGlideKey == ch,
+                                                        isLongPressed = longPressedLetter == ch,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .onGloballyPositioned { coords ->
+                                                                val b = coords.boundsInRoot()
+                                                                letterBoundsInGrid[ch] = Rect(
+                                                                    left = b.left - letterGridOrigin.x,
+                                                                    top = b.top - letterGridOrigin.y,
+                                                                    right = b.right - letterGridOrigin.x,
+                                                                    bottom = b.bottom - letterGridOrigin.y
+                                                                )
+                                                            }
+                                                    )
+                                                }
+                                            }
+
+                                            GboardRepeatBackspaceKey(
+                                                height = keyHeight,
+                                                shape = RoundedCornerShape(keyCornerRadius),
+                                                ecoMode = glass.ecoBatteryMode,
+                                                modifier = Modifier
+                                                    .weight(1.48f)
+                                                    .testTag("kb_backspace_key"),
+                                                onBackspaceTick = {
+                                                    triggerHaptic()
+                                                    onBackspace()
+                                                },
+                                                onSwipeDeleteWord = {
+                                                    triggerHaptic(strong = true)
+                                                    onDeleteWord()
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    // Luminous Liquid Glass Glide Typing Trail Overlay
+                                    if (glideTrail.size >= 2 && !glass.ecoBatteryMode) {
+                                        val primaryTrail = colors.primary
+                                        val secondaryTrail = colors.tertiary
+                                        Canvas(
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .zIndex(12f)
+                                        ) {
+                                            val path = Path().apply {
+                                                moveTo(glideTrail.first().x, glideTrail.first().y)
+                                                for (i in 1 until glideTrail.size) {
+                                                    lineTo(glideTrail[i].x, glideTrail[i].y)
+                                                }
+                                            }
+                                            drawPath(
+                                                path = path,
+                                                brush = Brush.linearGradient(
+                                                    listOf(
+                                                        secondaryTrail.copy(alpha = 0.25f),
+                                                        primaryTrail.copy(alpha = 0.55f)
+                                                    )
+                                                ),
+                                                style = Stroke(
+                                                    width = 16.dp.toPx(),
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            )
+                                            drawPath(
+                                                path = path,
+                                                brush = Brush.linearGradient(
+                                                    listOf(
+                                                        secondaryTrail.copy(alpha = 0.65f),
+                                                        primaryTrail
+                                                    )
+                                                ),
+                                                style = Stroke(
+                                                    width = 6.dp.toPx(),
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
 
-                                // Row 4 — Authentic Gboard Bottom Row:
-                                // [?123 pill] [,] [Emoji/Globe circle] [Spacebar cursor-glide] [.] [Enter pill]
+                                // Row 4 — Authentic Gboard Bottom Row
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -605,7 +1061,7 @@ fun LiquidGlassKeyboard(
                                         }
                                     )
 
-                                    GboardKeyCap(
+                                    GboardStandaloneKeyCap(
                                         label = ",",
                                         subHint = null,
                                         height = keyHeight,
@@ -629,7 +1085,7 @@ fun LiquidGlassKeyboard(
                                             .testTag("kb_bottom_emoji_key"),
                                         onTapEmoji = {
                                             triggerHaptic()
-                                            onToggleEmoji()
+                                            onSelectPanel(KeyboardPanelMode.EMOJI)
                                         },
                                         onLongPressLanguage = {
                                             triggerHaptic(strong = true)
@@ -661,7 +1117,7 @@ fun LiquidGlassKeyboard(
                                         }
                                     )
 
-                                    GboardKeyCap(
+                                    GboardStandaloneKeyCap(
                                         label = ".",
                                         subHint = "…",
                                         height = keyHeight,
@@ -718,10 +1174,55 @@ fun LiquidGlassKeyboard(
                         }
                     }
                 }
+
+                // 4. Floating Keyboard Drag Handle Bar (when Floating mode is enabled)
+                if (featurePrefs.floatingKeyboardMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(glass.keyActionSurface.copy(alpha = 0.65f))
+                            .pointerInput(Unit) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    floatOffsetX = (floatOffsetX + dragAmount.x).coerceIn(-120f, 120f)
+                                    floatOffsetY = (floatOffsetY + dragAmount.y).coerceIn(-260f, 40f)
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Kéo để di chuyển",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.DragHandle,
+                            contentDescription = "Tay cầm kéo bàn phím nổi",
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Ghim đáy",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clickable {
+                                    floatOffsetX = 0f
+                                    floatOffsetY = 0f
+                                    onToggleFloating()
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
         }
 
-        // 5. Floating Gboard Key Preview Pop-up Overlay (safe in both Activity & InputMethodService)
+        // 5. Floating Gboard Key Preview Pop-up Overlay
         val popup = activePopup
         if (popup != null && !glass.ecoBatteryMode) {
             val bubbleWidthDp = 50.dp
@@ -738,7 +1239,6 @@ fun LiquidGlassKeyboard(
             val rawY = popup.topYInRoot - keyboardRootOrigin.y - bubbleHeightPx - gapPx
             val clampedY = rawY.coerceAtLeast(0f)
 
-            val colors = MaterialTheme.colorScheme
             val bubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
             Box(
                 modifier = Modifier
@@ -748,11 +1248,8 @@ fun LiquidGlassKeyboard(
                     .shadow(10.dp, bubbleShape)
                     .clip(bubbleShape)
                     .background(
-                        if (popup.isSecondary) {
-                            colors.primary
-                        } else {
-                            glass.glassElevatedSurface.copy(alpha = 0.96f)
-                        }
+                        if (popup.isSecondary) colors.primary
+                        else glass.glassElevatedSurface.copy(alpha = 0.96f)
                     )
                     .border(
                         width = 1.2.dp,
@@ -779,22 +1276,27 @@ private fun GboardUnifiedHeaderStrip(
     showToolbarMode: Boolean,
     anyDrawerOpen: Boolean,
     showAiControls: Boolean,
-    isAiPanelOpen: Boolean,
-    isEmojiDrawerOpen: Boolean,
-    isQuickShortcutDrawerOpen: Boolean,
+    showVoiceButton: Boolean,
+    panelMode: KeyboardPanelMode,
     oneHanded: OneHandedMode,
+    isFloatingMode: Boolean,
     inputMode: InputMethodMode,
     incognitoActive: Boolean,
     suggestions: List<SuggestionSlotModel>,
+    freshClipboardChip: String?,
+    lastDeletedWordUndo: String?,
     isFetchingAiSuggestions: Boolean,
+    voiceState: VoiceInputState,
     onToggleToolbar: () -> Unit,
-    onToggleAiPanel: () -> Unit,
-    onToggleEmoji: () -> Unit,
-    onToggleQuickShortcuts: () -> Unit,
+    onSelectPanel: (KeyboardPanelMode) -> Unit,
     onCycleOneHanded: () -> Unit,
+    onToggleFloating: () -> Unit,
     onToggleIncognito: () -> Unit,
     onToggleInputMethod: () -> Unit,
-    onSuggestionClick: (String) -> Unit
+    onVoiceToggle: () -> Unit,
+    onSuggestionClick: (String) -> Unit,
+    onClipboardQuickPaste: (String) -> Unit,
+    onUndoDeleteWord: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
@@ -810,14 +1312,11 @@ private fun GboardUnifiedHeaderStrip(
         // Left Gboard Grid / Back toggle button
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .background(
-                    if (showToolbarMode && !isSensitiveField) {
-                        colors.primaryContainer.copy(alpha = 0.72f)
-                    } else {
-                        glass.keySurface.copy(alpha = 0.55f)
-                    }
+                    if (showToolbarMode && !isSensitiveField) colors.primaryContainer.copy(alpha = 0.72f)
+                    else glass.keySurface.copy(alpha = 0.55f)
                 )
                 .border(1.dp, glass.specularBorderTop, CircleShape)
                 .clickable(onClick = onToggleToolbar)
@@ -825,165 +1324,335 @@ private fun GboardUnifiedHeaderStrip(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (anyDrawerOpen) {
-                    Icons.AutoMirrored.Rounded.ArrowBack
-                } else {
-                    Icons.Rounded.GridView
-                },
+                imageVector = if (anyDrawerOpen) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.GridView,
                 contentDescription = if (anyDrawerOpen) "Quay lại bàn phím" else "Chuyển thanh công cụ và gợi ý",
                 tint = if (showToolbarMode && !isSensitiveField) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
 
-        if (isSensitiveField) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Shield,
-                    contentDescription = "Lá chắn bảo mật",
-                    tint = ShieldEmerald,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Lá chắn Bảo mật — Không lưu ký tự nhạy cảm",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ShieldEmerald,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        // Center Dynamic Area
+        when {
+            voiceState is VoiceInputState.Listening -> {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.primaryContainer.copy(alpha = 0.85f))
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val pulse = (1f + (voiceState.rmsDb / 24f)).coerceIn(0.95f, 1.35f)
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .scale(pulse)
+                            .clip(CircleShape)
+                            .background(colors.primary)
+                    )
+                    Text(
+                        text = voiceState.partialText.ifBlank { "Đang nghe giọng nói..." },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
-        } else {
-            AnimatedContent(
-                targetState = showToolbarMode,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                modifier = Modifier.weight(1f),
-                label = "gboardHeaderStrip"
-            ) { toolbarVisible ->
-                if (toolbarVisible) {
-                    // Compact Gboard Icon-Only Toolbar
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
+
+            isSensitiveField -> {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = "Lá chắn bảo mật",
+                        tint = ShieldEmerald,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Lá chắn Bảo mật — Không lưu ký tự nhạy cảm",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ShieldEmerald,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            lastDeletedWordUndo != null -> {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        onClick = onUndoDeleteWord,
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.tertiaryContainer.copy(alpha = 0.9f),
+                        border = BorderStroke(1.dp, glass.specularBorderTop),
+                        modifier = Modifier.testTag("kb_undo_delete_word")
                     ) {
-                        if (showAiControls) {
-                            GboardToolbarIcon(
-                                icon = Icons.Rounded.AutoAwesome,
-                                contentDescription = "Trợ lý AI",
-                                selected = isAiPanelOpen && !privacyActive,
-                                tint = if (privacyActive) colors.onSurfaceVariant else colors.primary,
-                                testTag = "kb_ai_toggle",
-                                onClick = onToggleAiPanel
-                            )
-                        }
-                        GboardToolbarIcon(
-                            icon = Icons.Rounded.EmojiEmotions,
-                            contentDescription = "Biểu tượng cảm xúc",
-                            selected = isEmojiDrawerOpen,
-                            testTag = "kb_emoji_toggle",
-                            onClick = onToggleEmoji
-                        )
-                        GboardToolbarIcon(
-                            icon = Icons.Rounded.Shortcut,
-                            contentDescription = "Chèn nhanh Gõ tắt",
-                            selected = isQuickShortcutDrawerOpen,
-                            testTag = "kb_quick_shortcuts_toggle",
-                            onClick = onToggleQuickShortcuts
-                        )
-                        GboardToolbarIcon(
-                            icon = Icons.Rounded.StayCurrentPortrait,
-                            contentDescription = "Chế độ một tay",
-                            selected = oneHanded != OneHandedMode.NONE,
-                            testTag = "kb_one_handed_toggle",
-                            onClick = onCycleOneHanded
-                        )
-                        GboardToolbarIcon(
-                            icon = Icons.Rounded.Shield,
-                            contentDescription = "Chế độ Ẩn danh",
-                            selected = incognitoActive,
-                            tint = if (incognitoActive) ShieldEmerald else colors.onSurfaceVariant,
-                            testTag = "kb_privacy_toggle",
-                            onClick = onToggleIncognito
-                        )
-                        // Compact Telex / VNI pill badge
-                        Surface(
-                            onClick = onToggleInputMethod,
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.primaryContainer.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, glass.specularBorderTop),
-                            modifier = Modifier.testTag("kb_input_method_toggle")
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = "Hoàn tác xóa từ",
+                                tint = colors.onTertiaryContainer,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Text(
-                                text = inputMode.label,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp,
-                                color = colors.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                text = "Hoàn tác \"$lastDeletedWordUndo\"",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onTertiaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                } else {
-                    // Authentic Gboard 3-Column Suggestion Strip (center = highest priority)
-                    val primarySlot = suggestions.getOrNull(0)
-                    val leftSlot = suggestions.getOrNull(1)
-                    val rightSlot = suggestions.getOrNull(2)
+                }
+            }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(),
-                        verticalAlignment = Alignment.CenterVertically
+            freshClipboardChip != null -> {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        onClick = { onClipboardQuickPaste(freshClipboardChip) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.primaryContainer.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, glass.specularBorderTop),
+                        modifier = Modifier.testTag("kb_quick_paste_chip")
                     ) {
-                        GboardSuggestionCell(
-                            model = leftSlot,
-                            isCenterPrimary = false,
-                            modifier = Modifier.weight(1f),
-                            onClick = { leftSlot?.let { onSuggestionClick(it.text) } }
-                        )
-
-                        HeaderVerticalDivider()
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1.25f)
-                                .fillMaxHeight(),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            GboardSuggestionCell(
-                                model = primarySlot,
-                                isCenterPrimary = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { primarySlot?.let { onSuggestionClick(it.text) } }
+                            Icon(
+                                imageVector = Icons.Rounded.ContentPaste,
+                                contentDescription = "Dán nhanh từ bộ nhớ tạm",
+                                tint = colors.primary,
+                                modifier = Modifier.size(14.dp)
                             )
-                            if (isFetchingAiSuggestions) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .padding(end = 6.dp)
-                                        .size(12.dp),
-                                    strokeWidth = 1.8.dp,
-                                    color = colors.primary
+                            Text(
+                                text = freshClipboardChip,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                AnimatedContent(
+                    targetState = showToolbarMode,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    modifier = Modifier.weight(1f),
+                    label = "gboardHeaderStrip"
+                ) { toolbarVisible ->
+                    if (toolbarVisible) {
+                        // Full Gboard Scrollable Icon Toolbar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            GboardToolbarIcon(
+                                icon = Icons.Rounded.ContentPaste,
+                                contentDescription = "Bảng nhớ tạm Clipboard",
+                                selected = panelMode == KeyboardPanelMode.CLIPBOARD,
+                                testTag = "kb_clipboard_toggle",
+                                onClick = { onSelectPanel(KeyboardPanelMode.CLIPBOARD) }
+                            )
+                            if (showAiControls) {
+                                GboardToolbarIcon(
+                                    icon = Icons.Rounded.Translate,
+                                    contentDescription = "Dịch trực tiếp",
+                                    selected = panelMode == KeyboardPanelMode.TRANSLATE && !privacyActive,
+                                    tint = if (privacyActive) colors.onSurfaceVariant else colors.primary,
+                                    testTag = "kb_translate_toggle",
+                                    onClick = { onSelectPanel(KeyboardPanelMode.TRANSLATE) }
+                                )
+                                GboardToolbarIcon(
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "Trợ lý AI",
+                                    selected = panelMode == KeyboardPanelMode.AI && !privacyActive,
+                                    tint = if (privacyActive) colors.onSurfaceVariant else colors.primary,
+                                    testTag = "kb_ai_toggle",
+                                    onClick = { onSelectPanel(KeyboardPanelMode.AI) }
+                                )
+                            }
+                            GboardToolbarIcon(
+                                icon = Icons.Rounded.OpenWith,
+                                contentDescription = "Chỉnh sửa văn bản 4 chiều",
+                                selected = panelMode == KeyboardPanelMode.TEXT_EDIT,
+                                testTag = "kb_text_edit_toggle",
+                                onClick = { onSelectPanel(KeyboardPanelMode.TEXT_EDIT) }
+                            )
+                            GboardToolbarIcon(
+                                icon = Icons.Rounded.Dialpad,
+                                contentDescription = "Bàn phím số Numpad",
+                                selected = panelMode == KeyboardPanelMode.NUMPAD,
+                                testTag = "kb_numpad_toggle",
+                                onClick = { onSelectPanel(KeyboardPanelMode.NUMPAD) }
+                            )
+                            GboardToolbarIcon(
+                                icon = Icons.Rounded.PictureInPictureAlt,
+                                contentDescription = "Bàn phím nổi",
+                                selected = isFloatingMode,
+                                testTag = "kb_floating_toggle",
+                                onClick = onToggleFloating
+                            )
+                            GboardToolbarIcon(
+                                icon = Icons.Rounded.Height,
+                                contentDescription = "Chỉnh cỡ trực tiếp",
+                                selected = panelMode == KeyboardPanelMode.RESIZE,
+                                testTag = "kb_resize_toggle",
+                                onClick = { onSelectPanel(KeyboardPanelMode.RESIZE) }
+                            )
+                            GboardToolbarIcon(
+                                icon = Icons.Rounded.StayCurrentPortrait,
+                                contentDescription = "Chế độ một tay",
+                                selected = oneHanded != OneHandedMode.NONE,
+                                testTag = "kb_one_handed_toggle",
+                                onClick = onCycleOneHanded
+                            )
+                            GboardToolbarIcon(
+                                icon = Icons.Rounded.Shortcut,
+                                contentDescription = "Chèn nhanh Gõ tắt",
+                                selected = panelMode == KeyboardPanelMode.QUICK_SHORTCUTS,
+                                testTag = "kb_quick_shortcuts_toggle",
+                                onClick = { onSelectPanel(KeyboardPanelMode.QUICK_SHORTCUTS) }
+                            )
+                            GboardToolbarIcon(
+                                icon = Icons.Rounded.Shield,
+                                contentDescription = "Chế độ Ẩn danh",
+                                selected = incognitoActive,
+                                tint = if (incognitoActive) ShieldEmerald else colors.onSurfaceVariant,
+                                testTag = "kb_privacy_toggle",
+                                onClick = onToggleIncognito
+                            )
+                            Surface(
+                                onClick = onToggleInputMethod,
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, glass.specularBorderTop),
+                                modifier = Modifier.testTag("kb_input_method_toggle")
+                            ) {
+                                Text(
+                                    text = inputMode.label,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp,
+                                    color = colors.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
                         }
+                    } else {
+                        // Authentic Gboard 3-Column Suggestion Strip
+                        val primarySlot = suggestions.getOrNull(0)
+                        val leftSlot = suggestions.getOrNull(1)
+                        val rightSlot = suggestions.getOrNull(2)
 
-                        HeaderVerticalDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GboardSuggestionCell(
+                                model = leftSlot,
+                                isCenterPrimary = false,
+                                modifier = Modifier.weight(1f),
+                                onClick = { leftSlot?.let { onSuggestionClick(it.text) } }
+                            )
 
-                        GboardSuggestionCell(
-                            model = rightSlot,
-                            isCenterPrimary = false,
-                            modifier = Modifier.weight(1f),
-                            onClick = { rightSlot?.let { onSuggestionClick(it.text) } }
-                        )
+                            HeaderVerticalDivider()
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.25f)
+                                    .fillMaxHeight(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                GboardSuggestionCell(
+                                    model = primarySlot,
+                                    isCenterPrimary = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { primarySlot?.let { onSuggestionClick(it.text) } }
+                                )
+                                if (isFetchingAiSuggestions) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .padding(end = 6.dp)
+                                            .size(12.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = colors.primary
+                                    )
+                                }
+                            }
+
+                            HeaderVerticalDivider()
+
+                            GboardSuggestionCell(
+                                model = rightSlot,
+                                isCenterPrimary = false,
+                                modifier = Modifier.weight(1f),
+                                onClick = { rightSlot?.let { onSuggestionClick(it.text) } }
+                            )
+                        }
                     }
                 }
+            }
+        }
+
+        // Right-Anchored Gboard Voice Typing Mic Button
+        if (showVoiceButton) {
+            val isListening = voiceState is VoiceInputState.Listening
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isListening) colors.primary
+                        else glass.keySurface.copy(alpha = 0.55f)
+                    )
+                    .border(1.dp, glass.specularBorderTop, CircleShape)
+                    .clickable(onClick = onVoiceToggle)
+                    .testTag("kb_voice_mic_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                    contentDescription = if (isListening) "Dừng nhập giọng nói" else "Nhập liệu bằng giọng nói",
+                    tint = if (isListening) colors.onPrimary else colors.primary,
+                    modifier = Modifier.size(19.dp)
+                )
             }
         }
     }
@@ -1034,7 +1703,7 @@ private fun GboardSuggestionCell(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
@@ -1071,11 +1740,9 @@ private fun GboardToolbarIcon(
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(38.dp)
+            .size(36.dp)
             .clip(CircleShape)
-            .background(
-                if (selected) colors.primaryContainer.copy(alpha = 0.88f) else Color.Transparent
-            )
+            .background(if (selected) colors.primaryContainer.copy(alpha = 0.88f) else Color.Transparent)
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
@@ -1084,7 +1751,7 @@ private fun GboardToolbarIcon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (selected) colors.onPrimaryContainer else tint,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(18.dp)
         )
     }
 }
@@ -1195,8 +1862,80 @@ private fun OneHandedSideDock(
     }
 }
 
+/**
+ * Pure visual letter keycap used inside the unified Tap + Long-Press + Glide Typing 3-row Box.
+ */
 @Composable
-private fun RowScope.GboardKeyCap(
+private fun GboardLetterKeyVisual(
+    label: String,
+    subHint: String?,
+    height: Dp,
+    cornerRadius: Dp,
+    ecoMode: Boolean,
+    isPressed: Boolean,
+    isLongPressed: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalLiquidGlass.current
+    val colors = MaterialTheme.colorScheme
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !ecoMode) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "letterVisualScale"
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+    val fillColor = when {
+        isLongPressed -> colors.primary.copy(alpha = 0.28f)
+        isPressed -> colors.primaryContainer.copy(alpha = 0.92f)
+        else -> glass.keySurface
+    }
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .scale(scale)
+            .clip(shape)
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        fillColor.copy(alpha = (fillColor.alpha + 0.06f).coerceAtMost(0.99f)),
+                        fillColor
+                    )
+                )
+            )
+            .border(
+                BorderStroke(
+                    width = 0.9.dp,
+                    brush = Brush.verticalGradient(listOf(glass.specularBorderTop, glass.specularBorderBottom))
+                ),
+                shape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (subHint != null) {
+            Text(
+                text = subHint,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurfaceVariant.copy(alpha = 0.68f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 4.dp)
+            )
+        }
+        Text(
+            text = label,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Normal,
+            color = colors.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun RowScope.GboardStandaloneKeyCap(
     label: String,
     subHint: String?,
     height: Dp,
@@ -1223,9 +1962,8 @@ private fun RowScope.GboardKeyCap(
     val scale by animateFloatAsState(
         targetValue = if (isPressed && !ecoMode) 0.94f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-        label = "gboardKeyScale"
+        label = "standaloneKeyScale"
     )
-
     val shape = RoundedCornerShape(cornerRadius)
     val baseFill = if (isSecondary) glass.keyActionSurface else glass.keySurface
     val fillColor = when {
@@ -1251,9 +1989,7 @@ private fun RowScope.GboardKeyCap(
             .border(
                 BorderStroke(
                     width = 0.9.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(glass.specularBorderTop, glass.specularBorderBottom)
-                    )
+                    brush = Brush.verticalGradient(listOf(glass.specularBorderTop, glass.specularBorderBottom))
                 ),
                 shape
             )
@@ -1268,12 +2004,10 @@ private fun RowScope.GboardKeyCap(
                                 label = label,
                                 isSecondary = false,
                                 centerXInRoot = b.center.x,
-                                topYInRoot = b.top,
-                                keyWidthPx = b.width
+                                topYInRoot = b.top
                             )
                         )
                     }
-
                     val longPressJob = if (subHint != null) {
                         scope.launch {
                             delay(320L)
@@ -1284,15 +2018,12 @@ private fun RowScope.GboardKeyCap(
                                         label = subHint,
                                         isSecondary = true,
                                         centerXInRoot = b.center.x,
-                                        topYInRoot = b.top,
-                                        keyWidthPx = b.width
+                                        topYInRoot = b.top
                                     )
                                 )
                             }
                         }
-                    } else {
-                        null
-                    }
+                    } else null
 
                     val up = waitForUpOrCancellation()
                     longPressJob?.cancel()
@@ -1302,11 +2033,8 @@ private fun RowScope.GboardKeyCap(
                     currentPopupChange(null)
 
                     if (up != null) {
-                        if (fireSecondary && subHint != null) {
-                            currentSecondary(subHint)
-                        } else {
-                            currentPrimary()
-                        }
+                        if (fireSecondary && subHint != null) currentSecondary(subHint)
+                        else currentPrimary()
                     }
                 }
             },
@@ -1317,7 +2045,6 @@ private fun RowScope.GboardKeyCap(
                 text = subHint,
                 fontSize = 9.sp,
                 lineHeight = 10.sp,
-                fontWeight = FontWeight.Medium,
                 color = colors.onSurfaceVariant.copy(alpha = 0.68f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1444,56 +2171,108 @@ private fun RowScope.GboardActionKeyCap(
     }
 }
 
+/**
+ * Gboard Backspace Key supporting:
+ * - Tap: delete 1 char
+ * - Press & Hold: rapid char delete
+ * - Swipe Left: delete whole word per 34dp drag step (Swipe-to-Delete!)
+ */
 @Composable
 private fun RowScope.GboardRepeatBackspaceKey(
     height: Dp,
     shape: Shape,
     ecoMode: Boolean,
     modifier: Modifier = Modifier,
-    onBackspaceTick: () -> Unit
+    onBackspaceTick: () -> Unit,
+    onSwipeDeleteWord: () -> Unit
 ) {
     val glass = LocalLiquidGlass.current
     val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val currentTick by rememberUpdatedState(onBackspaceTick)
+    val currentWordDelete by rememberUpdatedState(onSwipeDeleteWord)
+
     var isPressed by remember { mutableStateOf(false) }
+    var isWordSwiping by remember { mutableStateOf(false) }
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed && !ecoMode) 0.93f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
         label = "backspaceScale"
     )
+    val swipeThresholdPx = with(density) { 20.dp.toPx() }
+    val wordStepPx = with(density) { 36.dp.toPx() }
 
     Box(
         modifier = modifier
             .height(height)
             .scale(scale)
             .clip(shape)
-            .background(if (isPressed) colors.primaryContainer.copy(alpha = 0.92f) else glass.keyActionSurface)
+            .background(
+                when {
+                    isWordSwiping -> colors.errorContainer.copy(alpha = 0.92f)
+                    isPressed -> colors.primaryContainer.copy(alpha = 0.92f)
+                    else -> glass.keyActionSurface
+                }
+            )
             .border(BorderStroke(0.9.dp, glass.specularBorderTop), shape)
-            .pointerInput(Unit) {
+            .pointerInput(swipeThresholdPx, wordStepPx) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     isPressed = true
-                    currentTick()
+                    isWordSwiping = false
+                    var lastX = down.position.x
+                    var accumLeft = 0f
+                    var didSwipeDelete = false
+                    var didRepeat = false
+
                     val repeatJob = scope.launch {
                         delay(360L)
-                        while (true) {
+                        while (!isWordSwiping) {
+                            didRepeat = true
                             currentTick()
                             delay(55L)
                         }
                     }
-                    waitForUpOrCancellation()
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull()
+                        if (change == null || !change.pressed) break
+                        val dx = change.position.x - lastX
+                        lastX = change.position.x
+                        if (dx < 0f) {
+                            accumLeft += -dx
+                            if (!isWordSwiping && accumLeft >= swipeThresholdPx) {
+                                isWordSwiping = true
+                                didSwipeDelete = true
+                                repeatJob.cancel()
+                                currentWordDelete()
+                                accumLeft = 0f
+                            } else if (isWordSwiping && accumLeft >= wordStepPx) {
+                                currentWordDelete()
+                                accumLeft -= wordStepPx
+                            }
+                            if (isWordSwiping) change.consume()
+                        }
+                    }
+
                     repeatJob.cancel()
                     isPressed = false
+                    isWordSwiping = false
+                    if (!didSwipeDelete && !didRepeat) {
+                        currentTick()
+                    }
                 }
             },
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.Backspace,
-            contentDescription = "Xóa ký tự",
-            tint = colors.onPrimaryContainer,
+            contentDescription = "Xóa ký tự hoặc kéo trái xóa cả từ",
+            tint = if (isWordSwiping) colors.onErrorContainer else colors.onPrimaryContainer,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -1549,7 +2328,7 @@ private fun RowScope.GboardEmojiGlobeKey(
     ) {
         Icon(
             imageVector = Icons.Rounded.EmojiEmotions,
-            contentDescription = "Emoji hoặc nhấn giữ đổi ngôn ngữ",
+            contentDescription = "Emoji, Kaomoji hoặc nhấn giữ đổi ngôn ngữ",
             tint = colors.onPrimaryContainer,
             modifier = Modifier.size(20.dp)
         )
@@ -1600,11 +2379,8 @@ private fun RowScope.GboardSpacebarKey(
                 BorderStroke(
                     width = if (isCursorGliding) 1.3.dp else 0.9.dp,
                     brush = Brush.verticalGradient(
-                        if (isCursorGliding) {
-                            listOf(colors.primary, colors.primary.copy(alpha = 0.5f))
-                        } else {
-                            listOf(glass.specularBorderTop, glass.specularBorderBottom)
-                        }
+                        if (isCursorGliding) listOf(colors.primary, colors.primary.copy(alpha = 0.5f))
+                        else listOf(glass.specularBorderTop, glass.specularBorderBottom)
                     )
                 ),
                 shape
@@ -1627,9 +2403,7 @@ private fun RowScope.GboardSpacebarKey(
                             cancelled = true
                             break
                         }
-                        if (!change.pressed) {
-                            break
-                        }
+                        if (!change.pressed) break
                         val dx = change.position.x - lastX
                         lastX = change.position.x
                         totalTravel += abs(dx)

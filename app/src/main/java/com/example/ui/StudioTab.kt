@@ -1,9 +1,14 @@
 package com.example.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,9 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -43,6 +50,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -66,6 +77,8 @@ import com.example.ui.theme.LiquidGlassPill
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
+import com.example.voice.VoiceInputController
+import com.example.voice.VoiceInputState
 
 @Composable
 fun StudioTab(
@@ -77,27 +90,79 @@ fun StudioTab(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
+    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val playground by viewModel.playground.collectAsStateWithLifecycle()
     val aiAssistState by viewModel.aiAssistState.collectAsStateWithLifecycle()
+    val inlineTranslateState by viewModel.inlineTranslateState.collectAsStateWithLifecycle()
     val recentEmojis by viewModel.recentEmojis.collectAsStateWithLifecycle()
+    val clipboardItems by viewModel.clipboardItems.collectAsStateWithLifecycle()
+    val freshClipboardChip by viewModel.freshClipboardChip.collectAsStateWithLifecycle()
     val shortcutsState by viewModel.shortcutsState.collectAsStateWithLifecycle()
     val imeStatus by viewModel.imeStatus.collectAsStateWithLifecycle()
 
     val shortcutList = (shortcutsState as? DataUiState.Success)?.data.orEmpty()
+    val inputMode = InputMethodMode.fromRaw(settings.inputMethod)
+    val langMode = LanguageMode.fromRaw(settings.languageMode)
 
-    DisposableEffect(lifecycleOwner, context) {
+    // Native Android Voice Typing Controller (SpeechRecognizer)
+    val voiceController = remember(context) {
+        VoiceInputController(
+            context = context,
+            onFinalText = { spoken -> viewModel.onVoiceFinalResult(spoken) }
+        )
+    }
+    val voiceState by voiceController.state.collectAsStateWithLifecycle()
+    var permissionDeniedNote by remember { mutableStateOf<String?>(null) }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            permissionDeniedNote = null
+            voiceController.startListening(langMode)
+        } else {
+            permissionDeniedNote = "Cần cấp quyền Micro để nhập liệu bằng giọng nói."
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context, voiceController) {
         viewModel.refreshImeStatus(context)
+        viewModel.syncSystemClipboard(context)
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshImeStatus(context)
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.refreshImeStatus(context)
+                    viewModel.syncSystemClipboard(context)
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    voiceController.stopListening()
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            voiceController.release()
+        }
     }
 
-    val inputMode = InputMethodMode.fromRaw(settings.inputMethod)
-    val langMode = LanguageMode.fromRaw(settings.languageMode)
+    val handleVoiceToggle = {
+        if (voiceState is VoiceInputState.Listening) {
+            voiceController.stopListening()
+        } else {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                permissionDeniedNote = null
+                voiceController.startListening(langMode)
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -109,7 +174,7 @@ fun StudioTab(
                 .fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Scrollable Area: Compact Header + Optional IME Banner + Live Editor with Movable Cursor
+            // Top Scrollable Area: Compact Header + Optional IME Banner + Voice Feedback + Live Editor
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -129,7 +194,7 @@ fun StudioTab(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Bố cục Gboard • ${inputMode.label} • ${langMode.displayLabel}",
+                            text = "Gboard Full • ${inputMode.label} • ${langMode.displayLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -192,6 +257,52 @@ fun StudioTab(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
+                    }
+                }
+
+                // Voice Error / Permission Banner
+                val voiceErrorText = permissionDeniedNote ?: (voiceState as? VoiceInputState.Error)?.message
+                AnimatedVisibility(visible = voiceErrorText != null) {
+                    if (voiceErrorText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MicOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = voiceErrorText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        permissionDeniedNote = null
+                                        voiceController.clearError()
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Đóng thông báo giọng nói",
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -271,7 +382,7 @@ fun StudioTab(
                     }
                 }
 
-                // Live Interactive Editor Card with Movable Cursor Support
+                // Live Interactive Editor Card with Movable Cursor & Selection Highlight
                 LiquidGlassCard(
                     shape = RoundedCornerShape(22.dp),
                     elevated = true,
@@ -376,11 +487,13 @@ fun StudioTab(
                             }
                         }
 
-                        // Composing & Committed Text with Live Cursor at cursorPosition
+                        // Composing & Committed Text with Live Cursor + Text Selection Highlight
+                        val selectionHighlight = MaterialTheme.colorScheme.primaryContainer
+                        val onSelectionHighlight = MaterialTheme.colorScheme.onPrimaryContainer
                         val displayAnnotated = buildAnnotatedString {
                             if (playground.fullDisplayText.isEmpty()) {
                                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                                    append("Gõ thử Telex/VNI, giữ phím chữ để nhập số nhanh hoặc trượt ngang phím Cách để di chuyển con trỏ...")
+                                    append("Gõ Telex/VNI, lướt ngón tay để Glide Typing, kéo trái phím Xóa để xóa từ, hoặc mở Dịch, Bảng nhớ tạm, Micro ngay trên thanh công cụ...")
                                 }
                             } else if (playground.isSensitivePreviewMode) {
                                 withStyle(
@@ -405,25 +518,50 @@ fun StudioTab(
                                     append("•".repeat(playground.afterCursorText.length))
                                 }
                             } else {
-                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
-                                    append(playground.beforeCursorText)
-                                }
-                                if (playground.composingWord.isNotEmpty()) {
+                                val selRange = playground.selectionRange
+                                if (selRange != null && playground.composingWord.isEmpty()) {
+                                    val committed = playground.committedText
+                                    val start = selRange.first.coerceIn(0, committed.length)
+                                    val endExclusive = (selRange.last + 1).coerceIn(start, committed.length)
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
+                                        append(committed.substring(0, start))
+                                    }
                                     withStyle(
                                         SpanStyle(
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            textDecoration = TextDecoration.Underline
+                                            background = selectionHighlight,
+                                            color = onSelectionHighlight,
+                                            fontWeight = FontWeight.Medium
                                         )
                                     ) {
-                                        append(playground.composingWord)
+                                        append(committed.substring(start, endExclusive))
                                     }
-                                }
-                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
-                                    append("│")
-                                }
-                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
-                                    append(playground.afterCursorText)
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
+                                        append("│")
+                                    }
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
+                                        append(committed.substring(endExclusive))
+                                    }
+                                } else {
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
+                                        append(playground.beforeCursorText)
+                                    }
+                                    if (playground.composingWord.isNotEmpty()) {
+                                        withStyle(
+                                            SpanStyle(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                textDecoration = TextDecoration.Underline
+                                            )
+                                        ) {
+                                            append(playground.composingWord)
+                                        }
+                                    }
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
+                                        append("│")
+                                    }
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
+                                        append(playground.afterCursorText)
+                                    }
                                 }
                             }
                         }
@@ -452,7 +590,11 @@ fun StudioTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "Giữ phím nhập số · Trượt Space dời con trỏ",
+                                text = if (playground.selectionAnchor != null) {
+                                    "Đang chọn văn bản • Dùng D-pad"
+                                } else {
+                                    "Lướt gõ · Kéo ⌫ xóa từ · Giọng nói"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -463,50 +605,78 @@ fun StudioTab(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Docked Gboard-Style Liquid Glass Keyboard
-            LiquidGlassKeyboard(
-                settings = settings,
-                isShifted = playground.isShifted,
-                isCapsLock = playground.isCapsLock,
-                isSymbolsLayer = playground.isSymbolsLayer,
-                isEmojiDrawerOpen = playground.isEmojiDrawerOpen,
-                isAiPanelOpen = playground.isAiPanelOpen,
-                isQuickShortcutDrawerOpen = playground.isQuickShortcutDrawerOpen,
-                isToolbarPinned = playground.isToolbarPinned,
-                isSensitiveField = playground.isSensitivePreviewMode,
-                suggestions = playground.localSuggestions,
-                aiSuggestions = playground.aiSuggestions,
-                spellFix = playground.spellFixSuggestion,
-                matchingShortcutExpansion = playground.matchingShortcutExpansion,
-                isFetchingAiSuggestions = playground.isFetchingAiSuggestions,
-                aiAssistState = aiAssistState,
-                recentEmojis = recentEmojis,
-                shortcuts = shortcutList,
-                showAiControls = true,
-                onCharKey = viewModel::onKeyCharacter,
-                onPunctuationKey = viewModel::onPunctuationPressed,
-                onBackspace = viewModel::onBackspacePressed,
-                onSpace = viewModel::onSpacePressed,
-                onCursorMove = viewModel::moveCursor,
-                onEnter = viewModel::onEnterPressed,
-                onShift = viewModel::onShiftPressed,
-                onToggleToolbar = viewModel::toggleToolbarPinned,
-                onToggleSymbols = viewModel::toggleSymbolsLayer,
-                onToggleEmoji = viewModel::toggleEmojiDrawer,
-                onToggleAiPanel = viewModel::toggleAiPanel,
-                onToggleQuickShortcuts = viewModel::toggleQuickShortcutDrawer,
-                onToggleInputMethod = viewModel::toggleInputMethod,
-                onCycleLanguage = viewModel::cycleLanguageMode,
-                onSetOneHanded = viewModel::setOneHandedMode,
-                onToggleIncognito = viewModel::toggleIncognitoMode,
-                onSuggestionClick = viewModel::onSuggestionPicked,
-                onEmojiClick = viewModel::onEmojiSelected,
-                onQuickShortcutInsert = viewModel::onQuickShortcutInsert,
-                onRunAiAction = viewModel::runDeepAiAssist,
-                onApplyAiResult = viewModel::applyAiAssistResult,
-                onDismissAiResult = viewModel::dismissAiAssistResult,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
+            // Docked or Floating Gboard-Full Liquid Glass Keyboard
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                LiquidGlassKeyboard(
+                    settings = settings,
+                    featurePrefs = featurePrefs,
+                    isShifted = playground.isShifted,
+                    isCapsLock = playground.isCapsLock,
+                    isSymbolsLayer = playground.isSymbolsLayer,
+                    panelMode = playground.panelMode,
+                    isToolbarPinned = playground.isToolbarPinned,
+                    isSensitiveField = playground.isSensitivePreviewMode,
+                    isSelectionActive = playground.selectionAnchor != null,
+                    suggestions = playground.localSuggestions,
+                    aiSuggestions = playground.aiSuggestions,
+                    spellFix = playground.spellFixSuggestion,
+                    matchingShortcutExpansion = playground.matchingShortcutExpansion,
+                    freshClipboardChip = freshClipboardChip,
+                    lastDeletedWordUndo = playground.lastDeletedWordUndo,
+                    isFetchingAiSuggestions = playground.isFetchingAiSuggestions,
+                    aiAssistState = aiAssistState,
+                    inlineTranslateState = inlineTranslateState,
+                    voiceState = voiceState,
+                    recentEmojis = recentEmojis,
+                    shortcuts = shortcutList,
+                    clipboardItems = clipboardItems,
+                    showAiControls = true,
+                    onCharKey = viewModel::onKeyCharacter,
+                    onPunctuationKey = viewModel::onPunctuationPressed,
+                    onGlideWord = viewModel::onGlideWordDecoded,
+                    onBackspace = viewModel::onBackspacePressed,
+                    onDeleteWord = viewModel::onDeleteWord,
+                    onUndoDeletedWord = viewModel::onUndoDeletedWord,
+                    onSpace = viewModel::onSpacePressed,
+                    onCursorMove = { delta -> viewModel.moveCursor(delta, extendSelection = false) },
+                    onEnter = viewModel::onEnterPressed,
+                    onShift = viewModel::onShiftPressed,
+                    onToggleToolbar = viewModel::toggleToolbarPinned,
+                    onSelectPanel = viewModel::setPanelMode,
+                    onToggleSymbols = viewModel::toggleSymbolsLayer,
+                    onToggleInputMethod = viewModel::toggleInputMethod,
+                    onCycleLanguage = viewModel::cycleLanguageMode,
+                    onSetOneHanded = viewModel::setOneHandedMode,
+                    onToggleIncognito = viewModel::toggleIncognitoMode,
+                    onToggleFloating = viewModel::toggleFloatingMode,
+                    onHeightScaleChange = viewModel::setKeyboardHeightDirect,
+                    onVoiceToggle = handleVoiceToggle,
+                    onSuggestionClick = viewModel::onSuggestionPicked,
+                    onEmojiClick = viewModel::onEmojiSelected,
+                    onQuickShortcutInsert = viewModel::onQuickShortcutInsert,
+                    onClipboardPaste = viewModel::pasteClipboardText,
+                    onClipboardTogglePin = viewModel::togglePinClipboardItem,
+                    onClipboardDelete = viewModel::deleteClipboardItem,
+                    onClipboardAddManual = { text -> viewModel.addManualClipboardItem(text, pinned = true) },
+                    onClipboardClearUnpinned = viewModel::clearUnpinnedClipboardItems,
+                    onClipboardToggleEnabled = { enabled ->
+                        viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = enabled) }
+                    },
+                    onTextEditAction = { action -> viewModel.onTextEditAction(action, context) },
+                    onTranslateSourceSelect = viewModel::setTranslateSourceLang,
+                    onTranslateTargetSelect = viewModel::setTranslateTargetLang,
+                    onTranslateSwap = viewModel::swapTranslateLanguages,
+                    onTranslateInsert = viewModel::insertTranslatedText,
+                    onTranslateClear = viewModel::clearInlineTranslate,
+                    onRunAiAction = viewModel::runDeepAiAssist,
+                    onApplyAiResult = viewModel::applyAiAssistResult,
+                    onDismissAiResult = viewModel::dismissAiAssistResult,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
         }
     }
 }
