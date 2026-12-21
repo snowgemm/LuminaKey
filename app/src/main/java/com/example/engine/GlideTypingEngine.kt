@@ -6,8 +6,8 @@ import kotlin.math.hypot
 
 /**
  * Ultra-fast offline Gboard-style Glide Typing (Swipe-to-Type) path decoder.
- * Matches a finger's sequence of traversed QWERTY keys against Vietnamese (with natural diacritics)
- * and English dictionaries in <10ms completely on-device.
+ * Shares vocabulary directly with [VietnameseDictionary] for zero duplicated memory
+ * and decodes Vietnamese (with natural diacritics) & English words in <8ms on low-end devices.
  */
 object GlideTypingEngine {
 
@@ -33,71 +33,25 @@ object GlideTypingEngine {
         val priority: Int
     )
 
-    private val VIETNAMESE_WORDS = listOf(
-        "xin", "chào", "cảm", "ơn", "bạn", "mình", "tôi", "anh", "chị", "em",
-        "không", "được", "rồi", "nhé", "nha", "luôn", "quá", "lắm", "nhiều", "ít",
-        "hôm", "nay", "ngày", "mai", "qua", "tuần", "tháng", "năm", "giờ", "phút",
-        "việt", "nam", "tiếng", "bàn", "phím", "thông", "minh", "nhanh", "đẹp", "mượt",
-        "làm", "việc", "học", "tập", "đi", "về", "ăn", "uống", "ngủ", "nghỉ",
-        "nhà", "trường", "công", "ty", "điện", "thoại", "máy", "tính", "ứng", "dụng",
-        "gửi", "nhắn", "tin", "gọi", "nghe", "xem", "đọc", "viết", "nói", "hỏi",
-        "trả", "lời", "biết", "hiểu", "nghĩ", "muốn", "cần", "phải", "nên", "thích",
-        "yêu", "thương", "vui", "buồn", "khỏe", "mệt", "ngon", "tuyệt", "vời", "tốt",
-        "xấu", "mới", "cũ", "lớn", "nhỏ", "cao", "thấp", "gần", "xa", "đúng", "sai",
-        "rất", "cũng", "đang", "sẽ", "đã", "vẫn", "còn", "chưa", "mới", "vừa",
-        "nhưng", "vì", "nên", "nếu", "thì", "mà", "và", "hoặc", "hay", "cùng",
-        "với", "cho", "của", "trong", "ngoài", "trên", "dưới", "trước", "sau", "giữa",
-        "người", "mọi", "tất", "cả", "một", "hai", "ba", "bốn", "năm", "sáu",
-        "bảy", "tám", "chín", "mười", "trăm", "nghìn", "triệu", "tiền", "mua", "bán",
-        "hàng", "đặt", "giao", "nhận", "chuyển", "khoản", "thành", "phố", "đường", "phố",
-        "hà", "nội", "sài", "gòn", "đà", "nẵng", "cà", "phê", "trà", "sữa",
-        "phở", "bún", "cơm", "bánh", "mì", "nước", "trời", "mưa", "nắng", "gió",
-        "sáng", "trưa", "chiều", "tối", "đêm", "chúc", "mừng", "sinh", "nhật", "hạnh",
-        "phúc", "bình", "an", "may", "mắn", "thành", "công", "sức", "khỏe", "gia",
-        "đình", "bạn", "bè", "đồng", "nghiệp", "khách", "hợp", "đồng", "báo", "cáo",
-        "lịch", "hẹn", "cuộc", "họp", "dự", "án", "kế", "hoạch", "mục", "tiêu",
-        "chính", "sách", "bảo", "mật", "riêng", "tư", "đám", "mây", "tính", "năng",
-        "giao", "diện", "màu", "sắc", "kính", "lỏng", "giọng", "dịch", "thuật", "chữ",
-        "từ", "câu", "đoạn", "văn", "bản", "chỉnh", "sửa", "xóa", "chép", "dán",
-        "ghim", "lưu", "tìm", "kiếm", "chia", "sẻ", "đợi", "chờ", "chút", "nhanh",
-        "chậm", "dễ", "khó", "sao", "nào", "đâu", "khi", "bao", "nhiêu", "thế",
-        "vậy", "thôi", "nhé", "ơi", "ạ", "nhỉ", "chứ", "đấy", "kia", "này",
-        "đây", "đó", "lại", "tiếp", "tục", "bắt", "đầu", "kết", "thúc", "xong",
-        "kiểm", "tra", "xác", "nhận", "hoàn", "tất", "cập", "nhật", "cài", "đặt",
-        "tùy", "chọn", "kích", "thước", "ngôn", "ngữ", "giúp", "đỡ", "hỗ", "trợ",
-        "cảm", "giác", "tuyệt", "quá", "chơi", "game", "nhạc", "phim", "ảnh", "video"
-    )
-
-    private val ENGLISH_WORDS = listOf(
-        "hello", "thanks", "thank", "please", "sorry", "great", "good", "morning",
-        "evening", "night", "today", "tomorrow", "yesterday", "keyboard", "smart",
-        "quick", "swipe", "glide", "typing", "voice", "translate", "clipboard",
-        "message", "email", "meeting", "project", "update", "ready", "working",
-        "perfect", "awesome", "beautiful", "modern", "clean", "design", "glass",
-        "liquid", "android", "mobile", "phone", "friend", "family", "coffee",
-        "lunch", "dinner", "happy", "love", "smile", "welcome", "sure", "okay",
-        "yes", "no", "maybe", "later", "soon", "here", "there", "where", "when",
-        "what", "why", "how", "with", "from", "about", "after", "before", "because",
-        "should", "would", "could", "have", "make", "take", "give", "send", "check",
-        "done", "start", "finish", "help", "support", "privacy", "secure", "cloud",
-        "sync", "theme", "color", "light", "dark", "search", "share", "copy", "paste"
-    )
-
     private val LEXICON: List<LexEntry> by lazy {
-        val viEntries = VIETNAMESE_WORDS.distinct().mapIndexed { idx, w ->
-            LexEntry(
+        val viEntries = VietnameseDictionary.vietnameseVocab.mapIndexedNotNull { idx, w ->
+            val skel = VietnameseDictionary.stripDiacritics(w).lowercase().filter { it in 'a'..'z' }
+            if (skel.length < 2) null
+            else LexEntry(
                 word = w,
-                skeleton = stripDiacritics(w),
+                skeleton = skel,
                 isVietnamese = true,
-                priority = 300 - idx.coerceAtMost(250)
+                priority = 400 - idx.coerceAtMost(350)
             )
         }
-        val enEntries = ENGLISH_WORDS.distinct().mapIndexed { idx, w ->
-            LexEntry(
+        val enEntries = VietnameseDictionary.englishVocab.mapIndexedNotNull { idx, w ->
+            val skel = w.lowercase().filter { it in 'a'..'z' }
+            if (skel.length < 2) null
+            else LexEntry(
                 word = w,
-                skeleton = w.lowercase(),
+                skeleton = skel,
                 isVietnamese = false,
-                priority = 240 - idx.coerceAtMost(200)
+                priority = 320 - idx.coerceAtMost(280)
             )
         }
         viEntries + enEntries
@@ -136,26 +90,39 @@ object GlideTypingEngine {
             }
             .mapNotNull { entry ->
                 val skel = entry.skeleton
-                if (skel.length < 2) return@mapNotNull null
-
                 val startDist = keyDistance(firstKey, skel.first())
                 val endDist = keyDistance(lastKey, skel.last())
-                // Require start & end keys to be exact or immediate neighbor on QWERTY
                 if (startDist > 1.35f || endDist > 1.35f) return@mapNotNull null
 
                 val seqScore = orderedPathScore(collapsed, skel)
                 if (seqScore < 0.55f) return@mapNotNull null
 
+                // Penalize candidates that completely ignore a far-away key the user glided to (e.g. 'a' in "chao" vs "cho")
+                var detourPenalty = 0f
+                for (k in collapsed) {
+                    var minDist = Float.MAX_VALUE
+                    for (s in skel) {
+                        val d = keyDistance(k, s)
+                        if (d < minDist) minDist = d
+                    }
+                    if (minDist > 2.2f) {
+                        detourPenalty += 0.35f
+                    }
+                }
+
                 val lengthPenalty = abs(skel.length - collapsed.size) * 0.045f
                 val langBoost = if (languageMode == LanguageMode.VI_EN && entry.isVietnamese) 0.08f else 0f
+                val capBoost = if (capitalizeFirst && entry.word.firstOrNull()?.isUpperCase() == true) 0.08f else 0f
                 val freqBoost = entry.priority * 0.0005f
 
                 val totalScore = (1.5f - startDist) * 1.4f +
                     (1.5f - endDist) * 1.4f +
                     seqScore * 2.8f +
                     langBoost +
+                    capBoost +
                     freqBoost -
-                    lengthPenalty
+                    lengthPenalty -
+                    detourPenalty
 
                 entry.word to totalScore
             }
@@ -168,7 +135,6 @@ object GlideTypingEngine {
         val finalList = if (candidates.isNotEmpty()) {
             candidates
         } else {
-            // Graceful fallback to raw collapsed letters when swiping an unknown word/name
             listOf(collapsed.joinToString(""))
         }
 
@@ -209,23 +175,5 @@ object GlideTypingEngine {
         val ca = KEY_COORDS[a] ?: return 5f
         val cb = KEY_COORDS[b] ?: return 5f
         return hypot(ca.row - cb.row, ca.col - cb.col)
-    }
-
-    private fun stripDiacritics(input: String): String {
-        val sb = StringBuilder(input.length)
-        for (c in input.lowercase()) {
-            val mapped = when (c) {
-                'á', 'à', 'ả', 'ã', 'ạ', 'ă', 'ắ', 'ằ', 'ẳ', 'ẵ', 'ặ', 'â', 'ấ', 'ầ', 'ẩ', 'ẫ', 'ậ' -> 'a'
-                'é', 'è', 'ẻ', 'ẽ', 'ẹ', 'ê', 'ế', 'ề', 'ể', 'ễ', 'ệ' -> 'e'
-                'í', 'ì', 'ỉ', 'ĩ', 'ị' -> 'i'
-                'ó', 'ò', 'ỏ', 'õ', 'ọ', 'ô', 'ố', 'ồ', 'ổ', 'ỗ', 'ộ', 'ơ', 'ớ', 'ờ', 'ở', 'ỡ', 'ợ' -> 'o'
-                'ú', 'ù', 'ủ', 'ũ', 'ụ', 'ư', 'ứ', 'ừ', 'ử', 'ữ', 'ự' -> 'u'
-                'ý', 'ỳ', 'ỷ', 'ỹ', 'ỵ' -> 'y'
-                'đ' -> 'd'
-                else -> c
-            }
-            if (mapped in 'a'..'z') sb.append(mapped)
-        }
-        return sb.toString()
     }
 }

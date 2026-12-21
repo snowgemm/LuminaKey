@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.provider.Settings
 import android.util.Log
 import android.view.inputmethod.InputMethodManager
@@ -12,18 +13,24 @@ import com.example.ai.AiAssistAction
 import com.example.ai.AiStreamEvent
 import com.example.ai.LuminaAiService
 import com.example.ai.TranslateLanguage
+import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
 import com.example.data.CustomThemePreset
 import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
 import com.example.data.KeyboardRepository
 import com.example.data.KeyboardSettings
+import com.example.data.KeyboardVisualStyle
 import com.example.data.LanguageMode
 import com.example.data.OneHandedMode
 import com.example.data.ShortcutCategory
 import com.example.data.TextShortcut
 import com.example.data.ThemeMode
+import com.example.data.UpdateCheckResult
+import com.example.data.UpdateChecker
 import com.example.engine.VietnameseInputEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -48,12 +55,14 @@ private const val VM_TAG = "LuminaViewModel"
 
 enum class KeyboardPanelMode {
     NONE,
+    TOOLS_GRID,
     AI,
     EMOJI,
     CLIPBOARD,
     TRANSLATE,
     TEXT_EDIT,
     NUMPAD,
+    HANDWRITING,
     QUICK_SHORTCUTS,
     RESIZE
 }
@@ -1517,8 +1526,198 @@ class LuminaViewModel(
         repository.clearLocalCache()
         _recentEmojis.value = repository.loadRecentEmojis()
         _clipboardItems.value = emptyList()
+        _learnedWords.value = emptyMap()
         _freshClipboardChip.value = null
         clearPlaygroundText()
         _snackbarMessage.value = "Đã xóa sạch bộ nhớ đệm & bảng nhớ tạm cục bộ."
+    }
+
+    // --- In-App Update Center, Image Clipboard, Wallpaper, Stickers/GIFs, Personal Dict & OCR ---
+
+    private val _updateCheckResult = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
+    val updateCheckResult: StateFlow<UpdateCheckResult> = _updateCheckResult.asStateFlow()
+
+    private val _learnedWords = MutableStateFlow(repository.loadLearnedWords())
+    val learnedWords: StateFlow<Map<String, Int>> = _learnedWords.asStateFlow()
+
+    private val _customStickers = MutableStateFlow(repository.loadCustomStickers())
+    val customStickers: StateFlow<List<String>> = _customStickers.asStateFlow()
+
+    private val _customGifs = MutableStateFlow(repository.loadCustomGifs())
+    val customGifs: StateFlow<List<String>> = _customGifs.asStateFlow()
+
+    private val _ocrResultText = MutableStateFlow("")
+    val ocrResultText: StateFlow<String> = _ocrResultText.asStateFlow()
+
+    private val _isScanningOcr = MutableStateFlow(false)
+    val isScanningOcr: StateFlow<Boolean> = _isScanningOcr.asStateFlow()
+
+    fun checkForAppUpdates(currentVersion: String, silentIfUpToDate: Boolean = false) {
+        val repoSlug = _gboardFeaturePrefs.value.updateRepoSlug
+        viewModelScope.launch {
+            if (!silentIfUpToDate) {
+                _updateCheckResult.value = UpdateCheckResult.Checking
+            }
+            val result = UpdateChecker.checkLatestRelease(repoSlug, currentVersion)
+            _updateCheckResult.value = result
+            if (!silentIfUpToDate) {
+                when (result) {
+                    is UpdateCheckResult.UpdateAvailable ->
+                        _snackbarMessage.value = "Đã có phiên bản mới ${result.latestVersion}!"
+                    is UpdateCheckResult.UpToDate ->
+                        _snackbarMessage.value = "LuminaKey đang ở phiên bản mới nhất ($currentVersion)."
+                    is UpdateCheckResult.Error ->
+                        _snackbarMessage.value = result.message
+                    else -> {}
+                }
+            }
+        }
+    }
+
+    fun toggleEnabledLanguage(langCode: String) {
+        updateGboardFeaturePrefs { prefs ->
+            val current = prefs.enabledLanguages.toMutableList()
+            if (langCode in current) {
+                if (current.size > 1) current.remove(langCode)
+            } else {
+                current.add(langCode)
+            }
+            val active = if (prefs.activeLanguageCode in current) prefs.activeLanguageCode else current.first()
+            prefs.copy(enabledLanguages = current, activeLanguageCode = active)
+        }
+    }
+
+    fun setActiveLanguage(langCode: String) {
+        updateGboardFeaturePrefs { prefs ->
+            val list = if (langCode in prefs.enabledLanguages) prefs.enabledLanguages else prefs.enabledLanguages + langCode
+            prefs.copy(enabledLanguages = list, activeLanguageCode = langCode)
+        }
+    }
+
+    fun removeLearnedWord(word: String) {
+        _learnedWords.value = repository.removeLearnedWord(word)
+        _snackbarMessage.value = "Đã quên từ \"$word\" khỏi từ điển cá nhân."
+    }
+
+    fun pinImageToClipboard(context: Context, uri: Uri, label: String = "Ảnh đã ghim") {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                ClipboardImageStore.saveClipboardImageFromUri(context.applicationContext, uri)
+            }
+            if (saved != null) {
+                _clipboardItems.value = repository.addClipboardImageItem(
+                    imagePath = saved.first,
+                    mimeType = saved.second,
+                    label = label,
+                    pinned = true
+                )
+                _snackbarMessage.value = "Đã ghim ảnh vào bảng nhớ tạm bàn phím."
+            } else {
+                _snackbarMessage.value = "Không thể lưu hình ảnh đã chọn."
+            }
+        }
+    }
+
+    fun setCustomWallpaper(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                ClipboardImageStore.saveWallpaperFromUri(context.applicationContext, uri)
+            }
+            if (savedPath != null) {
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        visualStyle = KeyboardVisualStyle.CUSTOM_WALLPAPER.name,
+                        wallpaperImagePath = savedPath
+                    )
+                }
+                _snackbarMessage.value = "Đã đặt ảnh nền bàn phím thành công!"
+            } else {
+                _snackbarMessage.value = "Không thể tải ảnh nền đã chọn."
+            }
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        updateGboardFeaturePrefs {
+            it.copy(
+                visualStyle = KeyboardVisualStyle.GBOARD_MATERIAL.name,
+                wallpaperImagePath = ""
+            )
+        }
+        _snackbarMessage.value = "Đã khôi phục nền chuẩn Gboard Material You."
+    }
+
+    fun importCustomSticker(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                ClipboardImageStore.saveCustomStickerFromUri(context.applicationContext, uri)
+            }
+            if (path != null) {
+                _customStickers.value = repository.addCustomSticker(path)
+                _snackbarMessage.value = "Đã thêm hình dán tùy chỉnh vào ngăn Hình dán."
+            } else {
+                _snackbarMessage.value = "Không thể thêm hình dán từ ảnh này."
+            }
+        }
+    }
+
+    fun removeCustomSticker(path: String) {
+        _customStickers.value = repository.removeCustomSticker(path)
+    }
+
+    fun importCustomGif(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                ClipboardImageStore.saveCustomGifFromUri(context.applicationContext, uri)
+            }
+            if (path != null) {
+                _customGifs.value = repository.addCustomGif(path)
+                _snackbarMessage.value = "Đã thêm ảnh GIF tùy chỉnh vào ngăn GIF."
+            } else {
+                _snackbarMessage.value = "Không thể nhập tệp GIF (tối đa 12MB)."
+            }
+        }
+    }
+
+    fun removeCustomGif(path: String) {
+        _customGifs.value = repository.removeCustomGif(path)
+    }
+
+    fun scanTextFromImageUri(context: Context, uri: Uri) {
+        val settings = _localSettings.value
+        if (settings.offlinePrivacyMode || settings.incognitoMode) {
+            _snackbarMessage.value = "Tắt chế độ Ngoại tuyến/Ẩn danh để dùng Quét chữ AI (OCR)."
+            return
+        }
+        viewModelScope.launch {
+            _isScanningOcr.value = true
+            try {
+                val bmp = withContext(Dispatchers.IO) {
+                    ClipboardImageStore.decodeForOcr(context.applicationContext, uri)
+                }
+                if (bmp == null) {
+                    _snackbarMessage.value = "Không thể đọc ảnh đã chọn."
+                    return@launch
+                }
+                val text = try {
+                    aiService.recognizeHandwritingOrOcr(bmp, isHandwriting = false)
+                } finally {
+                    bmp.recycle()
+                }
+                if (text.isNotBlank()) {
+                    _ocrResultText.value = text
+                    _clipboardItems.value = repository.addClipboardItem(text = text, pinned = false)
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("LuminaKey OCR", text))
+                    _snackbarMessage.value = "Đã trích xuất chữ & sao chép vào bảng nhớ tạm!"
+                } else {
+                    _snackbarMessage.value = "Không tìm thấy văn bản rõ ràng trong ảnh."
+                }
+            } catch (_: Exception) {
+                _snackbarMessage.value = "Không thể quét chữ lúc này. Kiểm tra kết nối mạng."
+            } finally {
+                _isScanningOcr.value = false
+            }
+        }
     }
 }

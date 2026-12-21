@@ -1,5 +1,6 @@
 package com.example.ai
 
+import android.graphics.Bitmap
 import android.util.Log
 import com.example.data.LanguageMode
 import com.google.firebase.Firebase
@@ -23,7 +24,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 private const val AI_TAG = "LuminaAiService"
-private const val DEEP_PRIMARY_TIMEOUT_MS = 45_000L
+private const val DEEP_PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 private const val FAST_SUGGESTION_TIMEOUT_MS = 12_000L
 
@@ -99,15 +100,14 @@ class LuminaAiService {
         )
     }
 
-    // Deep-thinking model for complex rewriting, proofreading, and multilingual refinement.
-    // Explicitly uses gemini-4-carbon with ThinkingLevel.HIGH and NO maxOutputTokens.
+    // Fast high-quality rewriting, proofreading, and multilingual refinement model suitable for live IME use.
     private val deepThinkingModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-4-carbon",
+            modelName = "gemini-4-hydrogen",
             systemInstruction = writingSystemInstruction,
             generationConfig = generationConfig {
                 thinkingConfig = thinkingConfig {
-                    thinkingLevel = ThinkingLevel.HIGH
+                    thinkingLevel = ThinkingLevel.LOW
                 }
             }
         )
@@ -227,6 +227,34 @@ class LuminaAiService {
         return withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
             val buffer = StringBuilder()
             deepFallbackModel.generateContentStream(prompt).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            buffer.toString().trim()
+        }
+    }
+
+    /**
+     * Multimodal Vision OCR for Handwriting Canvas recognition and Scan Text from photos/screenshots.
+     * Uses gemini-3.5-flash-lite with MINIMAL thinking for ultra-fast extraction.
+     */
+    suspend fun recognizeHandwritingOrOcr(
+        bitmap: Bitmap,
+        isHandwriting: Boolean = true
+    ): String {
+        val instruction = if (isHandwriting) {
+            "Đọc chính xác chữ viết tay trong hình (ưu tiên tiếng Việt có dấu hoặc tiếng Anh/số). " +
+                "Chỉ trả về duy nhất nội dung chữ đọc được, không giải thích, không thêm dấu ngoặc kép."
+        } else {
+            "Trích xuất toàn bộ văn bản rõ ràng từ hình ảnh này (giữ nguyên dấu tiếng Việt và xuống dòng tự nhiên). " +
+                "Chỉ trả về văn bản trích xuất, không thêm lời bình."
+        }
+        val inputContent = content {
+            image(bitmap)
+            text(instruction)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) {
+            val buffer = StringBuilder()
+            deepFallbackModel.generateContentStream(inputContent).collect { chunk ->
                 buffer.append(chunk.text.orEmpty())
             }
             buffer.toString().trim()

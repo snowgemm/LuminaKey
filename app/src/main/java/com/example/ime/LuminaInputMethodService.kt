@@ -1,29 +1,50 @@
 package com.example.ime
 
 import android.Manifest
+import android.app.ActivityManager
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.graphics.Rect as AndroidRect
+import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
+import android.media.AudioManager
+import android.os.Build
+import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -37,13 +58,29 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.MainActivity
+import com.example.ai.AiAssistAction
+import com.example.ai.AiStreamEvent
+import com.example.ai.LuminaAiService
+import com.example.ai.TranslateLanguage
+import com.example.data.configureAppCheck
+import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
 import com.example.data.GboardFeaturePrefs
+import com.example.data.GboardToolId
 import com.example.data.InputMethodMode
+import com.example.data.KeyboardFieldType
+import com.example.data.KeyboardImeAction
 import com.example.data.KeyboardSettings
 import com.example.data.LanguageMode
 import com.example.data.LocalKeyboardMirror
+import com.example.data.OneHandedMode
 import com.example.data.TextShortcut
+import com.example.engine.ChinesePinyinEngine
+import com.example.engine.Hangul2BeolsikEngine
+import com.example.engine.JapaneseRomajiEngine
+import com.example.engine.KeyboardLanguage
+import com.example.engine.VietnameseCompositionState
+import com.example.engine.VietnameseDictionary
 import com.example.engine.VietnameseInputEngine
 import com.example.ui.LiquidGlassKeyboard
 import com.example.ui.theme.LuminaKeyTheme
@@ -51,14 +88,33 @@ import com.example.viewmodel.AiAssistUiState
 import com.example.viewmodel.InlineTranslateState
 import com.example.viewmodel.KeyboardPanelMode
 import com.example.viewmodel.TextEditAction
+import com.example.voice.VoiceCommand
 import com.example.voice.VoiceInputController
 import com.example.voice.VoiceInputState
+import java.io.File
+import java.io.FileOutputStream
+import java.text.BreakIterator
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Native Android System InputMethodService for LuminaKey.
- * Full Gboard feature suite offline-first: Telex/VNI, Glide Typing, Swipe-to-Delete + Undo,
- * Local Clipboard Manager (pin + 1h auto-expiry), 4-Way Text Editing Panel, Numpad,
- * 3-Tab Expression Drawer (Emoji/Kaomoji/Symbols), Native Voice Typing, Floating Mode, & Inline Resize.
+ * Full Gboard-grade keyboard with:
+ * - OpenKey/UniKey-accurate Vietnamese Telex/VNI + 10 languages (EN, KO, JA, ZH, RU, TH, FR, DE, ES)
+ * - True Transparent Floating Window with TOUCHABLE_INSETS_REGION pass-through
+ * - 1-Tap Backspace on Selected Text (Select All) + Grapheme-safe Emoji Backspace + Undo/Redo stack
+ * - Live In-IME Translate, Gemini AI Assist, and Handwriting Vision OCR
+ * - Image + Text Clipboard, Animated GIF89a, Vietnamese Stickers & Emoji Kitchen via commitContent
+ * - Low-RAM Lite auto-detection and aggressive memory trimming
  */
 class LuminaInputMethodService :
     InputMethodService(),
@@ -69,6 +125,7 @@ class LuminaInputMethodService :
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val store = ViewModelStore()
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    private val imeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val viewModelStore: ViewModelStore get() = store
@@ -77,16 +134,32 @@ class LuminaInputMethodService :
 
     private lateinit var mirror: LocalKeyboardMirror
     private lateinit var voiceController: VoiceInputController
+    private val aiService = LuminaAiService()
+    private var audioManager: AudioManager? = null
 
     private var settings by mutableStateOf(KeyboardSettings())
     private var featurePrefs by mutableStateOf(GboardFeaturePrefs())
+    private var activeLanguage by mutableStateOf(KeyboardLanguage.VI)
     private var shortcuts by mutableStateOf<List<TextShortcut>>(emptyList())
     private var recentEmojis by mutableStateOf<List<String>>(emptyList())
     private var clipboardItems by mutableStateOf<List<ClipboardItem>>(emptyList())
-    private var freshClipboardChip by mutableStateOf<String?>(null)
-    private var lastSyncedSystemClip: String? = null
+    private var learnedWords by mutableStateOf<Map<String, Int>>(emptyMap())
+    private var blockedSuggestions by mutableStateOf<Set<String>>(emptySet())
+    private var customStickers by mutableStateOf<List<String>>(emptyList())
+    private var customGifs by mutableStateOf<List<String>>(emptyList())
 
+    private var freshClipboardChip by mutableStateOf<String?>(null)
+    private var freshClipboardItem by mutableStateOf<ClipboardItem?>(null)
+    private var lastSyncedSystemClipKey: String? = null
+
+    // Composition states across engines
+    private var viState = VietnameseCompositionState()
     private var composingWord by mutableStateOf("")
+
+    // Editor & keyboard state
+    private var fieldType by mutableStateOf(KeyboardFieldType.NORMAL)
+    private var imeAction by mutableStateOf(KeyboardImeAction.NEWLINE)
+    private var rawImeActionId: Int = EditorInfo.IME_ACTION_NONE
     private var isShifted by mutableStateOf(true)
     private var isCapsLock by mutableStateOf(false)
     private var isSymbolsLayer by mutableStateOf(false)
@@ -94,152 +167,138 @@ class LuminaInputMethodService :
     private var isToolbarPinned by mutableStateOf(true)
     private var isSensitiveField by mutableStateOf(false)
     private var isSelectionActive by mutableStateOf(false)
+
+    // Suggestions, undo/redo, smart punctuation, double-space
     private var localSuggestions by mutableStateOf<List<String>>(emptyList())
     private var spellFix by mutableStateOf<String?>(null)
     private var matchingShortcut by mutableStateOf<String?>(null)
     private var lastDeletedWordUndo by mutableStateOf<String?>(null)
+    private var lastSpaceTimestampMs: Long = 0L
+    private var lastShiftTapMs: Long = 0L
+    private var lastAutoSpaceInserted: Boolean = false
+    private var lastAutoCorrectionPair: Pair<String, String>? = null // (rawTyped, correctedOut)
+    private val undoStack = ArrayDeque<String>()
+    private val redoStack = ArrayDeque<String>()
+    private var canUndoState by mutableStateOf(false)
+
+    // In-IME AI, Translate & Handwriting OCR state
+    private var aiAssistState by mutableStateOf<AiAssistUiState>(AiAssistUiState.Idle)
+    private var aiTargetHadSelection: Boolean = false
+    private var aiSourceLength: Int = 0
+    private var inlineTranslateState by mutableStateOf(InlineTranslateState())
+    private var translateJob: Job? = null
+    private var aiJob: Job? = null
+    private var isRecognizingHandwriting by mutableStateOf(false)
+    private var handwritingStatus by mutableStateOf<String?>(null)
+
+    // True Floating Window state & bounds for TOUCHABLE_INSETS_REGION
+    private var floatingXFraction by mutableFloatStateOf(0.08f)
+    private var floatingYFraction by mutableFloatStateOf(0.52f)
+    private var isNearBottomDock by mutableStateOf(false)
+    private var floatingWindowRect: AndroidRect = AndroidRect()
+    private var lastWindowWidthPx: Float = 1080f
+    private var lastWindowHeightPx: Float = 2200f
 
     override fun onCreate() {
         super.onCreate()
         savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        runCatching { configureAppCheck(applicationContext, null) }
+
         mirror = LocalKeyboardMirror(applicationContext)
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+        // Auto-detect weak / low-RAM phones on first run
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        if (am != null) {
+            mirror.ensureLiteModeAutoDetected(am.isLowRamDevice)
+        }
+
         voiceController = VoiceInputController(
             context = applicationContext,
-            onFinalText = ::handleVoiceFinalText
+            onFinalText = ::handleVoiceFinalText,
+            onVoiceCommand = ::handleVoiceCommand
         )
         reloadLocalConfig()
     }
 
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onComputeInsets(outInsets: Insets) {
+        if (featurePrefs.floatingKeyboardMode) {
+            val decor = window?.window?.decorView
+            val decorH = decor?.height ?: 0
+            // Underlying app keeps full screen height and receives all touches outside floatingWindowRect!
+            outInsets.contentTopInsets = decorH
+            outInsets.visibleTopInsets = decorH
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+            if (!floatingWindowRect.isEmpty) {
+                outInsets.touchableRegion.set(floatingWindowRect)
+            } else {
+                outInsets.touchableRegion.setEmpty()
+            }
+        } else {
+            super.onComputeInsets(outInsets)
+        }
+    }
+
     override fun onCreateInputView(): View {
+        window?.window?.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+
         val composeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val voiceState by voiceController.state.collectAsStateWithLifecycle()
-                LuminaKeyTheme(settings = settings) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.BottomCenter
-                    ) {
-                        LiquidGlassKeyboard(
-                            settings = settings,
-                            featurePrefs = featurePrefs,
-                            isShifted = isShifted,
-                            isCapsLock = isCapsLock,
-                            isSymbolsLayer = isSymbolsLayer,
-                            panelMode = panelMode,
-                            isToolbarPinned = isToolbarPinned,
-                            isSensitiveField = isSensitiveField,
-                            isSelectionActive = isSelectionActive,
-                            suggestions = localSuggestions,
-                            aiSuggestions = emptyList(),
-                            spellFix = spellFix,
-                            matchingShortcutExpansion = matchingShortcut,
-                            freshClipboardChip = freshClipboardChip,
-                            lastDeletedWordUndo = lastDeletedWordUndo,
-                            isFetchingAiSuggestions = false,
-                            aiAssistState = AiAssistUiState.Idle,
-                            inlineTranslateState = InlineTranslateState(),
-                            voiceState = voiceState,
-                            recentEmojis = recentEmojis,
-                            shortcuts = shortcuts,
-                            clipboardItems = clipboardItems,
-                            showAiControls = false,
-                            onCharKey = ::handleCharKey,
-                            onPunctuationKey = ::handlePunctuation,
-                            onGlideWord = ::handleGlideWord,
-                            onBackspace = ::handleBackspace,
-                            onDeleteWord = ::handleDeleteWord,
-                            onUndoDeletedWord = ::handleUndoDeletedWord,
-                            onSpace = ::handleSpace,
-                            onCursorMove = ::handleCursorMove,
-                            onEnter = ::handleEnter,
-                            onShift = ::handleShift,
-                            onToggleToolbar = {
-                                if (panelMode != KeyboardPanelMode.NONE) {
-                                    panelMode = KeyboardPanelMode.NONE
-                                    isToolbarPinned = true
-                                } else {
-                                    isToolbarPinned = !isToolbarPinned
-                                }
-                            },
-                            onSelectPanel = { target ->
-                                val next = if (panelMode == target) KeyboardPanelMode.NONE else target
-                                if (next == KeyboardPanelMode.CLIPBOARD) {
-                                    clipboardItems = mirror.loadClipboardItems()
-                                }
-                                panelMode = next
-                                if (next != KeyboardPanelMode.NONE) {
-                                    isSymbolsLayer = false
-                                }
-                            },
-                            onToggleSymbols = {
-                                isSymbolsLayer = !isSymbolsLayer
-                                panelMode = KeyboardPanelMode.NONE
-                            },
-                            onToggleInputMethod = {
-                                val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) {
-                                    InputMethodMode.VNI
-                                } else {
-                                    InputMethodMode.TELEX
-                                }
-                                settings = settings.copy(inputMethod = next.name)
-                                mirror.saveSettings(settings)
-                            },
-                            onCycleLanguage = {
-                                val next = when (LanguageMode.fromRaw(settings.languageMode)) {
-                                    LanguageMode.VI -> LanguageMode.EN
-                                    LanguageMode.EN -> LanguageMode.VI_EN
-                                    LanguageMode.VI_EN -> LanguageMode.VI
-                                }
-                                settings = settings.copy(languageMode = next.name)
-                                mirror.saveSettings(settings)
-                                refreshSuggestions()
-                            },
-                            onSetOneHanded = { mode ->
-                                settings = settings.copy(oneHandedMode = mode.name)
-                                mirror.saveSettings(settings)
-                            },
-                            onToggleIncognito = {
-                                settings = settings.copy(incognitoMode = !settings.incognitoMode)
-                                mirror.saveSettings(settings)
-                                refreshSuggestions()
-                            },
-                            onToggleFloating = {
-                                featurePrefs = featurePrefs.copy(floatingKeyboardMode = !featurePrefs.floatingKeyboardMode)
-                                mirror.saveGboardFeaturePrefs(featurePrefs)
-                            },
-                            onHeightScaleChange = { scale ->
-                                settings = settings.copy(keyboardHeightScale = scale.toDouble().coerceIn(0.8, 1.3))
-                                mirror.saveSettings(settings)
-                            },
-                            onVoiceToggle = ::handleVoiceToggle,
-                            onSuggestionClick = ::handleSuggestionPicked,
-                            onEmojiClick = ::handleEmojiSelected,
-                            onQuickShortcutInsert = ::handleQuickShortcutInsert,
-                            onClipboardPaste = ::handleClipboardPaste,
-                            onClipboardTogglePin = { id ->
-                                clipboardItems = mirror.togglePinClipboardItem(id)
-                            },
-                            onClipboardDelete = { id ->
-                                clipboardItems = mirror.deleteClipboardItem(id)
-                            },
-                            onClipboardAddManual = { text ->
-                                clipboardItems = mirror.addClipboardItem(text = text, pinned = true)
-                            },
-                            onClipboardClearUnpinned = {
-                                clipboardItems = mirror.clearUnpinnedClipboardItems()
-                                freshClipboardChip = null
-                            },
-                            onClipboardToggleEnabled = { enabled ->
-                                featurePrefs = featurePrefs.copy(clipboardHistoryEnabled = enabled)
-                                mirror.saveGboardFeaturePrefs(featurePrefs)
-                            },
-                            onTextEditAction = ::handleTextEditAction
-                        )
+                val showAi = !isSensitiveField && !settings.incognitoMode && !settings.offlinePrivacyMode
+
+                LuminaKeyTheme(settings = settings, featurePrefs = featurePrefs) {
+                    if (featurePrefs.floatingKeyboardMode) {
+                        // True full-screen transparent overlay for floating keyboard
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val density = LocalDensity.current
+                            val maxWpx = with(density) { maxWidth.toPx() }.coerceAtLeast(360f)
+                            val maxHpx = with(density) { maxHeight.toPx() }.coerceAtLeast(640f)
+                            lastWindowWidthPx = maxWpx
+                            lastWindowHeightPx = maxHpx
+
+                            val widthFrac = featurePrefs.floatingWidthFraction.coerceIn(0.72f, 0.94f)
+                            val floatWidthDp = maxWidth * widthFrac
+                            val floatWidthPx = maxWpx * widthFrac
+                            val offsetX = (floatingXFraction * maxWpx)
+                                .coerceIn(0f, (maxWpx - floatWidthPx).coerceAtLeast(0f))
+                            val offsetY = (floatingYFraction * maxHpx)
+                                .coerceIn(with(density) { 24.dp.toPx() }, (maxHpx - with(density) { 260.dp.toPx() }).coerceAtLeast(24f))
+
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                                    .width(floatWidthDp)
+                                    .onGloballyPositioned { coords ->
+                                        val b = coords.boundsInWindow()
+                                        val nextRect = AndroidRect(
+                                            b.left.roundToInt(),
+                                            b.top.roundToInt(),
+                                            b.right.roundToInt(),
+                                            b.bottom.roundToInt()
+                                        )
+                                        if (nextRect != floatingWindowRect) {
+                                            floatingWindowRect = nextRect
+                                            window?.window?.decorView?.requestLayout()
+                                        }
+                                    }
+                            ) {
+                                KeyboardContent(voiceState = voiceState, showAi = showAi)
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding(),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            KeyboardContent(voiceState = voiceState, showAi = showAi)
+                        }
                     }
                 }
             }
@@ -253,35 +312,261 @@ class LuminaInputMethodService :
         return composeView
     }
 
+    @androidx.compose.runtime.Composable
+    private fun KeyboardContent(
+        voiceState: VoiceInputState,
+        showAi: Boolean
+    ) {
+        LiquidGlassKeyboard(
+            settings = settings,
+            featurePrefs = featurePrefs,
+            activeLanguage = activeLanguage,
+            fieldType = fieldType,
+            imeAction = imeAction,
+            isShifted = isShifted,
+            isCapsLock = isCapsLock,
+            isSymbolsLayer = isSymbolsLayer,
+            panelMode = panelMode,
+            isToolbarPinned = isToolbarPinned,
+            isSensitiveField = isSensitiveField,
+            isSelectionActive = isSelectionActive,
+            canUndo = canUndoState,
+            suggestions = localSuggestions,
+            aiSuggestions = emptyList(),
+            spellFix = spellFix,
+            matchingShortcutExpansion = matchingShortcut,
+            freshClipboardChip = freshClipboardChip,
+            freshClipboardIsImage = freshClipboardItem?.isImage == true,
+            lastDeletedWordUndo = lastDeletedWordUndo,
+            isFetchingAiSuggestions = false,
+            isRecognizingHandwriting = isRecognizingHandwriting,
+            handwritingStatus = handwritingStatus,
+            aiAssistState = aiAssistState,
+            inlineTranslateState = inlineTranslateState,
+            voiceState = voiceState,
+            recentEmojis = recentEmojis,
+            shortcuts = shortcuts,
+            clipboardItems = clipboardItems,
+            customStickers = customStickers,
+            customGifs = customGifs,
+            showAiControls = showAi,
+            isNearBottomDock = isNearBottomDock,
+            onCharKey = ::handleCharKey,
+            onPunctuationKey = ::handlePunctuation,
+            onGlideWord = ::handleGlideWord,
+            onBackspace = ::handleBackspace,
+            onDeleteWords = ::handleDeleteWords,
+            onUndo = ::handleUndo,
+            onRedo = ::handleRedo,
+            onSpace = ::handleSpace,
+            onCursorMove = ::handleCursorMove,
+            onEnter = ::handleEnter,
+            onShift = ::handleShift,
+            onInvokeTool = ::handleInvokeTool,
+            onTogglePinTool = ::handleTogglePinTool,
+            onSelectPanel = ::handleSelectPanel,
+            onToggleSymbols = {
+                isSymbolsLayer = !isSymbolsLayer
+                panelMode = KeyboardPanelMode.NONE
+            },
+            onToggleInputMethod = {
+                val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) {
+                    InputMethodMode.VNI
+                } else {
+                    InputMethodMode.TELEX
+                }
+                settings = settings.copy(inputMethod = next.name)
+                mirror.saveSettings(settings)
+            },
+            onCycleLanguage = ::handleCycleLanguage,
+            onSelectLanguage = ::handleSelectLanguage,
+            onToggleKatakana = {
+                featurePrefs = featurePrefs.copy(katakanaMode = !featurePrefs.katakanaMode)
+                mirror.saveGboardFeaturePrefs(featurePrefs)
+            },
+            onSetOneHanded = { mode ->
+                settings = settings.copy(oneHandedMode = mode.name)
+                mirror.saveSettings(settings)
+            },
+            onToggleFloating = ::toggleFloatingMode,
+            onFloatingDragDelta = { dx, dy ->
+                val maxW = lastWindowWidthPx.coerceAtLeast(360f)
+                val maxH = lastWindowHeightPx.coerceAtLeast(640f)
+                floatingXFraction = (floatingXFraction + dx / maxW).coerceIn(0f, 1f - featurePrefs.floatingWidthFraction)
+                floatingYFraction = (floatingYFraction + dy / maxH).coerceIn(0.04f, 0.82f)
+                isNearBottomDock = floatingYFraction > 0.72f
+            },
+            onFloatingDragEnd = {
+                if (isNearBottomDock) {
+                    isNearBottomDock = false
+                    toggleFloatingMode()
+                } else {
+                    featurePrefs = featurePrefs.copy(
+                        floatingXFraction = floatingXFraction,
+                        floatingYFraction = floatingYFraction
+                    )
+                    mirror.saveGboardFeaturePrefs(featurePrefs)
+                }
+            },
+            onHeightScaleChange = { scale ->
+                settings = settings.copy(keyboardHeightScale = scale.toDouble().coerceIn(0.8, 1.3))
+                mirror.saveSettings(settings)
+            },
+            onVoiceToggle = ::handleVoiceToggle,
+            onSuggestionClick = ::handleSuggestionPicked,
+            onBlockSuggestion = { word ->
+                blockedSuggestions = mirror.blockSuggestion(word)
+                refreshSuggestions()
+            },
+            onEmojiClick = ::handleEmojiSelected,
+            onSendMedia = ::sendRichMediaFile,
+            onQuickShortcutInsert = ::handleQuickShortcutInsert,
+            onClipboardPaste = ::handleClipboardPaste,
+            onClipboardPasteImage = { item ->
+                item.imagePath?.let { path ->
+                    sendRichMediaFile(File(path), item.mimeType ?: "image/png", item.text.ifBlank { "Hình ảnh" })
+                }
+                freshClipboardChip = null
+                freshClipboardItem = null
+            },
+            onClipboardTogglePin = { id -> clipboardItems = mirror.togglePinClipboardItem(id) },
+            onClipboardDelete = { id -> clipboardItems = mirror.deleteClipboardItem(id) },
+            onClipboardAddManual = { text -> clipboardItems = mirror.addClipboardItem(text = text, pinned = true) },
+            onClipboardClearUnpinned = {
+                clipboardItems = mirror.clearUnpinnedClipboardItems()
+                freshClipboardChip = null
+                freshClipboardItem = null
+            },
+            onClipboardToggleEnabled = { enabled ->
+                featurePrefs = featurePrefs.copy(clipboardHistoryEnabled = enabled)
+                mirror.saveGboardFeaturePrefs(featurePrefs)
+            },
+            onPasteFreshClipboard = {
+                val fresh = freshClipboardItem
+                if (fresh != null && fresh.isImage && fresh.imagePath != null) {
+                    sendRichMediaFile(File(fresh.imagePath), fresh.mimeType ?: "image/png", fresh.text)
+                } else if (!freshClipboardChip.isNullOrBlank()) {
+                    handleClipboardPaste(fresh?.text ?: freshClipboardChip!!)
+                }
+                freshClipboardChip = null
+                freshClipboardItem = null
+            },
+            onTextEditAction = ::handleTextEditAction,
+            onTranslateSelectSource = { lang ->
+                inlineTranslateState = inlineTranslateState.copy(sourceLang = lang)
+                triggerInlineTranslateDebounced()
+            },
+            onTranslateSelectTarget = { lang ->
+                inlineTranslateState = inlineTranslateState.copy(targetLang = lang)
+                triggerInlineTranslateDebounced()
+            },
+            onTranslateSwap = {
+                inlineTranslateState = inlineTranslateState.copy(
+                    sourceLang = inlineTranslateState.targetLang,
+                    targetLang = inlineTranslateState.sourceLang
+                )
+                triggerInlineTranslateDebounced()
+            },
+            onTranslateInsert = ::handleInsertInlineTranslation,
+            onTranslateClear = {
+                translateJob?.cancel()
+                inlineTranslateState = inlineTranslateState.copy(
+                    inputText = "",
+                    composingWord = "",
+                    translatedText = "",
+                    isTranslating = false,
+                    error = null
+                )
+            },
+            onRecognizeHandwriting = ::handleRecognizeHandwriting,
+            onSendHandwritingBitmap = ::handleSendHandwritingSketch,
+            onRunAiAction = ::handleRunAiAction,
+            onApplyAiResult = ::handleApplyAiResult,
+            onDismissAi = {
+                aiJob?.cancel()
+                aiAssistState = AiAssistUiState.Idle
+                panelMode = KeyboardPanelMode.NONE
+            },
+            onPlayKeySound = {
+                audioManager?.playSoundEffect(AudioManager.FX_KEY_CLICK, 0.5f)
+            }
+        )
+    }
+
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(editorInfo, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
         reloadLocalConfig()
-        composingWord = ""
-        panelMode = KeyboardPanelMode.NONE
+        resetAllComposingStates()
         isToolbarPinned = true
         isSymbolsLayer = false
         isSelectionActive = false
         lastDeletedWordUndo = null
+        lastAutoCorrectionPair = null
+        lastAutoSpaceInserted = false
+        aiAssistState = AiAssistUiState.Idle
+
         isSensitiveField = detectSensitiveInput(editorInfo)
-        isShifted = !isSensitiveField
+        fieldType = detectFieldType(editorInfo)
+        val (actionKind, rawAction) = detectImeAction(editorInfo)
+        imeAction = actionKind
+        rawImeActionId = rawAction
+
+        panelMode = if (fieldType == KeyboardFieldType.NUMBER_PHONE) {
+            KeyboardPanelMode.NUMPAD
+        } else {
+            KeyboardPanelMode.NONE
+        }
+
+        updateAutoCapitalization()
         syncSystemClipboardIfAllowed()
         refreshSuggestions()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        isSelectionActive = newSelStart != newSelEnd
+        // If user manually moved cursor outside our composing span, reset composing cleanly
+        if (composingWord.isNotEmpty() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
+            if (candidatesStart == -1 && candidatesEnd == -1) {
+                resetAllComposingStates()
+            }
+        }
+        if (composingWord.isEmpty() && !isSelectionActive) {
+            updateAutoCapitalization()
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         voiceController.stopListening()
+        translateJob?.cancel()
+        aiJob?.cancel()
         commitComposingRaw()
+        ClipboardImageStore.trimMemory()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        ClipboardImageStore.trimMemory()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        imeScope.cancel()
         voiceController.release()
+        ClipboardImageStore.trimMemory()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
     }
@@ -289,14 +574,143 @@ class LuminaInputMethodService :
     private fun reloadLocalConfig() {
         settings = mirror.loadSettings()
         featurePrefs = mirror.loadGboardFeaturePrefs()
+        activeLanguage = KeyboardLanguage.fromCode(featurePrefs.activeLanguageCode)
+        floatingXFraction = featurePrefs.floatingXFraction
+        floatingYFraction = featurePrefs.floatingYFraction
         shortcuts = mirror.loadShortcuts()
         recentEmojis = mirror.loadRecentEmojis()
         clipboardItems = mirror.loadClipboardItems()
+        learnedWords = mirror.loadLearnedWords()
+        blockedSuggestions = mirror.loadBlockedSuggestions()
+        customStickers = mirror.loadCustomStickers()
+        customGifs = mirror.loadCustomGifs()
     }
+
+    private fun toggleFloatingMode() {
+        val nextFloating = !featurePrefs.floatingKeyboardMode
+        featurePrefs = featurePrefs.copy(
+            floatingKeyboardMode = nextFloating,
+            floatingXFraction = floatingXFraction,
+            floatingYFraction = floatingYFraction
+        )
+        mirror.saveGboardFeaturePrefs(featurePrefs)
+        if (!nextFloating) {
+            floatingWindowRect.setEmpty()
+        }
+        window?.window?.decorView?.requestLayout()
+    }
+
+    private fun handleInvokeTool(tool: GboardToolId) {
+        when (tool) {
+            GboardToolId.CLIPBOARD -> handleSelectPanel(KeyboardPanelMode.CLIPBOARD)
+            GboardToolId.TRANSLATE -> handleSelectPanel(KeyboardPanelMode.TRANSLATE)
+            GboardToolId.AI_ASSIST -> handleSelectPanel(KeyboardPanelMode.AI)
+            GboardToolId.TEXT_EDIT -> handleSelectPanel(KeyboardPanelMode.TEXT_EDIT)
+            GboardToolId.UNDO -> handleUndo()
+            GboardToolId.REDO -> handleRedo()
+            GboardToolId.ONE_HANDED -> {
+                val next = if (OneHandedMode.fromRaw(settings.oneHandedMode) == OneHandedMode.NONE) {
+                    OneHandedMode.RIGHT
+                } else {
+                    OneHandedMode.NONE
+                }
+                settings = settings.copy(oneHandedMode = next.name)
+                mirror.saveSettings(settings)
+                panelMode = KeyboardPanelMode.NONE
+            }
+            GboardToolId.FLOATING -> {
+                toggleFloatingMode()
+                panelMode = KeyboardPanelMode.NONE
+            }
+            GboardToolId.SPLIT -> {
+                featurePrefs = featurePrefs.copy(splitKeyboardMode = !featurePrefs.splitKeyboardMode)
+                mirror.saveGboardFeaturePrefs(featurePrefs)
+                panelMode = KeyboardPanelMode.NONE
+            }
+            GboardToolId.RESIZE -> handleSelectPanel(KeyboardPanelMode.RESIZE)
+            GboardToolId.NUMPAD -> handleSelectPanel(KeyboardPanelMode.NUMPAD)
+            GboardToolId.HANDWRITING -> handleSelectPanel(KeyboardPanelMode.HANDWRITING)
+            GboardToolId.QUICK_SHORTCUTS -> handleSelectPanel(KeyboardPanelMode.QUICK_SHORTCUTS)
+            GboardToolId.INCOGNITO -> {
+                settings = settings.copy(incognitoMode = !settings.incognitoMode)
+                mirror.saveSettings(settings)
+                panelMode = KeyboardPanelMode.NONE
+                refreshSuggestions()
+            }
+            GboardToolId.SETTINGS -> {
+                panelMode = KeyboardPanelMode.NONE
+                runCatching {
+                    startActivity(
+                        Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleTogglePinTool(tool: GboardToolId) {
+        val current = featurePrefs.pinnedToolbarTools.toMutableList()
+        if (tool.name in current) {
+            if (current.size > 1) current.remove(tool.name)
+        } else {
+            if (current.size >= 4) current.removeAt(current.lastIndex)
+            current.add(0, tool.name)
+        }
+        featurePrefs = featurePrefs.copy(pinnedToolbarTools = current)
+        mirror.saveGboardFeaturePrefs(featurePrefs)
+    }
+
+    private fun handleSelectPanel(target: KeyboardPanelMode) {
+        val next = if (panelMode == target) KeyboardPanelMode.NONE else target
+        if (next == KeyboardPanelMode.CLIPBOARD) {
+            syncSystemClipboardIfAllowed()
+            clipboardItems = mirror.loadClipboardItems()
+        }
+        if (next == KeyboardPanelMode.HANDWRITING) {
+            handwritingStatus = null
+        }
+        panelMode = next
+        if (next != KeyboardPanelMode.NONE && next != KeyboardPanelMode.TRANSLATE &&
+            next != KeyboardPanelMode.AI && next != KeyboardPanelMode.RESIZE
+        ) {
+            isSymbolsLayer = false
+        }
+    }
+
+    private fun handleCycleLanguage() {
+        commitComposingRaw()
+        val enabled = featurePrefs.enabledLanguages
+            .map { KeyboardLanguage.fromCode(it) }
+            .distinct()
+            .ifEmpty { listOf(KeyboardLanguage.VI, KeyboardLanguage.EN) }
+        val idx = enabled.indexOf(activeLanguage)
+        val next = enabled[(idx + 1) % enabled.size]
+        handleSelectLanguage(next)
+    }
+
+    private fun handleSelectLanguage(lang: KeyboardLanguage) {
+        commitComposingRaw()
+        activeLanguage = lang
+        featurePrefs = featurePrefs.copy(activeLanguageCode = lang.code)
+        mirror.saveGboardFeaturePrefs(featurePrefs)
+        if (lang == KeyboardLanguage.EN) {
+            settings = settings.copy(languageMode = LanguageMode.EN.name)
+            mirror.saveSettings(settings)
+        } else if (lang == KeyboardLanguage.VI) {
+            settings = settings.copy(languageMode = LanguageMode.VI_EN.name)
+            mirror.saveSettings(settings)
+        }
+        refreshSuggestions()
+    }
+
+    // --- System Clipboard (Text + Images) ---
 
     private fun syncSystemClipboardIfAllowed() {
         if (isSensitiveField || settings.incognitoMode || !featurePrefs.clipboardHistoryEnabled) {
             freshClipboardChip = null
+            freshClipboardItem = null
             return
         }
         try {
@@ -305,93 +719,543 @@ class LuminaInputMethodService :
             if (clip.itemCount == 0) return
             val isSensitiveClip = clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true
             if (isSensitiveClip) return
-            val text = clip.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
-            if (text.isNotEmpty() && text != lastSyncedSystemClip) {
-                lastSyncedSystemClip = text
+
+            val item = clip.getItemAt(0)
+            val uri = item?.uri
+            val hasImage = uri != null && (
+                clip.description.hasMimeType("image/*") ||
+                    contentResolver.getType(uri)?.startsWith("image/") == true
+                )
+
+            if (hasImage) {
+                val key = "uri:$uri"
+                if (key != lastSyncedSystemClipKey) {
+                    lastSyncedSystemClipKey = key
+                    val saved = ClipboardImageStore.saveClipboardImageFromUri(applicationContext, uri)
+                    if (saved != null) {
+                        clipboardItems = mirror.addClipboardImageItem(
+                            imagePath = saved.first,
+                            mimeType = saved.second,
+                            label = "Ảnh vừa chép",
+                            pinned = false
+                        )
+                        val latest = clipboardItems.firstOrNull { it.imagePath == saved.first }
+                        freshClipboardItem = latest
+                        freshClipboardChip = "Dán ảnh vừa sao chép"
+                    }
+                }
+                return
+            }
+
+            val text = item?.coerceToText(this)?.toString()?.trim().orEmpty()
+            if (text.isNotEmpty() && "txt:$text" != lastSyncedSystemClipKey) {
+                lastSyncedSystemClipKey = "txt:$text"
                 clipboardItems = mirror.addClipboardItem(text = text, pinned = false)
-                freshClipboardChip = text
+                val latest = clipboardItems.firstOrNull { !it.isImage && it.text == text }
+                freshClipboardItem = latest
+                freshClipboardChip = formatSmartClipboardChip(text)
             }
         } catch (_: Exception) {
         }
     }
 
-    private fun detectSensitiveInput(info: EditorInfo?): Boolean {
-        if (info == null) return false
-        val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
-        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
-        val isTextPassword = inputClass == InputType.TYPE_CLASS_TEXT && (
-            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            )
-        val isNumPassword = inputClass == InputType.TYPE_CLASS_NUMBER &&
-            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        val noPersonalized = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-        return isTextPassword || isNumPassword || noPersonalized
+    private fun formatSmartClipboardChip(text: String): String {
+        val clean = text.trim()
+        return when {
+            Regex("^\\d{4,8}$").matches(clean) -> "Mã OTP: $clean"
+            clean.startsWith("http://") || clean.startsWith("https://") -> "Liên kết: ${clean.take(28)}"
+            Regex("^[+0][0-9\\s.-]{8,14}$").matches(clean) -> "SĐT: $clean"
+            else -> clean.take(36)
+        }
     }
 
-    private fun handleVoiceToggle() {
-        if (voiceController.state.value is VoiceInputState.Listening) {
-            voiceController.stopListening()
-            return
+    // --- Rich Media Sending via FileProvider + InputConnectionCompat.commitContent ---
+
+    private fun sendRichMediaFile(file: File, mimeType: String, label: String) {
+        val ic = currentInputConnection ?: return
+        val editorInfo = currentInputEditorInfo ?: return
+        if (!file.exists()) return
+
+        val supportedMimes = EditorInfoCompat.getContentMimeTypes(editorInfo)
+        val accepted = supportedMimes.any { pattern ->
+            ClipDescription.compareMimeTypes(mimeType, pattern)
         }
-        val granted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            voiceController.startListening(LanguageMode.fromRaw(settings.languageMode))
-        } else {
+        if (!accepted) {
             Toast.makeText(
                 this,
-                "Mở LuminaKey và nhấn nút Micro để cấp quyền giọng nói.",
+                "Ô nhập này chưa hỗ trợ dán hình ảnh/GIF trực tiếp.",
                 Toast.LENGTH_SHORT
             ).show()
-            try {
-                startActivity(
-                    Intent(this, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                )
-            } catch (_: Exception) {
+            return
+        }
+
+        try {
+            val contentUri = ClipboardImageStore.getContentUri(applicationContext, file)
+            val info = InputContentInfoCompat(
+                contentUri,
+                ClipDescription(label, arrayOf(mimeType)),
+                null
+            )
+            var flags = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+                flags = flags or InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION
             }
+            val ok = InputConnectionCompat.commitContent(ic, editorInfo, info, flags, null)
+            if (!ok) {
+                Toast.makeText(this, "Ứng dụng này từ chối tệp media.", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Không thể gửi hình ảnh vào ứng dụng này.", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun handleVoiceFinalText(spoken: String) {
-        val ic = currentInputConnection ?: return
-        val clean = spoken.trim()
-        if (clean.isEmpty()) return
-        commitComposingRaw()
-        val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
-        val sep = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
-        ic.commitText("$sep$clean ", 1)
-        lastDeletedWordUndo = null
-        refreshSuggestions()
-    }
+    // --- Core Character, Multi-Language & Critical Backspace Handling ---
 
     private fun handleCharKey(rawChar: Char) {
         val ic = currentInputConnection ?: return
-        val ch = if (isShifted || isCapsLock) rawChar.uppercaseChar() else rawChar.lowercaseChar()
         lastDeletedWordUndo = null
+        lastAutoCorrectionPair = null
+        lastAutoSpaceInserted = false
+        freshClipboardChip = null
+        freshClipboardItem = null
+
+        // Route into Inline Translate bar when active
+        if (panelMode == KeyboardPanelMode.TRANSLATE) {
+            handleTranslateChar(rawChar)
+            return
+        }
+
         if (isSensitiveField) {
+            val ch = if (isShifted || isCapsLock) rawChar.uppercaseChar() else rawChar.lowercaseChar()
             ic.commitText(ch.toString(), 1)
             if (!isCapsLock) isShifted = false
             return
         }
 
-        val mode = InputMethodMode.fromRaw(settings.inputMethod)
-        val lang = LanguageMode.fromRaw(settings.languageMode)
-        composingWord = VietnameseInputEngine.processChar(
-            currentWord = composingWord,
-            typedChar = ch,
-            mode = mode,
-            languageMode = lang
-        )
-        ic.setComposingText(composingWord, 1)
+        when (activeLanguage) {
+            KeyboardLanguage.VI -> {
+                val ch = if (isShifted || isCapsLock) rawChar.uppercaseChar() else rawChar.lowercaseChar()
+                val mode = InputMethodMode.fromRaw(settings.inputMethod)
+                val langMode = LanguageMode.fromRaw(settings.languageMode)
+                viState = VietnameseInputEngine.processKey(
+                    state = viState,
+                    typedChar = ch,
+                    mode = mode,
+                    languageMode = langMode,
+                    modernTonePlacement = featurePrefs.modernTonePlacement,
+                    autoRestoreEnglish = featurePrefs.autoRestoreEnglish
+                )
+                composingWord = viState.displayText
+                ic.setComposingText(composingWord, 1)
+            }
+
+            KeyboardLanguage.KO -> {
+                composingWord = Hangul2BeolsikEngine.processJamo(composingWord, rawChar)
+                ic.setComposingText(composingWord, 1)
+            }
+
+            KeyboardLanguage.JA -> {
+                composingWord = JapaneseRomajiEngine.processChar(
+                    currentWord = composingWord,
+                    typedChar = rawChar,
+                    katakanaMode = featurePrefs.katakanaMode
+                )
+                ic.setComposingText(composingWord, 1)
+            }
+
+            KeyboardLanguage.ZH -> {
+                composingWord += rawChar.lowercaseChar()
+                ic.setComposingText(composingWord, 1)
+            }
+
+            else -> {
+                val ch = if (activeLanguage == KeyboardLanguage.TH) {
+                    rawChar
+                } else if (isShifted || isCapsLock) {
+                    rawChar.uppercaseChar()
+                } else {
+                    rawChar.lowercaseChar()
+                }
+                composingWord += ch
+                ic.setComposingText(composingWord, 1)
+            }
+        }
+
         if (!isCapsLock) isShifted = false
         isToolbarPinned = false
         refreshSuggestions()
+    }
+
+    private fun handleTranslateChar(rawChar: Char) {
+        val ch = if (isShifted || isCapsLock) rawChar.uppercaseChar() else rawChar.lowercaseChar()
+        val updatedComp = if (activeLanguage == KeyboardLanguage.VI) {
+            VietnameseInputEngine.processChar(
+                currentWord = inlineTranslateState.composingWord,
+                typedChar = ch,
+                mode = InputMethodMode.fromRaw(settings.inputMethod),
+                languageMode = LanguageMode.fromRaw(settings.languageMode),
+                modernTonePlacement = featurePrefs.modernTonePlacement
+            )
+        } else {
+            inlineTranslateState.composingWord + ch
+        }
+        inlineTranslateState = inlineTranslateState.copy(composingWord = updatedComp)
+        if (!isCapsLock) isShifted = false
+        triggerInlineTranslateDebounced()
+    }
+
+    /**
+     * CRITICAL GBOARD BACKSPACE FIX:
+     * 1. If text is selected (e.g. after Select All or drag selection) -> DELETE ENTIRE SELECTION IN 1 TAP!
+     * 2. If composing -> engine-accurate backspace (Vietnamese/Hangul Jamo-by-Jamo/Japanese/Pinyin).
+     * 3. If just auto-corrected -> 1-tap Undo Auto-Correct back to raw typed word!
+     * 4. Otherwise -> delete 1 full Unicode grapheme cluster (full Emoji/Flag/Skin-tone in 1 tap!).
+     */
+    private fun handleBackspace() {
+        if (panelMode == KeyboardPanelMode.TRANSLATE) {
+            val st = inlineTranslateState
+            inlineTranslateState = when {
+                st.composingWord.isNotEmpty() -> st.copy(composingWord = st.composingWord.dropLast(1))
+                st.inputText.isNotEmpty() -> st.copy(inputText = st.inputText.dropLast(1))
+                else -> st
+            }
+            triggerInlineTranslateDebounced()
+            return
+        }
+
+        val ic = currentInputConnection ?: return
+
+        // 1. Check active selection FIRST (fixes Select-All deleting 1 char at a time!)
+        val selected = ic.getSelectedText(0)?.toString()
+        if (!selected.isNullOrEmpty()) {
+            pushUndo(selected)
+            lastDeletedWordUndo = selected.take(64)
+            resetAllComposingStates()
+            ic.commitText("", 1)
+            isSelectionActive = false
+            updateAutoCapitalization()
+            refreshSuggestions()
+            return
+        }
+
+        // 2. Active composing word backspace
+        if (composingWord.isNotEmpty()) {
+            when (activeLanguage) {
+                KeyboardLanguage.VI -> {
+                    viState = VietnameseInputEngine.processBackspace(viState)
+                    composingWord = viState.displayText
+                }
+                KeyboardLanguage.KO -> {
+                    composingWord = Hangul2BeolsikEngine.processBackspace(composingWord)
+                }
+                KeyboardLanguage.JA -> {
+                    composingWord = composingWord.dropLast(1)
+                }
+                KeyboardLanguage.ZH -> {
+                    composingWord = composingWord.dropLast(1)
+                }
+                else -> {
+                    composingWord = composingWord.dropLast(1)
+                }
+            }
+            if (composingWord.isEmpty()) {
+                ic.commitText("", 1)
+            } else {
+                ic.setComposingText(composingWord, 1)
+            }
+            refreshSuggestions()
+            return
+        }
+
+        // 3. Undo Auto-Correct on Backspace (Gboard behavior)
+        val autoFix = lastAutoCorrectionPair
+        if (autoFix != null && featurePrefs.undoAutoCorrectOnBackspace) {
+            val (rawTyped, correctedOut) = autoFix
+            val expectedSuffix = "$correctedOut "
+            val before = ic.getTextBeforeCursor(expectedSuffix.length + 2, 0)?.toString().orEmpty()
+            if (before.endsWith(expectedSuffix)) {
+                lastAutoCorrectionPair = null
+                ic.deleteSurroundingText(expectedSuffix.length, 0)
+                ic.commitText("$rawTyped ", 1)
+                refreshSuggestions()
+                return
+            }
+            lastAutoCorrectionPair = null
+        }
+
+        // 4. Grapheme-cluster-safe deletion (deletes 😂, 👍🏻, 🇻🇳, 👨‍👩‍👧‍👦 in 1 tap!)
+        val before = ic.getTextBeforeCursor(16, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return
+        val graphemeLen = lastGraphemeClusterLength(before)
+        val deletedChunk = before.takeLast(graphemeLen)
+        ic.deleteSurroundingText(graphemeLen, 0)
+        lastAutoSpaceInserted = false
+
+        // Re-attach previous Vietnamese word into composingWord if user backspaced into it
+        if (activeLanguage == KeyboardLanguage.VI && !isSensitiveField && deletedChunk.none { it.isWhitespace() }) {
+            val afterDel = ic.getTextBeforeCursor(28, 0)?.toString().orEmpty()
+            val prevWord = afterDel.takeLastWhile { it.isLetter() }
+            if (prevWord.isNotEmpty() && prevWord.length <= 12) {
+                ic.deleteSurroundingText(prevWord.length, 0)
+                viState = VietnameseCompositionState(rawKeys = prevWord, displayText = prevWord)
+                composingWord = prevWord
+                ic.setComposingText(composingWord, 1)
+            }
+        }
+
+        updateAutoCapitalization()
+        refreshSuggestions()
+    }
+
+    private fun lastGraphemeClusterLength(text: String): Int {
+        if (text.isEmpty()) return 0
+        return try {
+            val bi = BreakIterator.getCharacterInstance()
+            bi.setText(text)
+            val end = bi.last()
+            val prev = bi.previous()
+            if (prev != BreakIterator.DONE && end > prev) (end - prev) else 1
+        } catch (_: Exception) {
+            val last = text.last()
+            if (Character.isLowSurrogate(last) && text.length >= 2) 2 else 1
+        }
+    }
+
+    private fun handleDeleteWords(wordCount: Int) {
+        val ic = currentInputConnection ?: return
+        if (wordCount <= 0) return
+
+        val removed = StringBuilder()
+        if (composingWord.isNotEmpty()) {
+            removed.append(composingWord)
+            resetAllComposingStates()
+            ic.commitText("", 1)
+            if (wordCount == 1) {
+                val txt = removed.toString()
+                pushUndo(txt)
+                lastDeletedWordUndo = txt
+                refreshSuggestions()
+                return
+            }
+        }
+
+        val before = ic.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return
+        var idx = before.length
+        var remaining = wordCount
+        while (remaining > 0 && idx > 0) {
+            while (idx > 0 && before[idx - 1].isWhitespace()) idx--
+            while (idx > 0 && !before[idx - 1].isWhitespace()) idx--
+            remaining--
+        }
+        val deleteLen = before.length - idx
+        if (deleteLen > 0) {
+            val deletedText = before.substring(idx)
+            ic.deleteSurroundingText(deleteLen, 0)
+            pushUndo(deletedText)
+            lastDeletedWordUndo = deletedText.take(64)
+        }
+        updateAutoCapitalization()
+        refreshSuggestions()
+    }
+
+    private fun handleSpace() {
+        if (panelMode == KeyboardPanelMode.TRANSLATE) {
+            val st = inlineTranslateState
+            inlineTranslateState = st.copy(
+                inputText = st.inputText + st.composingWord + " ",
+                composingWord = ""
+            )
+            triggerInlineTranslateDebounced()
+            return
+        }
+
+        val ic = currentInputConnection ?: return
+        lastDeletedWordUndo = null
+        val now = SystemClock.uptimeMillis()
+
+        // Chinese Pinyin: Space commits the top Hanzi candidate!
+        if (activeLanguage == KeyboardLanguage.ZH && composingWord.isNotEmpty()) {
+            val top = ChinesePinyinEngine.getCandidates(composingWord).firstOrNull() ?: composingWord
+            ic.commitText(top, 1)
+            resetAllComposingStates()
+            refreshSuggestions()
+            return
+        }
+
+        // Japanese Romaji: Space commits Kana
+        if (activeLanguage == KeyboardLanguage.JA && composingWord.isNotEmpty()) {
+            val out = JapaneseRomajiEngine.flushTrailingN(composingWord, featurePrefs.katakanaMode)
+            ic.commitText(out, 1)
+            resetAllComposingStates()
+            refreshSuggestions()
+            return
+        }
+
+        // Korean Hangul: finalize composing syllable + space
+        if (activeLanguage == KeyboardLanguage.KO && composingWord.isNotEmpty()) {
+            ic.commitText("$composingWord ", 1)
+            resetAllComposingStates()
+            refreshSuggestions()
+            return
+        }
+
+        if (composingWord.isNotEmpty() && !isSensitiveField) {
+            val rawWord = composingWord
+            val lang = LanguageMode.fromRaw(settings.languageMode)
+            var out = rawWord
+            val sc = VietnameseInputEngine.findMatchingShortcut(out, shortcuts)
+            if (sc != null) {
+                out = sc.expansion
+                lastAutoCorrectionPair = rawWord to out
+            } else if (settings.autoSpellCheck) {
+                val fixed = VietnameseInputEngine.suggestAutoCorrection(out, lang)
+                if (fixed != null && fixed != out) {
+                    out = fixed
+                    lastAutoCorrectionPair = rawWord to out
+                }
+            }
+            ic.commitText("$out ", 1)
+            if (!settings.incognitoMode && out.length >= 2) {
+                learnedWords = mirror.recordLearnedWord(out)
+            }
+            resetAllComposingStates()
+            lastAutoSpaceInserted = true
+            lastSpaceTimestampMs = now
+        } else {
+            // Double-space -> ". " (Gboard standard)
+            val before = ic.getTextBeforeCursor(4, 0)?.toString().orEmpty()
+            if (featurePrefs.doubleSpacePeriod &&
+                !isSensitiveField &&
+                (now - lastSpaceTimestampMs) in 40L..420L &&
+                before.length >= 2 &&
+                before.endsWith(" ") &&
+                before[before.length - 2].isLetterOrDigit()
+            ) {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(". ", 1)
+                lastSpaceTimestampMs = 0L
+                lastAutoSpaceInserted = true
+                if (featurePrefs.autoCapitalization) isShifted = true
+            } else {
+                ic.commitText(" ", 1)
+                lastSpaceTimestampMs = now
+                lastAutoSpaceInserted = false
+            }
+        }
+
+        if (isSymbolsLayer && featurePrefs.autoReturnFromSymbols) {
+            isSymbolsLayer = false
+        }
+        refreshSuggestions()
+    }
+
+    private fun handlePunctuation(symbol: String) {
+        if (panelMode == KeyboardPanelMode.TRANSLATE) {
+            val st = inlineTranslateState
+            inlineTranslateState = st.copy(
+                inputText = st.inputText + st.composingWord + symbol,
+                composingWord = ""
+            )
+            triggerInlineTranslateDebounced()
+            return
+        }
+
+        val ic = currentInputConnection ?: return
+        lastDeletedWordUndo = null
+        lastAutoCorrectionPair = null
+
+        if (composingWord.isNotEmpty()) {
+            ic.commitText(composingWord + symbol, 1)
+            resetAllComposingStates()
+            lastAutoSpaceInserted = false
+        } else {
+            // Smart Punctuation Spacing: strip auto-inserted trailing space before , . ! ? ; :
+            if (featurePrefs.smartPunctuationSpacing &&
+                lastAutoSpaceInserted &&
+                VietnameseInputEngine.shouldStripPrecedingSpace(symbol)
+            ) {
+                val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+                if (before.endsWith(" ")) {
+                    ic.deleteSurroundingText(1, 0)
+                }
+                ic.commitText("$symbol ", 1)
+                lastAutoSpaceInserted = true
+            } else {
+                ic.commitText(symbol, 1)
+                lastAutoSpaceInserted = false
+            }
+        }
+
+        if (featurePrefs.autoCapitalization && (symbol == "." || symbol == "!" || symbol == "?")) {
+            isShifted = true
+        }
+        refreshSuggestions()
+    }
+
+    private fun handleEnter() {
+        if (panelMode == KeyboardPanelMode.TRANSLATE) {
+            handleInsertInlineTranslation()
+            return
+        }
+        val ic = currentInputConnection ?: return
+        commitComposingRaw()
+
+        val shouldPerformAction = rawImeActionId != EditorInfo.IME_ACTION_NONE &&
+            rawImeActionId != EditorInfo.IME_ACTION_UNSPECIFIED &&
+            imeAction != KeyboardImeAction.NEWLINE
+
+        if (shouldPerformAction) {
+            val handled = ic.performEditorAction(rawImeActionId)
+            if (!handled) {
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            }
+        } else {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        }
+
+        if (isSymbolsLayer && featurePrefs.autoReturnFromSymbols) {
+            isSymbolsLayer = false
+        }
+        if (featurePrefs.autoCapitalization) isShifted = true
+        refreshSuggestions()
+    }
+
+    /**
+     * Gboard Shift:
+     * - If text is selected -> cycles case (lower -> Title -> UPPER -> lower)!
+     * - Double-tap within 380ms -> locks CapsLock!
+     */
+    private fun handleShift() {
+        val ic = currentInputConnection
+        val selected = ic?.getSelectedText(0)?.toString()
+        if (!selected.isNullOrEmpty()) {
+            val cycled = VietnameseInputEngine.cycleTextCase(selected)
+            ic.commitText(cycled, 1)
+            isSelectionActive = false
+            return
+        }
+
+        val now = SystemClock.uptimeMillis()
+        when {
+            isCapsLock -> {
+                isCapsLock = false
+                isShifted = false
+            }
+            isShifted && (now - lastShiftTapMs) < 380L -> {
+                isCapsLock = true
+                isShifted = true
+            }
+            isShifted -> {
+                isShifted = false
+            }
+            else -> {
+                isShifted = true
+            }
+        }
+        lastShiftTapMs = now
     }
 
     private fun handleGlideWord(candidates: List<String>) {
@@ -402,49 +1266,107 @@ class LuminaInputMethodService :
         val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
         val sep = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
         ic.commitText("$sep$best ", 1)
+        lastAutoSpaceInserted = true
         if (!isCapsLock) isShifted = false
         isToolbarPinned = false
         lastDeletedWordUndo = null
         localSuggestions = candidates
     }
 
-    private fun handleDeleteWord() {
+    private fun handleSuggestionPicked(word: String) {
         val ic = currentInputConnection ?: return
-        if (composingWord.isNotEmpty()) {
-            lastDeletedWordUndo = composingWord
-            composingWord = ""
-            ic.commitText("", 1)
+        if (activeLanguage == KeyboardLanguage.ZH && composingWord.isNotEmpty()) {
+            ic.commitText(word, 1)
+            resetAllComposingStates()
             refreshSuggestions()
             return
         }
-        val before = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
-        if (before.isEmpty()) return
-        var idx = before.length
-        while (idx > 0 && before[idx - 1].isWhitespace()) idx--
-        while (idx > 0 && !before[idx - 1].isWhitespace()) idx--
-        val deleteCount = before.length - idx
-        if (deleteCount > 0) {
-            lastDeletedWordUndo = before.substring(idx)
-            ic.deleteSurroundingText(deleteCount, 0)
+        ic.commitText("$word ", 1)
+        if (!isSensitiveField && !settings.incognitoMode && word.length >= 2) {
+            learnedWords = mirror.recordLearnedWord(word)
         }
-        refreshSuggestions()
-    }
-
-    private fun handleUndoDeletedWord() {
-        val undoText = lastDeletedWordUndo ?: return
-        val ic = currentInputConnection ?: return
-        commitComposingRaw()
-        ic.commitText(undoText, 1)
+        resetAllComposingStates()
+        lastAutoSpaceInserted = true
         lastDeletedWordUndo = null
         refreshSuggestions()
     }
 
-    private fun handleCursorMove(delta: Int) {
-        if (delta == 0) return
+    private fun handleEmojiSelected(emoji: String) {
         val ic = currentInputConnection ?: return
         commitComposingRaw()
+        ic.commitText(emoji, 1)
+        if (!isSensitiveField && !settings.incognitoMode) {
+            val updated = (listOf(emoji) + recentEmojis.filterNot { it == emoji }).take(36)
+            recentEmojis = updated
+            mirror.saveRecentEmojis(updated)
+        }
+    }
+
+    private fun handleClipboardPaste(text: String) {
+        val ic = currentInputConnection ?: return
+        commitComposingRaw()
+        ic.commitText(text, 1)
+        freshClipboardChip = null
+        freshClipboardItem = null
+        lastDeletedWordUndo = null
+        refreshSuggestions()
+    }
+
+    private fun handleQuickShortcutInsert(expansion: String) {
+        val ic = currentInputConnection ?: return
+        commitComposingRaw()
+        ic.commitText("$expansion ", 1)
+        panelMode = KeyboardPanelMode.NONE
+        isToolbarPinned = false
+        lastAutoSpaceInserted = true
+        refreshSuggestions()
+    }
+
+    // --- Undo / Redo Stack ---
+
+    private fun pushUndo(text: String) {
+        if (text.isEmpty()) return
+        undoStack.addLast(text)
+        while (undoStack.size > 15) undoStack.removeFirst()
+        redoStack.clear()
+        canUndoState = undoStack.isNotEmpty()
+    }
+
+    private fun handleUndo() {
+        val ic = currentInputConnection ?: return
+        val text = if (undoStack.isNotEmpty()) {
+            undoStack.removeLast()
+        } else {
+            lastDeletedWordUndo ?: return
+        }
+        commitComposingRaw()
+        ic.commitText(text, 1)
+        redoStack.addLast(text)
+        lastDeletedWordUndo = null
+        canUndoState = undoStack.isNotEmpty()
+        refreshSuggestions()
+    }
+
+    private fun handleRedo() {
+        val ic = currentInputConnection ?: return
+        if (redoStack.isEmpty()) return
+        val text = redoStack.removeLast()
+        val before = ic.getTextBeforeCursor(text.length + 2, 0)?.toString().orEmpty()
+        if (before.endsWith(text)) {
+            ic.deleteSurroundingText(text.length, 0)
+            undoStack.addLast(text)
+            canUndoState = undoStack.isNotEmpty()
+        }
+        refreshSuggestions()
+    }
+
+    // --- Cursor & 4-Way Text Editing ---
+
+    private fun handleCursorMove(delta: Int) {
+        if (delta == 0) return
+        commitComposingRaw()
         val keyCode = if (delta > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-        repeat(kotlin.math.abs(delta)) {
+        repeat(abs(delta)) {
             sendDpadKey(keyCode, withShift = false)
         }
         refreshSuggestions()
@@ -486,127 +1408,251 @@ class LuminaInputMethodService :
     private fun sendDpadKey(keyCode: Int, withShift: Boolean) {
         val ic = currentInputConnection ?: return
         val meta = if (withShift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
-        val now = android.os.SystemClock.uptimeMillis()
+        val now = SystemClock.uptimeMillis()
         ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
         ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
     }
 
-    private fun handleClipboardPaste(text: String) {
+    // --- Voice Typing & Commands ---
+
+    private fun handleVoiceToggle() {
+        if (voiceController.state.value is VoiceInputState.Listening) {
+            voiceController.stopListening()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            voiceController.startListening(
+                languageMode = LanguageMode.fromRaw(settings.languageMode),
+                localeTagOverride = activeLanguage.voiceLocale
+            )
+        } else {
+            Toast.makeText(
+                this,
+                "Mở Cài đặt LuminaKey để cấp quyền Micro cho nhập giọng nói.",
+                Toast.LENGTH_SHORT
+            ).show()
+            runCatching {
+                startActivity(
+                    Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+        }
+    }
+
+    private fun handleVoiceFinalText(spoken: String) {
         val ic = currentInputConnection ?: return
+        val clean = spoken.trim()
+        if (clean.isEmpty()) return
         commitComposingRaw()
-        ic.commitText(text, 1)
-        freshClipboardChip = null
-        lastDeletedWordUndo = null
+        val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+        val sep = if (before.isEmpty() || before.endsWith(" ") || before.endsWith("\n")) "" else " "
+        ic.commitText("$sep$clean ", 1)
+        lastAutoSpaceInserted = true
         refreshSuggestions()
     }
 
-    private fun handleQuickShortcutInsert(expansion: String) {
+    private fun handleVoiceCommand(cmd: VoiceCommand) {
+        when (cmd) {
+            VoiceCommand.DELETE_WORD -> handleDeleteWords(1)
+            VoiceCommand.CLEAR_ALL -> {
+                val ic = currentInputConnection ?: return
+                ic.performContextMenuAction(android.R.id.selectAll)
+                handleBackspace()
+            }
+            VoiceCommand.NEW_LINE -> handleEnter()
+        }
+    }
+
+    // --- Live In-IME Translate, Gemini AI Assist & Handwriting OCR ---
+
+    private fun triggerInlineTranslateDebounced() {
+        translateJob?.cancel()
+        val sourceText = inlineTranslateState.fullSourceText.trim()
+        if (sourceText.isEmpty()) {
+            inlineTranslateState = inlineTranslateState.copy(translatedText = "", isTranslating = false, error = null)
+            return
+        }
+        if (isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode) return
+        translateJob = imeScope.launch {
+            delay(450L)
+            inlineTranslateState = inlineTranslateState.copy(isTranslating = true, error = null)
+            try {
+                val result = aiService.translateInlineText(
+                    sourceText = sourceText,
+                    sourceLang = inlineTranslateState.sourceLang,
+                    targetLang = inlineTranslateState.targetLang
+                )
+                inlineTranslateState = inlineTranslateState.copy(
+                    translatedText = result,
+                    isTranslating = false,
+                    error = null
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                inlineTranslateState = inlineTranslateState.copy(
+                    isTranslating = false,
+                    error = "Không thể dịch lúc này. Kiểm tra kết nối mạng."
+                )
+            }
+        }
+    }
+
+    private fun handleInsertInlineTranslation() {
+        val out = inlineTranslateState.translatedText.trim()
+        if (out.isEmpty()) return
         val ic = currentInputConnection ?: return
         commitComposingRaw()
-        ic.commitText("$expansion ", 1)
+        ic.commitText("$out ", 1)
+        inlineTranslateState = inlineTranslateState.copy(
+            inputText = "",
+            composingWord = "",
+            translatedText = "",
+            isTranslating = false,
+            error = null
+        )
         panelMode = KeyboardPanelMode.NONE
-        isToolbarPinned = false
         refreshSuggestions()
     }
 
-    private fun handleSpace() {
-        val ic = currentInputConnection ?: return
-        lastDeletedWordUndo = null
-        if (composingWord.isNotEmpty() && !isSensitiveField) {
-            val lang = LanguageMode.fromRaw(settings.languageMode)
-            var out = composingWord
-            val sc = VietnameseInputEngine.findMatchingShortcut(out, shortcuts)
-            if (sc != null) {
-                out = sc.expansion
-            } else if (settings.autoSpellCheck) {
-                VietnameseInputEngine.suggestAutoCorrection(out, lang)?.let { out = it }
-            }
-            ic.commitText("$out ", 1)
-            composingWord = ""
-        } else {
-            ic.commitText(" ", 1)
-        }
-        refreshSuggestions()
-    }
-
-    private fun handlePunctuation(symbol: String) {
-        val ic = currentInputConnection ?: return
-        lastDeletedWordUndo = null
-        if (composingWord.isNotEmpty()) {
-            ic.commitText(composingWord + symbol, 1)
-            composingWord = ""
-        } else {
-            ic.commitText(symbol, 1)
-        }
-        if (symbol == "." || symbol == "!" || symbol == "?") {
-            isShifted = true
-        }
-        refreshSuggestions()
-    }
-
-    private fun handleBackspace() {
-        val ic = currentInputConnection ?: return
-        if (composingWord.isNotEmpty()) {
-            composingWord = composingWord.dropLast(1)
-            if (composingWord.isEmpty()) {
-                ic.commitText("", 1)
-            } else {
-                ic.setComposingText(composingWord, 1)
-            }
-        } else {
-            ic.deleteSurroundingText(1, 0)
-        }
-        refreshSuggestions()
-    }
-
-    private fun handleEnter() {
+    private fun handleRunAiAction(action: AiAssistAction) {
+        if (isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode) return
         val ic = currentInputConnection ?: return
         commitComposingRaw()
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-        isShifted = true
-        refreshSuggestions()
-    }
 
-    private fun handleShift() {
-        when {
-            isCapsLock -> {
-                isCapsLock = false
-                isShifted = false
+        val selected = ic.getSelectedText(0)?.toString().orEmpty().trim()
+        val sourceText = if (selected.isNotEmpty()) {
+            aiTargetHadSelection = true
+            aiSourceLength = selected.length
+            selected
+        } else {
+            aiTargetHadSelection = false
+            val before = ic.getTextBeforeCursor(400, 0)?.toString().orEmpty()
+            aiSourceLength = before.length
+            before.trim()
+        }
+
+        if (sourceText.isEmpty()) {
+            aiAssistState = AiAssistUiState.Error(action, "Hãy gõ hoặc bôi đen đoạn văn trước khi dùng Trợ lý AI.")
+            return
+        }
+
+        aiJob?.cancel()
+        aiJob = imeScope.launch {
+            try {
+                aiService.streamDeepAssist(
+                    inputText = sourceText,
+                    action = action,
+                    languageMode = LanguageMode.fromRaw(settings.languageMode)
+                ).collect { event ->
+                    aiAssistState = when (event) {
+                        AiStreamEvent.Thinking -> AiAssistUiState.Thinking(action)
+                        is AiStreamEvent.Chunk -> AiAssistUiState.Streaming(action, event.accumulatedText)
+                        is AiStreamEvent.Completed -> AiAssistUiState.Success(action, event.finalText)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                aiAssistState = AiAssistUiState.Error(action, "Trợ lý AI tạm bận hoặc mất kết nối. Thử lại sau.")
             }
-            isShifted -> {
-                isCapsLock = true
-                isShifted = true
-            }
-            else -> isShifted = true
         }
     }
 
-    private fun handleSuggestionPicked(word: String) {
+    private fun handleApplyAiResult() {
+        val state = aiAssistState as? AiAssistUiState.Success ?: return
         val ic = currentInputConnection ?: return
-        ic.commitText("$word ", 1)
+        if (aiTargetHadSelection) {
+            ic.commitText(state.resultText, 1)
+        } else if (aiSourceLength > 0) {
+            ic.deleteSurroundingText(aiSourceLength, 0)
+            ic.commitText(state.resultText, 1)
+        } else {
+            ic.commitText(state.resultText, 1)
+        }
+        aiAssistState = AiAssistUiState.Idle
+        panelMode = KeyboardPanelMode.NONE
+        refreshSuggestions()
+    }
+
+    private fun handleRecognizeHandwriting(bitmap: Bitmap) {
+        if (isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode) {
+            bitmap.recycle()
+            return
+        }
+        isRecognizingHandwriting = true
+        handwritingStatus = "Đang đọc chữ viết tay..."
+        imeScope.launch {
+            try {
+                val text = aiService.recognizeHandwritingOrOcr(bitmap, isHandwriting = true)
+                if (text.isNotBlank()) {
+                    val ic = currentInputConnection
+                    commitComposingRaw()
+                    ic?.commitText("$text ", 1)
+                    handwritingStatus = "Đã chèn: $text"
+                } else {
+                    handwritingStatus = "Chưa nhận ra chữ, thử viết rõ hơn."
+                }
+            } catch (_: Exception) {
+                handwritingStatus = "Cần kết nối mạng để đọc chữ viết tay AI."
+            } finally {
+                bitmap.recycle()
+                isRecognizingHandwriting = false
+            }
+        }
+    }
+
+    private fun handleSendHandwritingSketch(bitmap: Bitmap) {
+        imeScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val dir = File(filesDir, "generated_media/sketches").apply { mkdirs() }
+                val out = File(dir, "sketch_${System.currentTimeMillis()}.png")
+                FileOutputStream(out).use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
+                bitmap.recycle()
+                out
+            }
+            sendRichMediaFile(file, "image/png", "Hình vẽ viết tay")
+        }
+    }
+
+    // --- Helpers ---
+
+    private fun resetAllComposingStates() {
+        viState = VietnameseCompositionState()
         composingWord = ""
-        lastDeletedWordUndo = null
-        refreshSuggestions()
-    }
-
-    private fun handleEmojiSelected(emoji: String) {
-        val ic = currentInputConnection ?: return
-        commitComposingRaw()
-        ic.commitText(emoji, 1)
-        if (!isSensitiveField && !settings.incognitoMode) {
-            val updated = (listOf(emoji) + recentEmojis.filterNot { it == emoji }).take(24)
-            recentEmojis = updated
-            mirror.saveRecentEmojis(updated)
-        }
     }
 
     private fun commitComposingRaw() {
         val ic = currentInputConnection ?: return
         if (composingWord.isNotEmpty()) {
-            ic.commitText(composingWord, 1)
-            composingWord = ""
+            val finalText = when (activeLanguage) {
+                KeyboardLanguage.JA -> JapaneseRomajiEngine.flushTrailingN(composingWord, featurePrefs.katakanaMode)
+                KeyboardLanguage.ZH -> ChinesePinyinEngine.getCandidates(composingWord).firstOrNull() ?: composingWord
+                else -> composingWord
+            }
+            ic.commitText(finalText, 1)
+            resetAllComposingStates()
         }
+    }
+
+    private fun updateAutoCapitalization() {
+        if (isCapsLock) return
+        if (!featurePrefs.autoCapitalization || isSensitiveField) {
+            isShifted = false
+            return
+        }
+        val before = currentInputConnection?.getTextBeforeCursor(4, 0)?.toString().orEmpty()
+        isShifted = before.isEmpty() ||
+            before.endsWith("\n") ||
+            before.endsWith(". ") ||
+            before.endsWith("! ") ||
+            before.endsWith("? ")
     }
 
     private fun refreshSuggestions() {
@@ -616,20 +1662,85 @@ class LuminaInputMethodService :
             matchingShortcut = null
             return
         }
-        val lang = LanguageMode.fromRaw(settings.languageMode)
+
+        if (activeLanguage == KeyboardLanguage.ZH && composingWord.isNotEmpty()) {
+            localSuggestions = ChinesePinyinEngine.getCandidates(composingWord)
+            spellFix = null
+            matchingShortcut = null
+            return
+        }
+
+        val lang = if (activeLanguage == KeyboardLanguage.EN) {
+            LanguageMode.EN
+        } else {
+            LanguageMode.fromRaw(settings.languageMode)
+        }
         matchingShortcut = VietnameseInputEngine.findMatchingShortcut(composingWord, shortcuts)?.expansion
-        spellFix = if (settings.autoSpellCheck) {
+        spellFix = if (settings.autoSpellCheck && activeLanguage == KeyboardLanguage.VI) {
             VietnameseInputEngine.suggestAutoCorrection(composingWord, lang)
         } else {
             null
         }
         val beforeText = currentInputConnection?.getTextBeforeCursor(40, 0)?.toString().orEmpty()
-        localSuggestions = VietnameseInputEngine.getLocalSuggestions(
+        localSuggestions = VietnameseDictionary.getSuggestions(
             fullText = beforeText,
             composingWord = composingWord,
             shortcuts = shortcuts,
             languageMode = lang,
-            autoSpellCheck = settings.autoSpellCheck
+            autoSpellCheck = settings.autoSpellCheck,
+            learnedWords = learnedWords,
+            blockedWords = blockedSuggestions,
+            blockOffensive = featurePrefs.blockOffensiveWords,
+            includeEmoji = featurePrefs.emojiSuggestionsEnabled
         )
+    }
+
+    private fun detectSensitiveInput(info: EditorInfo?): Boolean {
+        if (info == null) return false
+        val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        val isTextPassword = inputClass == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            )
+        val isNumPassword = inputClass == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val noPersonalized = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        return isTextPassword || isNumPassword || noPersonalized
+    }
+
+    private fun detectFieldType(info: EditorInfo?): KeyboardFieldType {
+        if (info == null) return KeyboardFieldType.NORMAL
+        val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        return when (inputClass) {
+            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE -> KeyboardFieldType.NUMBER_PHONE
+            InputType.TYPE_CLASS_TEXT -> when (variation) {
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> KeyboardFieldType.EMAIL
+                InputType.TYPE_TEXT_VARIATION_URI -> KeyboardFieldType.URI
+                else -> KeyboardFieldType.NORMAL
+            }
+            else -> KeyboardFieldType.NORMAL
+        }
+    }
+
+    private fun detectImeAction(info: EditorInfo?): Pair<KeyboardImeAction, Int> {
+        if (info == null) return KeyboardImeAction.NEWLINE to EditorInfo.IME_ACTION_NONE
+        val isMultiLine = (info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        if (isMultiLine && (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) {
+            return KeyboardImeAction.NEWLINE to EditorInfo.IME_ACTION_NONE
+        }
+        val actionId = info.imeOptions and EditorInfo.IME_MASK_ACTION
+        val kind = when (actionId) {
+            EditorInfo.IME_ACTION_SEARCH -> KeyboardImeAction.SEARCH
+            EditorInfo.IME_ACTION_SEND -> KeyboardImeAction.SEND
+            EditorInfo.IME_ACTION_GO -> KeyboardImeAction.GO
+            EditorInfo.IME_ACTION_NEXT -> KeyboardImeAction.NEXT
+            EditorInfo.IME_ACTION_DONE -> KeyboardImeAction.DONE
+            else -> KeyboardImeAction.NEWLINE
+        }
+        return kind to actionId
     }
 }

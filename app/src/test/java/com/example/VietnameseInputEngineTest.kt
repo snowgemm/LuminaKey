@@ -3,42 +3,159 @@ package com.example
 import com.example.data.InputMethodMode
 import com.example.data.LanguageMode
 import com.example.data.TextShortcut
+import com.example.engine.VietnameseCompositionState
 import com.example.engine.VietnameseInputEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VietnameseInputEngineTest {
 
-    private fun typeWord(input: String, mode: InputMethodMode): String {
-        var word = ""
+    private fun typeStateful(
+        input: String,
+        mode: InputMethodMode = InputMethodMode.TELEX,
+        languageMode: LanguageMode = LanguageMode.VI_EN,
+        modernTonePlacement: Boolean = true,
+        autoRestoreEnglish: Boolean = true
+    ): String {
+        var state = VietnameseCompositionState()
         for (ch in input) {
-            word = VietnameseInputEngine.processChar(word, ch, mode, LanguageMode.VI)
+            state = VietnameseInputEngine.processKey(
+                state = state,
+                typedChar = ch,
+                mode = mode,
+                languageMode = languageMode,
+                modernTonePlacement = modernTonePlacement,
+                autoRestoreEnglish = autoRestoreEnglish
+            )
         }
-        return word
+        return state.displayText
     }
 
     @Test
-    fun telexVietnameseWordsTransformAccurately() {
-        assertEquals("tiếng", typeWord("tieengs", InputMethodMode.TELEX))
-        assertEquals("Việt", typeWord("Vieetj", InputMethodMode.TELEX))
-        assertEquals("được", typeWord("dduwowcj", InputMethodMode.TELEX))
-        assertEquals("được", typeWord("dduowcj", InputMethodMode.TELEX))
-        assertEquals("người", typeWord("nguwoif", InputMethodMode.TELEX))
-        assertEquals("người", typeWord("nguowif", InputMethodMode.TELEX))
-        assertEquals("người", typeWord("nguwowif", InputMethodMode.TELEX))
-        assertEquals("hoà", typeWord("hoaf", InputMethodMode.TELEX))
-        assertEquals("ăn", typeWord("awn", InputMethodMode.TELEX))
-        assertEquals("đẹp", typeWord("ddepj", InputMethodMode.TELEX))
+    fun fixesRootCauseChuawAndUaClusters() {
+        // Core bug reported by user: "chuaw" MUST become "chưa", NEVER "chuă"!
+        assertEquals("chưa", typeStateful("chuaw"))
+        assertEquals("chưa", typeStateful("chwa"))
+        assertEquals("mưa", typeStateful("muaw"))
+        assertEquals("nữa", typeStateful("nuawx"))
+        assertEquals("cửa", typeStateful("cuawr"))
+        assertEquals("sữa", typeStateful("suawx"))
+        assertEquals("giữa", typeStateful("giuawx"))
+        assertEquals("lửa", typeStateful("luawr"))
+        assertEquals("thừa", typeStateful("thuawf"))
+        assertEquals("ngựa", typeStateful("nguawj"))
+        assertEquals("Chưa", typeStateful("Chuaw"))
+    }
+
+    @Test
+    fun quAndKhuGlidesPreserveUAndApplyBreveOrHornCorrectly() {
+        assertEquals("quăn", typeStateful("quawn"))
+        assertEquals("quắc", typeStateful("quawcs"))
+        assertEquals("quắt", typeStateful("quawts"))
+        assertEquals("khuắt", typeStateful("khuawts"))
+        assertEquals("quơ", typeStateful("quow"))
+        assertEquals("quở", typeStateful("quowr"))
+    }
+
+    @Test
+    fun uoUuAndComplexTriphthongsTransformAccurately() {
+        assertEquals("lưu", typeStateful("luuw"))
+        assertEquals("cứu", typeStateful("cuuws"))
+        assertEquals("thuở", typeStateful("thuowr"))
+        assertEquals("huơ", typeStateful("huow"))
+        assertEquals("được", typeStateful("dduwowcj"))
+        assertEquals("được", typeStateful("dduowcj"))
+        assertEquals("được", typeStateful("dduocwj"))
+        assertEquals("người", typeStateful("nguwoif"))
+        assertEquals("người", typeStateful("nguowif"))
+        assertEquals("người", typeStateful("nguwowif"))
+        assertEquals("người", typeStateful("ngwoif"))
+        assertEquals("hươu", typeStateful("huouw"))
+        assertEquals("hươu", typeStateful("huowu"))
+        assertEquals("rượu", typeStateful("ruouwj"))
+        assertEquals("tư", typeStateful("tw"))
+        assertEquals("tự", typeStateful("twj"))
+        assertEquals("ư", typeStateful("w"))
+    }
+
+    @Test
+    fun telexCommonWordsAndCircumflexHornSwitching() {
+        assertEquals("tiếng", typeStateful("tieengs"))
+        assertEquals("Việt", typeStateful("Vieetj"))
+        assertEquals("ăn", typeStateful("awn"))
+        assertEquals("đẹp", typeStateful("ddepj"))
+        assertEquals("tốt", typeStateful("toots"))
+        assertEquals("bình", typeStateful("binhf"))
+        assertEquals("thường", typeStateful("thuongwf"))
+        assertEquals("không", typeStateful("khoong"))
+        assertEquals("nhưng", typeStateful("nhuwng"))
+        // Switching circumflex <-> breve/horn cleanly without corrupting syllable
+        assertEquals("ăn", typeStateful("aawn"))
+        assertEquals("ân", typeStateful("awan"))
+        assertEquals("ơ", typeStateful("oow"))
+        assertEquals("ô", typeStateful("owo"))
+    }
+
+    @Test
+    fun modernVsClassicTonePlacementToggle() {
+        // Modern (kiểu mới): hoà, thuỷ, uý, toà, loà
+        assertEquals("hoà", typeStateful("hoaf", modernTonePlacement = true))
+        assertEquals("thuỷ", typeStateful("thuyr", modernTonePlacement = true))
+        assertEquals("uý", typeStateful("uys", modernTonePlacement = true))
+        assertEquals("toà", typeStateful("toaf", modernTonePlacement = true))
+
+        // Classic (kiểu cũ): hòa, thủy, úy, tòa
+        assertEquals("hòa", typeStateful("hoaf", modernTonePlacement = false))
+        assertEquals("thủy", typeStateful("thuyr", modernTonePlacement = false))
+        assertEquals("úy", typeStateful("uys", modernTonePlacement = false))
+        assertEquals("tòa", typeStateful("toaf", modernTonePlacement = false))
     }
 
     @Test
     fun vniVietnameseWordsTransformAccurately() {
-        assertEquals("tiếng", typeWord("tie6ng1", InputMethodMode.VNI))
-        assertEquals("Việt", typeWord("Vie6t5", InputMethodMode.VNI))
-        assertEquals("được", typeWord("d9uo7c5", InputMethodMode.VNI))
-        assertEquals("người", typeWord("nguo7i2", InputMethodMode.VNI))
-        assertEquals("ăn", typeWord("a8n", InputMethodMode.VNI))
+        assertEquals("tiếng", typeStateful("tie6ng1", mode = InputMethodMode.VNI))
+        assertEquals("Việt", typeStateful("Vie6t5", mode = InputMethodMode.VNI))
+        assertEquals("được", typeStateful("d9uo7c5", mode = InputMethodMode.VNI))
+        assertEquals("người", typeStateful("nguo7i2", mode = InputMethodMode.VNI))
+        assertEquals("ăn", typeStateful("a8n", mode = InputMethodMode.VNI))
+        assertEquals("chưa", typeStateful("chua7", mode = InputMethodMode.VNI))
+        assertEquals("lưu", typeStateful("luu7", mode = InputMethodMode.VNI))
+        assertEquals("quăn", typeStateful("qua8n", mode = InputMethodMode.VNI))
+    }
+
+    @Test
+    fun englishWordsAutoRestoreInTelexBilingualMode() {
+        val englishSamples = listOf(
+            "water", "word", "window", "google", "good", "pass", "free", "text",
+            "fix", "screen", "status", "firefox", "github", "android", "twitter",
+            "sweet", "welcome", "facts", "script", "system", "world", "work",
+            "power", "software", "developer"
+        )
+        for (word in englishSamples) {
+            assertEquals(
+                "Expected English auto-restore for '$word'",
+                word,
+                typeStateful(word, mode = InputMethodMode.TELEX, autoRestoreEnglish = true)
+            )
+        }
+    }
+
+    @Test
+    fun shiftCaseCyclingAndSmartPunctuationWork() {
+        assertEquals("Hello", VietnameseInputEngine.cycleTextCase("hello"))
+        assertEquals("HELLO", VietnameseInputEngine.cycleTextCase("Hello"))
+        assertEquals("hello", VietnameseInputEngine.cycleTextCase("HELLO"))
+        assertEquals("Xin Chào", VietnameseInputEngine.cycleTextCase("xin chào"))
+        assertEquals("XIN CHÀO", VietnameseInputEngine.cycleTextCase("Xin Chào"))
+
+        assertTrue(VietnameseInputEngine.shouldStripPrecedingSpace("."))
+        assertTrue(VietnameseInputEngine.shouldStripPrecedingSpace(","))
+        assertTrue(VietnameseInputEngine.shouldStripPrecedingSpace("!"))
+        assertTrue(VietnameseInputEngine.shouldStripPrecedingSpace("?"))
+        assertFalse(VietnameseInputEngine.shouldStripPrecedingSpace("("))
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.example.data.LanguageMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
 
 sealed interface VoiceInputState {
     data object Idle : VoiceInputState
@@ -17,20 +18,27 @@ sealed interface VoiceInputState {
     data class Error(val message: String) : VoiceInputState
 }
 
+enum class VoiceCommand {
+    DELETE_WORD,
+    CLEAR_ALL,
+    NEW_LINE
+}
+
 /**
  * Lifecycle-safe wrapper around Android's native SpeechRecognizer for Gboard-style Voice Typing.
- * Automatically maps keyboard LanguageMode to vi-VN / en-US and streams partial transcripts & audio level.
+ * Supports all 10 keyboard locales plus natural Vietnamese/English voice punctuation & commands.
  */
 class VoiceInputController(
     private val context: Context,
-    private val onFinalText: (String) -> Unit
+    private val onFinalText: (String) -> Unit,
+    private val onVoiceCommand: ((VoiceCommand) -> Unit)? = null
 ) {
     private val _state = MutableStateFlow<VoiceInputState>(VoiceInputState.Idle)
     val state: StateFlow<VoiceInputState> = _state.asStateFlow()
 
     private var recognizer: SpeechRecognizer? = null
 
-    fun startListening(languageMode: LanguageMode) {
+    fun startListening(languageMode: LanguageMode, localeTagOverride: String? = null) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             _state.value = VoiceInputState.Error("Thiết bị chưa có dịch vụ nhận diện giọng nói Google.")
             return
@@ -40,13 +48,13 @@ class VoiceInputController(
 
         val sr = try {
             SpeechRecognizer.createSpeechRecognizer(context)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             _state.value = VoiceInputState.Error("Không thể khởi tạo micro giọng nói.")
             return
         }
         recognizer = sr
 
-        val localeTag = when (languageMode) {
+        val localeTag = localeTagOverride?.takeIf { it.isNotBlank() } ?: when (languageMode) {
             LanguageMode.EN -> "en-US"
             LanguageMode.VI, LanguageMode.VI_EN -> "vi-VN"
         }
@@ -67,7 +75,6 @@ class VoiceInputController(
                 }
 
                 override fun onBufferReceived(buffer: ByteArray?) {}
-
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
@@ -93,7 +100,7 @@ class VoiceInputController(
                     _state.value = VoiceInputState.Idle
                     destroyRecognizer()
                     if (spoken.isNotEmpty()) {
-                        onFinalText(spoken)
+                        dispatchSpokenTranscript(spoken)
                     }
                 }
 
@@ -124,9 +131,31 @@ class VoiceInputController(
         _state.value = VoiceInputState.Listening(rmsDb = 0f, partialText = "")
         try {
             sr.startListening(intent)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             _state.value = VoiceInputState.Error("Không thể bật micro lúc này.")
             destroyRecognizer()
+        }
+    }
+
+    private fun dispatchSpokenTranscript(raw: String) {
+        val lower = raw.lowercase(Locale.ROOT).trim()
+        when (lower) {
+            "xóa", "xoá", "xóa từ", "delete", "backspace" -> {
+                onVoiceCommand?.invoke(VoiceCommand.DELETE_WORD)
+                return
+            }
+            "xóa hết", "xoá hết", "clear all" -> {
+                onVoiceCommand?.invoke(VoiceCommand.CLEAR_ALL)
+                return
+            }
+            "xuống dòng", "new line", "enter" -> {
+                onVoiceCommand?.invoke(VoiceCommand.NEW_LINE)
+                return
+            }
+        }
+        val formatted = applySpokenPunctuation(raw)
+        if (formatted.isNotEmpty()) {
+            onFinalText(formatted)
         }
     }
 
@@ -157,5 +186,18 @@ class VoiceInputController(
         } catch (_: Exception) {
         }
         recognizer = null
+    }
+
+    companion object {
+        fun applySpokenPunctuation(input: String): String {
+            return input
+                .replace(Regex("\\s*dấu chấm than\\s*", RegexOption.IGNORE_CASE), "! ")
+                .replace(Regex("\\s*dấu chấm hỏi\\s*", RegexOption.IGNORE_CASE), "? ")
+                .replace(Regex("\\s*dấu hỏi\\s*", RegexOption.IGNORE_CASE), "? ")
+                .replace(Regex("\\s*dấu chấm\\s*", RegexOption.IGNORE_CASE), ". ")
+                .replace(Regex("\\s*dấu phẩy\\s*", RegexOption.IGNORE_CASE), ", ")
+                .replace(Regex("\\s*xuống dòng\\s*", RegexOption.IGNORE_CASE), "\n")
+                .trim()
+        }
     }
 }

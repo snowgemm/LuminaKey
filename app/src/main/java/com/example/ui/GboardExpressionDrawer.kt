@@ -1,0 +1,849 @@
+package com.example.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GifBox
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.ClipboardImageStore
+import com.example.engine.EmojiCatalog
+import com.example.engine.RichMediaGenerator
+import com.example.ui.theme.LocalLiquidGlass
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private enum class GboardExpressionTab(val label: String) {
+    EMOJI("Emoji"),
+    GIF("GIF"),
+    STICKERS("Hình dán"),
+    KAOMOJI("Kaomoji"),
+    SYMBOLS("Ký hiệu")
+}
+
+/**
+ * Full 5-Tab Gboard Expression Drawer:
+ * - Emoji (1,000+ across 9 categories + Recent + 6 Skin Tones on long-press + Emoji Kitchen mashups)
+ * - GIF (Built-in animated GIF89a reactions + user custom GIFs)
+ * - Hình dán (Vietnamese reaction PNG stickers + user custom photo stickers)
+ * - Kaomoji & Ký hiệu
+ * - Authentic Gboard bottom category bar with `ABC` on bottom-left and `Backspace` on bottom-right.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun GboardExpressionDrawer(
+    recentEmojis: List<String>,
+    customStickers: List<String>,
+    customGifs: List<String>,
+    litePerformanceMode: Boolean,
+    onEmojiSelected: (String) -> Unit,
+    onSendMedia: ((file: File, mimeType: String, label: String) -> Unit)?,
+    onBackspace: () -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    val glass = LocalLiquidGlass.current
+
+    var activeTab by remember { mutableStateOf(GboardExpressionTab.EMOJI) }
+    var selectedCategoryId by remember { mutableStateOf("recent") }
+    var selectedKaomojiCat by remember { mutableStateOf(EmojiCatalog.kaomojiCategories.first().id) }
+    var selectedSymbolCat by remember { mutableStateOf(EmojiCatalog.specialSymbolCategories.first().id) }
+    var activeFilterQuery by remember { mutableStateOf("") }
+    var showQuickSearchChips by remember { mutableStateOf(false) }
+    var skinToneTargetEmoji by remember { mutableStateOf<String?>(null) }
+    var kitchenBaseEmoji by remember { mutableStateOf<String?>(null) }
+
+    val displayedEmojis = remember(selectedCategoryId, activeFilterQuery, recentEmojis) {
+        when {
+            activeFilterQuery.isNotBlank() -> EmojiCatalog.search(activeFilterQuery)
+            selectedCategoryId == "recent" -> recentEmojis
+            else -> EmojiCatalog.categories.firstOrNull { it.id == selectedCategoryId }
+                ?.items?.map { it.symbol }
+                .orEmpty()
+        }
+    }
+
+    val filteredGifs = remember(activeFilterQuery) { EmojiCatalog.searchGifs(activeFilterQuery) }
+    val filteredStickers = remember(activeFilterQuery) { EmojiCatalog.searchStickers(activeFilterQuery) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(278.dp)
+            .padding(horizontal = 4.dp)
+            .testTag("gboard_expression_drawer"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        // 1. Top 5-Tab Bar + Quick Search Toggle
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GboardExpressionTab.entries.forEach { tab ->
+                    val selected = activeTab == tab
+                    Surface(
+                        onClick = {
+                            activeTab = tab
+                            skinToneTargetEmoji = null
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) colors.primaryContainer else Color.Transparent,
+                        modifier = Modifier.testTag("expr_tab_${tab.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            if (activeTab == GboardExpressionTab.EMOJI || activeTab == GboardExpressionTab.GIF || activeTab == GboardExpressionTab.STICKERS) {
+                IconButton(
+                    onClick = {
+                        showQuickSearchChips = !showQuickSearchChips
+                        if (!showQuickSearchChips) activeFilterQuery = ""
+                    },
+                    modifier = Modifier.testTag("expr_search_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (showQuickSearchChips) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = "Lọc nhanh biểu cảm",
+                        tint = if (activeFilterQuery.isNotBlank()) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
+
+        // Quick Search Filter Chips (zero-focus IME safe search!)
+        if (showQuickSearchChips) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (activeFilterQuery.isNotBlank()) {
+                    Surface(
+                        onClick = { activeFilterQuery = "" },
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.errorContainer
+                    ) {
+                        Text(
+                            text = "✕ Bỏ lọc",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                EmojiCatalog.quickSearchChips.forEach { (label, query) ->
+                    val isSelected = activeFilterQuery == query
+                    Surface(
+                        onClick = { activeFilterQuery = if (isSelected) "" else query },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) colors.primaryContainer else glass.keySurface,
+                        border = BorderStroke(1.dp, glass.specularBorderTop)
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Skin-Tone Popup Bar (when user long-presses an eligible emoji)
+        skinToneTargetEmoji?.let { base ->
+            val variants = remember(base) { EmojiCatalog.skinToneVariants(base) }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    variants.forEach { variant ->
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    onEmojiSelected(variant)
+                                    skinToneTargetEmoji = null
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = variant, fontSize = 23.sp)
+                        }
+                    }
+                    IconButton(onClick = { skinToneTargetEmoji = null }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Đóng chọn màu da",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Emoji Kitchen Mashup Strip (appears after tapping an emoji when media sending is supported)
+        if (activeTab == GboardExpressionTab.EMOJI && kitchenBaseEmoji != null && onSendMedia != null) {
+            val base = kitchenBaseEmoji!!
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(start = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Kitchen",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                EmojiCatalog.emojiKitchenPartners.forEach { partner ->
+                    if (partner != base) {
+                        Surface(
+                            onClick = {
+                                scope.launch {
+                                    val file = withContext(Dispatchers.IO) {
+                                        RichMediaGenerator.renderEmojiKitchenPng(context, base, partner)
+                                    }
+                                    onSendMedia(file, "image/png", "$base+$partner")
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = glass.keySurface,
+                            border = BorderStroke(1.dp, glass.specularBorderTop)
+                        ) {
+                            Text(
+                                text = "$base$partner",
+                                fontSize = 18.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Main Expression Content Area
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            when (activeTab) {
+                GboardExpressionTab.EMOJI -> {
+                    if (displayedEmojis.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Không tìm thấy emoji phù hợp",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(8),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            items(displayedEmojis) { symbol ->
+                                Box(
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .combinedClickable(
+                                            onClick = {
+                                                skinToneTargetEmoji = null
+                                                kitchenBaseEmoji = symbol
+                                                onEmojiSelected(symbol)
+                                            },
+                                            onLongClick = {
+                                                if (EmojiCatalog.supportsSkinTone(symbol)) {
+                                                    skinToneTargetEmoji = symbol
+                                                } else {
+                                                    kitchenBaseEmoji = symbol
+                                                    onEmojiSelected(symbol)
+                                                }
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(text = symbol, fontSize = 23.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                GboardExpressionTab.GIF -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // User imported custom GIFs first
+                        items(customGifs) { gifPath ->
+                            val bmp = remember(gifPath) { ClipboardImageStore.decodeThumbnail(gifPath, 220) }
+                            Surface(
+                                onClick = {
+                                    onSendMedia?.invoke(File(gifPath), "image/gif", "GIF tùy chỉnh")
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = glass.keySurface,
+                                border = BorderStroke(1.dp, glass.specularBorderTop),
+                                modifier = Modifier.height(78.dp)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "GIF tùy chỉnh",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color.Black.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "GIF",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Built-in animated GIF89a reaction cards
+                        items(filteredGifs, key = { it.id }) { tpl ->
+                            GifReactionCard(
+                                emoji = tpl.emoji,
+                                accentEmoji = tpl.accentEmoji,
+                                caption = tpl.caption,
+                                bgColor = Color(tpl.bgColorHex),
+                                accentColor = Color(tpl.accentColorHex),
+                                animate = !litePerformanceMode,
+                                onClick = {
+                                    if (onSendMedia != null) {
+                                        scope.launch {
+                                            val gifFile = withContext(Dispatchers.IO) {
+                                                RichMediaGenerator.renderAnimatedReactionGif(context, tpl)
+                                            }
+                                            onSendMedia(gifFile, "image/gif", tpl.caption)
+                                        }
+                                    } else {
+                                        onEmojiSelected("${tpl.emoji} ${tpl.caption}")
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                GboardExpressionTab.STICKERS -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // User custom photo stickers
+                        items(customStickers) { path ->
+                            val bmp = remember(path) { ClipboardImageStore.decodeThumbnail(path, 220) }
+                            Surface(
+                                onClick = {
+                                    onSendMedia?.invoke(File(path), "image/png", "Hình dán ảnh")
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = glass.keySurface,
+                                border = BorderStroke(1.dp, glass.specularBorderTop),
+                                modifier = Modifier.height(74.dp)
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "Hình dán tùy chỉnh",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+
+                        // Built-in Vietnamese reaction stickers
+                        items(filteredStickers, key = { it.id }) { tpl ->
+                            Surface(
+                                onClick = {
+                                    if (onSendMedia != null) {
+                                        scope.launch {
+                                            val pngFile = withContext(Dispatchers.IO) {
+                                                RichMediaGenerator.renderStickerPng(context, tpl)
+                                            }
+                                            onSendMedia(pngFile, "image/png", tpl.caption)
+                                        }
+                                    } else {
+                                        onEmojiSelected("${tpl.emoji} ${tpl.caption}")
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.height(74.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(tpl.startColorHex), Color(tpl.endColorHex))
+                                            )
+                                        )
+                                        .padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(text = tpl.emoji, fontSize = 28.sp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tpl.caption,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(tpl.textColorHex),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = tpl.pack,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                GboardExpressionTab.KAOMOJI -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            EmojiCatalog.kaomojiCategories.forEach { cat ->
+                                Surface(
+                                    onClick = { selectedKaomojiCat = cat.id },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selectedKaomojiCat == cat.id) colors.primaryContainer else glass.keySurface
+                                ) {
+                                    Text(
+                                        text = cat.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selectedKaomojiCat == cat.id) colors.onPrimaryContainer else colors.onSurface,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                        val items = remember(selectedKaomojiCat) {
+                            EmojiCatalog.kaomojiCategories.firstOrNull { it.id == selectedKaomojiCat }?.items.orEmpty()
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            items(items) { kao ->
+                                Surface(
+                                    onClick = { onEmojiSelected(kao) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = glass.keySurface,
+                                    border = BorderStroke(1.dp, glass.specularBorderTop)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(42.dp)
+                                            .padding(horizontal = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = kao,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                GboardExpressionTab.SYMBOLS -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            EmojiCatalog.specialSymbolCategories.forEach { cat ->
+                                Surface(
+                                    onClick = { selectedSymbolCat = cat.id },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selectedSymbolCat == cat.id) colors.primaryContainer else glass.keySurface
+                                ) {
+                                    Text(
+                                        text = cat.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selectedSymbolCat == cat.id) colors.onPrimaryContainer else colors.onSurface,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                        val items = remember(selectedSymbolCat) {
+                            EmojiCatalog.specialSymbolCategories.firstOrNull { it.id == selectedSymbolCat }?.items.orEmpty()
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(6),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            items(items) { sym ->
+                                Surface(
+                                    onClick = { onEmojiSelected(sym) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = glass.keySurface,
+                                    border = BorderStroke(1.dp, glass.specularBorderTop)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.height(42.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = sym, fontSize = 20.sp, color = colors.onSurface)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Authentic Gboard Bottom Navigation Bar: [ABC]  [Category Icons...]  [⌫]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Surface(
+                onClick = onClose,
+                shape = RoundedCornerShape(18.dp),
+                color = glass.keyActionSurface,
+                modifier = Modifier
+                    .height(40.dp)
+                    .testTag("expr_abc_return")
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "ABC",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onPrimaryContainer
+                    )
+                }
+            }
+
+            if (activeTab == GboardExpressionTab.EMOJI) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    EmojiBottomCatIcon(
+                        icon = "🕒",
+                        selected = selectedCategoryId == "recent" && activeFilterQuery.isBlank(),
+                        onClick = {
+                            activeFilterQuery = ""
+                            selectedCategoryId = "recent"
+                        }
+                    )
+                    EmojiCatalog.categories.forEach { cat ->
+                        EmojiBottomCatIcon(
+                            icon = cat.icon,
+                            selected = selectedCategoryId == cat.id && activeFilterQuery.isBlank(),
+                            onClick = {
+                                activeFilterQuery = ""
+                                selectedCategoryId = cat.id
+                            }
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+                if (activeTab == GboardExpressionTab.GIF) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GifBox,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Nhấn để gửi GIF động",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                } else if (activeTab == GboardExpressionTab.STICKERS) {
+                    Text(
+                        text = "Nhấn hình dán để gửi ngay",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            IconButton(
+                onClick = onBackspace,
+                modifier = Modifier.testTag("expr_backspace_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                    contentDescription = "Xóa",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmojiBottomCatIcon(
+    icon: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(if (selected) colors.primaryContainer else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = icon, fontSize = 18.sp)
+    }
+}
+
+@Composable
+private fun GifReactionCard(
+    emoji: String,
+    accentEmoji: String,
+    caption: String,
+    bgColor: Color,
+    accentColor: Color,
+    animate: Boolean,
+    onClick: () -> Unit
+) {
+    val scale = if (animate) {
+        val transition = rememberInfiniteTransition(label = "gif_pulse")
+        val anim by transition.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.09f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(720),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "gif_scale"
+        )
+        anim
+    } else {
+        1f
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
+        modifier = Modifier.height(78.dp)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = emoji,
+                    fontSize = 30.sp,
+                    modifier = Modifier.scale(scale)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = caption,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$accentEmoji Ảnh động GIF",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accentColor.copy(alpha = 0.8f),
+                        fontSize = 10.sp
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = accentColor,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+            ) {
+                Text(
+                    text = "GIF",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        }
+    }
+}

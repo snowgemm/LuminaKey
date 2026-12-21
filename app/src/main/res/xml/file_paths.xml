@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="clipboard_images" path="clipboard_images/" />
+    <files-path name="custom_stickers" path="custom_stickers/" />
+    <files-path name="custom_gifs" path="custom_gifs/" />
+    <files-path name="generated_media" path="generated_media/" />
+    <files-path name="wallpaper" path="wallpaper/" />
+    <cache-path name="shared_media" path="." />
+</paths>

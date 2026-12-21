@@ -72,6 +72,34 @@ class KeyboardRepository(
     fun clearUnpinnedClipboardItems(): List<ClipboardItem> =
         localMirror.clearUnpinnedClipboardItems()
 
+    fun addClipboardImageItem(
+        imagePath: String,
+        mimeType: String = "image/png",
+        label: String = "Hình ảnh",
+        pinned: Boolean = true
+    ): List<ClipboardItem> = localMirror.addClipboardImageItem(
+        imagePath = imagePath,
+        mimeType = mimeType,
+        label = label,
+        pinned = pinned
+    )
+
+    fun loadLearnedWords(): Map<String, Int> = localMirror.loadLearnedWords()
+
+    fun removeLearnedWord(word: String): Map<String, Int> = localMirror.removeLearnedWord(word)
+
+    fun loadCustomStickers(): List<String> = localMirror.loadCustomStickers()
+
+    fun addCustomSticker(path: String): List<String> = localMirror.addCustomSticker(path)
+
+    fun removeCustomSticker(path: String): List<String> = localMirror.removeCustomSticker(path)
+
+    fun loadCustomGifs(): List<String> = localMirror.loadCustomGifs()
+
+    fun addCustomGif(path: String): List<String> = localMirror.addCustomGif(path)
+
+    fun removeCustomGif(path: String): List<String> = localMirror.removeCustomGif(path)
+
     fun loadGboardFeaturePrefs(): GboardFeaturePrefs = localMirror.loadGboardFeaturePrefs()
 
     fun saveGboardFeaturePrefs(prefs: GboardFeaturePrefs) = localMirror.saveGboardFeaturePrefs(prefs)

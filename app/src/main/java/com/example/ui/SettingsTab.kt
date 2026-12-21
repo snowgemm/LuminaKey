@@ -1,16 +1,21 @@
 package com.example.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,11 +35,14 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Shortcut
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
@@ -42,13 +50,17 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Spellcheck
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,6 +68,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,21 +85,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.data.CuratedPresets
+import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
 import com.example.data.KeyboardSettings
+import com.example.data.KeyboardVisualStyle
 import com.example.data.LanguageMode
 import com.example.data.OneHandedMode
 import com.example.data.ThemeMode
+import com.example.data.UpdateCheckResult
 import com.example.data.signOutUser
+import com.example.engine.KeyboardLanguage
 import com.example.ui.theme.EcoAmber
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.DataUiState
+import com.example.viewmodel.ImeStatus
 import com.example.viewmodel.LuminaViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -97,12 +117,14 @@ enum class GboardSettingCategory(
     val icon: ImageVector,
     val testTag: String
 ) {
-    LANGUAGES("Ngôn ngữ & Kiểu gõ", Icons.Rounded.Language, "gboard_cat_languages"),
-    PREFERENCES("Tùy chọn & Kích thước", Icons.Rounded.Tune, "gboard_cat_preferences"),
-    THEME("Chủ đề Kính lỏng", Icons.Rounded.Palette, "gboard_cat_theme"),
-    TEXT_CORRECTION("Sửa văn bản & Trợ lý AI", Icons.Rounded.Spellcheck, "gboard_cat_correction"),
-    DICTIONARY("Từ điển & Gõ tắt", Icons.AutoMirrored.Rounded.Shortcut, "gboard_cat_dictionary"),
-    PRIVACY_BATTERY("Quyền riêng tư & Pin", Icons.Rounded.Shield, "gboard_cat_privacy")
+    LANGUAGES("Ngôn ngữ & Bộ gõ (10 ngôn ngữ)", Icons.Rounded.Language, "gboard_cat_languages"),
+    THEME("Giao diện, Ảnh nền & Chủ đề", Icons.Rounded.Palette, "gboard_cat_theme"),
+    PREFERENCES("Tùy chọn, Cử chỉ & Bố cục", Icons.Rounded.Tune, "gboard_cat_preferences"),
+    TEXT_CORRECTION("Sửa văn bản, Emoji & AI", Icons.Rounded.Spellcheck, "gboard_cat_correction"),
+    CLIPBOARD_MEDIA("Bảng nhớ ảnh, Sticker & OCR", Icons.Rounded.ContentPaste, "gboard_cat_clipboard"),
+    DICTIONARY("Từ điển cá nhân & Gõ tắt", Icons.AutoMirrored.Rounded.Shortcut, "gboard_cat_dictionary"),
+    PRIVACY_PERFORMANCE("Hiệu suất Máy Yếu & Bảo mật", Icons.Rounded.Speed, "gboard_cat_privacy"),
+    UPDATE_CENTER("Cập nhật trong ứng dụng", Icons.Rounded.SystemUpdate, "gboard_cat_update")
 }
 
 @Composable
@@ -112,6 +134,9 @@ fun SettingsTab(
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
+    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+    val imeStatus by viewModel.imeStatus.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val shortcutsState by viewModel.activeShortcutsState.collectAsStateWithLifecycle()
     val shortcutCount = (shortcutsState as? DataUiState.Success)?.data?.size ?: 0
     val currentUser = remember { Firebase.auth.currentUser }
@@ -131,12 +156,15 @@ fun SettingsTab(
             ) {
                 GboardSettingsCategoryList(
                     settings = settings,
+                    featurePrefs = featurePrefs,
+                    imeStatus = imeStatus,
+                    updateState = updateState,
                     shortcutCount = shortcutCount,
                     userEmail = currentUser?.email ?: currentUser?.displayName,
                     selectedCategory = activeCategory,
                     onSelectCategory = { selectedCategory = it },
                     modifier = Modifier
-                        .width(310.dp)
+                        .width(330.dp)
                         .fillMaxHeight()
                 )
                 GboardSettingDetailPane(
@@ -163,6 +191,9 @@ fun SettingsTab(
                 ) {
                     GboardSettingsCategoryList(
                         settings = settings,
+                        featurePrefs = featurePrefs,
+                        imeStatus = imeStatus,
+                        updateState = updateState,
                         shortcutCount = shortcutCount,
                         userEmail = currentUser?.email ?: currentUser?.displayName,
                         selectedCategory = null,
@@ -189,19 +220,27 @@ fun SettingsTab(
 @Composable
 private fun GboardSettingsCategoryList(
     settings: KeyboardSettings,
+    featurePrefs: GboardFeaturePrefs,
+    imeStatus: ImeStatus,
+    updateState: UpdateCheckResult,
     shortcutCount: Int,
     userEmail: String?,
     selectedCategory: GboardSettingCategory?,
     onSelectCategory: (GboardSettingCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val inputMode = InputMethodMode.fromRaw(settings.inputMethod)
-    val langMode = LanguageMode.fromRaw(settings.languageMode)
-    val themeMode = ThemeMode.fromRaw(settings.themeMode)
-    val themeSummary = when (themeMode) {
-        ThemeMode.SYSTEM_DYNAMIC -> "Tự động theo hệ thống Android"
-        ThemeMode.PRESET -> CuratedPresets.all.firstOrNull { it.id == settings.selectedPresetId }?.name ?: "Kính lỏng"
-        ThemeMode.CUSTOM -> "Tùy chỉnh (${settings.customAccentHex})"
+    val visualStyle = runCatching { KeyboardVisualStyle.valueOf(featurePrefs.visualStyle) }
+        .getOrDefault(KeyboardVisualStyle.GBOARD_MATERIAL)
+    val themeSummary = when (visualStyle) {
+        KeyboardVisualStyle.CUSTOM_WALLPAPER -> "Ảnh nền tùy chọn"
+        KeyboardVisualStyle.OLED_DARK -> "OLED Đen Tuyệt Đối"
+        KeyboardVisualStyle.GBOARD_MATERIAL -> "Gboard Material You"
+        KeyboardVisualStyle.LIQUID_GLASS -> {
+            val preset = CuratedPresets.all.firstOrNull { it.id == settings.selectedPresetId }
+            preset?.name ?: "Kính lỏng"
+        }
     }
 
     Column(
@@ -210,63 +249,151 @@ private fun GboardSettingsCategoryList(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column {
-            Text(
-                text = "Cài đặt",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "Sắp xếp gọn theo chuẩn Gboard • Đồng bộ đám mây",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        // Compact Cloud Sync Account Strip
-        LiquidGlassCard(
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Column {
+                Text(
+                    text = "LuminaKey",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Cài đặt bàn phím chuẩn Gboard • v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                onClick = { onSelectCategory(GboardSettingCategory.UPDATE_CENTER) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (updateState is UpdateCheckResult.UpdateAvailable) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                }
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CloudDone,
+                        imageVector = Icons.Rounded.SystemUpdate,
                         contentDescription = null,
-                        tint = ShieldEmerald,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = userEmail ?: "Tài khoản Google đã kết nối",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        tint = if (updateState is UpdateCheckResult.UpdateAvailable) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Đồng bộ Gõ tắt, Chủ đề & Tùy chọn an toàn",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = if (updateState is UpdateCheckResult.UpdateAvailable) {
+                            "Có v${updateState.latestVersion}"
+                        } else {
+                            "Cập nhật"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (updateState is UpdateCheckResult.UpdateAvailable) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        }
                     )
                 }
             }
         }
 
-        // Gboard-style Clean Categorized List Card
+        // Top System Keyboard Activation Status Card (replaces typing playground)
+        LiquidGlassCard(
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (imeStatus.isSelectedDefault) ShieldEmerald.copy(alpha = 0.18f)
+                                else MaterialTheme.colorScheme.primaryContainer
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (imeStatus.isSelectedDefault) Icons.Rounded.CheckCircle else Icons.Rounded.Keyboard,
+                            contentDescription = null,
+                            tint = if (imeStatus.isSelectedDefault) ShieldEmerald else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when {
+                                imeStatus.isSelectedDefault -> "LuminaKey đang là bàn phím mặc định"
+                                imeStatus.isEnabledInSystem -> "Đã bật trong hệ thống — hãy chọn LuminaKey"
+                                else -> "Bật LuminaKey làm bàn phím hệ thống"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = userEmail ?: "Đã đồng bộ đám mây Google",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_enable_ime_button")
+                    ) {
+                        Text("1. Bật trong Cài đặt")
+                    }
+                    Button(
+                        onClick = {
+                            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                            imm?.showInputMethodPicker()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_select_ime_button")
+                    ) {
+                        Text("2. Chọn LuminaKey")
+                    }
+                }
+            }
+        }
+
+        // Gboard-style Categorized Settings Card
         LiquidGlassCard(
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth()
@@ -275,36 +402,50 @@ private fun GboardSettingsCategoryList(
                 val items = listOf(
                     Triple(
                         GboardSettingCategory.LANGUAGES,
-                        "${langMode.displayLabel} · ${inputMode.label}",
+                        "${featurePrefs.enabledLanguages.size} ngôn ngữ bật · ${inputMode.label} · ${if (featurePrefs.modernTonePlacement) "Dấu kiểu mới" else "Dấu kiểu cũ"}",
                         MaterialTheme.colorScheme.primary
-                    ),
-                    Triple(
-                        GboardSettingCategory.PREFERENCES,
-                        "Chiều cao ${(settings.keyboardHeightScale * 100).roundToInt()}% · ${if (settings.showNumberRow) "Có hàng số" else "Nhấn giữ nhập số"}",
-                        MaterialTheme.colorScheme.secondary
                     ),
                     Triple(
                         GboardSettingCategory.THEME,
-                        themeSummary,
+                        "$themeSummary · ${if (featurePrefs.showKeyBorders) "Có viền phím" else "Không viền"}",
                         MaterialTheme.colorScheme.tertiary
                     ),
                     Triple(
-                        GboardSettingCategory.TEXT_CORRECTION,
-                        if (settings.autoSpellCheck) "Tự sửa chính tả & Gợi ý 3 cột AI bật" else "Chỉ dùng gợi ý từ",
-                        MaterialTheme.colorScheme.primary
-                    ),
-                    Triple(
-                        GboardSettingCategory.DICTIONARY,
-                        "$shortcutCount mẫu gõ tắt đám mây",
+                        GboardSettingCategory.PREFERENCES,
+                        "Cao ${(settings.keyboardHeightScale * 100).roundToInt()}% · ${if (featurePrefs.floatingKeyboardMode) "Nổi tự do" else if (featurePrefs.splitKeyboardMode) "Tách đôi" else "Chuẩn"}",
                         MaterialTheme.colorScheme.secondary
                     ),
                     Triple(
-                        GboardSettingCategory.PRIVACY_BATTERY,
+                        GboardSettingCategory.TEXT_CORRECTION,
+                        "Tự sửa, Hoàn tác, Emoji, Dịch & AI trong IME",
+                        MaterialTheme.colorScheme.primary
+                    ),
+                    Triple(
+                        GboardSettingCategory.CLIPBOARD_MEDIA,
+                        "Ghim ảnh/QR, Quét chữ OCR, Sticker & GIF tùy chỉnh",
+                        MaterialTheme.colorScheme.secondary
+                    ),
+                    Triple(
+                        GboardSettingCategory.DICTIONARY,
+                        "$shortcutCount mẫu gõ tắt đám mây & từ vựng cá nhân",
+                        MaterialTheme.colorScheme.tertiary
+                    ),
+                    Triple(
+                        GboardSettingCategory.PRIVACY_PERFORMANCE,
                         buildString {
-                            append(if (settings.incognitoMode) "Ẩn danh bật" else "Lá chắn mật khẩu")
-                            if (settings.ecoBatteryMode) append(" · Eco Pin")
+                            append(if (featurePrefs.litePerformanceMode) "Chế độ Siêu Nhẹ bật" else "Hiệu năng tiêu chuẩn")
+                            if (settings.incognitoMode) append(" · Ẩn danh")
                         },
                         ShieldEmerald
+                    ),
+                    Triple(
+                        GboardSettingCategory.UPDATE_CENTER,
+                        when (updateState) {
+                            is UpdateCheckResult.UpdateAvailable -> "Có bản mới v${updateState.latestVersion}!"
+                            is UpdateCheckResult.UpToDate -> "Đang ở bản mới nhất v${BuildConfig.VERSION_NAME}"
+                            else -> "Phiên bản hiện tại v${BuildConfig.VERSION_NAME}"
+                        },
+                        EcoAmber
                     )
                 )
 
@@ -318,7 +459,7 @@ private fun GboardSettingsCategoryList(
                                 else Color.Transparent
                             )
                             .clickable { onSelectCategory(category) }
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .padding(horizontal = 16.dp, vertical = 13.dp)
                             .testTag(category.testTag),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -403,31 +544,47 @@ private fun GboardSettingDetailPane(
                 Text(
                     text = category.title,
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
         when (category) {
             GboardSettingCategory.LANGUAGES -> LanguagesDetailSection(viewModel = viewModel)
+            GboardSettingCategory.THEME -> {
+                Column(modifier = Modifier.weight(1f)) {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        KeyboardAppearanceCustomizerCard(viewModel = viewModel)
+                    }
+                    ThemesTab(viewModel = viewModel, modifier = Modifier.weight(1f))
+                }
+            }
             GboardSettingCategory.PREFERENCES -> PreferencesDetailSection(viewModel = viewModel)
-            GboardSettingCategory.THEME -> ThemesTab(viewModel = viewModel, modifier = Modifier.weight(1f))
             GboardSettingCategory.TEXT_CORRECTION -> TextCorrectionDetailSection(viewModel = viewModel)
-            GboardSettingCategory.DICTIONARY -> ShortcutsTab(viewModel = viewModel, modifier = Modifier.weight(1f))
-            GboardSettingCategory.PRIVACY_BATTERY -> PrivacyBatteryDetailSection(
+            GboardSettingCategory.CLIPBOARD_MEDIA -> ClipboardMediaAndOcrSection(viewModel = viewModel)
+            GboardSettingCategory.DICTIONARY -> {
+                Column(modifier = Modifier.weight(1f)) {
+                    PersonalLearnedWordsCard(viewModel = viewModel)
+                    ShortcutsTab(viewModel = viewModel, modifier = Modifier.weight(1f))
+                }
+            }
+            GboardSettingCategory.PRIVACY_PERFORMANCE -> PrivacyPerformanceDetailSection(
                 viewModel = viewModel,
                 onSignedOut = onSignedOut
             )
+            GboardSettingCategory.UPDATE_CENTER -> UpdateCenterDetailSection(viewModel = viewModel)
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LanguagesDetailSection(viewModel: LuminaViewModel) {
-    val context = LocalContext.current
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
+    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val inputMode = InputMethodMode.fromRaw(settings.inputMethod)
-    val langMode = LanguageMode.fromRaw(settings.languageMode)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -441,10 +598,10 @@ private fun LanguagesDetailSection(viewModel: LuminaViewModel) {
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Kiểu gõ Tiếng Việt", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Bộ gõ Tiếng Việt (Chuẩn OpenKey/UniKey)", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         InputMethodMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = inputMode == mode,
@@ -457,20 +614,24 @@ private fun LanguagesDetailSection(viewModel: LuminaViewModel) {
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                    Text("Ngôn ngữ bàn phím", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LanguageMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = langMode == mode,
-                                onClick = { viewModel.updateSettings { it.copy(languageMode = mode.name) } },
-                                label = { Text(mode.displayLabel) }
-                            )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Spellcheck,
+                        title = "Bỏ dấu kiểu mới (hoà, uý, thuỷ)",
+                        subtitle = "Khi tắt sẽ đặt dấu kiểu cũ (hòa, úy, thủy). Khắc phục triệt để lỗi chưa, lưu, được, thuở.",
+                        checked = featurePrefs.modernTonePlacement,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(modernTonePlacement = checked) }
                         }
-                    }
-                    Text(
-                        text = "Mẹo Gboard: Nhấn giữ nút Emoji ở hàng đáy để chuyển nhanh giữa Tiếng Việt, Tiếng Anh và Song ngữ.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Language,
+                        title = "Tự giữ từ tiếng Anh khi gõ Telex",
+                        subtitle = "Tự khôi phục water, word, window, google, firefox, pass, good, text, fix… ngay khi gõ",
+                        checked = featurePrefs.autoRestoreEnglish,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(autoRestoreEnglish = checked) }
+                        }
                     )
                 }
             }
@@ -478,41 +639,56 @@ private fun LanguagesDetailSection(viewModel: LuminaViewModel) {
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Bàn phím hệ thống Android", style = MaterialTheme.typography.titleMedium)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
+                    Text("Đa ngôn ngữ bàn phím (Nhấn giữ phím Cách để đổi)", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Chọn các ngôn ngữ muốn bật. Hỗ trợ đầy đủ Hangul 2-Beolsik (Hàn), Romaji→Kana (Nhật), Pinyin→Hán tự (Trung), ЙЦУКЕН (Nga), Kedmanee (Thái), AZERTY/QWERTZ.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    KeyboardLanguage.entries.forEach { lang ->
+                        val enabled = lang.code in featurePrefs.enabledLanguages
+                        val isActive = lang.code == featurePrefs.activeLanguageCode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.toggleEnabledLanguage(lang.code) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Checkbox(
+                                checked = enabled,
+                                onCheckedChange = { viewModel.toggleEnabledLanguage(lang.code) }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = lang.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
                                 )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Keyboard, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Bật IME")
-                        }
-                        Button(
-                            onClick = {
-                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                                imm?.showInputMethodPicker()
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Chọn LuminaKey")
+                            }
+                            if (enabled && !isActive) {
+                                OutlinedButton(
+                                    onClick = { viewModel.setActiveLanguage(lang.code) },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Mặc định", style = MaterialTheme.typography.labelSmall)
+                                }
+                            } else if (isActive) {
+                                Text(
+                                    text = "Đang dùng",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -537,22 +713,50 @@ private fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("Bố cục & Tính năng chuẩn Gboard", style = MaterialTheme.typography.titleMedium)
+                    Text("Bố cục & Phản hồi chuẩn Gboard", style = MaterialTheme.typography.titleMedium)
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Gesture,
-                        title = "Gõ lướt thông minh (Glide Typing)",
-                        subtitle = "Lướt ngón tay qua các phím chữ để ghép từ nhanh kèm vệt sáng kính lỏng",
-                        checked = featurePrefs.glideTypingEnabled,
+                        icon = Icons.Rounded.Keyboard,
+                        title = "Hàng phím số riêng (1–0)",
+                        subtitle = "Nhấn giữ số vẫn có phân số & ký hiệu toán học (½, ², °, ∞)",
+                        checked = settings.showNumberRow,
+                        onCheckedChange = { checked -> viewModel.updateSettings { it.copy(showNumberRow = checked) } }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Tune,
+                        title = "Ký tự phụ trên phím & Bong bóng xem trước",
+                        subtitle = "Hiển thị gợi ý ký hiệu góc phím và phóng to chữ khi chạm",
+                        checked = featurePrefs.showKeyPopupPreview,
                         onCheckedChange = { checked ->
-                            viewModel.updateGboardFeaturePrefs { it.copy(glideTypingEnabled = checked) }
+                            viewModel.updateGboardFeaturePrefs {
+                                it.copy(showKeyPopupPreview = checked, showSecondaryHints = checked)
+                            }
+                        }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Vibration,
+                        title = "Phản hồi rung khi gõ (Haptic)",
+                        subtitle = "Rung nhẹ phản hồi phím, trượt phím Cách và nhấn giữ",
+                        checked = settings.hapticFeedback,
+                        onCheckedChange = { checked -> viewModel.updateSettings { it.copy(hapticFeedback = checked) } }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.AutoMirrored.Rounded.VolumeUp,
+                        title = "Âm thanh gõ phím hệ thống",
+                        subtitle = "Phát tiếng tách nhẹ khi chạm phím",
+                        checked = featurePrefs.keypressSoundEnabled,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(keypressSoundEnabled = checked) }
                         }
                     )
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Mic,
-                        title = "Hiển thị nút Micro nhập giọng nói",
-                        subtitle = "Đặt nút nhận diện giọng nói Android trực tiếp ở góc phải thanh công cụ",
+                        title = "Nút Micro nhập giọng nói trên thanh trên",
+                        subtitle = "Hỗ trợ đọc dấu câu & lệnh giọng nói ('dấu chấm', 'xuống dòng', 'xóa')",
                         checked = featurePrefs.voiceButtonEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(voiceButtonEnabled = checked) }
@@ -561,8 +765,8 @@ private fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.PictureInPictureAlt,
-                        title = "Chế độ Bàn phím nổi (Floating)",
-                        subtitle = "Thu gọn bàn phím để kéo tự do trên màn hình lớn hoặc gõ linh hoạt",
+                        title = "Bàn phím nổi tự do (True Floating)",
+                        subtitle = "Nổi trong suốt trên mọi app, không đẩy màn hình lên, kéo tự do và thả đáy để ghim lại",
                         checked = featurePrefs.floatingKeyboardMode,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(floatingKeyboardMode = checked) }
@@ -570,64 +774,54 @@ private fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Keyboard,
-                        title = "Hiển thị hàng phím số riêng (1–0)",
-                        subtitle = "Khi tắt, bạn vẫn có thể nhấn giữ hàng Q–P để gõ số nhanh như Gboard",
-                        checked = settings.showNumberRow,
+                        icon = Icons.Rounded.VerticalSplit,
+                        title = "Chế độ Tách đôi bàn phím (Split)",
+                        subtitle = "Tách bàn phím sang hai bên ngón cái, thuận tiện cho máy màn hình lớn & màn hình gập",
+                        checked = featurePrefs.splitKeyboardMode,
                         onCheckedChange = { checked ->
-                            viewModel.updateSettings { it.copy(showNumberRow = checked) }
+                            viewModel.updateGboardFeaturePrefs { it.copy(splitKeyboardMode = checked) }
                         }
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Vibration,
-                        title = "Phản hồi rung khi nhấn phím (Haptic)",
-                        subtitle = "Rung nhẹ khi chạm phím, nhấn giữ ký tự phụ và trượt phím Cách",
-                        checked = settings.hapticFeedback,
+                        icon = Icons.Rounded.Gesture,
+                        title = "Gõ lướt (Glide Typing) & Vuốt xóa nhiều từ",
+                        subtitle = "Lướt chữ ghép từ, vuốt phím Cách di chuyển con trỏ, vuốt trái phím Xóa để xóa nhiều từ",
+                        checked = featurePrefs.glideTypingEnabled,
                         onCheckedChange = { checked ->
-                            viewModel.updateSettings { it.copy(hapticFeedback = checked) }
+                            viewModel.updateGboardFeaturePrefs {
+                                it.copy(
+                                    glideTypingEnabled = checked,
+                                    gestureDeleteEnabled = checked,
+                                    spacebarCursorEnabled = checked
+                                )
+                            }
                         }
                     )
 
                     Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Chiều cao bàn phím", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "${(settings.keyboardHeightScale * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Text("${(settings.keyboardHeightScale * 100).roundToInt()}%", color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
                             value = settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f),
-                            onValueChange = { v ->
-                                viewModel.updateSettings { it.copy(keyboardHeightScale = v.toDouble()) }
-                            },
+                            onValueChange = { v -> viewModel.updateSettings { it.copy(keyboardHeightScale = v.toDouble()) } },
                             valueRange = 0.8f..1.3f
                         )
                     }
 
                     Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Độ bo góc mặt phím", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "${settings.keyCornerRadiusDp.roundToInt()} dp",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Độ trễ nhấn giữ mở bảng ký hiệu", style = MaterialTheme.typography.bodyMedium)
+                            Text("${featurePrefs.longPressDelayMs} ms", color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
-                            value = settings.keyCornerRadiusDp.toFloat().coerceIn(6f, 20f),
+                            value = featurePrefs.longPressDelayMs.toFloat().coerceIn(180f, 600f),
                             onValueChange = { v ->
-                                viewModel.updateSettings { it.copy(keyCornerRadiusDp = v.toDouble()) }
+                                viewModel.updateGboardFeaturePrefs { it.copy(longPressDelayMs = v.roundToInt()) }
                             },
-                            valueRange = 6f..20f
+                            valueRange = 180f..600f
                         )
                     }
 
@@ -645,6 +839,7 @@ private fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -652,6 +847,7 @@ private fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 @Composable
 private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
+    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -667,20 +863,64 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.Spellcheck, "Sửa chính tả & Thanh gợi ý 3 cột")
+                    SectionHeader(Icons.Rounded.Spellcheck, "Sửa văn bản & Gợi ý chuẩn Gboard")
+
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
-                        title = "Tự động sửa lỗi chính tả Tiếng Việt",
-                        subtitle = "Tự khôi phục dấu thanh và sửa từ viết sai phổ biến khi nhấn Space",
+                        title = "Tự động sửa chính tả & phục hồi dấu",
+                        subtitle = "Gợi ý 3 cột thông minh kèm máy tính nhanh (ví dụ: 125*4= → 500)",
                         checked = settings.autoSpellCheck,
+                        onCheckedChange = { checked -> viewModel.updateSettings { it.copy(autoSpellCheck = checked) } }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Keyboard,
+                        title = "Hoàn tác tự sửa khi nhấn Xóa (Backspace)",
+                        subtitle = "Nhấn Xóa ngay sau khi bàn phím tự sửa từ để trả lại từ gốc bạn gõ",
+                        checked = featurePrefs.undoAutoCorrectOnBackspace,
                         onCheckedChange = { checked ->
-                            viewModel.updateSettings { it.copy(autoSpellCheck = checked) }
+                            viewModel.updateGboardFeaturePrefs { it.copy(undoAutoCorrectOnBackspace = checked) }
                         }
                     )
-                    Text(
-                        text = "Thanh gợi ý 3 cột kiểu Gboard luôn đặt gợi ý chính xác nhất (gõ tắt khớp, từ sửa chính tả hoặc gợi ý ngữ cảnh AI) ngay ở cột giữa nổi bật.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Tune,
+                        title = "Tự động viết hoa đầu câu",
+                        subtitle = "Tự bật Shift sau dấu chấm, chấm hỏi, chấm than hoặc xuống dòng",
+                        checked = featurePrefs.autoCapitalization,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(autoCapitalization = checked) }
+                        }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Keyboard,
+                        title = "Nhấn 2 lần phím Cách thành dấu chấm (. )",
+                        subtitle = "Kết thúc câu cực nhanh như Gboard gốc",
+                        checked = featurePrefs.doubleSpacePeriod,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(doubleSpacePeriod = checked) }
+                        }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Spellcheck,
+                        title = "Khoảng trắng dấu câu thông minh",
+                        subtitle = "Tự bỏ khoảng trắng thừa trước dấu phẩy, dấu chấm và tự thêm khoảng trắng sau dấu",
+                        checked = featurePrefs.smartPunctuationSpacing,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(smartPunctuationSpacing = checked) }
+                        }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Shield,
+                        title = "Chặn từ ngữ nhạy cảm trên thanh gợi ý",
+                        subtitle = "Ẩn từ tục tĩu khỏi thanh dự đoán từ",
+                        checked = featurePrefs.blockOffensiveWords,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(blockOffensiveWords = checked) }
+                        }
                     )
                 }
             }
@@ -688,22 +928,50 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.AutoAwesome, "Trợ lý AI Tư duy sâu")
-                    Text(
-                        text = "Chạm biểu tượng AI trên thanh công cụ bàn phím để soát lỗi chính tả cả đoạn, viết lại theo phong cách lịch sự/tự nhiên hoặc dịch song ngữ Việt ↔ Anh tức thì.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    SectionHeader(Icons.Rounded.EmojiEmotions, "Emoji, Sticker, GIF & Trợ lý AI")
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.EmojiEmotions,
+                        title = "Gợi ý Emoji trên thanh dự đoán",
+                        subtitle = "Tự gợi ý 😂 ❤️ 🍜 ☕ khi gõ từ liên quan",
+                        checked = featurePrefs.emojiSuggestionsEnabled,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(emojiSuggestionsEnabled = checked) }
+                        }
                     )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.EmojiEmotions,
+                        title = "Thanh truy cập nhanh Emoji (Fast-Access Bar)",
+                        subtitle = "Hiển thị hàng 10 Emoji gần đây ngay trên bàn phím chữ",
+                        checked = featurePrefs.emojiFastAccessBar,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(emojiFastAccessBar = checked) }
+                        }
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = "Dịch trực tiếp, Trợ lý AI & Đọc chữ viết tay AI đã được kích hoạt ngay trên bàn phím hệ thống (tự ngắt ở ô mật khẩu/OTP).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
 @Composable
-private fun PrivacyBatteryDetailSection(
+private fun PrivacyPerformanceDetailSection(
     viewModel: LuminaViewModel,
     onSignedOut: () -> Unit
 ) {
@@ -715,6 +983,14 @@ private fun PrivacyBatteryDetailSection(
     val clipboardItems by viewModel.clipboardItems.collectAsStateWithLifecycle()
     val currentUser = remember { Firebase.auth.currentUser }
 
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.updateGboardFeaturePrefs { it.copy(voiceButtonEnabled = true) }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
@@ -724,95 +1000,30 @@ private fun PrivacyBatteryDetailSection(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    SectionHeader(
-                        icon = Icons.Rounded.Shield,
-                        title = "Lá chắn Bảo mật & Bảng nhớ tạm",
-                        tint = ShieldEmerald
-                    )
-                    Text(
-                        text = "LuminaKey tự động nhận diện ô mật khẩu, mã OTP và thẻ thanh toán trên Android để ngắt hoàn toàn AI đám mây và không bao giờ lưu lịch sử phím bấm.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.ContentPaste,
-                        title = "Lịch sử Bảng nhớ tạm cục bộ",
-                        subtitle = "Chỉ lưu trên máy, giữ vĩnh viễn mục đã ghim và tự động xóa mục thường sau 1 giờ (${clipboardItems.size} mục hiện có)",
-                        checked = featurePrefs.clipboardHistoryEnabled,
-                        onCheckedChange = { checked ->
-                            viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = checked) }
-                        }
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.VisibilityOff,
-                        title = "Chế độ Ẩn danh (Incognito)",
-                        subtitle = "Tạm dừng AI gợi ý và không lưu emoji hay bảng nhớ tạm",
-                        checked = settings.incognitoMode,
-                        onCheckedChange = { checked ->
-                            viewModel.updateSettings { it.copy(incognitoMode = checked) }
-                        }
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.WifiOff,
-                        title = "Chỉ xử lý trên thiết bị (Offline Privacy)",
-                        subtitle = "Ngắt mọi yêu cầu AI đám mây, chỉ dùng bộ gõ & gõ tắt cục bộ",
-                        checked = settings.offlinePrivacyMode,
-                        onCheckedChange = { checked ->
-                            viewModel.updateSettings { it.copy(offlinePrivacyMode = checked) }
-                        }
-                    )
-                    OutlinedButton(
-                        onClick = { viewModel.clearUnpinnedClipboardItems() },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("clear_unpinned_clipboard_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentPaste,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Xóa mục bảng nhớ tạm chưa ghim")
-                    }
-                    OutlinedButton(
-                        onClick = { viewModel.clearLocalCacheAndHistory() },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("clear_local_cache_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CleaningServices,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Xóa sạch bộ nhớ đệm cục bộ")
-                    }
-                }
-            }
-
+            // Low-RAM / Weak Phone Performance Card
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     SectionHeader(
-                        icon = Icons.Rounded.BatterySaver,
-                        title = "Hiệu suất & Tối ưu hóa Pin",
+                        icon = Icons.Rounded.Speed,
+                        title = "Tối ưu cho Máy Yếu (RAM 2–4GB)",
                         tint = EcoAmber
                     )
                     SettingSwitchRow(
+                        icon = Icons.Rounded.Speed,
+                        title = "Chế độ Siêu Nhẹ (Lite Performance Mode)",
+                        subtitle = "Vẽ phím phẳng không đổ bóng, tắt vệt lướt & hiệu ứng nặng, giới hạn bộ nhớ ảnh để phản hồi <4ms trên máy cấu hình thấp",
+                        checked = featurePrefs.litePerformanceMode,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(litePerformanceMode = checked) }
+                        }
+                    )
+                    SettingSwitchRow(
                         icon = Icons.Rounded.BatterySaver,
-                        title = "Chế độ Tiết kiệm Pin (Eco Glass)",
-                        subtitle = "Tắt bong bóng nổi phím & hiệu ứng nặng, giảm tần suất gọi AI để tối ưu pin",
+                        title = "Chế độ Tiết kiệm Pin (Eco Battery)",
+                        subtitle = "Giảm tần suất xử lý nền giúp kéo dài thời lượng pin",
                         checked = settings.ecoBatteryMode,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(ecoBatteryMode = checked) }
@@ -821,6 +1032,64 @@ private fun PrivacyBatteryDetailSection(
                 }
             }
 
+            // Privacy & Mic Permission Card
+            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    SectionHeader(
+                        icon = Icons.Rounded.Shield,
+                        title = "Bảo mật, Bảng nhớ tạm & Quyền Micro",
+                        tint = ShieldEmerald
+                    )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.ContentPaste,
+                        title = "Lịch sử Bảng nhớ tạm (Văn bản & Hình ảnh)",
+                        subtitle = "Chỉ lưu cục bộ trên máy, tự xóa mục chưa ghim sau 1 giờ (${clipboardItems.size} mục)",
+                        checked = featurePrefs.clipboardHistoryEnabled,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = checked) }
+                        }
+                    )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.VisibilityOff,
+                        title = "Chế độ Ẩn danh (Incognito)",
+                        subtitle = "Không học từ mới, không lưu bảng nhớ tạm và tắt AI",
+                        checked = settings.incognitoMode,
+                        onCheckedChange = { checked -> viewModel.updateSettings { it.copy(incognitoMode = checked) } }
+                    )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.WifiOff,
+                        title = "Chế độ Ngoại tuyến 100% (Offline Privacy)",
+                        subtitle = "Ngắt mọi kết nối AI đám mây, chỉ dùng bộ gõ & từ điển trên máy",
+                        checked = settings.offlinePrivacyMode,
+                        onCheckedChange = { checked -> viewModel.updateSettings { it.copy(offlinePrivacyMode = checked) } }
+                    )
+                    OutlinedButton(
+                        onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Cấp quyền Micro cho Nhập giọng nói")
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.clearLocalCacheAndHistory() },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clear_local_cache_button")
+                    ) {
+                        Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Xóa sạch bộ nhớ đệm, ảnh tạm & lịch sử")
+                    }
+                }
+            }
+
+            // Cloud Account Card
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -848,17 +1117,12 @@ private fun PrivacyBatteryDetailSection(
                             .fillMaxWidth()
                             .testTag("sign_out_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Đăng xuất tài khoản Google")
                     }
                 }
             }
-
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
@@ -874,17 +1138,8 @@ private fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -908,20 +1163,9 @@ private fun SettingSwitchRow(
             modifier = Modifier.size(20.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(text = title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
