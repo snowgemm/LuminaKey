@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Shortcut
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Shortcut
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
@@ -101,7 +101,7 @@ enum class GboardSettingCategory(
     PREFERENCES("Tùy chọn & Kích thước", Icons.Rounded.Tune, "gboard_cat_preferences"),
     THEME("Chủ đề Kính lỏng", Icons.Rounded.Palette, "gboard_cat_theme"),
     TEXT_CORRECTION("Sửa văn bản & Trợ lý AI", Icons.Rounded.Spellcheck, "gboard_cat_correction"),
-    DICTIONARY("Từ điển & Gõ tắt", Icons.Rounded.Shortcut, "gboard_cat_dictionary"),
+    DICTIONARY("Từ điển & Gõ tắt", Icons.AutoMirrored.Rounded.Shortcut, "gboard_cat_dictionary"),
     PRIVACY_BATTERY("Quyền riêng tư & Pin", Icons.Rounded.Shield, "gboard_cat_privacy")
 }
 

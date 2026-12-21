@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
+import androidx.compose.material.icons.automirrored.rounded.Shortcut
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -57,7 +58,6 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Shortcut
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
@@ -762,7 +762,7 @@ fun LiquidGlassKeyboard(
                                                 }
 
                                                 longPressJob?.cancel()
-                                                val firedSecondary = longPressedLetter == startKey && subHint != null
+                                                val secondaryChar = if (longPressedLetter == startKey) subHint else null
                                                 activeGlideKey = null
                                                 longPressedLetter = null
                                                 activePopup = null
@@ -780,10 +780,10 @@ fun LiquidGlassKeyboard(
                                                             showQuickPunctuationBar = false
                                                             currentOnGlide(decoded)
                                                         }
-                                                    } else if (firedSecondary && subHint != null) {
+                                                    } else if (secondaryChar != null) {
                                                         triggerHaptic(strong = true)
                                                         showQuickPunctuationBar = false
-                                                        currentOnPunct(subHint)
+                                                        currentOnPunct(secondaryChar)
                                                     } else {
                                                         triggerHaptic()
                                                         showQuickPunctuationBar = false
@@ -1541,7 +1541,7 @@ private fun GboardUnifiedHeaderStrip(
                                 onClick = onCycleOneHanded
                             )
                             GboardToolbarIcon(
-                                icon = Icons.Rounded.Shortcut,
+                                icon = Icons.AutoMirrored.Rounded.Shortcut,
                                 contentDescription = "Chèn nhanh Gõ tắt",
                                 selected = panelMode == KeyboardPanelMode.QUICK_SHORTCUTS,
                                 testTag = "kb_quick_shortcuts_toggle",
@@ -2027,13 +2027,13 @@ private fun RowScope.GboardStandaloneKeyCap(
 
                     val up = waitForUpOrCancellation()
                     longPressJob?.cancel()
-                    val fireSecondary = isLongPressed && subHint != null
+                    val secondaryChar = if (isLongPressed) subHint else null
                     isPressed = false
                     isLongPressed = false
                     currentPopupChange(null)
 
                     if (up != null) {
-                        if (fireSecondary && subHint != null) currentSecondary(subHint)
+                        if (secondaryChar != null) currentSecondary(secondaryChar)
                         else currentPrimary()
                     }
                 }

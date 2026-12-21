@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
+import androidx.compose.material.icons.automirrored.rounded.LastPage
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.rounded.FirstPage
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.LastPage
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -662,7 +662,7 @@ internal fun TextEditingPanel(
                         onClick = { onAction(TextEditAction.UP) }
                     )
                     EditPanelKey(
-                        icon = Icons.Rounded.LastPage,
+                        icon = Icons.AutoMirrored.Rounded.LastPage,
                         label = "Cuối",
                         height = rowH,
                         shape = tileShape,
