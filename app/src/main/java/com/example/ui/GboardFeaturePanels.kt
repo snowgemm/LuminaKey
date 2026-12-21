@@ -10,7 +10,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +87,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +109,8 @@ import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.InlineTranslateState
 import com.example.viewmodel.TextEditAction
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Gboard-style Local Clipboard Manager Drawer:
@@ -119,6 +126,7 @@ internal fun ClipboardKeyboardDrawer(
     onTogglePin: (String) -> Unit,
     onDeleteItem: (String) -> Unit,
     onAddManualPin: (String) -> Unit,
+    onPinCurrentSelection: (() -> Unit)? = null,
     onClearUnpinned: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -167,12 +175,22 @@ internal fun ClipboardKeyboardDrawer(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
-                    onClick = { showAddNote = !showAddNote },
+                    onClick = {
+                        if (onPinCurrentSelection != null) {
+                            onPinCurrentSelection()
+                        } else {
+                            showAddNote = !showAddNote
+                        }
+                    },
                     modifier = Modifier.testTag("clipboard_add_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Thêm mục ghim mới",
+                        imageVector = if (onPinCurrentSelection != null) Icons.Rounded.PushPin else Icons.Rounded.Add,
+                        contentDescription = if (onPinCurrentSelection != null) {
+                            "Ghim nhanh chữ đang chọn hoặc mục vừa chép"
+                        } else {
+                            "Thêm mục ghim mới"
+                        },
                         tint = colors.primary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -197,7 +215,7 @@ internal fun ClipboardKeyboardDrawer(
             }
         }
 
-        if (showAddNote) {
+        if (showAddNote && onPinCurrentSelection == null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -776,6 +794,7 @@ internal fun TextEditingPanel(
                         height = rowH,
                         shape = tileShape,
                         elevated = true,
+                        holdToRepeat = true,
                         modifier = Modifier.weight(1f),
                         onClick = { onAction(TextEditAction.UP) }
                     )
@@ -799,6 +818,7 @@ internal fun TextEditingPanel(
                         height = rowH,
                         shape = tileShape,
                         elevated = true,
+                        holdToRepeat = true,
                         modifier = Modifier.weight(1f),
                         onClick = { onAction(TextEditAction.LEFT) }
                     )
@@ -819,6 +839,7 @@ internal fun TextEditingPanel(
                         height = rowH,
                         shape = tileShape,
                         elevated = true,
+                        holdToRepeat = true,
                         modifier = Modifier.weight(1f),
                         onClick = { onAction(TextEditAction.RIGHT) }
                     )
@@ -842,6 +863,7 @@ internal fun TextEditingPanel(
                         height = rowH,
                         shape = tileShape,
                         elevated = true,
+                        holdToRepeat = true,
                         modifier = Modifier.weight(1f),
                         onClick = { onAction(TextEditAction.DOWN) }
                     )
@@ -850,6 +872,7 @@ internal fun TextEditingPanel(
                         label = null,
                         height = rowH,
                         shape = tileShape,
+                        holdToRepeat = true,
                         modifier = Modifier.weight(1f),
                         onClick = onBackspace
                     )
@@ -907,12 +930,18 @@ private fun EditPanelKey(
     shape: RoundedCornerShape,
     elevated: Boolean = false,
     highlighted: Boolean = false,
+    holdToRepeat: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
+    val scope = rememberCoroutineScope()
+    val currentClick by rememberUpdatedState(onClick)
+    var isPressed by remember { mutableStateOf(false) }
+
     val bg = when {
+        isPressed -> colors.primary.copy(alpha = 0.24f)
         highlighted -> colors.primaryContainer.copy(alpha = 0.92f)
         elevated -> glass.keySurface
         else -> glass.keyActionSurface
@@ -922,44 +951,105 @@ private fun EditPanelKey(
         elevated -> colors.onSurface
         else -> colors.onPrimaryContainer
     }
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = bg,
-        border = BorderStroke(1.dp, glass.specularBorderTop),
-        modifier = modifier.height(height)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+    if (holdToRepeat) {
+        Surface(
+            shape = shape,
+            color = bg,
+            border = BorderStroke(1.dp, glass.specularBorderTop),
+            modifier = modifier
+                .height(height)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        isPressed = true
+                        currentClick()
+                        val repeatJob = scope.launch {
+                            delay(310L)
+                            var ticks = 0
+                            while (true) {
+                                currentClick()
+                                ticks++
+                                delay(if (ticks > 8) 36L else 68L)
+                            }
+                        }
+                        try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            repeatJob.cancel()
+                            isPressed = false
+                        }
+                    }
+                }
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label ?: "Điều hướng",
-                    tint = fg,
-                    modifier = Modifier.size(19.dp)
-                )
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label ?: "Điều hướng",
+                        tint = fg,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                if (icon != null && label != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                if (label != null) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = fg,
+                        maxLines = 1
+                    )
+                }
             }
-            if (icon != null && label != null) {
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            if (label != null) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = fg,
-                    maxLines = 1
-                )
+        }
+    } else {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = bg,
+            border = BorderStroke(1.dp, glass.specularBorderTop),
+            modifier = modifier.height(height)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label ?: "Điều hướng",
+                        tint = fg,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                if (icon != null && label != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                if (label != null) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = fg,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Authentic Gboard Calculator-Style Numpad Panel (1–9, 0 + arithmetic/punctuation symbols).
+ * Authentic Gboard Calculator-Style Numpad Panel:
+ * Full arithmetic operators (+, -, ×, ÷, =), decimal/comma, space, hold-to-repeat Backspace,
+ * and instant inline calculation when '=' is pressed!
  */
 @Composable
 internal fun NumpadKeyboardPanel(
@@ -974,6 +1064,9 @@ internal fun NumpadKeyboardPanel(
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
     val shape = RoundedCornerShape(cornerRadius)
+    val scope = rememberCoroutineScope()
+    val currentBackspace by rememberUpdatedState(onBackspace)
+    var isBackspacePressed by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -982,36 +1075,57 @@ internal fun NumpadKeyboardPanel(
             .testTag("gboard_numpad_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Row 1: +  1  2  3  %
+        // Row 1: -  1  2  3  +
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            NumpadKey("+", keyHeight, shape, isAccent = false, isNumber = false) { onSymbol("+") }
+            NumpadKey("-", keyHeight, shape, isNumber = false) { onSymbol("-") }
             NumpadKey("1", keyHeight, shape, isNumber = true) { onSymbol("1") }
             NumpadKey("2", keyHeight, shape, isNumber = true) { onSymbol("2") }
             NumpadKey("3", keyHeight, shape, isNumber = true) { onSymbol("3") }
-            NumpadKey("%", keyHeight, shape, isNumber = false) { onSymbol("%") }
+            NumpadKey("+", keyHeight, shape, isNumber = false) { onSymbol("+") }
         }
-        // Row 2: -  4  5  6  (
+        // Row 2: ×  4  5  6  ÷
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            NumpadKey("-", keyHeight, shape, isNumber = false) { onSymbol("-") }
+            NumpadKey("×", keyHeight, shape, isNumber = false) { onSymbol("×") }
             NumpadKey("4", keyHeight, shape, isNumber = true) { onSymbol("4") }
             NumpadKey("5", keyHeight, shape, isNumber = true) { onSymbol("5") }
             NumpadKey("6", keyHeight, shape, isNumber = true) { onSymbol("6") }
-            NumpadKey("(", keyHeight, shape, isNumber = false) { onSymbol("(") }
+            NumpadKey("÷", keyHeight, shape, isNumber = false) { onSymbol("÷") }
         }
-        // Row 3: ×  7  8  9  ⌫
+        // Row 3: =  7  8  9  ⌫ (hold-to-repeat)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            NumpadKey("×", keyHeight, shape, isNumber = false) { onSymbol("×") }
+            NumpadKey("=", keyHeight, shape, isNumber = false) { onSymbol("=") }
             NumpadKey("7", keyHeight, shape, isNumber = true) { onSymbol("7") }
             NumpadKey("8", keyHeight, shape, isNumber = true) { onSymbol("8") }
             NumpadKey("9", keyHeight, shape, isNumber = true) { onSymbol("9") }
             Surface(
-                onClick = onBackspace,
                 shape = shape,
-                color = glass.keyActionSurface,
+                color = if (isBackspacePressed) colors.primary.copy(alpha = 0.24f) else glass.keyActionSurface,
                 border = BorderStroke(1.dp, glass.specularBorderTop),
                 modifier = Modifier
                     .weight(1f)
                     .height(keyHeight)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            isBackspacePressed = true
+                            currentBackspace()
+                            val repeatJob = scope.launch {
+                                delay(310L)
+                                var ticks = 0
+                                while (true) {
+                                    currentBackspace()
+                                    ticks++
+                                    delay(if (ticks > 8) 34L else 68L)
+                                }
+                            }
+                            try {
+                                waitForUpOrCancellation()
+                            } finally {
+                                repeatJob.cancel()
+                                isBackspacePressed = false
+                            }
+                        }
+                    }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -1023,18 +1137,19 @@ internal fun NumpadKeyboardPanel(
                 }
             }
         }
-        // Row 4: ABC  ,  0  .  ↵
+        // Row 4: ABC  ,  0  .  ␣  ↵
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            NumpadKey("ABC", keyHeight, RoundedCornerShape(50), isNumber = false) { onClose() }
-            NumpadKey(",", keyHeight, shape, isNumber = false) { onSymbol(",") }
-            NumpadKey("0", keyHeight, shape, isNumber = true) { onSymbol("0") }
-            NumpadKey(".", keyHeight, shape, isNumber = false) { onSymbol(".") }
+            NumpadKey("ABC", keyHeight, RoundedCornerShape(50), isNumber = false, weight = 1.0f) { onClose() }
+            NumpadKey(",", keyHeight, shape, isNumber = false, weight = 0.72f) { onSymbol(",") }
+            NumpadKey("0", keyHeight, shape, isNumber = true, weight = 1.1f) { onSymbol("0") }
+            NumpadKey(".", keyHeight, shape, isNumber = false, weight = 0.72f) { onSymbol(".") }
+            NumpadKey("␣", keyHeight, shape, isNumber = false, weight = 0.76f) { onSpace() }
             Surface(
                 onClick = onEnter,
                 shape = RoundedCornerShape(50),
                 color = colors.primary,
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.0f)
                     .height(keyHeight)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1057,6 +1172,7 @@ private fun RowScope.NumpadKey(
     shape: RoundedCornerShape,
     isNumber: Boolean,
     isAccent: Boolean = false,
+    weight: Float = 1f,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1071,7 +1187,7 @@ private fun RowScope.NumpadKey(
         },
         border = BorderStroke(1.dp, glass.specularBorderTop),
         modifier = Modifier
-            .weight(1f)
+            .weight(weight)
             .height(height)
     ) {
         Box(contentAlignment = Alignment.Center) {

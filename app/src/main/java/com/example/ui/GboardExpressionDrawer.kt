@@ -11,6 +11,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +58,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -65,9 +71,15 @@ import com.example.engine.EmojiCatalog
 import com.example.engine.RichMediaGenerator
 import com.example.ui.theme.LocalLiquidGlass
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private val DEFAULT_RECENT_EMOJIS = listOf(
+    "😂", "❤️", "👍", "🙏", "😍", "🔥", "🎉", "😭",
+    "🥰", "👌", "😊", "👏", "💯", "✨", "🥺", "😎"
+)
 
 private enum class GboardExpressionTab(val label: String) {
     EMOJI("Emoji"),
@@ -110,11 +122,12 @@ internal fun GboardExpressionDrawer(
     var showQuickSearchChips by remember { mutableStateOf(false) }
     var skinToneTargetEmoji by remember { mutableStateOf<String?>(null) }
     var kitchenBaseEmoji by remember { mutableStateOf<String?>(null) }
+    var sendingMediaId by remember { mutableStateOf<String?>(null) }
 
     val displayedEmojis = remember(selectedCategoryId, activeFilterQuery, recentEmojis) {
         when {
             activeFilterQuery.isNotBlank() -> EmojiCatalog.search(activeFilterQuery)
-            selectedCategoryId == "recent" -> recentEmojis
+            selectedCategoryId == "recent" -> recentEmojis.ifEmpty { DEFAULT_RECENT_EMOJIS }
             else -> EmojiCatalog.categories.firstOrNull { it.id == selectedCategoryId }
                 ?.items?.map { it.symbol }
                 .orEmpty()
@@ -299,24 +312,53 @@ internal fun GboardExpressionDrawer(
                 }
                 EmojiCatalog.emojiKitchenPartners.forEach { partner ->
                     if (partner != base) {
+                        val kitchenKey = "k:$base:$partner"
+                        val isSending = sendingMediaId == kitchenKey
                         Surface(
                             onClick = {
+                                if (sendingMediaId != null) return@Surface
+                                sendingMediaId = kitchenKey
                                 scope.launch {
-                                    val file = withContext(Dispatchers.IO) {
-                                        RichMediaGenerator.renderEmojiKitchenPng(context, base, partner)
+                                    try {
+                                        val file = withContext(Dispatchers.IO) {
+                                            RichMediaGenerator.renderEmojiKitchenPng(context, base, partner)
+                                        }
+                                        onSendMedia(file, "image/png", "$base+$partner")
+                                    } finally {
+                                        sendingMediaId = null
                                     }
-                                    onSendMedia(file, "image/png", "$base+$partner")
                                 }
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            color = glass.keySurface,
-                            border = BorderStroke(1.dp, glass.specularBorderTop)
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.primaryContainer.copy(alpha = 0.52f),
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f))
                         ) {
-                            Text(
-                                text = "$base$partner",
-                                fontSize = 18.sp,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSending) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = colors.primary
+                                    )
+                                } else {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(text = base, fontSize = 18.sp)
+                                        Text(
+                                            text = "+",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.primary
+                                        )
+                                        Text(text = partner, fontSize = 16.sp)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -423,6 +465,7 @@ internal fun GboardExpressionDrawer(
 
                         // Built-in animated GIF89a reaction cards
                         items(filteredGifs, key = { it.id }) { tpl ->
+                            val isSending = sendingMediaId == "gif:${tpl.id}"
                             GifReactionCard(
                                 emoji = tpl.emoji,
                                 accentEmoji = tpl.accentEmoji,
@@ -430,13 +473,20 @@ internal fun GboardExpressionDrawer(
                                 bgColor = Color(tpl.bgColorHex),
                                 accentColor = Color(tpl.accentColorHex),
                                 animate = !litePerformanceMode,
+                                isSending = isSending,
                                 onClick = {
+                                    if (sendingMediaId != null) return@GifReactionCard
                                     if (onSendMedia != null) {
+                                        sendingMediaId = "gif:${tpl.id}"
                                         scope.launch {
-                                            val gifFile = withContext(Dispatchers.IO) {
-                                                RichMediaGenerator.renderAnimatedReactionGif(context, tpl)
+                                            try {
+                                                val gifFile = withContext(Dispatchers.IO) {
+                                                    RichMediaGenerator.renderAnimatedReactionGif(context, tpl)
+                                                }
+                                                onSendMedia(gifFile, "image/gif", tpl.caption)
+                                            } finally {
+                                                sendingMediaId = null
                                             }
-                                            onSendMedia(gifFile, "image/gif", tpl.caption)
                                         }
                                     } else {
                                         onEmojiSelected("${tpl.emoji} ${tpl.caption}")
@@ -479,14 +529,21 @@ internal fun GboardExpressionDrawer(
 
                         // Built-in Vietnamese reaction stickers
                         items(filteredStickers, key = { it.id }) { tpl ->
+                            val isSending = sendingMediaId == "stk:${tpl.id}"
                             Surface(
                                 onClick = {
+                                    if (sendingMediaId != null) return@Surface
                                     if (onSendMedia != null) {
+                                        sendingMediaId = "stk:${tpl.id}"
                                         scope.launch {
-                                            val pngFile = withContext(Dispatchers.IO) {
-                                                RichMediaGenerator.renderStickerPng(context, tpl)
+                                            try {
+                                                val pngFile = withContext(Dispatchers.IO) {
+                                                    RichMediaGenerator.renderStickerPng(context, tpl)
+                                                }
+                                                onSendMedia(pngFile, "image/png", tpl.caption)
+                                            } finally {
+                                                sendingMediaId = null
                                             }
-                                            onSendMedia(pngFile, "image/png", tpl.caption)
                                         }
                                     } else {
                                         onEmojiSelected("${tpl.emoji} ${tpl.caption}")
@@ -495,6 +552,7 @@ internal fun GboardExpressionDrawer(
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.height(74.dp)
                             ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -524,6 +582,21 @@ internal fun GboardExpressionDrawer(
                                             fontSize = 10.sp
                                         )
                                     }
+                                }
+                                if (isSending) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.35f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
                                 }
                             }
                         }
@@ -731,9 +804,37 @@ internal fun GboardExpressionDrawer(
                 Spacer(modifier = Modifier.weight(1f))
             }
 
-            IconButton(
-                onClick = onBackspace,
-                modifier = Modifier.testTag("expr_backspace_button")
+            val currentBackspace by rememberUpdatedState(onBackspace)
+            var isExprBackspacePressed by remember { mutableStateOf(false) }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (isExprBackspacePressed) colors.primary.copy(alpha = 0.22f) else Color.Transparent)
+                    .testTag("expr_backspace_button")
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            isExprBackspacePressed = true
+                            currentBackspace()
+                            val repeatJob = scope.launch {
+                                delay(310L)
+                                var ticks = 0
+                                while (true) {
+                                    currentBackspace()
+                                    ticks++
+                                    delay(if (ticks > 8) 34L else 68L)
+                                }
+                            }
+                            try {
+                                waitForUpOrCancellation()
+                            } finally {
+                                repeatJob.cancel()
+                                isExprBackspacePressed = false
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Backspace,
@@ -773,6 +874,7 @@ private fun GifReactionCard(
     bgColor: Color,
     accentColor: Color,
     animate: Boolean,
+    isSending: Boolean = false,
     onClick: () -> Unit
 ) {
     val scale = if (animate) {
@@ -843,6 +945,20 @@ private fun GifReactionCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                 )
+            }
+            if (isSending) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                }
             }
         }
     }

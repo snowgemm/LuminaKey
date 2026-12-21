@@ -169,4 +169,88 @@ class VietnameseInputEngineTest {
         assertEquals("được", matched?.expansion)
         assertEquals(null, VietnameseInputEngine.findMatchingShortcut("ko", shortcuts))
     }
+
+    @Test
+    fun giAndQuClustersPlaceTonesLikeGboardAndUniKey() {
+        // 'gi' consonant cluster vs standalone 'gi' + tone
+        assertEquals("gì", typeStateful("gif"))
+        assertEquals("gỉ", typeStateful("gir"))
+        assertEquals("gí", typeStateful("gis"))
+        assertEquals("gìn", typeStateful("ginf"))
+        assertEquals("ghi", typeStateful("ghi"))
+        assertEquals("nghĩ", typeStateful("nghix"))
+        assertEquals("giá", typeStateful("gias"))
+        assertEquals("già", typeStateful("giaf"))
+        assertEquals("gió", typeStateful("gios"))
+        assertEquals("giữ", typeStateful("giuwx"))
+        assertEquals("giữa", typeStateful("giuawx"))
+        assertEquals("giếng", typeStateful("gieengs"))
+        assertEquals("giỏi", typeStateful("gioir"))
+        assertEquals("giấy", typeStateful("giaays"))
+        assertEquals("giày", typeStateful("giayf"))
+        assertEquals("giặt", typeStateful("giawtj"))
+
+        // 'qu' consonant cluster (tone ALWAYS skips 'u' onto following vowel!)
+        assertEquals("quá", typeStateful("quas"))
+        assertEquals("quả", typeStateful("quar"))
+        assertEquals("quê", typeStateful("quee"))
+        assertEquals("quý", typeStateful("quys"))
+        assertEquals("quyết", typeStateful("quyeets"))
+        assertEquals("quyền", typeStateful("quyeenf"))
+        assertEquals("quốc", typeStateful("quoocs"))
+        assertEquals("quân", typeStateful("quaan"))
+        assertEquals("quần", typeStateful("quaanf"))
+        assertEquals("quên", typeStateful("queen"))
+        assertEquals("quảng", typeStateful("quangr"))
+    }
+
+    @Test
+    fun triphthongsDiphthongsAndToneRelocationStressTest() {
+        assertEquals("nguyên", typeStateful("nguyeen"))
+        assertEquals("Nguyễn", typeStateful("Nguyeenx"))
+        assertEquals("tuyệt", typeStateful("tuyeetj"))
+        assertEquals("khuyên", typeStateful("khuyeen"))
+        assertEquals("chuyện", typeStateful("chuyeenj"))
+        assertEquals("khuya", typeStateful("khuya"))
+        assertEquals("khuỷu", typeStateful("khuyur"))
+        assertEquals("tươi", typeStateful("tuwoi"))
+        assertEquals("mười", typeStateful("muwoif"))
+        assertEquals("bưởi", typeStateful("buwoir"))
+        assertEquals("cười", typeStateful("cuwoif"))
+        assertEquals("nghiêng", typeStateful("nghieeng"))
+        assertEquals("chiến", typeStateful("chieens"))
+        assertEquals("hiểu", typeStateful("hieeur"))
+        assertEquals("yêu", typeStateful("yeeu"))
+        // Typing tone BEFORE finishing coda must relocate tone onto correct nucleus!
+        assertEquals("toán", typeStateful("toasn"))
+        assertEquals("tiếng", typeStateful("tieseng"))
+        assertEquals("bước", typeStateful("buwocs"))
+    }
+
+    @Test
+    fun telexDoubleKeyUndoToneRemovalAndBackspaceWorkCleanly() {
+        // Double-key undo in Telex (authentic UniKey/Gboard behavior)
+        assertEquals("aa", typeStateful("aaa"))
+        assertEquals("ee", typeStateful("eee"))
+        assertEquals("oo", typeStateful("ooo"))
+        assertEquals("dd", typeStateful("ddd"))
+        // Tone removal with 'z' in Telex and '0' in VNI
+        assertEquals("a", typeStateful("asz"))
+        assertEquals("tiêng", typeStateful("tieengsz"))
+        assertEquals("tiêng", typeStateful("tie6ng10", mode = InputMethodMode.VNI))
+        assertEquals("Nguyễn", typeStateful("Nguye6n4", mode = InputMethodMode.VNI))
+        assertEquals("quyết", typeStateful("quye6t1", mode = InputMethodMode.VNI))
+        assertEquals("rượu", typeStateful("ruo7u5", mode = InputMethodMode.VNI))
+
+        // Mid-word backspace + resume typing
+        var st = VietnameseCompositionState()
+        for (c in "tieengs") {
+            st = VietnameseInputEngine.processKey(st, c, InputMethodMode.TELEX, LanguageMode.VI_EN)
+        }
+        assertEquals("tiếng", st.displayText)
+        st = VietnameseInputEngine.processBackspace(st)
+        assertEquals("tiến", st.displayText)
+        st = VietnameseInputEngine.processKey(st, 'g', InputMethodMode.TELEX, LanguageMode.VI_EN)
+        assertEquals("tiếng", st.displayText)
+    }
 }

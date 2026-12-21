@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +39,68 @@ internal data class KeyPopupOverlayState(
     val centerXInRoot: Float = 0f,
     val topYInRoot: Float = 0f
 )
+
+/**
+ * Shared exact tray layout geometry so the touch tracker and rendered overlay
+ * agree 1:1 on every pixel (including left/right screen-edge clamping).
+ */
+internal data class PopupTrayMetrics(
+    val localX: Float,
+    val widthPx: Float,
+    val itemWidthPx: Float,
+    val horizontalPaddingPx: Float,
+    val defaultIndex: Int
+)
+
+internal fun computePopupTrayMetrics(
+    options: List<String>,
+    centerXInRoot: Float,
+    containerLeftInRoot: Float,
+    containerWidthPx: Float,
+    density: Density
+): PopupTrayMetrics {
+    if (options.isEmpty()) {
+        return PopupTrayMetrics(0f, 0f, 1f, 0f, 0)
+    }
+    val hasWide = options.any { it.length > 2 }
+    val itemWidthDp = if (hasWide) 52.dp else 36.dp
+    val gapDp = 2.dp
+    val hPadDp = 6.dp
+
+    val itemWidthPx = with(density) { itemWidthDp.toPx() }
+    val gapPx = with(density) { gapDp.toPx() }
+    val hPadPx = with(density) { hPadDp.toPx() }
+    val marginPx = with(density) { 4.dp.toPx() }
+
+    val totalWidthPx = (options.size * itemWidthPx) + ((options.size - 1) * gapPx) + (hPadPx * 2f)
+    val maxX = (containerWidthPx - totalWidthPx - marginPx).coerceAtLeast(marginPx)
+    val desiredX = centerXInRoot - containerLeftInRoot - totalWidthPx / 2f
+    val clampedX = desiredX.coerceIn(marginPx, maxX)
+
+    // Pick default highlighted option directly aligned with the pressed key's center
+    val relativeKeyX = (centerXInRoot - containerLeftInRoot) - clampedX - hPadPx
+    val stride = (itemWidthPx + gapPx).coerceAtLeast(1f)
+    val defaultIdx = (relativeKeyX / stride).toInt().coerceIn(0, options.lastIndex)
+
+    return PopupTrayMetrics(
+        localX = clampedX,
+        widthPx = totalWidthPx,
+        itemWidthPx = stride,
+        horizontalPaddingPx = hPadPx,
+        defaultIndex = defaultIdx
+    )
+}
+
+internal fun resolveTrayOptionIndex(
+    metrics: PopupTrayMetrics,
+    optionCount: Int,
+    fingerXInRoot: Float,
+    containerLeftInRoot: Float
+): Int {
+    if (optionCount <= 1) return 0
+    val relX = (fingerXInRoot - containerLeftInRoot) - metrics.localX - metrics.horizontalPaddingPx
+    return (relX / metrics.itemWidthPx).toInt().coerceIn(0, optionCount - 1)
+}
 
 /**
  * Gboard-authentic long-press character, Vietnamese vowel, number fraction/math, and domain trays.
@@ -90,7 +153,7 @@ internal object GboardPopupTrays {
         }
         val lower = rawKey.lowercase()
         val extras = LETTER_TRAYS[lower]
-        val combined = buildList {
+        return buildList {
             if (!secondaryHint.isNullOrBlank()) {
                 add(secondaryHint)
             }
@@ -105,7 +168,6 @@ internal object GboardPopupTrays {
                 }
             }
         }
-        return combined
     }
 }
 
@@ -127,15 +189,15 @@ internal fun KeyPopupOverlay(
         val localX = (state.centerXInRoot - containerLeftInRoot - pillWidthPx / 2f)
             .coerceIn(4f, (containerWidthPx - pillWidthPx - 4f).coerceAtLeast(4f))
         val localY = (state.topYInRoot - containerTopInRoot - pillHeightPx - with(density) { 4.dp.toPx() })
-            .coerceAtLeast(-with(density) { 26.dp.toPx() })
+            .coerceAtLeast(-with(density) { 36.dp.toPx() })
 
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             color = if (glass.isDark) colors.surfaceContainerHighest else colors.surface,
-            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
-            shadowElevation = if (glass.litePerformanceMode) 0.dp else 6.dp,
+            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.48f)),
+            shadowElevation = if (glass.litePerformanceMode) 0.dp else 8.dp,
             modifier = Modifier
-                .zIndex(50f)
+                .zIndex(80f)
                 .offset { IntOffset(localX.roundToInt(), localY.roundToInt()) }
                 .widthIn(min = 48.dp)
                 .height(54.dp)
@@ -146,32 +208,34 @@ internal fun KeyPopupOverlay(
             ) {
                 Text(
                     text = state.primaryLabel,
-                    fontSize = 25.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.Medium,
                     color = colors.onSurface
                 )
             }
         }
     } else {
-        // Slide-to-select horizontal tray (Gboard-style accent/symbol picker)
-        val itemWidthDp = if (state.options.any { it.length > 2 }) 54.dp else 38.dp
-        val estimatedWidthPx = with(density) {
-            (state.options.size * itemWidthDp.value + 16f).dp.toPx()
-        }
+        // Authentic 1:1 finger-tracked horizontal slide-to-select tray
+        val metrics = computePopupTrayMetrics(
+            options = state.options,
+            centerXInRoot = state.centerXInRoot,
+            containerLeftInRoot = containerLeftInRoot,
+            containerWidthPx = containerWidthPx,
+            density = density
+        )
+        val hasWide = state.options.any { it.length > 2 }
         val trayHeightPx = with(density) { 48.dp.toPx() }
-        val localX = (state.centerXInRoot - containerLeftInRoot - estimatedWidthPx / 2f)
-            .coerceIn(4f, (containerWidthPx - estimatedWidthPx - 4f).coerceAtLeast(4f))
         val localY = (state.topYInRoot - containerTopInRoot - trayHeightPx - with(density) { 8.dp.toPx() })
-            .coerceAtLeast(-with(density) { 28.dp.toPx() })
+            .coerceAtLeast(-with(density) { 36.dp.toPx() })
 
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = if (glass.isDark) colors.surfaceContainerHighest else colors.surface,
             border = BorderStroke(1.2.dp, colors.primary.copy(alpha = 0.55f)),
-            shadowElevation = if (glass.litePerformanceMode) 0.dp else 8.dp,
+            shadowElevation = if (glass.litePerformanceMode) 0.dp else 10.dp,
             modifier = Modifier
-                .zIndex(60f)
-                .offset { IntOffset(localX.roundToInt(), localY.roundToInt()) }
+                .zIndex(90f)
+                .offset { IntOffset(metrics.localX.roundToInt(), localY.roundToInt()) }
                 .height(48.dp)
         ) {
             Row(
@@ -183,7 +247,7 @@ internal fun KeyPopupOverlay(
                     val selected = idx == state.selectedOptionIndex
                     Box(
                         modifier = Modifier
-                            .widthIn(min = if (option.length > 2) 48.dp else 34.dp)
+                            .widthIn(min = if (hasWide) 52.dp else 36.dp)
                             .height(40.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) colors.primary else colors.surface.copy(alpha = 0f))

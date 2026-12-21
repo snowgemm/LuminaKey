@@ -196,9 +196,12 @@ object VietnameseInputEngine {
         ) {
             return false
         }
-        if ((parts.onset == "c" || parts.onset == "g" || parts.onset == "ng") &&
+        if ((parts.onset == "c" || parts.onset == "ng") &&
             firstV in setOf('e', 'ê', 'i')
         ) {
+            return false
+        }
+        if (parts.onset == "g" && firstV in setOf('e', 'ê')) {
             return false
         }
         if (parts.onset == "q" && firstV != 'u') return false
