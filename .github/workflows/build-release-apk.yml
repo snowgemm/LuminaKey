@@ -95,8 +95,33 @@ jobs:
         if: steps.mode.outputs.build_type == 'release'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > my-upload-key.jks
+
+          # app/build.gradle.kts expects keyAlias = "upload". If the provided keystore uses
+          # a different alias, rename the entry inside this temporary CI copy to "upload"
+          # (the private key and certificate fingerprints remain completely unchanged).
+          if ! keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+            SOURCE_ALIAS="$KEY_ALIAS"
+            if [ -z "$SOURCE_ALIAS" ]; then
+              SOURCE_ALIAS=$(keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" \
+                | awk -F',' '/PrivateKeyEntry/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); print $1; exit }')
+            fi
+            if [ -z "$SOURCE_ALIAS" ]; then
+              echo "::error::Không tìm thấy PrivateKeyEntry hợp lệ trong keystore (hãy kiểm tra lại KEYSTORE_BASE64 và STORE_PASSWORD)."
+              exit 1
+            fi
+            keytool -changealias \
+              -keystore my-upload-key.jks \
+              -storepass "$STORE_PASSWORD" \
+              -alias "$SOURCE_ALIAS" \
+              -destalias upload \
+              -keypass "$KEY_PASSWORD"
+            echo "Normalized temporary CI keystore entry alias to 'upload' (certificate unchanged)."
+          fi
 
       - name: Build Signed Release APK
         if: steps.mode.outputs.build_type == 'release'
