@@ -168,6 +168,42 @@ object CuratedPresets {
             tintHex = "#1C1917",
             glassOpacity = 0.70,
             darkSurface = true
+        ),
+        CuratedGlassPreset(
+            id = "tet_blossom",
+            name = "Tết Hoa Đào",
+            subtitle = "Sắc đỏ son & mai vàng rực rỡ bản sắc Việt",
+            accentHex = "#E11D48",
+            tintHex = "#FFF1F2",
+            glassOpacity = 0.78,
+            darkSurface = false
+        ),
+        CuratedGlassPreset(
+            id = "lotus_pink",
+            name = "Sen Hồng Tây Hồ",
+            subtitle = "Hồng sen dịu mắt, thanh nhã chuẩn Laban",
+            accentHex = "#DB2777",
+            tintHex = "#FDF2F8",
+            glassOpacity = 0.76,
+            darkSurface = false
+        ),
+        CuratedGlassPreset(
+            id = "hoian_lantern",
+            name = "Đèn Lồng Hội An",
+            subtitle = "Đêm phố cổ ấm áp với ánh vàng đèn lồng",
+            accentHex = "#FBBF24",
+            tintHex = "#1E1612",
+            glassOpacity = 0.74,
+            darkSurface = true
+        ),
+        CuratedGlassPreset(
+            id = "matcha_highland",
+            name = "Trà Xanh Bảo Lộc",
+            subtitle = "Xanh lục cao nguyên dịu nhẹ khi gõ lâu",
+            accentHex = "#15803D",
+            tintHex = "#F0FDF4",
+            glassOpacity = 0.76,
+            darkSurface = false
         )
     )
 

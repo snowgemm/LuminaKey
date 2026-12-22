@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -28,11 +30,16 @@ import androidx.compose.material.icons.automirrored.rounded.Shortcut
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.OpenWith
@@ -45,26 +52,35 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
+import com.example.engine.MorseCodeEngine
 import com.example.ui.theme.LocalLiquidGlass
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.KeyboardPanelMode
@@ -96,14 +112,17 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
 }
 
 /**
- * Authentic 44dp Gboard Top Strip:
+ * Authentic 44dp Gboard M3 Expressive Top Strip:
  * - Left: [⊞ Tools Grid] (or [← Back] when a drawer/grid is open)
  * - Center:
  *   • Multi-word swipe-delete warning banner (red pill)
+ *   • OR Visual trash confirmation banner when long-pressing a suggestion
+ *   • OR Live Morse buffer preview chip
+ *   • OR Android 11+ Inline Autofill suggestion chips (OTP / Passwords / Passkeys)
  *   • OR Smart OTP/Link/Image clipboard chip
- *   • OR 3-column hairline suggestion strip (centered bold primary/autocorrect, long-press to remove)
- *   • OR 4 pinned Gboard toolbar tools (customizable!)
- * - Right: [Mic / Stop] or [Undo]
+ *   • OR 3-column hairline suggestion strip (+ Smart Compose continuation & 1-tap AI "Sửa ngay" pill)
+ *   • OR 4 pinned Gboard toolbar tools
+ * - Right: [Undo (long-press → Edit History)] + companion [Redo] OR [Mic / Stop]
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -119,7 +138,12 @@ internal fun GboardTopStrip(
     freshClipboardChip: String?,
     freshClipboardIsImage: Boolean,
     canUndo: Boolean,
+    canRedo: Boolean = false,
+    undoHistoryEntries: List<Pair<String, String>> = emptyList(),
     lastDeletedWordUndo: String?,
+    morseBuffer: String = "",
+    smartComposeChip: String? = null,
+    inlineSuggestionViews: List<View> = emptyList(),
     suggestions: List<GboardSuggestionSlot>,
     isFetchingAi: Boolean,
     voiceState: VoiceInputState,
@@ -129,10 +153,14 @@ internal fun GboardTopStrip(
     onBlockSuggestion: (String) -> Unit,
     onPasteFreshClipboard: () -> Unit,
     onUndo: () -> Unit,
+    onRedo: () -> Unit = {},
+    onRestoreUndoEntry: (String) -> Unit = {},
+    onQuickAiFix: () -> Unit = {},
     onVoiceToggle: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    var pendingBlockSuggestion by remember { mutableStateOf<String?>(null) }
+    var showUndoHistoryMenu by remember { mutableStateOf(false) }
 
     val isPanelOpen = panelMode != KeyboardPanelMode.NONE
     val pinnedTools = remember(featurePrefs.pinnedToolbarTools, showAiControls) {
@@ -205,6 +233,98 @@ internal fun GboardTopStrip(
                     }
                 }
 
+                pendingBlockSuggestion != null -> {
+                    val wordToBlock = pendingBlockSuggestion!!
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .testTag("gboard_block_suggestion_confirm")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = colors.onErrorContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Ẩn \"$wordToBlock\"?",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onErrorContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                onClick = {
+                                    onBlockSuggestion(wordToBlock)
+                                    pendingBlockSuggestion = null
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.error
+                            ) {
+                                Text(
+                                    text = "Xóa",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onError,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = { pendingBlockSuggestion = null },
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.surface.copy(alpha = 0.72f)
+                            ) {
+                                Text(
+                                    text = "Hủy",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurface,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                morseBuffer.isNotEmpty() -> {
+                    val decoded = MorseCodeEngine.decode(morseBuffer)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.primaryContainer,
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = MorseCodeEngine.formatVisual(morseBuffer),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onPrimaryContainer
+                            )
+                            if (decoded != null) {
+                                Text(
+                                    text = "→ $decoded",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.primary
+                                )
+                            }
+                        }
+                    }
+                }
+
                 !freshClipboardChip.isNullOrBlank() && featurePrefs.clipboardHistoryEnabled -> {
                     Surface(
                         onClick = onPasteFreshClipboard,
@@ -238,7 +358,31 @@ internal fun GboardTopStrip(
                     }
                 }
 
-                showToolbarTools || suggestions.isEmpty() -> {
+                inlineSuggestionViews.isNotEmpty() && panelMode == KeyboardPanelMode.NONE -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("gboard_inline_autofill_strip"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        inlineSuggestionViews.forEachIndexed { idx, view ->
+                            AndroidView(
+                                factory = {
+                                    (view.parent as? ViewGroup)?.removeView(view)
+                                    view
+                                },
+                                modifier = Modifier
+                                    .height(36.dp)
+                                    .testTag("inline_autofill_chip_$idx")
+                            )
+                        }
+                    }
+                }
+
+                showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank()) -> {
                     // 4 Pinned Gboard Tools evenly distributed
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -272,13 +416,20 @@ internal fun GboardTopStrip(
                 }
 
                 else -> {
-                    // Authentic 3-Column Gboard Suggestion Strip with subtle vertical hairlines
-                    // Slot 0 (primary/autocorrect) is placed in the CENTER slot just like Gboard!
-                    val orderedThree = remember(suggestions) {
-                        when (suggestions.size) {
-                            1 -> listOf(null, suggestions[0], null)
-                            2 -> listOf(suggestions[1], suggestions[0], null)
-                            else -> listOf(suggestions[1], suggestions[0], suggestions[2])
+                    // Authentic 3-Column Gboard Suggestion Strip + optional Smart Compose / 1-tap AI Fix
+                    val effectiveSlots = remember(suggestions, smartComposeChip) {
+                        val base = suggestions.toMutableList()
+                        if (!smartComposeChip.isNullOrBlank() && base.none { it.text == smartComposeChip }) {
+                            base.add(GboardSuggestionSlot(smartComposeChip, isAi = true))
+                        }
+                        base
+                    }
+                    val orderedThree = remember(effectiveSlots) {
+                        when (effectiveSlots.size) {
+                            0 -> listOf(null, null, null)
+                            1 -> listOf(null, effectiveSlots[0], null)
+                            2 -> listOf(effectiveSlots[1], effectiveSlots[0], null)
+                            else -> listOf(effectiveSlots[1], effectiveSlots[0], effectiveSlots[2])
                         }
                     }
                     Row(
@@ -287,6 +438,37 @@ internal fun GboardTopStrip(
                             .fillMaxHeight(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Quick 1-tap AI "Sửa ngay" chip when AI is enabled and user is typing
+                        if (showAiControls && !isSensitiveField && !incognitoMode && orderedThree[0] == null && orderedThree[2] == null) {
+                            Surface(
+                                onClick = onQuickAiFix,
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.72f),
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .padding(end = 4.dp)
+                                    .testTag("gboard_quick_ai_fix_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoFixHigh,
+                                        contentDescription = "Sửa nhanh AI",
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Sửa ngay",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
                         orderedThree.forEachIndexed { idx, slot ->
                             if (idx > 0) {
                                 Box(
@@ -297,6 +479,7 @@ internal fun GboardTopStrip(
                                 )
                             }
                             val isCenter = idx == 1
+                            val isSmartCompose = slot != null && slot.text == smartComposeChip
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -306,7 +489,7 @@ internal fun GboardTopStrip(
                                         if (slot != null) {
                                             Modifier.combinedClickable(
                                                 onClick = { onSuggestionClick(slot.text) },
-                                                onLongClick = { onBlockSuggestion(slot.text) }
+                                                onLongClick = { pendingBlockSuggestion = slot.text }
                                             )
                                         } else {
                                             Modifier
@@ -338,13 +521,14 @@ internal fun GboardTopStrip(
                                         Text(
                                             text = slot.text,
                                             style = MaterialTheme.typography.bodyMedium,
+                                            fontStyle = if (isSmartCompose) FontStyle.Italic else FontStyle.Normal,
                                             fontWeight = if (isCenter || slot.isSpellFix || slot.isShortcut) {
                                                 FontWeight.SemiBold
                                             } else {
                                                 FontWeight.Normal
                                             },
                                             color = when {
-                                                slot.isSpellFix || slot.isShortcut -> colors.primary
+                                                slot.isSpellFix || slot.isShortcut || isSmartCompose -> colors.primary
                                                 isCenter -> colors.onSurface
                                                 else -> colors.onSurfaceVariant
                                             },
@@ -367,23 +551,81 @@ internal fun GboardTopStrip(
             }
         }
 
-        // Right: Undo pill (if recent delete/undo available) OR Voice Mic button
-        if (!lastDeletedWordUndo.isNullOrBlank() || (canUndo && !featurePrefs.voiceButtonEnabled)) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.primaryContainer.copy(alpha = 0.65f))
-                    .combinedClickable(onClick = onUndo)
-                    .testTag("gboard_undo_quick_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Undo,
-                    contentDescription = "Hoàn tác",
-                    tint = colors.primary,
-                    modifier = Modifier.size(20.dp)
-                )
+        // Right: Undo (+ long-press Edit History Log + companion Redo) OR Voice Mic button
+        if (!lastDeletedWordUndo.isNullOrBlank() || (canUndo && !featurePrefs.voiceButtonEnabled) || canRedo) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (canUndo || !lastDeletedWordUndo.isNullOrBlank()) {
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryContainer.copy(alpha = 0.65f))
+                                .combinedClickable(
+                                    onClick = onUndo,
+                                    onLongClick = {
+                                        if (undoHistoryEntries.isNotEmpty()) {
+                                            showUndoHistoryMenu = true
+                                        }
+                                    }
+                                )
+                                .testTag("gboard_undo_quick_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = "Hoàn tác (nhấn giữ để xem lịch sử)",
+                                tint = colors.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showUndoHistoryMenu,
+                            onDismissRequest = { showUndoHistoryMenu = false }
+                        ) {
+                            undoHistoryEntries.take(8).forEach { (label, snapshot) ->
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = "$label: \"${snapshot.take(26)}\"",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    onClick = {
+                                        showUndoHistoryMenu = false
+                                        onRestoreUndoEntry(snapshot)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (canRedo) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(colors.secondaryContainer.copy(alpha = 0.65f))
+                            .combinedClickable(onClick = onRedo)
+                            .testTag("gboard_redo_quick_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Redo,
+                            contentDescription = "Làm lại",
+                            tint = colors.onSecondaryContainer,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
             }
         } else if (featurePrefs.voiceButtonEnabled) {
             val isListening = voiceState is VoiceInputState.Listening
@@ -410,6 +652,7 @@ internal fun GboardTopStrip(
 /**
  * Optional Gboard Emoji Fast-Access Bar right above the QWERTY keys (when user enables it).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun EmojiFastAccessBar(
     recentEmojis: List<String>,
@@ -440,8 +683,9 @@ internal fun EmojiFastAccessBar(
 }
 
 /**
- * Authentic Gboard 2×4 (scrollable) Tools Grid Drawer with circular tonal icon badges
- * and 1-tap or long-press Pin/Unpin to customize the 4 top-bar slots.
+ * Authentic Gboard 2025/2026 M3 Expressive 2-Column Pill-Container Tools Drawer:
+ * - Header with [✕ Close] and [✎ Chỉnh sửa / ✓ Xong] mode to pin/unpin the 4 top-bar slots.
+ * - Full-pill cards with crisp contrast using glass.keyActionContent.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -452,10 +696,12 @@ internal fun GboardToolsGridDrawer(
     incognitoMode: Boolean,
     showAiControls: Boolean,
     onInvokeTool: (GboardToolId) -> Unit,
-    onTogglePinTool: (GboardToolId) -> Unit
+    onTogglePinTool: (GboardToolId) -> Unit,
+    onClose: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
+    var editPinMode by remember { mutableStateOf(false) }
 
     val availableTools = remember(showAiControls) {
         GboardToolId.entries.filter {
@@ -466,94 +712,153 @@ internal fun GboardToolsGridDrawer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(256.dp)
+            .height(262.dp)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("gboard_tools_grid_drawer"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = "Nhấn để mở • Nhấn giữ biểu tượng để ghim lên thanh trên (${featurePrefs.pinnedToolbarTools.size}/4)",
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (editPinMode) {
+                    "Chọn công cụ ghim lên thanh trên (${featurePrefs.pinnedToolbarTools.size}/4)"
+                } else {
+                    "Công cụ nhanh • Nhấn giữ để ghim (${featurePrefs.pinnedToolbarTools.size}/4)"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (editPinMode) colors.primary else colors.onSurfaceVariant,
+                fontWeight = if (editPinMode) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 4.dp)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    onClick = { editPinMode = !editPinMode },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (editPinMode) colors.primary else colors.primaryContainer.copy(alpha = 0.72f),
+                    modifier = Modifier.testTag("tools_grid_edit_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (editPinMode) Icons.Rounded.Check else Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (editPinMode) "Xong" else "Chỉnh sửa",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag("tools_grid_close_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Đóng bảng công cụ",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(2),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(availableTools, key = { it.name }) { tool ->
                 val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode)
                 val isPinned = tool.name in featurePrefs.pinnedToolbarTools
 
-                Column(
+                val containerBg = when {
+                    tool == GboardToolId.INCOGNITO && isActive -> ShieldEmerald.copy(alpha = 0.22f)
+                    isActive -> colors.primaryContainer
+                    editPinMode && isPinned -> colors.secondaryContainer
+                    else -> glass.keyActionSurface
+                }
+                val contentTint = when {
+                    tool == GboardToolId.INCOGNITO && isActive -> ShieldEmerald
+                    isActive -> colors.onPrimaryContainer
+                    editPinMode && isPinned -> colors.onSecondaryContainer
+                    else -> glass.keyActionContent
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = containerBg,
+                    border = if (isPinned && editPinMode) {
+                        BorderStroke(1.2.dp, colors.primary)
+                    } else {
+                        BorderStroke(0.8.dp, glass.specularBorderTop)
+                    },
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(22.dp))
                         .combinedClickable(
-                            onClick = { onInvokeTool(tool) },
+                            onClick = {
+                                if (editPinMode) onTogglePinTool(tool) else onInvokeTool(tool)
+                            },
                             onLongClick = { onTogglePinTool(tool) }
                         )
-                        .padding(vertical = 6.dp, horizontal = 2.dp)
-                        .testTag("tool_grid_${tool.name.lowercase()}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .testTag("tool_grid_${tool.name.lowercase()}")
                 ) {
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        tool == GboardToolId.INCOGNITO && isActive -> ShieldEmerald.copy(alpha = 0.22f)
-                                        isActive -> colors.primaryContainer
-                                        else -> glass.keyActionSurface
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = tool.icon(),
+                            contentDescription = tool.label,
+                            tint = contentTint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = tool.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontSize = 13.sp,
+                            color = contentTint,
+                            fontWeight = if (isActive || isPinned) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isPinned) {
                             Icon(
-                                imageVector = tool.icon(),
-                                contentDescription = tool.label,
-                                tint = when {
-                                    tool == GboardToolId.INCOGNITO && isActive -> ShieldEmerald
-                                    isActive -> colors.primary
-                                    else -> colors.onPrimaryContainer
-                                },
-                                modifier = Modifier.size(22.dp)
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Đã ghim lên thanh trên",
+                                tint = colors.primary,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
-                        if (isPinned) {
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .align(Alignment.TopEnd)
-                                    .clip(CircleShape)
-                                    .background(colors.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PushPin,
-                                    contentDescription = "Đã ghim",
-                                    tint = colors.onPrimary,
-                                    modifier = Modifier.size(10.dp)
-                                )
-                            }
-                        }
                     }
-                    Text(
-                        text = tool.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 11.sp,
-                        color = if (isActive) colors.primary else colors.onSurface,
-                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
                 }
             }
         }

@@ -31,45 +31,48 @@ object RichMediaGenerator {
 
         val size = 384
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+        try {
+            val canvas = Canvas(bitmap)
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, size.toFloat(), size.toFloat(),
-                template.startColorHex.toInt(),
-                template.endColorHex.toInt(),
-                Shader.TileMode.CLAMP
-            )
-        }
-        val cardRect = RectF(18f, 24f, size - 18f, size - 24f)
-        canvas.drawRoundRect(cardRect, 58f, 58f, bgPaint)
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, size.toFloat(), size.toFloat(),
+                    template.startColorHex.toInt(),
+                    template.endColorHex.toInt(),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            val cardRect = RectF(18f, 24f, size - 18f, size - 24f)
+            canvas.drawRoundRect(cardRect, 58f, 58f, bgPaint)
 
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 6f
-            color = Color.argb(120, 255, 255, 255)
-        }
-        canvas.drawRoundRect(cardRect, 58f, 58f, borderPaint)
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 6f
+                color = Color.argb(120, 255, 255, 255)
+            }
+            canvas.drawRoundRect(cardRect, 58f, 58f, borderPaint)
 
-        val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 148f
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(template.emoji, size / 2f, size * 0.53f, emojiPaint)
+            val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 148f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(template.emoji, size / 2f, size * 0.53f, emojiPaint)
 
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = template.textColorHex.toInt()
-            textSize = 42f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-            setShadowLayer(4f, 0f, 2f, Color.argb(100, 0, 0, 0))
-        }
-        canvas.drawText(template.caption, size / 2f, size * 0.80f, textPaint)
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = template.textColorHex.toInt()
+                textSize = 42f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+                setShadowLayer(4f, 0f, 2f, Color.argb(100, 0, 0, 0))
+            }
+            canvas.drawText(template.caption, size / 2f, size * 0.80f, textPaint)
 
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+            }
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
-        bitmap.recycle()
         return file
     }
 
@@ -81,50 +84,53 @@ object RichMediaGenerator {
 
         val size = 360
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+        try {
+            val canvas = Canvas(bitmap)
 
-        // Soft glossy circular badge
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, size.toFloat(), size.toFloat(),
-                Color.argb(245, 240, 249, 255),
-                Color.argb(245, 224, 242, 254),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRoundRect(RectF(16f, 16f, size - 16f, size - 16f), 88f, 88f, bgPaint)
+            // Soft glossy circular badge
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, size.toFloat(), size.toFloat(),
+                    Color.argb(245, 240, 249, 255),
+                    Color.argb(245, 224, 242, 254),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRoundRect(RectF(16f, 16f, size - 16f, size - 16f), 88f, 88f, bgPaint)
 
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 6f
-            color = Color.argb(110, 14, 116, 144)
-        }
-        canvas.drawRoundRect(RectF(16f, 16f, size - 16f, size - 16f), 88f, 88f, ringPaint)
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 6f
+                color = Color.argb(110, 14, 116, 144)
+            }
+            canvas.drawRoundRect(RectF(16f, 16f, size - 16f, size - 16f), 88f, 88f, ringPaint)
 
-        // Base emoji prominent in center-left
-        val mainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 176f
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(emojiA, size * 0.44f, size * 0.68f, mainPaint)
+            // Base emoji prominent in center-left
+            val mainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 176f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(emojiA, size * 0.44f, size * 0.68f, mainPaint)
 
-        // Partner emoji layered as dynamic badge in top-right + subtle mini sparkle bottom-left
-        val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 104f
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(emojiB, size * 0.72f, size * 0.42f, accentPaint)
+            // Partner emoji layered as dynamic badge in top-right + subtle mini sparkle bottom-left
+            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 104f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(emojiB, size * 0.72f, size * 0.42f, accentPaint)
 
-        val miniPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 58f
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(emojiB, size * 0.22f, size * 0.30f, miniPaint)
+            val miniPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 58f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(emojiB, size * 0.22f, size * 0.30f, miniPaint)
 
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+            }
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
-        bitmap.recycle()
         return file
     }
 
@@ -141,61 +147,64 @@ object RichMediaGenerator {
         for (frameIdx in 0 until frameCount) {
             val phase = frameIdx.toFloat() / frameCount.toFloat()
             val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-
-            canvas.drawColor(template.bgColorHex.toInt())
-
-            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 4f
-                color = template.accentColorHex.toInt()
-            }
-            canvas.drawRoundRect(RectF(4f, 4f, width - 4f, height - 4f), 20f, 20f, borderPaint)
-
-            val angle = phase * 2.0 * PI
-            val dy = when (template.style) {
-                GifAnimStyle.BOUNCE -> (-sin(angle) * 10.0).toFloat()
-                GifAnimStyle.WAVE -> (sin(angle) * 6.0).toFloat()
-                else -> 0f
-            }
-            val scale = when (template.style) {
-                GifAnimStyle.PULSE -> (1.0 + 0.14 * sin(angle)).toFloat()
-                else -> 1.0f
-            }
-
-            // Orbiting accent emojis
-            val orbitX = (cos(angle) * 44.0).toFloat()
-            val orbitY = (sin(angle) * 14.0).toFloat()
-            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 24f
-                textAlign = Paint.Align.CENTER
-            }
-            canvas.drawText(template.accentEmoji, width / 2f + orbitX, 34f + orbitY * 0.4f, accentPaint)
-            canvas.drawText(template.accentEmoji, width / 2f - orbitX, 34f - orbitY * 0.4f, accentPaint)
-
-            // Main emoji
-            canvas.save()
-            canvas.translate(width / 2f, height * 0.56f + dy)
-            canvas.scale(scale, scale)
-            val mainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 54f
-                textAlign = Paint.Align.CENTER
-            }
-            canvas.drawText(template.emoji, 0f, 16f, mainPaint)
-            canvas.restore()
-
-            // Caption
-            val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = template.accentColorHex.toInt()
-                textSize = 18f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textAlign = Paint.Align.CENTER
-            }
-            canvas.drawText(template.caption, width / 2f, height - 14f, captionPaint)
-
             val pixels = IntArray(width * height)
-            bmp.getPixels(pixels, 0, width, 0, 0, width, height)
-            bmp.recycle()
+            try {
+                val canvas = Canvas(bmp)
+
+                canvas.drawColor(template.bgColorHex.toInt())
+
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 4f
+                    color = template.accentColorHex.toInt()
+                }
+                canvas.drawRoundRect(RectF(4f, 4f, width - 4f, height - 4f), 20f, 20f, borderPaint)
+
+                val angle = phase * 2.0 * PI
+                val dy = when (template.style) {
+                    GifAnimStyle.BOUNCE -> (-sin(angle) * 10.0).toFloat()
+                    GifAnimStyle.WAVE -> (sin(angle) * 6.0).toFloat()
+                    else -> 0f
+                }
+                val scale = when (template.style) {
+                    GifAnimStyle.PULSE -> (1.0 + 0.14 * sin(angle)).toFloat()
+                    else -> 1.0f
+                }
+
+                // Orbiting accent emojis
+                val orbitX = (cos(angle) * 44.0).toFloat()
+                val orbitY = (sin(angle) * 14.0).toFloat()
+                val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = 24f
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText(template.accentEmoji, width / 2f + orbitX, 34f + orbitY * 0.4f, accentPaint)
+                canvas.drawText(template.accentEmoji, width / 2f - orbitX, 34f - orbitY * 0.4f, accentPaint)
+
+                // Main emoji
+                canvas.save()
+                canvas.translate(width / 2f, height * 0.56f + dy)
+                canvas.scale(scale, scale)
+                val mainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = 54f
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText(template.emoji, 0f, 16f, mainPaint)
+                canvas.restore()
+
+                // Caption
+                val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = template.accentColorHex.toInt()
+                    textSize = 18f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText(template.caption, width / 2f, height - 14f, captionPaint)
+
+                bmp.getPixels(pixels, 0, width, 0, 0, width, height)
+            } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+            }
             frames.add(pixels)
         }
 

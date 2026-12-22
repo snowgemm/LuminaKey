@@ -2,6 +2,7 @@ package com.example.ai
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.data.AiProviderMode
 import com.example.data.LanguageMode
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
@@ -43,13 +44,17 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 )
 
 enum class AiAssistAction(val label: String, val badge: String) {
-    SPELL_GRAMMAR_CHECK("Sửa chính tả & Ngữ pháp", "Chính tả"),
+    SPELL_GRAMMAR_CHECK("Sửa ngay (Chính tả & Ngữ pháp)", "Sửa ngay"),
     REWRITE_POLITE("Viết lại lịch sự", "Lịch sự"),
     REWRITE_PROFESSIONAL("Phong cách chuyên nghiệp", "Chuyên nghiệp"),
     REWRITE_FRIENDLY("Thân thiện tự nhiên", "Thân thiện"),
     REWRITE_CONCISE("Rút gọn súc tích", "Ngắn gọn"),
+    ELABORATE("Mở rộng & chi tiết hóa", "Mở rộng"),
+    EMOJIFY("Thêm biểu cảm Emoji", "Emoji"),
     TRANSLATE_BILINGUAL("Dịch Việt ↔ Anh", "Dịch"),
-    SMART_CONTINUE("Hoàn thiện ý tiếp theo", "Viết tiếp")
+    SMART_CONTINUE("Hoàn thiện ý tiếp theo", "Viết tiếp"),
+    VOICE_POLISH("Chuốt câu giọng nói (Rambler)", "Chuốt giọng"),
+    CUSTOM_EDIT("Chỉnh sửa theo lệnh riêng", "Tùy chỉnh")
 }
 
 data class SmartSuggestionResult(
@@ -88,16 +93,16 @@ class LuminaAiService {
         optionalProperties = listOf("correctedLastWord")
     )
 
+    private val writingSystemText = """
+        Bạn là trợ lý ngôn ngữ tiếng Việt và song ngữ Anh–Việt tích hợp trong bàn phím thông minh LuminaKey.
+        Quy tắc bắt buộc:
+        - Trả về trực tiếp văn bản kết quả sẵn sàng chèn vào khung nhập liệu, không thêm lời chào, không bọc dấu ngoặc kép thừa, không dùng khung markdown.
+        - Giữ đúng dấu thanh tiếng Việt chuẩn mực, ngữ điệu tự nhiên và sát nghĩa gốc.
+        - Bảo toàn tên riêng, con số và định dạng xuống dòng hợp lý.
+    """.trimIndent()
+
     private val writingSystemInstruction = content {
-        text(
-            """
-            Bạn là trợ lý ngôn ngữ tiếng Việt và song ngữ Anh–Việt tích hợp trong bàn phím thông minh LuminaKey.
-            Quy tắc bắt buộc:
-            - Trả về trực tiếp văn bản kết quả sẵn sàng chèn vào khung nhập liệu, không thêm lời chào, không bọc dấu ngoặc kép thừa, không dùng khung markdown.
-            - Giữ đúng dấu thanh tiếng Việt chuẩn mực, ngữ điệu tự nhiên và sát nghĩa gốc.
-            - Bảo toàn tên riêng, con số và định dạng xuống dòng hợp lý.
-            """.trimIndent()
-        )
+        text(writingSystemText)
     }
 
     // Fast high-quality rewriting, proofreading, and multilingual refinement model suitable for live IME use.
@@ -133,7 +138,7 @@ class LuminaAiService {
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = suggestionSchema
-                maxOutputTokens = 2048
+                maxOutputTokens = 4096
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = ThinkingLevel.MINIMAL
                 }
@@ -156,10 +161,23 @@ class LuminaAiService {
         return false
     }
 
+    suspend fun testOpenRouterConnection(
+        openRouterApiKey: String,
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+    ): Result<String> {
+        return OpenRouterClient.testConnection(
+            apiKey = openRouterApiKey,
+            preferredModel = openRouterModel
+        )
+    }
+
     suspend fun fetchSmartSuggestions(
         contextText: String,
         currentWord: String,
-        languageMode: LanguageMode
+        languageMode: LanguageMode,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
     ): SmartSuggestionResult {
         val trimmedContext = contextText.takeLast(180).trim()
         val langHint = when (languageMode) {
@@ -167,51 +185,90 @@ class LuminaAiService {
             LanguageMode.EN -> "English"
             LanguageMode.VI_EN -> "Vietnamese or English matching the user's sentence"
         }
-        val prompt = """
-            Keyboard prediction task ($langHint).
-            Current sentence: "$trimmedContext"
-            Current partial word: "$currentWord"
-            Return JSON with:
-            - suggestions: 3 to 4 concise next words or completions (each 1-2 words max)
-            - correctedLastWord: corrected spelling with Vietnamese accents for the partial/last word only if it has a typo, else empty string.
-        """.trimIndent()
 
-        val jsonString = withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
-            val buffer = StringBuilder()
-            fastSuggestionModel.generateContentStream(prompt).collect { chunk ->
-                buffer.append(chunk.text.orEmpty())
+        val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
+            val orSuggestions = runCatching {
+                OpenRouterClient.fetchSmartSuggestions(
+                    recentContext = "$trimmedContext $currentWord".trim(),
+                    languageHint = langHint,
+                    apiKey = openRouterApiKey,
+                    preferredModel = openRouterModel
+                )
+            }.getOrDefault(emptyList())
+            if (orSuggestions.isNotEmpty()) {
+                return SmartSuggestionResult(nextWords = orSuggestions, spellFix = null)
             }
-            buffer.toString()
         }
 
-        if (jsonString.isBlank()) {
-            return SmartSuggestionResult(emptyList(), null)
-        }
+        val firebaseResult = runCatching {
+            val prompt = """
+                Keyboard prediction task ($langHint).
+                Current sentence: "$trimmedContext"
+                Current partial word: "$currentWord"
+                Return JSON with:
+                - suggestions: 3 to 4 concise next words or completions (each 1-2 words max)
+                - correctedLastWord: corrected spelling with Vietnamese accents for the partial/last word only if it has a typo, else empty string.
+            """.trimIndent()
 
-        val json = JSONObject(jsonString)
-        val arr = json.optJSONArray("suggestions")
-        val suggestions = buildList {
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val item = arr.optString(i).trim()
-                    if (item.isNotEmpty() && item.length <= 28) add(item)
+            val jsonString = withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
+                val buffer = StringBuilder()
+                fastSuggestionModel.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
                 }
+                buffer.toString()
             }
-        }.distinct().take(4)
 
-        val fix = json.optString("correctedLastWord", "").trim()
-            .takeIf { it.isNotEmpty() && !it.equals(currentWord, ignoreCase = false) }
+            if (jsonString.isBlank()) {
+                SmartSuggestionResult(emptyList(), null)
+            } else {
+                val json = JSONObject(jsonString)
+                val arr = json.optJSONArray("suggestions")
+                val suggestions = buildList {
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val item = arr.optString(i).trim()
+                            if (item.isNotEmpty() && item.length <= 28) add(item)
+                        }
+                    }
+                }.distinct().take(4)
 
-        return SmartSuggestionResult(nextWords = suggestions, spellFix = fix)
+                val fix = json.optString("correctedLastWord", "").trim()
+                    .takeIf { it.isNotEmpty() && !it.equals(currentWord, ignoreCase = false) }
+                SmartSuggestionResult(nextWords = suggestions, spellFix = fix)
+            }
+        }
+
+        if (firebaseResult.isSuccess) {
+            return firebaseResult.getOrThrow()
+        }
+
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+            val fallbackSuggestions = OpenRouterClient.fetchSmartSuggestions(
+                recentContext = "$trimmedContext $currentWord".trim(),
+                languageHint = langHint,
+                apiKey = openRouterApiKey,
+                preferredModel = openRouterModel
+            )
+            if (fallbackSuggestions.isNotEmpty()) {
+                return SmartSuggestionResult(nextWords = fallbackSuggestions, spellFix = null)
+            }
+        }
+
+        throw firebaseResult.exceptionOrNull()
+            ?: IllegalStateException("Không thể lấy gợi ý AI.")
     }
 
     /**
-     * Ultra-fast Gboard-style inline keyboard translation using gemini-3.5-flash-lite (MINIMAL thinking).
+     * Ultra-fast Gboard-style inline keyboard translation with dual-engine failover.
      */
     suspend fun translateInlineText(
         sourceText: String,
         sourceLang: TranslateLanguage,
-        targetLang: TranslateLanguage
+        targetLang: TranslateLanguage,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
     ): String {
         val clean = sourceText.trim()
         if (clean.isEmpty()) return ""
@@ -224,23 +281,68 @@ class LuminaAiService {
             $clean
         """.trimIndent()
 
-        return withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
-            val buffer = StringBuilder()
-            deepFallbackModel.generateContentStream(prompt).collect { chunk ->
-                buffer.append(chunk.text.orEmpty())
-            }
-            buffer.toString().trim()
+        val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
+            val orRes = OpenRouterClient.completeText(
+                systemPrompt = writingSystemText,
+                userPrompt = prompt,
+                apiKey = openRouterApiKey,
+                preferredModel = openRouterModel,
+                maxTokens = 768
+            )
+            if (orRes.isSuccess) return orRes.getOrThrow().trim()
         }
+
+        val fbRes = runCatching {
+            withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
+                val buffer = StringBuilder()
+                deepFallbackModel.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString().trim()
+            }
+        }
+        if (fbRes.isSuccess && fbRes.getOrThrow().isNotEmpty()) {
+            return fbRes.getOrThrow()
+        }
+
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+            val orFallback = OpenRouterClient.completeText(
+                systemPrompt = writingSystemText,
+                userPrompt = prompt,
+                apiKey = openRouterApiKey,
+                preferredModel = openRouterModel,
+                maxTokens = 768
+            )
+            if (orFallback.isSuccess) return orFallback.getOrThrow().trim()
+        }
+
+        throw fbRes.exceptionOrNull()
+            ?: IllegalStateException("Không thể dịch lúc này. Hãy thử lại hoặc cấu hình OpenRouter Free.")
     }
 
     /**
      * Multimodal Vision OCR for Handwriting Canvas recognition and Scan Text from photos/screenshots.
-     * Uses gemini-3.5-flash-lite with MINIMAL thinking for ultra-fast extraction.
+     * Supports Firebase AI Logic + OpenRouter Gemma 3 Free Vision failover.
      */
     suspend fun recognizeHandwritingOrOcr(
         bitmap: Bitmap,
-        isHandwriting: Boolean = true
+        isHandwriting: Boolean = true,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
     ): String {
+        val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
+            val orVision = OpenRouterClient.recognizeVisionOcr(
+                bitmap = bitmap,
+                isHandwriting = isHandwriting,
+                apiKey = openRouterApiKey,
+                preferredModel = openRouterModel
+            )
+            if (orVision.isSuccess) return orVision.getOrThrow().trim()
+        }
+
         val instruction = if (isHandwriting) {
             "Đọc chính xác chữ viết tay trong hình (ưu tiên tiếng Việt có dấu hoặc tiếng Anh/số). " +
                 "Chỉ trả về duy nhất nội dung chữ đọc được, không giải thích, không thêm dấu ngoặc kép."
@@ -248,62 +350,187 @@ class LuminaAiService {
             "Trích xuất toàn bộ văn bản rõ ràng từ hình ảnh này (giữ nguyên dấu tiếng Việt và xuống dòng tự nhiên). " +
                 "Chỉ trả về văn bản trích xuất, không thêm lời bình."
         }
-        val inputContent = content {
-            image(bitmap)
-            text(instruction)
-        }
-        return withTimeout(FALLBACK_TIMEOUT_MS) {
-            val buffer = StringBuilder()
-            deepFallbackModel.generateContentStream(inputContent).collect { chunk ->
-                buffer.append(chunk.text.orEmpty())
+
+        val fbRes = runCatching {
+            val inputContent = content {
+                image(bitmap)
+                text(instruction)
             }
-            buffer.toString().trim()
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                val buffer = StringBuilder()
+                deepFallbackModel.generateContentStream(inputContent).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString().trim()
+            }
         }
+        if (fbRes.isSuccess && fbRes.getOrThrow().isNotEmpty()) {
+            return fbRes.getOrThrow()
+        }
+
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+            val orVisionFallback = OpenRouterClient.recognizeVisionOcr(
+                bitmap = bitmap,
+                isHandwriting = isHandwriting,
+                apiKey = openRouterApiKey,
+                preferredModel = openRouterModel
+            )
+            if (orVisionFallback.isSuccess) return orVisionFallback.getOrThrow().trim()
+        }
+
+        throw fbRes.exceptionOrNull()
+            ?: IllegalStateException("Không thể nhận dạng hình ảnh lúc này.")
+    }
+
+    fun streamCustomEdit(
+        inputText: String,
+        customInstruction: String,
+        languageMode: LanguageMode,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+    ): Flow<AiStreamEvent> {
+        val langNote = when (languageMode) {
+            LanguageMode.VI -> "Ngôn ngữ ưu tiên: Tiếng Việt."
+            LanguageMode.EN -> "Preferred language: English."
+            LanguageMode.VI_EN -> "Hỗ trợ tự nhiên cả Tiếng Việt và Tiếng Anh."
+        }
+        val prompt = """
+            Yêu cầu chỉnh sửa từ người dùng: "${customInstruction.trim()}"
+            $langNote
+            Hãy thực hiện chính xác yêu cầu trên cho văn bản dưới đây và CHỈ trả về văn bản kết quả hoàn chỉnh:
+            ${inputText.trim()}
+        """.trimIndent()
+        return streamWithDualEngine(
+            prompt = prompt,
+            providerMode = providerMode,
+            openRouterApiKey = openRouterApiKey,
+            openRouterModel = openRouterModel
+        )
     }
 
     fun streamDeepAssist(
         inputText: String,
         action: AiAssistAction,
-        languageMode: LanguageMode
-    ): Flow<AiStreamEvent> = flow {
+        languageMode: LanguageMode,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+    ): Flow<AiStreamEvent> {
         val prompt = buildAssistPrompt(inputText.trim(), action, languageMode)
-        emit(AiStreamEvent.Thinking)
+        return streamWithDualEngine(
+            prompt = prompt,
+            providerMode = providerMode,
+            openRouterApiKey = openRouterApiKey,
+            openRouterModel = openRouterModel
+        )
+    }
 
-        val fullText = try {
-            withTimeout(DEEP_PRIMARY_TIMEOUT_MS) {
-                collectStream(deepThinkingModel, prompt) { partial ->
-                    emit(AiStreamEvent.Chunk(partial))
+    private fun streamWithDualEngine(
+        prompt: String,
+        providerMode: AiProviderMode,
+        openRouterApiKey: String,
+        openRouterModel: String
+    ): Flow<AiStreamEvent> = flow {
+        emit(AiStreamEvent.Thinking)
+        val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+
+        // Path A: User explicitly prefers OpenRouter Free first
+        if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
+            val orResult = runCatching {
+                val acc = StringBuilder()
+                OpenRouterClient.streamChatCompletion(
+                    systemPrompt = writingSystemText,
+                    userPrompt = prompt,
+                    apiKey = openRouterApiKey,
+                    preferredModel = openRouterModel
+                ).collect { delta ->
+                    acc.append(delta)
+                    emit(AiStreamEvent.Chunk(acc.toString()))
                 }
+                acc.toString().trim()
             }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(AI_TAG, "Deep thinking model timed out; falling back to flash-lite", e)
+            if (orResult.isSuccess && orResult.getOrThrow().isNotEmpty()) {
+                emit(AiStreamEvent.Completed(orResult.getOrThrow()))
+                return@flow
+            }
+            // Fall through to Firebase AI Logic if OpenRouter fails
             emit(AiStreamEvent.Thinking)
-            withTimeout(FALLBACK_TIMEOUT_MS) {
-                collectStream(deepFallbackModel, prompt) { partial ->
-                    emit(AiStreamEvent.Chunk(partial))
+        }
+
+        // Path B: Firebase AI Logic (Primary + Flash-Lite failover)
+        var firebaseError: Throwable? = null
+        val firebaseText = try {
+            try {
+                withTimeout(DEEP_PRIMARY_TIMEOUT_MS) {
+                    collectStream(deepThinkingModel, prompt) { partial ->
+                        emit(AiStreamEvent.Chunk(partial))
+                    }
+                }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(AI_TAG, "Deep thinking model timed out; falling back to flash-lite", e)
+                emit(AiStreamEvent.Thinking)
+                withTimeout(FALLBACK_TIMEOUT_MS) {
+                    collectStream(deepFallbackModel, prompt) { partial ->
+                        emit(AiStreamEvent.Chunk(partial))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isTransientAiFailure(e)) {
+                    Log.w(AI_TAG, "Deep thinking model hit transient error; falling back", e)
+                    emit(AiStreamEvent.Thinking)
+                    withTimeout(FALLBACK_TIMEOUT_MS) {
+                        collectStream(deepFallbackModel, prompt) { partial ->
+                            emit(AiStreamEvent.Chunk(partial))
+                        }
+                    }
+                } else {
+                    throw e
                 }
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) {
-                throw e
-            }
-            Log.w(AI_TAG, "Deep thinking model hit transient error; falling back", e)
+        } catch (e: Throwable) {
+            firebaseError = e
+            Log.w(AI_TAG, "Firebase AI Logic failed (${e.message}); checking OpenRouter Free failover", e)
+            ""
+        }
+
+        val cleanedFirebase = firebaseText.trim()
+        if (cleanedFirebase.isNotEmpty()) {
+            emit(AiStreamEvent.Completed(cleanedFirebase))
+            return@flow
+        }
+
+        // Path C: Automatic OpenRouter Free Failover (so GitHub APKs / App Check failures never break AI!)
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
             emit(AiStreamEvent.Thinking)
-            withTimeout(FALLBACK_TIMEOUT_MS) {
-                collectStream(deepFallbackModel, prompt) { partial ->
-                    emit(AiStreamEvent.Chunk(partial))
-                }
+            val acc = StringBuilder()
+            OpenRouterClient.streamChatCompletion(
+                systemPrompt = writingSystemText,
+                userPrompt = prompt,
+                apiKey = openRouterApiKey,
+                preferredModel = openRouterModel
+            ).collect { delta ->
+                acc.append(delta)
+                emit(AiStreamEvent.Chunk(acc.toString()))
+            }
+            val cleanedOr = acc.toString().trim()
+            if (cleanedOr.isNotEmpty()) {
+                emit(AiStreamEvent.Completed(cleanedOr))
+                return@flow
             }
         }
 
-        val cleaned = fullText.trim()
-        if (cleaned.isEmpty()) {
-            throw IllegalStateException("Trợ lý AI không trả về nội dung. Vui lòng thử lại.")
+        val reason = if (!hasOpenRouter && providerMode != AiProviderMode.FIREBASE_ONLY) {
+            "AI tạm thời chưa khả dụng (${firebaseError?.message ?: "lỗi kết nối"}). Bạn có thể nhập OpenRouter Free Key miễn phí trong Cài đặt → Trợ lý AI để dùng ổn định 100%."
+        } else {
+            firebaseError?.message ?: "Trợ lý AI không trả về nội dung. Vui lòng thử lại."
         }
-        emit(AiStreamEvent.Completed(cleaned))
+        throw IllegalStateException(reason, firebaseError)
     }
 
     private suspend inline fun collectStream(
@@ -368,6 +595,20 @@ class LuminaAiService {
                 $text
             """.trimIndent()
 
+            AiAssistAction.ELABORATE -> """
+                Hãy mở rộng và diễn đạt chi tiết, mạch lạc, giàu ý hơn cho đoạn văn ngắn sau (thêm 1-2 câu tự nhiên, giữ đúng ý chính và văn phong phù hợp). Chỉ trả về văn bản kết quả.
+                $langNote
+                Văn bản:
+                $text
+            """.trimIndent()
+
+            AiAssistAction.EMOJIFY -> """
+                Hãy giữ nguyên nội dung chính và chèn thêm các Emoji biểu cảm phù hợp, tự nhiên, không lạm dụng quá mức cho đoạn văn sau. Chỉ trả về văn bản kết quả.
+                $langNote
+                Văn bản:
+                $text
+            """.trimIndent()
+
             AiAssistAction.TRANSLATE_BILINGUAL -> """
                 Nếu văn bản chủ yếu là tiếng Việt, hãy dịch sang tiếng Anh thật tự nhiên; nếu chủ yếu là tiếng Anh, hãy dịch sang tiếng Việt chuẩn xác tự nhiên. Chỉ trả về bản dịch.
                 Văn bản:
@@ -376,6 +617,20 @@ class LuminaAiService {
 
             AiAssistAction.SMART_CONTINUE -> """
                 Hãy viết tiếp đoạn văn sau thêm 1-2 câu hoàn chỉnh, mạch lạc, đúng ngữ cảnh và đúng ngôn ngữ đang dùng. Trả về toàn bộ đoạn văn gồm phần gốc nối liền phần viết tiếp.
+                Văn bản:
+                $text
+            """.trimIndent()
+
+            AiAssistAction.VOICE_POLISH -> """
+                Đoạn văn sau là bản ghi âm giọng nói tự nhiên nên có thể bị lặp từ, từ đệm (à, ừm, kiểu như, thì là) hoặc thiếu dấu câu. Hãy lọc từ thừa, bổ sung dấu chấm phẩy và chuốt lại thành câu hoàn chỉnh, tự nhiên, giữ trọn ý người nói. Chỉ trả về văn bản đã chuốt.
+                $langNote
+                Bản ghi âm:
+                $text
+            """.trimIndent()
+
+            AiAssistAction.CUSTOM_EDIT -> """
+                Hãy tối ưu và trau chuốt lại đoạn văn sau sao cho rõ ràng và tự nhiên nhất. Chỉ trả về kết quả.
+                $langNote
                 Văn bản:
                 $text
             """.trimIndent()

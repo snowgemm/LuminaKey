@@ -15,20 +15,45 @@ import java.io.FileOutputStream
  * - Custom Keyboard Wallpaper (via Android Photo Picker)
  * - Custom Photo Stickers & Imported GIFs
  *
- * Uses a bounded downsampled [LruCache] so weak / low-RAM devices stay well under memory budget.
+ * Uses a bounded downsampled [LruCache] with Lite Mode RAM cap and memory trimming.
  */
 object ClipboardImageStore {
 
-    private val thumbnailCache = object : LruCache<String, Bitmap>(24) {}
+    private const val DEFAULT_CACHE_SIZE = 24
+    private const val LITE_CACHE_SIZE = 8
+
+    private val thumbnailCache = object : LruCache<String, Bitmap>(DEFAULT_CACHE_SIZE) {}
 
     fun fileProviderAuthority(context: Context): String = "${context.packageName}.fileprovider"
 
     fun getContentUri(context: Context, file: File): Uri =
         FileProvider.getUriForFile(context, fileProviderAuthority(context), file)
 
+    fun hasValidImageFile(path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        val file = File(path)
+        return file.exists() && file.isFile && file.length() > 0L
+    }
+
+    fun setLiteModeCap(liteMode: Boolean) {
+        val targetSize = if (liteMode) LITE_CACHE_SIZE else DEFAULT_CACHE_SIZE
+        runCatching {
+            thumbnailCache.resize(targetSize)
+        }
+    }
+
     fun saveClipboardImageFromUri(context: Context, uri: Uri): Pair<String, String>? {
         val dir = File(context.filesDir, "clipboard_images").apply { mkdirs() }
-        val mime = context.contentResolver.getType(uri) ?: "image/png"
+        val directMime = context.contentResolver.getType(uri)
+        val streamMime = runCatching {
+            context.contentResolver.getStreamTypes(uri, "image/*")?.firstOrNull()
+        }.getOrNull()
+        val mime = when {
+            directMime != null && directMime.startsWith("image/", ignoreCase = true) -> directMime
+            streamMime != null && streamMime.startsWith("image/", ignoreCase = true) -> streamMime
+            else -> "image/png"
+        }
+
         return if (mime.contains("gif", ignoreCase = true)) {
             val outFile = File(dir, "clip_${System.currentTimeMillis()}.gif")
             if (copyRawBytes(context, uri, outFile)) outFile.absolutePath to "image/gif" else null
@@ -54,7 +79,7 @@ object ClipboardImageStore {
             quality = 86
         )
         if (ok) {
-            thumbnailCache.remove(outFile.absolutePath)
+            evictByPathPrefix(outFile.absolutePath)
             return outFile.absolutePath
         }
         return null
@@ -81,13 +106,15 @@ object ClipboardImageStore {
         val cacheKey = "${path}_$maxDimension"
         thumbnailCache.get(cacheKey)?.let { cached ->
             if (!cached.isRecycled) return cached
+            thumbnailCache.remove(cacheKey)
         }
         val file = File(path)
-        if (!file.exists()) return null
+        if (!file.exists() || file.length() <= 0L) return null
 
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
@@ -109,6 +136,7 @@ object ClipboardImageStore {
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
             }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
@@ -120,6 +148,14 @@ object ClipboardImageStore {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    fun evictByPathPrefix(pathPrefix: String) {
+        if (pathPrefix.isBlank()) return
+        val keys = thumbnailCache.snapshot().keys.filter { key ->
+            key == pathPrefix || key.startsWith("${pathPrefix}_")
+        }
+        keys.forEach { thumbnailCache.remove(it) }
     }
 
     fun trimMemory() {
@@ -173,10 +209,15 @@ object ClipboardImageStore {
                 BitmapFactory.decodeStream(input, null, opts)
             } ?: return false
 
-            FileOutputStream(outFile).use { out ->
-                bitmap.compress(format, quality, out)
+            try {
+                FileOutputStream(outFile).use { out ->
+                    bitmap.compress(format, quality, out)
+                }
+            } finally {
+                if (!bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
             }
-            bitmap.recycle()
             outFile.exists() && outFile.length() > 0L
         } catch (_: Throwable) {
             outFile.delete()
@@ -187,8 +228,8 @@ object ClipboardImageStore {
     private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
         var inSampleSize = 1
         if (width > maxDim || height > maxDim) {
-            var halfW = width / 2
-            var halfH = height / 2
+            val halfW = width / 2
+            val halfH = height / 2
             while (halfW / inSampleSize >= maxDim || halfH / inSampleSize >= maxDim) {
                 inSampleSize *= 2
             }

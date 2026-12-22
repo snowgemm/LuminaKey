@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -48,9 +49,47 @@ internal data class PopupTrayMetrics(
     val localX: Float,
     val widthPx: Float,
     val itemWidthPx: Float,
+    val renderedItemWidthPx: Float,
     val horizontalPaddingPx: Float,
     val defaultIndex: Int
 )
+
+internal fun computePopupTrayMetricsPx(
+    options: List<String>,
+    centerXInRoot: Float,
+    containerLeftInRoot: Float,
+    containerWidthPx: Float,
+    desiredItemWidthPx: Float,
+    gapPx: Float,
+    hPadPx: Float,
+    marginPx: Float
+): PopupTrayMetrics {
+    if (options.isEmpty()) {
+        return PopupTrayMetrics(0f, 0f, 1f, 1f, 0f, 0)
+    }
+    val availableTotalWidth = (containerWidthPx - marginPx * 2f).coerceAtLeast(64f)
+    val fixedOverhead = ((options.size - 1) * gapPx) + (hPadPx * 2f)
+    val maxPerItemPx = ((availableTotalWidth - fixedOverhead) / options.size).coerceAtLeast(18f)
+    val clampedItemPx = minOf(desiredItemWidthPx, maxPerItemPx)
+
+    val totalWidthPx = (options.size * clampedItemPx) + fixedOverhead
+    val maxX = (containerWidthPx - totalWidthPx - marginPx).coerceAtLeast(marginPx)
+    val desiredX = centerXInRoot - containerLeftInRoot - totalWidthPx / 2f
+    val clampedX = desiredX.coerceIn(marginPx, maxX)
+
+    val relativeKeyX = (centerXInRoot - containerLeftInRoot) - clampedX - hPadPx
+    val stride = (clampedItemPx + gapPx).coerceAtLeast(1f)
+    val defaultIdx = (relativeKeyX / stride).toInt().coerceIn(0, options.lastIndex)
+
+    return PopupTrayMetrics(
+        localX = clampedX,
+        widthPx = totalWidthPx,
+        itemWidthPx = stride,
+        renderedItemWidthPx = clampedItemPx,
+        horizontalPaddingPx = hPadPx,
+        defaultIndex = defaultIdx
+    )
+}
 
 internal fun computePopupTrayMetrics(
     options: List<String>,
@@ -60,34 +99,19 @@ internal fun computePopupTrayMetrics(
     density: Density
 ): PopupTrayMetrics {
     if (options.isEmpty()) {
-        return PopupTrayMetrics(0f, 0f, 1f, 0f, 0)
+        return PopupTrayMetrics(0f, 0f, 1f, 1f, 0f, 0)
     }
     val hasWide = options.any { it.length > 2 }
     val itemWidthDp = if (hasWide) 52.dp else 36.dp
-    val gapDp = 2.dp
-    val hPadDp = 6.dp
-
-    val itemWidthPx = with(density) { itemWidthDp.toPx() }
-    val gapPx = with(density) { gapDp.toPx() }
-    val hPadPx = with(density) { hPadDp.toPx() }
-    val marginPx = with(density) { 4.dp.toPx() }
-
-    val totalWidthPx = (options.size * itemWidthPx) + ((options.size - 1) * gapPx) + (hPadPx * 2f)
-    val maxX = (containerWidthPx - totalWidthPx - marginPx).coerceAtLeast(marginPx)
-    val desiredX = centerXInRoot - containerLeftInRoot - totalWidthPx / 2f
-    val clampedX = desiredX.coerceIn(marginPx, maxX)
-
-    // Pick default highlighted option directly aligned with the pressed key's center
-    val relativeKeyX = (centerXInRoot - containerLeftInRoot) - clampedX - hPadPx
-    val stride = (itemWidthPx + gapPx).coerceAtLeast(1f)
-    val defaultIdx = (relativeKeyX / stride).toInt().coerceIn(0, options.lastIndex)
-
-    return PopupTrayMetrics(
-        localX = clampedX,
-        widthPx = totalWidthPx,
-        itemWidthPx = stride,
-        horizontalPaddingPx = hPadPx,
-        defaultIndex = defaultIdx
+    return computePopupTrayMetricsPx(
+        options = options,
+        centerXInRoot = centerXInRoot,
+        containerLeftInRoot = containerLeftInRoot,
+        containerWidthPx = containerWidthPx,
+        desiredItemWidthPx = with(density) { itemWidthDp.toPx() },
+        gapPx = with(density) { 2.dp.toPx() },
+        hPadPx = with(density) { 6.dp.toPx() },
+        marginPx = with(density) { 4.dp.toPx() }
     )
 }
 
@@ -223,7 +247,8 @@ internal fun KeyPopupOverlay(
             containerWidthPx = containerWidthPx,
             density = density
         )
-        val hasWide = state.options.any { it.length > 2 }
+        val itemWidthDp = with(density) { metrics.renderedItemWidthPx.toDp() }
+        val isCompactItem = itemWidthDp < 30.dp
         val trayHeightPx = with(density) { 48.dp.toPx() }
         val localY = (state.topYInRoot - containerTopInRoot - trayHeightPx - with(density) { 8.dp.toPx() })
             .coerceAtLeast(-with(density) { 36.dp.toPx() })
@@ -247,18 +272,22 @@ internal fun KeyPopupOverlay(
                     val selected = idx == state.selectedOptionIndex
                     Box(
                         modifier = Modifier
-                            .widthIn(min = if (hasWide) 52.dp else 36.dp)
+                            .width(itemWidthDp)
                             .height(40.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) colors.primary else colors.surface.copy(alpha = 0f))
-                            .padding(horizontal = 4.dp),
+                            .background(if (selected) colors.primary else colors.surface.copy(alpha = 0f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = option,
-                            fontSize = if (option.length > 2) 13.sp else 19.sp,
+                            fontSize = when {
+                                option.length > 2 -> if (isCompactItem) 11.sp else 13.sp
+                                isCompactItem -> 15.sp
+                                else -> 19.sp
+                            },
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) colors.onPrimary else colors.onSurface
+                            color = if (selected) colors.onPrimary else colors.onSurface,
+                            maxLines = 1
                         )
                     }
                 }

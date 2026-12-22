@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +32,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -45,32 +48,24 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FirstPage
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import com.example.data.ClipboardImageStore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -83,9 +78,12 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -93,8 +91,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,19 +109,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.TranslateLanguage
+import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
+import com.example.data.ClipboardSmartExtractor
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalLiquidGlass
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.InlineTranslateState
 import com.example.viewmodel.TextEditAction
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Gboard-style Local Clipboard Manager Drawer:
- * Keeps pinned clips permanently on device and automatically expires unpinned clips after 1 hour.
+ * Upgraded Gboard-style Local Clipboard Manager Drawer:
+ * - Clean header with Back (←), Multi-Select Edit (✎), Quick Pin / Add, Clear Unpinned, and Switch.
+ * - Async IO thumbnail decoding with !bmp.isRecycled guard.
+ * - 1-tap smart sub-chips (OTP, URL, Email, Phone) inside text cards.
+ * - Accessible 48dp touch targets on all action buttons.
  */
 @Composable
 internal fun ClipboardKeyboardDrawer(
@@ -125,6 +139,8 @@ internal fun ClipboardKeyboardDrawer(
     onPasteImageItem: ((ClipboardItem) -> Unit)? = null,
     onTogglePin: (String) -> Unit,
     onDeleteItem: (String) -> Unit,
+    onBulkPin: (Set<String>) -> Unit = {},
+    onBulkDelete: (Set<String>) -> Unit = {},
     onAddManualPin: (String) -> Unit,
     onPinCurrentSelection: (() -> Unit)? = null,
     onClearUnpinned: () -> Unit,
@@ -134,6 +150,8 @@ internal fun ClipboardKeyboardDrawer(
     val glass = LocalLiquidGlass.current
     var showAddNote by remember { mutableStateOf(false) }
     var draftNote by remember { mutableStateOf("") }
+    var isEditMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val pinned = remember(items) { items.filter { it.isPinned } }
     val recent = remember(items) { items.filter { !it.isPinned } }
@@ -141,81 +159,181 @@ internal fun ClipboardKeyboardDrawer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(266.dp)
-            .padding(horizontal = 6.dp),
+            .height(276.dp)
+            .padding(horizontal = 6.dp)
+            .testTag("clipboard_drawer_root"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        if (isEditMode) {
+            // Multi-select Bulk Action Header
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentPaste,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            isEditMode = false
+                            selectedIds = emptySet()
+                        },
+                        modifier = Modifier.testTag("clipboard_exit_edit_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Thoát chế độ chọn nhiều",
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Text(
-                        text = "Bảng nhớ tạm (Văn bản & Hình ảnh)",
+                        text = "Đã chọn ${selectedIds.size}",
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.onSurface
                     )
-                    Text(
-                        text = "Mục thường tự xóa sau 1 giờ • Mục ghim lưu lâu dài",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant
-                    )
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        if (onPinCurrentSelection != null) {
-                            onPinCurrentSelection()
-                        } else {
-                            showAddNote = !showAddNote
-                        }
-                    },
-                    modifier = Modifier.testTag("clipboard_add_button")
-                ) {
-                    Icon(
-                        imageVector = if (onPinCurrentSelection != null) Icons.Rounded.PushPin else Icons.Rounded.Add,
-                        contentDescription = if (onPinCurrentSelection != null) {
-                            "Ghim nhanh chữ đang chọn hoặc mục vừa chép"
-                        } else {
-                            "Thêm mục ghim mới"
-                        },
-                        tint = colors.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                if (recent.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = onClearUnpinned,
-                        modifier = Modifier.testTag("clipboard_clear_unpinned_button")
+                        onClick = {
+                            if (selectedIds.isNotEmpty()) {
+                                onBulkPin(selectedIds)
+                                selectedIds = emptySet()
+                                isEditMode = false
+                            }
+                        },
+                        enabled = selectedIds.isNotEmpty(),
+                        modifier = Modifier.testTag("clipboard_bulk_pin_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = "Xóa mục chưa ghim",
-                            tint = colors.onSurfaceVariant,
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = "Ghim các mục đã chọn",
+                            tint = if (selectedIds.isNotEmpty()) colors.primary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (selectedIds.isNotEmpty()) {
+                                onBulkDelete(selectedIds)
+                                selectedIds = emptySet()
+                                isEditMode = false
+                            }
+                        },
+                        enabled = selectedIds.isNotEmpty(),
+                        modifier = Modifier.testTag("clipboard_bulk_delete_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Xóa các mục đã chọn",
+                            tint = if (selectedIds.isNotEmpty()) colors.error else colors.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-                Switch(
-                    checked = clipboardEnabled,
-                    onCheckedChange = onToggleEnabled
-                )
+            }
+        } else {
+            // Standard Header: [←] Title | [✎] [📌/+] [🗑] [Switch]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.testTag("clipboard_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Quay lại bàn phím",
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Bảng nhớ tạm",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Tự xóa sau 1 giờ • Mục ghim lưu lâu dài",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (items.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                isEditMode = true
+                                selectedIds = emptySet()
+                            },
+                            modifier = Modifier.testTag("clipboard_edit_mode_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Chọn nhiều mục để ghim hoặc xóa",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            if (onPinCurrentSelection != null) {
+                                onPinCurrentSelection()
+                            } else {
+                                showAddNote = !showAddNote
+                            }
+                        },
+                        modifier = Modifier.testTag("clipboard_add_button")
+                    ) {
+                        Icon(
+                            imageVector = if (onPinCurrentSelection != null) Icons.Rounded.PushPin else Icons.Rounded.Add,
+                            contentDescription = if (onPinCurrentSelection != null) {
+                                "Ghim nhanh chữ đang chọn hoặc mục vừa chép"
+                            } else {
+                                "Thêm mục ghim mới"
+                            },
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (recent.isNotEmpty()) {
+                        IconButton(
+                            onClick = onClearUnpinned,
+                            modifier = Modifier.testTag("clipboard_clear_unpinned_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = "Xóa mục chưa ghim",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = clipboardEnabled,
+                        onCheckedChange = onToggleEnabled
+                    )
+                }
             }
         }
 
-        if (showAddNote && onPinCurrentSelection == null) {
+        if (showAddNote && onPinCurrentSelection == null && !isEditMode) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -319,15 +437,21 @@ internal fun ClipboardKeyboardDrawer(
                         )
                     }
                     items(pinned, key = { it.id }) { clip ->
+                        val isSelected = clip.id in selectedIds
                         ClipboardGridCard(
                             item = clip,
+                            isEditMode = isEditMode,
+                            isSelected = isSelected,
                             onPaste = {
-                                if (clip.isImage && onPasteImageItem != null) {
+                                if (isEditMode) {
+                                    selectedIds = if (isSelected) selectedIds - clip.id else selectedIds + clip.id
+                                } else if (clip.isImage && onPasteImageItem != null) {
                                     onPasteImageItem(clip)
                                 } else {
                                     onPasteItem(clip.text)
                                 }
                             },
+                            onPasteSmartPayload = onPasteItem,
                             onTogglePin = { onTogglePin(clip.id) },
                             onDelete = { onDeleteItem(clip.id) }
                         )
@@ -343,15 +467,21 @@ internal fun ClipboardKeyboardDrawer(
                         )
                     }
                     items(recent, key = { it.id }) { clip ->
+                        val isSelected = clip.id in selectedIds
                         ClipboardGridCard(
                             item = clip,
+                            isEditMode = isEditMode,
+                            isSelected = isSelected,
                             onPaste = {
-                                if (clip.isImage && onPasteImageItem != null) {
+                                if (isEditMode) {
+                                    selectedIds = if (isSelected) selectedIds - clip.id else selectedIds + clip.id
+                                } else if (clip.isImage && onPasteImageItem != null) {
                                     onPasteImageItem(clip)
                                 } else {
                                     onPasteItem(clip.text)
                                 }
                             },
+                            onPasteSmartPayload = onPasteItem,
                             onTogglePin = { onTogglePin(clip.id) },
                             onDelete = { onDeleteItem(clip.id) }
                         )
@@ -365,34 +495,56 @@ internal fun ClipboardKeyboardDrawer(
 @Composable
 private fun ClipboardGridCard(
     item: ClipboardItem,
+    isEditMode: Boolean,
+    isSelected: Boolean,
     onPaste: () -> Unit,
+    onPasteSmartPayload: (String) -> Unit,
     onTogglePin: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
-    val thumb = remember(item.imagePath) {
-        item.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 260) }
+
+    // Off-main-thread thumbnail decoding with recycled-bitmap safety
+    val thumb by produceState<Bitmap?>(initialValue = null, key1 = item.imagePath) {
+        val path = item.imagePath
+        value = if (!path.isNullOrBlank()) {
+            withContext(Dispatchers.IO) {
+                ClipboardImageStore.decodeThumbnail(path, 260)
+            }
+        } else {
+            null
+        }
+    }
+    val smartChips = remember(item.text, item.isImage) {
+        if (item.isImage) emptyList() else ClipboardSmartExtractor.extractSmartChips(item.text)
     }
 
     Surface(
         onClick = onPaste,
         shape = RoundedCornerShape(14.dp),
-        color = if (item.isPinned) colors.primaryContainer.copy(alpha = 0.45f) else glass.keySurface,
-        border = BorderStroke(1.dp, glass.specularBorderTop),
+        color = when {
+            isSelected -> colors.primaryContainer.copy(alpha = 0.72f)
+            item.isPinned -> colors.primaryContainer.copy(alpha = 0.45f)
+            else -> glass.keySurface
+        },
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) colors.primary else glass.specularBorderTop
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (item.isImage) 108.dp else 88.dp)
+            .height(if (item.isImage) 114.dp else if (smartChips.isNotEmpty()) 112.dp else 94.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            if (item.isImage && thumb != null) {
+            if (item.isImage && thumb != null && !thumb!!.isRecycled) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
                     Image(
-                        bitmap = thumb.asImageBitmap(),
+                        bitmap = thumb!!.asImageBitmap(),
                         contentDescription = item.text.ifBlank { "Ảnh đã lưu" },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -423,66 +575,128 @@ private fun ClipboardGridCard(
                             )
                         }
                     }
-                }
-            } else {
-                Text(
-                    text = item.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(30.dp)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = if (item.isImage) item.text.ifBlank { "Nhấn để dán ảnh" } else if (item.isPinned) "Đã ghim" else "Gần đây",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 6.dp)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onTogglePin),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    if (isEditMode) {
                         Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = if (item.isPinned) "Bỏ ghim" else "Ghim",
-                            tint = if (item.isPinned) colors.primary else colors.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
+                            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (isSelected) colors.primary else Color.White,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(20.dp)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onDelete),
-                        contentAlignment = Alignment.Center
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Xóa",
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
+                        Text(
+                            text = item.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (isEditMode) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(18.dp)
+                            )
+                        }
+                    }
+                    if (smartChips.isNotEmpty() && !isEditMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            smartChips.take(2).forEach { chip ->
+                                Surface(
+                                    onClick = { onPasteSmartPayload(chip.pastePayload) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.secondaryContainer.copy(alpha = 0.85f)
+                                ) {
+                                    Text(
+                                        text = chip.chipLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        color = colors.onSecondaryContainer,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!isEditMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (item.isImage) item.text.ifBlank { "Nhấn để dán ảnh" } else if (item.isPinned) "Đã ghim" else "Gần đây",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 6.dp)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onTogglePin),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = if (item.isPinned) "Bỏ ghim" else "Ghim",
+                                tint = if (item.isPinned) colors.primary else colors.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onDelete),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Xóa",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -546,7 +760,7 @@ internal fun InlineTranslateBar(
                             Text(
                                 text = state.sourceLang.displayLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = colors.onPrimaryContainer,
+                                color = glass.keyActionContent,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             )
                         }
@@ -625,7 +839,6 @@ internal fun InlineTranslateBar(
                     color = ShieldEmerald
                 )
             } else {
-                // Live Source Input Preview (typed directly using the keyboard below)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = glass.keySurface,
@@ -654,6 +867,7 @@ internal fun InlineTranslateBar(
                         if (state.fullSourceText.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(28.dp)
                                     .clip(CircleShape)
                                     .clickable(onClick = onClear),
@@ -670,7 +884,6 @@ internal fun InlineTranslateBar(
                     }
                 }
 
-                // Live Translation Output + 1-Tap Insert
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -743,8 +956,7 @@ internal fun InlineTranslateBar(
 }
 
 /**
- * Authentic Gboard 4-Way Text Editing Panel:
- * Left: ↑ ↓ ← → D-pad + Home/End; Right: Select, Select All, Cut, Copy, Paste, Backspace.
+ * Authentic Gboard 4-Way Text Editing Panel.
  */
 @Composable
 internal fun TextEditingPanel(
@@ -755,8 +967,6 @@ internal fun TextEditingPanel(
     onBackspace: () -> Unit,
     onClose: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
     val tileShape = RoundedCornerShape(cornerRadius)
     val rowH = (keyHeight.value * 1.05f).dp
 
@@ -771,7 +981,6 @@ internal fun TextEditingPanel(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Left 3x3 D-pad cluster
             Column(
                 modifier = Modifier.weight(1.35f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -879,7 +1088,6 @@ internal fun TextEditingPanel(
                 }
             }
 
-            // Right utility column: Select All, Copy, Cut, Paste
             Column(
                 modifier = Modifier.weight(0.75f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -949,7 +1157,7 @@ private fun EditPanelKey(
     val fg = when {
         highlighted -> colors.onPrimaryContainer
         elevated -> colors.onSurface
-        else -> colors.onPrimaryContainer
+        else -> glass.keyActionContent
     }
     if (holdToRepeat) {
         Surface(
@@ -1047,9 +1255,7 @@ private fun EditPanelKey(
 }
 
 /**
- * Authentic Gboard Calculator-Style Numpad Panel:
- * Full arithmetic operators (+, -, ×, ÷, =), decimal/comma, space, hold-to-repeat Backspace,
- * and instant inline calculation when '=' is pressed!
+ * Authentic Gboard Calculator-Style Numpad Panel.
  */
 @Composable
 internal fun NumpadKeyboardPanel(
@@ -1075,7 +1281,6 @@ internal fun NumpadKeyboardPanel(
             .testTag("gboard_numpad_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Row 1: -  1  2  3  +
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             NumpadKey("-", keyHeight, shape, isNumber = false) { onSymbol("-") }
             NumpadKey("1", keyHeight, shape, isNumber = true) { onSymbol("1") }
@@ -1083,7 +1288,6 @@ internal fun NumpadKeyboardPanel(
             NumpadKey("3", keyHeight, shape, isNumber = true) { onSymbol("3") }
             NumpadKey("+", keyHeight, shape, isNumber = false) { onSymbol("+") }
         }
-        // Row 2: ×  4  5  6  ÷
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             NumpadKey("×", keyHeight, shape, isNumber = false) { onSymbol("×") }
             NumpadKey("4", keyHeight, shape, isNumber = true) { onSymbol("4") }
@@ -1091,7 +1295,6 @@ internal fun NumpadKeyboardPanel(
             NumpadKey("6", keyHeight, shape, isNumber = true) { onSymbol("6") }
             NumpadKey("÷", keyHeight, shape, isNumber = false) { onSymbol("÷") }
         }
-        // Row 3: =  7  8  9  ⌫ (hold-to-repeat)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             NumpadKey("=", keyHeight, shape, isNumber = false) { onSymbol("=") }
             NumpadKey("7", keyHeight, shape, isNumber = true) { onSymbol("7") }
@@ -1131,13 +1334,12 @@ internal fun NumpadKeyboardPanel(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Backspace,
                         contentDescription = "Xóa",
-                        tint = colors.onPrimaryContainer,
+                        tint = glass.keyActionContent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
-        // Row 4: ABC  ,  0  .  ␣  ↵
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             NumpadKey("ABC", keyHeight, RoundedCornerShape(50), isNumber = false, weight = 1.0f) { onClose() }
             NumpadKey(",", keyHeight, shape, isNumber = false, weight = 0.72f) { onSymbol(",") }
@@ -1195,19 +1397,25 @@ private fun RowScope.NumpadKey(
                 text = label,
                 fontSize = if (isNumber) 22.sp else if (label.length > 2) 13.sp else 18.sp,
                 fontWeight = if (isNumber) FontWeight.Medium else FontWeight.SemiBold,
-                color = if (isNumber) colors.onSurface else colors.onPrimaryContainer
+                color = when {
+                    isAccent -> colors.onPrimary
+                    isNumber -> colors.onSurface
+                    else -> glass.keyActionContent
+                }
             )
         }
     }
 }
 
 /**
- * Gboard-style Inline Resize Bar directly above the keyboard.
+ * Gboard-style Inline Resize Bar directly above the keyboard (Height Scale + Bottom Lift 0..56dp).
  */
 @Composable
 internal fun InlineResizeBar(
     currentScale: Float,
+    bottomLiftDp: Int = 0,
     onScaleChange: (Float) -> Unit,
+    onBottomLiftChange: (Int) -> Unit = {},
     onDone: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1221,7 +1429,7 @@ internal fun InlineResizeBar(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1229,25 +1437,22 @@ internal fun InlineResizeBar(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Chỉnh cỡ bàn phím (${(currentScale * 100).roundToInt()}%)",
+                    text = "Chiều cao (${(currentScale * 100).roundToInt()}%)",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurface
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Nhỏ" to 0.85f, "Chuẩn" to 1.0f, "Lớn" to 1.2f).forEach { (title, preset) ->
+                        val active = kotlin.math.abs(currentScale - preset) < 0.04f
                         Surface(
                             onClick = { onScaleChange(preset) },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (kotlin.math.abs(currentScale - preset) < 0.04f) {
-                                colors.primaryContainer
-                            } else {
-                                colors.surfaceVariant.copy(alpha = 0.6f)
-                            }
+                            color = if (active) colors.primaryContainer else colors.surfaceVariant.copy(alpha = 0.6f)
                         ) {
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurface,
+                                color = if (active) colors.onPrimaryContainer else colors.onSurface,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -1271,15 +1476,42 @@ internal fun InlineResizeBar(
                 onValueChange = onScaleChange,
                 valueRange = 0.8f..1.3f
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Nâng đáy bàn phím: ${bottomLiftDp.coerceIn(0, 56)}dp",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
+                )
+                if (bottomLiftDp > 0) {
+                    Surface(
+                        onClick = { onBottomLiftChange(0) },
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.surfaceVariant.copy(alpha = 0.6f)
+                    ) {
+                        Text(
+                            text = "Mặc định",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurface,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+            Slider(
+                value = bottomLiftDp.coerceIn(0, 56).toFloat(),
+                onValueChange = { onBottomLiftChange(it.roundToInt()) },
+                valueRange = 0f..56f
+            )
         }
     }
 }
 
 /**
- * Gboard-style Handwriting Canvas Panel:
- * Draw Vietnamese/English/CJK/symbols naturally with finger, then either:
- * - "Nhận diện chữ (AI)" via Gemini Vision OCR -> commits recognized text directly!
- * - "Gửi hình vẽ" -> renders crisp PNG sketch & sends via InputConnectionCompat.commitContent!
+ * Gboard-style Handwriting Canvas Panel.
  */
 @Composable
 internal fun HandwritingCanvasPanel(
@@ -1302,7 +1534,6 @@ internal fun HandwritingCanvasPanel(
         val c = AndroidCanvas(bmp)
         c.drawColor(AndroidColor.WHITE)
 
-        // Compute bounding box & scale smoothly onto 640x320 bitmap
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
         var maxX = Float.MIN_VALUE
@@ -1356,7 +1587,6 @@ internal fun HandwritingCanvasPanel(
             .testTag("gboard_handwriting_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Drawing Surface
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = glass.keySurface,
@@ -1437,7 +1667,6 @@ internal fun HandwritingCanvasPanel(
             }
         }
 
-        // Bottom Controls: [ABC] [Hoàn nét] [Xóa]   [Gửi hình] [Nhận diện AI]
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1452,7 +1681,7 @@ internal fun HandwritingCanvasPanel(
                 modifier = Modifier.height(40.dp)
             ) {
                 Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    Text("ABC", style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
+                    Text("ABC", style = MaterialTheme.typography.labelLarge, color = glass.keyActionContent)
                 }
             }
             IconButton(
@@ -1462,6 +1691,7 @@ internal fun HandwritingCanvasPanel(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Undo,
                     contentDescription = "Hoàn tác nét",
+                    tint = colors.onSurface,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -1472,6 +1702,7 @@ internal fun HandwritingCanvasPanel(
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "Xóa bảng vẽ",
+                    tint = colors.onSurface,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -1497,10 +1728,10 @@ internal fun HandwritingCanvasPanel(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Send,
                             contentDescription = null,
-                            tint = colors.onPrimaryContainer,
+                            tint = glass.keyActionContent,
                             modifier = Modifier.size(15.dp)
                         )
-                        Text("Gửi ảnh", style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
+                        Text("Gửi ảnh", style = MaterialTheme.typography.labelMedium, color = glass.keyActionContent)
                     }
                 }
             }

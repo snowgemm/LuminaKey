@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -31,53 +33,55 @@ fun LiquidGlassBackdrop(
 ) {
     val glass = LocalLiquidGlass.current
     val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background)
-    ) {
-        if (!glass.ecoBatteryMode) {
-            Image(
-                painter = painterResource(
-                    id = if (glass.isDark) {
-                        R.drawable.img_glass_dark_backdrop_1797846484574
-                    } else {
-                        R.drawable.img_glass_hero_backdrop_1797846486248
-                    }
-                ),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alpha = if (glass.isDark) 0.34f else 0.40f,
-                modifier = Modifier.fillMaxSize()
-            )
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            colors.primary.copy(alpha = if (glass.isDark) 0.16f else 0.14f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.18f, size.height * 0.12f),
-                        radius = size.minDimension * 0.72f
+    CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(colors.background)
+        ) {
+            if (!glass.litePerformanceMode && !glass.ecoBatteryMode) {
+                Image(
+                    painter = painterResource(
+                        id = if (glass.isDark) {
+                            R.drawable.img_glass_dark_backdrop_1797846484574
+                        } else {
+                            R.drawable.img_glass_hero_backdrop_1797846486248
+                        }
                     ),
-                    radius = size.minDimension * 0.72f,
-                    center = Offset(size.width * 0.18f, size.height * 0.12f)
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = if (glass.isDark) 0.34f else 0.40f,
+                    modifier = Modifier.fillMaxSize()
                 )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            colors.tertiary.copy(alpha = if (glass.isDark) 0.14f else 0.10f),
-                            Color.Transparent
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colors.primary.copy(alpha = if (glass.isDark) 0.16f else 0.14f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.18f, size.height * 0.12f),
+                            radius = size.minDimension * 0.72f
                         ),
-                        center = Offset(size.width * 0.88f, size.height * 0.65f),
-                        radius = size.minDimension * 0.68f
-                    ),
-                    radius = size.minDimension * 0.68f,
-                    center = Offset(size.width * 0.88f, size.height * 0.65f)
-                )
+                        radius = size.minDimension * 0.72f,
+                        center = Offset(size.width * 0.18f, size.height * 0.12f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colors.tertiary.copy(alpha = if (glass.isDark) 0.14f else 0.10f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.88f, size.height * 0.65f),
+                            radius = size.minDimension * 0.68f
+                        ),
+                        radius = size.minDimension * 0.68f,
+                        center = Offset(size.width * 0.88f, size.height * 0.65f)
+                    )
+                }
             }
+            content()
         }
-        content()
     }
 }
 
@@ -87,6 +91,7 @@ fun LiquidGlassCard(
     shape: Shape = RoundedCornerShape(24.dp),
     elevated: Boolean = false,
     tintOverride: Color? = null,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable BoxScope.() -> Unit
 ) {
     val glass = LocalLiquidGlass.current
@@ -97,20 +102,28 @@ fun LiquidGlassCard(
             glass.specularBorderBottom
         )
     )
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        fillColor.copy(alpha = (fillColor.alpha + 0.08f).coerceAtMost(0.98f)),
-                        fillColor
-                    )
+    CompositionLocalProvider(LocalContentColor provides contentColor) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .then(
+                    if (glass.litePerformanceMode) {
+                        Modifier.background(fillColor)
+                    } else {
+                        Modifier.background(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    fillColor.copy(alpha = (fillColor.alpha + 0.08f).coerceAtMost(0.98f)),
+                                    fillColor
+                                )
+                            )
+                        )
+                    }
                 )
-            )
-            .border(BorderStroke(1.dp, borderBrush), shape),
-        content = content
-    )
+                .border(BorderStroke(1.dp, borderBrush), shape),
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -124,6 +137,7 @@ fun LiquidGlassPill(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(cornerRadius)
     val bg = if (selected) colors.primaryContainer.copy(alpha = 0.92f) else glass.glassSurface
+    val fg = if (selected) colors.onPrimaryContainer else colors.onSurface
     val border = if (selected) {
         BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f))
     } else {
@@ -133,6 +147,7 @@ fun LiquidGlassPill(
         modifier = modifier,
         shape = shape,
         color = bg,
+        contentColor = fg,
         border = border,
         content = content
     )

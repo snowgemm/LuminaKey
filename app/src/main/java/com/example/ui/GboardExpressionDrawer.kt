@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -104,6 +105,8 @@ internal fun GboardExpressionDrawer(
     customStickers: List<String>,
     customGifs: List<String>,
     litePerformanceMode: Boolean,
+    globalEmojiSkinTone: String = "",
+    onSetGlobalSkinTone: (String) -> Unit = {},
     onEmojiSelected: (String) -> Unit,
     onSendMedia: ((file: File, mimeType: String, label: String) -> Unit)?,
     onBackspace: () -> Unit,
@@ -257,12 +260,15 @@ internal fun GboardExpressionDrawer(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    variants.forEach { variant ->
+                    variants.forEachIndexed { idx, variant ->
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .clickable {
+                                    // Save chosen skin tone modifier globally (idx 0 = default yellow -> "")
+                                    val modifierStr = if (idx == 0) "" else variant.removePrefix(base)
+                                    onSetGlobalSkinTone(modifierStr)
                                     onEmojiSelected(variant)
                                     skinToneTargetEmoji = null
                                 },
@@ -275,6 +281,7 @@ internal fun GboardExpressionDrawer(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Đóng chọn màu da",
+                            tint = colors.onSurface,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -389,6 +396,13 @@ internal fun GboardExpressionDrawer(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             items(displayedEmojis) { symbol ->
+                                val rendered = remember(symbol, globalEmojiSkinTone) {
+                                    if (globalEmojiSkinTone.isNotEmpty() && EmojiCatalog.supportsSkinTone(symbol)) {
+                                        symbol + globalEmojiSkinTone
+                                    } else {
+                                        symbol
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .height(40.dp)
@@ -397,20 +411,20 @@ internal fun GboardExpressionDrawer(
                                             onClick = {
                                                 skinToneTargetEmoji = null
                                                 kitchenBaseEmoji = symbol
-                                                onEmojiSelected(symbol)
+                                                onEmojiSelected(rendered)
                                             },
                                             onLongClick = {
                                                 if (EmojiCatalog.supportsSkinTone(symbol)) {
                                                     skinToneTargetEmoji = symbol
                                                 } else {
                                                     kitchenBaseEmoji = symbol
-                                                    onEmojiSelected(symbol)
+                                                    onEmojiSelected(rendered)
                                                 }
                                             }
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(text = symbol, fontSize = 23.sp)
+                                    Text(text = rendered, fontSize = 23.sp)
                                 }
                             }
                         }
@@ -426,7 +440,11 @@ internal fun GboardExpressionDrawer(
                     ) {
                         // User imported custom GIFs first
                         items(customGifs) { gifPath ->
-                            val bmp = remember(gifPath) { ClipboardImageStore.decodeThumbnail(gifPath, 220) }
+                            val bmp by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = gifPath) {
+                                value = withContext(Dispatchers.IO) {
+                                    ClipboardImageStore.decodeThumbnail(gifPath, 220)
+                                }
+                            }
                             Surface(
                                 onClick = {
                                     onSendMedia?.invoke(File(gifPath), "image/gif", "GIF tùy chỉnh")
@@ -437,9 +455,9 @@ internal fun GboardExpressionDrawer(
                                 modifier = Modifier.height(78.dp)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    if (bmp != null) {
+                                    if (bmp != null && !bmp!!.isRecycled) {
                                         Image(
-                                            bitmap = bmp.asImageBitmap(),
+                                            bitmap = bmp!!.asImageBitmap(),
                                             contentDescription = "GIF tùy chỉnh",
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
@@ -506,7 +524,11 @@ internal fun GboardExpressionDrawer(
                     ) {
                         // User custom photo stickers
                         items(customStickers) { path ->
-                            val bmp = remember(path) { ClipboardImageStore.decodeThumbnail(path, 220) }
+                            val bmp by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = path) {
+                                value = withContext(Dispatchers.IO) {
+                                    ClipboardImageStore.decodeThumbnail(path, 220)
+                                }
+                            }
                             Surface(
                                 onClick = {
                                     onSendMedia?.invoke(File(path), "image/png", "Hình dán ảnh")
@@ -516,9 +538,9 @@ internal fun GboardExpressionDrawer(
                                 border = BorderStroke(1.dp, glass.specularBorderTop),
                                 modifier = Modifier.height(74.dp)
                             ) {
-                                if (bmp != null) {
+                                if (bmp != null && !bmp!!.isRecycled) {
                                     Image(
-                                        bitmap = bmp.asImageBitmap(),
+                                        bitmap = bmp!!.asImageBitmap(),
                                         contentDescription = "Hình dán tùy chỉnh",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -743,7 +765,7 @@ internal fun GboardExpressionDrawer(
                         text = "ABC",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.onPrimaryContainer
+                        color = glass.keyActionContent
                     )
                 }
             }

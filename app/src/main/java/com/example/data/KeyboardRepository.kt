@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -69,8 +70,20 @@ class KeyboardRepository(
     fun deleteClipboardItem(id: String): List<ClipboardItem> =
         localMirror.deleteClipboardItem(id)
 
+    fun pinClipboardItems(ids: Set<String>, pinned: Boolean = true): List<ClipboardItem> =
+        localMirror.pinClipboardItems(ids, pinned)
+
+    fun deleteClipboardItems(ids: Set<String>): List<ClipboardItem> =
+        localMirror.deleteClipboardItems(ids)
+
     fun clearUnpinnedClipboardItems(): List<ClipboardItem> =
         localMirror.clearUnpinnedClipboardItems()
+
+    fun registerLocalChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        localMirror.registerChangeListener(listener)
+
+    fun unregisterLocalChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        localMirror.unregisterChangeListener(listener)
 
     fun addClipboardImageItem(
         imagePath: String,

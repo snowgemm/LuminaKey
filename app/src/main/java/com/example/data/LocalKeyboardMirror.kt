@@ -1,22 +1,31 @@
 package com.example.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Lightweight local mirror of non-sensitive keyboard settings, shortcuts, image/text clipboard,
- * personal dictionary, multi-language state, and Gboard preferences so the Android
- * InputMethodService boots instantaneously and works completely offline.
+ * Lightweight local mirror of keyboard settings, shortcuts, image/text clipboard,
+ * personal dictionary + bigrams, multi-language state, OpenRouter local config,
+ * and Gboard/Laban preferences with real-time cross-component SharedPreferences sync.
  */
 class LocalKeyboardMirror(context: Context) {
 
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences(
+    private val prefs: SharedPreferences = appContext.getSharedPreferences(
         PREFS_NAME,
         Context.MODE_PRIVATE
     )
+
+    fun registerChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
 
     fun saveSettings(settings: KeyboardSettings) {
         prefs.edit()
@@ -130,7 +139,7 @@ class LocalKeyboardMirror(context: Context) {
         }
     }
 
-    // --- Local-Only Clipboard History (Text + Images; pinned kept, unpinned auto-expire after 1 hour) ---
+    // --- Local-Only Clipboard History (Text up to 2000 chars + Images; pinned kept, unpinned auto-expire after 1 hour) ---
 
     fun loadClipboardItems(nowMillis: Long = System.currentTimeMillis()): List<ClipboardItem> {
         val raw = prefs.getString(KEY_CLIPBOARD_JSON, null) ?: return emptyList()
@@ -176,7 +185,7 @@ class LocalKeyboardMirror(context: Context) {
 
     fun saveClipboardItems(items: List<ClipboardItem>) {
         val arr = JSONArray()
-        items.take(50).forEach { item ->
+        items.take(60).forEach { item ->
             arr.put(
                 JSONObject().apply {
                     put("id", item.id)
@@ -200,8 +209,10 @@ class LocalKeyboardMirror(context: Context) {
     ): List<ClipboardItem> {
         val clean = text.trim()
         if (clean.isEmpty()) return loadClipboardItems(nowMillis)
+        if (ClipboardSmartExtractor.isRawContentUriPollution(clean)) return loadClipboardItems(nowMillis)
+        val trimmedText = clean.take(MAX_CLIPBOARD_TEXT_LENGTH)
         val existing = loadClipboardItems(nowMillis)
-        val existingMatch = existing.firstOrNull { !it.isImage && it.text == clean }
+        val existingMatch = existing.firstOrNull { !it.isImage && it.text == trimmedText }
         val updated = if (existingMatch != null) {
             listOf(
                 existingMatch.copy(
@@ -212,8 +223,8 @@ class LocalKeyboardMirror(context: Context) {
         } else {
             listOf(
                 ClipboardItem(
-                    id = "clip_${nowMillis}_${clean.hashCode()}",
-                    text = clean.take(600),
+                    id = "clip_${nowMillis}_${trimmedText.hashCode()}",
+                    text = trimmedText,
                     createdAtMillis = nowMillis,
                     isPinned = pinned
                 )
@@ -222,7 +233,7 @@ class LocalKeyboardMirror(context: Context) {
         val sorted = updated.sortedWith(
             compareByDescending<ClipboardItem> { it.isPinned }
                 .thenByDescending { it.createdAtMillis }
-        ).take(50)
+        ).take(60)
         saveClipboardItems(sorted)
         return sorted
     }
@@ -259,7 +270,7 @@ class LocalKeyboardMirror(context: Context) {
         val sorted = updated.sortedWith(
             compareByDescending<ClipboardItem> { it.isPinned }
                 .thenByDescending { it.createdAtMillis }
-        ).take(50)
+        ).take(60)
         saveClipboardItems(sorted)
         return sorted
     }
@@ -275,10 +286,31 @@ class LocalKeyboardMirror(context: Context) {
         return updated
     }
 
+    fun pinClipboardItems(ids: Set<String>, pinned: Boolean): List<ClipboardItem> {
+        if (ids.isEmpty()) return loadClipboardItems()
+        val updated = loadClipboardItems().map { item ->
+            if (item.id in ids) item.copy(isPinned = pinned) else item
+        }.sortedWith(
+            compareByDescending<ClipboardItem> { it.isPinned }
+                .thenByDescending { it.createdAtMillis }
+        )
+        saveClipboardItems(updated)
+        return updated
+    }
+
     fun deleteClipboardItem(id: String): List<ClipboardItem> {
         val all = loadClipboardItems()
         all.firstOrNull { it.id == id }?.let { cleanupImageFile(it.imagePath) }
         val updated = all.filterNot { it.id == id }
+        saveClipboardItems(updated)
+        return updated
+    }
+
+    fun deleteClipboardItems(ids: Set<String>): List<ClipboardItem> {
+        if (ids.isEmpty()) return loadClipboardItems()
+        val all = loadClipboardItems()
+        all.filter { it.id in ids }.forEach { cleanupImageFile(it.imagePath) }
+        val updated = all.filterNot { it.id in ids }
         saveClipboardItems(updated)
         return updated
     }
@@ -302,7 +334,7 @@ class LocalKeyboardMirror(context: Context) {
         }
     }
 
-    // --- Personal Dictionary & Blocked Suggestions ---
+    // --- Personal Dictionary, Personal Bigrams & Blocked Suggestions ---
 
     fun loadLearnedWords(): Map<String, Int> {
         val raw = prefs.getString(KEY_LEARNED_WORDS, null) ?: return emptyMap()
@@ -325,7 +357,6 @@ class LocalKeyboardMirror(context: Context) {
         if (clean.length < 2 || clean.length > 36) return loadLearnedWords()
         val current = loadLearnedWords().toMutableMap()
         current[clean] = (current[clean] ?: 0) + 1
-        // Cap personal dictionary size for low-RAM devices
         val capped = if (current.size > 400) {
             current.entries.sortedByDescending { it.value }.take(350).associate { it.toPair() }
         } else {
@@ -346,6 +377,53 @@ class LocalKeyboardMirror(context: Context) {
         val obj = JSONObject()
         words.forEach { (k, v) -> obj.put(k, v) }
         prefs.edit().putString(KEY_LEARNED_WORDS, obj.toString()).apply()
+    }
+
+    fun loadPersonalBigrams(): Map<String, List<String>> {
+        val raw = prefs.getString(KEY_PERSONAL_BIGRAMS, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val arr = obj.optJSONArray(k) ?: continue
+                    val list = buildList {
+                        for (i in 0 until arr.length()) {
+                            val v = arr.optString(i).trim()
+                            if (v.isNotEmpty()) add(v)
+                        }
+                    }
+                    if (list.isNotEmpty()) put(k, list)
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun recordPersonalBigram(prevWord: String, nextWord: String): Map<String, List<String>> {
+        val prev = prevWord.trim().lowercase()
+        val next = nextWord.trim()
+        if (prev.length < 2 || next.length < 2 || prev.length > 24 || next.length > 28) {
+            return loadPersonalBigrams()
+        }
+        val map = loadPersonalBigrams().toMutableMap()
+        val existing = map[prev].orEmpty().filterNot { it.equals(next, ignoreCase = true) }
+        map[prev] = (listOf(next) + existing).take(4)
+        val capped = if (map.size > 180) {
+            map.entries.toList().takeLast(150).associate { it.toPair() }
+        } else {
+            map
+        }
+        val obj = JSONObject()
+        capped.forEach { (k, list) ->
+            val arr = JSONArray()
+            list.forEach { arr.put(it) }
+            obj.put(k, arr)
+        }
+        prefs.edit().putString(KEY_PERSONAL_BIGRAMS, obj.toString()).apply()
+        return capped
     }
 
     fun loadBlockedSuggestions(): Set<String> {
@@ -424,7 +502,7 @@ class LocalKeyboardMirror(context: Context) {
         prefs.edit().putString(key, arr.toString()).apply()
     }
 
-    // --- Local Gboard Feature Preferences ---
+    // --- Local Gboard & Laban Feature Preferences ---
 
     fun ensureLiteModeAutoDetected(isLowRamDevice: Boolean) {
         if (!prefs.contains(KEY_LITE_PERFORMANCE)) {
@@ -444,6 +522,17 @@ class LocalKeyboardMirror(context: Context) {
             DEFAULT_ENABLED_LANGUAGES
         } else {
             langsRaw.split(",").filter { it.isNotBlank() }.distinct().ifEmpty { DEFAULT_ENABLED_LANGUAGES }
+        }
+
+        // Auto-migrate legacy placeholder repo slug to official snowgemm/LuminaKey
+        val storedRepo = prefs.getString(KEY_UPDATE_REPO_SLUG, DEFAULT_UPDATE_REPO)?.trim().orEmpty()
+        val resolvedRepo = if (storedRepo.isBlank() || storedRepo.equals(LEGACY_UPDATE_REPO, ignoreCase = true)) {
+            if (storedRepo.equals(LEGACY_UPDATE_REPO, ignoreCase = true)) {
+                prefs.edit().putString(KEY_UPDATE_REPO_SLUG, DEFAULT_UPDATE_REPO).apply()
+            }
+            DEFAULT_UPDATE_REPO
+        } else {
+            storedRepo
         }
 
         return GboardFeaturePrefs(
@@ -484,8 +573,36 @@ class LocalKeyboardMirror(context: Context) {
                 ?: enabledLanguages.first(),
             katakanaMode = prefs.getBoolean(KEY_KATAKANA_MODE, false),
             autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true),
-            updateRepoSlug = prefs.getString(KEY_UPDATE_REPO_SLUG, DEFAULT_UPDATE_REPO)
-                ?: DEFAULT_UPDATE_REPO
+            updateRepoSlug = resolvedRepo,
+            includePreReleases = prefs.getBoolean(KEY_INCLUDE_PRERELEASES, true),
+            customThemeDarkSurface = prefs.getBoolean(KEY_CUSTOM_DARK_SURFACE, false),
+            keyFontScale = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.60f),
+            bottomLiftDp = prefs.getInt(KEY_BOTTOM_LIFT_DP, 0).coerceIn(0, 56),
+            flickKeysEnabled = prefs.getBoolean(KEY_FLICK_KEYS, true),
+            hideCommaPeriod = prefs.getBoolean(KEY_HIDE_COMMA_PERIOD, false),
+            vibrationStrength = prefs.getFloat(KEY_VIBRATION_STRENGTH, 0.65f).coerceIn(0f, 1f),
+            keypressVolume = prefs.getFloat(KEY_KEYPRESS_VOLUME, 0.55f).coerceIn(0f, 1f),
+            keySoundProfile = prefs.getString(KEY_SOUND_PROFILE, KeySoundProfile.SYSTEM.name)
+                ?: KeySoundProfile.SYSTEM.name,
+            showGlobeKey = prefs.getBoolean(KEY_SHOW_GLOBE_KEY, false),
+            showEmojisInSymbols = prefs.getBoolean(KEY_SHOW_EMOJIS_IN_SYMBOLS, true),
+            dynamicPasswordNumberRow = prefs.getBoolean(KEY_DYNAMIC_PWD_NUMBER_ROW, true),
+            latinLayout = prefs.getString(KEY_LATIN_LAYOUT, LatinKeyboardLayout.QWERTY.name)
+                ?: LatinKeyboardLayout.QWERTY.name,
+            keyShapeStyle = prefs.getString(KEY_SHAPE_STYLE, KeyShapeStyle.ROUNDED.name)
+                ?: KeyShapeStyle.ROUNDED.name,
+            keyFontStyle = prefs.getString(KEY_FONT_STYLE, KeyFontStyle.SANS.name)
+                ?: KeyFontStyle.SANS.name,
+            globalEmojiSkinTone = prefs.getString(KEY_GLOBAL_SKIN_TONE, "") ?: "",
+            telexAdvancedEnabled = prefs.getBoolean(KEY_TELEX_ADVANCED, false),
+            consonantShorthandEnabled = prefs.getBoolean(KEY_CONSONANT_SHORTHAND, false),
+            labanAccentBarEnabled = prefs.getBoolean(KEY_LABAN_ACCENT_BAR, false),
+            vietnameseSlangExpandEnabled = prefs.getBoolean(KEY_VI_SLANG_EXPAND, true),
+            aiProviderMode = prefs.getString(KEY_AI_PROVIDER_MODE, AiProviderMode.AUTO_HYBRID.name)
+                ?: AiProviderMode.AUTO_HYBRID.name,
+            openRouterApiKey = prefs.getString(KEY_OPENROUTER_API_KEY, "") ?: "",
+            openRouterModel = prefs.getString(KEY_OPENROUTER_MODEL, DEFAULT_OPENROUTER_MODEL)
+                ?.ifBlank { DEFAULT_OPENROUTER_MODEL } ?: DEFAULT_OPENROUTER_MODEL
         )
     }
 
@@ -527,6 +644,29 @@ class LocalKeyboardMirror(context: Context) {
             .putBoolean(KEY_KATAKANA_MODE, featurePrefs.katakanaMode)
             .putBoolean(KEY_AUTO_CHECK_UPDATES, featurePrefs.autoCheckUpdates)
             .putString(KEY_UPDATE_REPO_SLUG, featurePrefs.updateRepoSlug)
+            .putBoolean(KEY_INCLUDE_PRERELEASES, featurePrefs.includePreReleases)
+            .putBoolean(KEY_CUSTOM_DARK_SURFACE, featurePrefs.customThemeDarkSurface)
+            .putFloat(KEY_FONT_SCALE, featurePrefs.keyFontScale)
+            .putInt(KEY_BOTTOM_LIFT_DP, featurePrefs.bottomLiftDp)
+            .putBoolean(KEY_FLICK_KEYS, featurePrefs.flickKeysEnabled)
+            .putBoolean(KEY_HIDE_COMMA_PERIOD, featurePrefs.hideCommaPeriod)
+            .putFloat(KEY_VIBRATION_STRENGTH, featurePrefs.vibrationStrength)
+            .putFloat(KEY_KEYPRESS_VOLUME, featurePrefs.keypressVolume)
+            .putString(KEY_SOUND_PROFILE, featurePrefs.keySoundProfile)
+            .putBoolean(KEY_SHOW_GLOBE_KEY, featurePrefs.showGlobeKey)
+            .putBoolean(KEY_SHOW_EMOJIS_IN_SYMBOLS, featurePrefs.showEmojisInSymbols)
+            .putBoolean(KEY_DYNAMIC_PWD_NUMBER_ROW, featurePrefs.dynamicPasswordNumberRow)
+            .putString(KEY_LATIN_LAYOUT, featurePrefs.latinLayout)
+            .putString(KEY_SHAPE_STYLE, featurePrefs.keyShapeStyle)
+            .putString(KEY_FONT_STYLE, featurePrefs.keyFontStyle)
+            .putString(KEY_GLOBAL_SKIN_TONE, featurePrefs.globalEmojiSkinTone)
+            .putBoolean(KEY_TELEX_ADVANCED, featurePrefs.telexAdvancedEnabled)
+            .putBoolean(KEY_CONSONANT_SHORTHAND, featurePrefs.consonantShorthandEnabled)
+            .putBoolean(KEY_LABAN_ACCENT_BAR, featurePrefs.labanAccentBarEnabled)
+            .putBoolean(KEY_VI_SLANG_EXPAND, featurePrefs.vietnameseSlangExpandEnabled)
+            .putString(KEY_AI_PROVIDER_MODE, featurePrefs.aiProviderMode)
+            .putString(KEY_OPENROUTER_API_KEY, featurePrefs.openRouterApiKey.trim())
+            .putString(KEY_OPENROUTER_MODEL, featurePrefs.openRouterModel.trim().ifBlank { DEFAULT_OPENROUTER_MODEL })
             .apply()
     }
 
@@ -537,13 +677,15 @@ class LocalKeyboardMirror(context: Context) {
             .remove(KEY_SHORTCUTS_JSON)
             .remove(KEY_CLIPBOARD_JSON)
             .remove(KEY_LEARNED_WORDS)
+            .remove(KEY_PERSONAL_BIGRAMS)
             .remove(KEY_BLOCKED_SUGGESTIONS)
             .apply()
     }
 
     companion object {
         private const val PREFS_NAME = "luminakey_local_mirror"
-        private const val CLIPBOARD_TTL_MS = 60L * 60L * 1000L // 1 hour auto-clear for unpinned items
+        private const val CLIPBOARD_TTL_MS = 60L * 60L * 1000L
+        const val MAX_CLIPBOARD_TEXT_LENGTH = 2000
 
         private const val KEY_INPUT_METHOD = "input_method"
         private const val KEY_LANGUAGE_MODE = "language_mode"
@@ -564,6 +706,7 @@ class LocalKeyboardMirror(context: Context) {
         private const val KEY_RECENT_EMOJIS = "recent_emojis"
         private const val KEY_CLIPBOARD_JSON = "clipboard_json"
         private const val KEY_LEARNED_WORDS = "learned_words_json"
+        private const val KEY_PERSONAL_BIGRAMS = "personal_bigrams_json"
         private const val KEY_BLOCKED_SUGGESTIONS = "blocked_suggestions_json"
         private const val KEY_CUSTOM_STICKERS = "custom_stickers_json"
         private const val KEY_CUSTOM_GIFS = "custom_gifs_json"
@@ -604,6 +747,29 @@ class LocalKeyboardMirror(context: Context) {
         private const val KEY_KATAKANA_MODE = "gboard_katakana_mode"
         private const val KEY_AUTO_CHECK_UPDATES = "gboard_auto_check_updates"
         private const val KEY_UPDATE_REPO_SLUG = "gboard_update_repo_slug"
+        private const val KEY_INCLUDE_PRERELEASES = "gboard_include_prereleases"
+        private const val KEY_CUSTOM_DARK_SURFACE = "gboard_custom_dark_surface"
+        private const val KEY_FONT_SCALE = "gboard_font_scale"
+        private const val KEY_BOTTOM_LIFT_DP = "gboard_bottom_lift_dp"
+        private const val KEY_FLICK_KEYS = "gboard_flick_keys"
+        private const val KEY_HIDE_COMMA_PERIOD = "gboard_hide_comma_period"
+        private const val KEY_VIBRATION_STRENGTH = "gboard_vibration_strength"
+        private const val KEY_KEYPRESS_VOLUME = "gboard_keypress_volume"
+        private const val KEY_SOUND_PROFILE = "gboard_sound_profile"
+        private const val KEY_SHOW_GLOBE_KEY = "gboard_show_globe_key"
+        private const val KEY_SHOW_EMOJIS_IN_SYMBOLS = "gboard_show_emojis_in_symbols"
+        private const val KEY_DYNAMIC_PWD_NUMBER_ROW = "gboard_dynamic_pwd_number_row"
+        private const val KEY_LATIN_LAYOUT = "gboard_latin_layout"
+        private const val KEY_SHAPE_STYLE = "gboard_shape_style"
+        private const val KEY_FONT_STYLE = "gboard_font_style"
+        private const val KEY_GLOBAL_SKIN_TONE = "gboard_global_skin_tone"
+        private const val KEY_TELEX_ADVANCED = "laban_telex_advanced"
+        private const val KEY_CONSONANT_SHORTHAND = "laban_consonant_shorthand"
+        private const val KEY_LABAN_ACCENT_BAR = "laban_accent_bar"
+        private const val KEY_VI_SLANG_EXPAND = "laban_vi_slang_expand"
+        private const val KEY_AI_PROVIDER_MODE = "ai_provider_mode"
+        private const val KEY_OPENROUTER_API_KEY = "openrouter_local_api_key"
+        private const val KEY_OPENROUTER_MODEL = "openrouter_model"
 
         val DEFAULT_PINNED_TOOLS = listOf(
             GboardToolId.CLIPBOARD.name,
@@ -613,7 +779,9 @@ class LocalKeyboardMirror(context: Context) {
         )
 
         val DEFAULT_ENABLED_LANGUAGES = listOf("vi", "en")
-        const val DEFAULT_UPDATE_REPO = "LuminaKey/LuminaKey"
+        const val LEGACY_UPDATE_REPO = "LuminaKey/LuminaKey"
+        const val DEFAULT_UPDATE_REPO = "snowgemm/LuminaKey"
+        const val DEFAULT_OPENROUTER_MODEL = "openrouter/free"
 
         val DEFAULT_RECENT_EMOJIS = listOf(
             "😊", "❤️", "👍", "😂", "🙏", "✨", "🎉", "🔥", "😍", "🥰", "👏", "💯",
@@ -644,7 +812,42 @@ enum class KeyboardVisualStyle(val label: String, val subtitle: String) {
     GBOARD_MATERIAL("Gboard Material You", "Gọn gàng, chuẩn Gboard gốc, mượt tối đa"),
     LIQUID_GLASS("Liquid Glass", "Kính mờ pha lê, nổi khối ánh sáng"),
     OLED_DARK("OLED Đen Tuyệt Đối", "Tiết kiệm pin màn hình AMOLED"),
+    HIGH_CONTRAST("Tương phản cao", "Chữ sắc nét cực rõ chuẩn trợ năng WCAG"),
     CUSTOM_WALLPAPER("Ảnh nền tùy chọn", "Dùng ảnh từ thư viện làm nền bàn phím")
+}
+
+enum class LatinKeyboardLayout(val label: String, val subtitle: String) {
+    QWERTY("QWERTY", "Chuẩn quốc tế phổ biến nhất"),
+    PC("PC (Hàng số trên)", "Kiểu bàn phím máy tính đầy đủ"),
+    DVORAK("Dvorak", "Tối ưu giảm mỏi ngón tay khi gõ dài"),
+    COLEMAK("Colemak", "Hiện đại, giữ phím tắt Z/X/C/V"),
+    MORSE("Mã Morse", "Trợ năng 2 nút Chấm (•) và Gạch (—)")
+}
+
+enum class KeyShapeStyle(val label: String) {
+    ROUNDED("Bo tròn"),
+    PILL("Viên thuốc M3"),
+    FLAT("Phẳng tối giản")
+}
+
+enum class KeyFontStyle(val label: String) {
+    SANS("Hiện đại"),
+    ROUNDED("Tròn mềm"),
+    MONO("Kỹ thuật"),
+    SERIF("Thanh lịch")
+}
+
+enum class KeySoundProfile(val label: String) {
+    SYSTEM("Hệ thống"),
+    MECHANICAL("Cơ học"),
+    WOOD("Gõ mộc"),
+    BUBBLE("Bong bóng")
+}
+
+enum class AiProviderMode(val label: String, val subtitle: String) {
+    AUTO_HYBRID("Tự động (Gemini → OpenRouter Free)", "Dùng Firebase AI trước, tự chuyển OpenRouter Free nếu gặp lỗi"),
+    OPENROUTER_FIRST("Ưu tiên OpenRouter Free", "Gọi thẳng openrouter/free (phù hợp APK tải từ GitHub)"),
+    FIREBASE_ONLY("Chỉ Firebase AI Logic", "Chỉ dùng Gemini qua Firebase App Check")
 }
 
 enum class KeyboardFieldType {
@@ -710,5 +913,28 @@ data class GboardFeaturePrefs(
     val activeLanguageCode: String = "vi",
     val katakanaMode: Boolean = false,
     val autoCheckUpdates: Boolean = true,
-    val updateRepoSlug: String = LocalKeyboardMirror.DEFAULT_UPDATE_REPO
+    val updateRepoSlug: String = LocalKeyboardMirror.DEFAULT_UPDATE_REPO,
+    val includePreReleases: Boolean = true,
+    val customThemeDarkSurface: Boolean = false,
+    val keyFontScale: Float = 1.0f,
+    val bottomLiftDp: Int = 0,
+    val flickKeysEnabled: Boolean = true,
+    val hideCommaPeriod: Boolean = false,
+    val vibrationStrength: Float = 0.65f,
+    val keypressVolume: Float = 0.55f,
+    val keySoundProfile: String = KeySoundProfile.SYSTEM.name,
+    val showGlobeKey: Boolean = false,
+    val showEmojisInSymbols: Boolean = true,
+    val dynamicPasswordNumberRow: Boolean = true,
+    val latinLayout: String = LatinKeyboardLayout.QWERTY.name,
+    val keyShapeStyle: String = KeyShapeStyle.ROUNDED.name,
+    val keyFontStyle: String = KeyFontStyle.SANS.name,
+    val globalEmojiSkinTone: String = "",
+    val telexAdvancedEnabled: Boolean = false,
+    val consonantShorthandEnabled: Boolean = false,
+    val labanAccentBarEnabled: Boolean = false,
+    val vietnameseSlangExpandEnabled: Boolean = true,
+    val aiProviderMode: String = AiProviderMode.AUTO_HYBRID.name,
+    val openRouterApiKey: String = "",
+    val openRouterModel: String = LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL
 )

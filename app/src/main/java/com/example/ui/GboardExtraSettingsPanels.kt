@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -8,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,15 +28,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -44,6 +51,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,7 +62,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,24 +78,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
+import com.example.data.ApkDownloadState
 import com.example.data.ClipboardImageStore
 import com.example.data.KeyboardVisualStyle
 import com.example.data.UpdateCheckResult
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.LuminaViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
  * Play-Policy-compliant In-App Update Center ("Cập nhật ngay trong app"):
- * Checks GitHub Releases API against BuildConfig.VERSION_NAME, shows changelog & date,
- * and opens official release download page safely via ACTION_VIEW (zero install permissions).
+ * Checks GitHub Releases API (`snowgemm/LuminaKey`) against BuildConfig.VERSION_NAME,
+ * supports Pre-release/Beta toggles, downloads APK directly to Downloads via Android DownloadManager
+ * with live progress & cancel, and offers safe ACTION_VIEW fallback to GitHub Releases.
  */
 @Composable
 internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
     val context = LocalContext.current
     val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val updateState by viewModel.updateCheckResult.collectAsStateWithLifecycle()
+    val downloadState by viewModel.apkDownloadState.collectAsStateWithLifecycle()
     var repoDraft by remember(featurePrefs.updateRepoSlug) { mutableStateOf(featurePrefs.updateRepoSlug) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -116,10 +131,11 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                             Text(
                                 text = "LuminaKey v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Mã bản dựng: ${BuildConfig.VERSION_CODE} • Kiểm tra cập nhật trực tiếp",
+                                text = "Mã bản dựng: ${BuildConfig.VERSION_CODE} • Kho: ${featurePrefs.updateRepoSlug}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -129,7 +145,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                     when (val res = updateState) {
                         UpdateCheckResult.Idle -> {
                             Text(
-                                text = "Nhấn nút bên dưới để kiểm tra phiên bản mới nhất của LuminaKey.",
+                                text = "Nhấn nút bên dưới để kiểm tra phiên bản mới nhất của LuminaKey trên GitHub Releases.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -140,13 +156,18 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Text("Đang kiểm tra bản phát hành mới...", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "Đang kiểm tra bản phát hành mới...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
                         is UpdateCheckResult.UpToDate -> {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = ShieldEmerald.copy(alpha = 0.14f),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -161,7 +182,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                     )
                                     Column {
                                         Text(
-                                            text = "Bạn đang dùng bản mới nhất (${res.currentVersion})",
+                                            text = "Bạn đang dùng bản mới nhất (v${res.currentVersion})",
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -176,31 +197,183 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                         }
                         is UpdateCheckResult.UpdateAvailable -> {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text(
-                                        text = "Có bản cập nhật mới: v${res.latestVersion}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Có bản cập nhật mới: v${res.latestVersion}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (res.isPreRelease) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                            ) {
+                                                Text(
+                                                    text = "Beta",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
                                     Text(
                                         text = "${res.releaseTitle}${if (res.publishedDate.isNotBlank()) " • ${res.publishedDate}" else ""}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
+
+                                    if (res.apkFileName != null) {
+                                        val sizeLabel = if (res.apkSizeBytes > 0L) {
+                                            val mb = res.apkSizeBytes / (1024.0 * 1024.0)
+                                            " (%.1f MB)".format(mb)
+                                        } else ""
+                                        Text(
+                                            text = "Tệp APK: ${res.apkFileName}$sizeLabel",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+
                                     Text(
-                                        text = res.releaseNotes.take(400),
+                                        text = res.releaseNotes.take(450),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Button(
+
+                                    // Live APK DownloadManager State UI
+                                    when (val dl = downloadState) {
+                                        is ApkDownloadState.Downloading -> {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = "Đang tải ${dl.fileName}...",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    val mbDone = dl.downloadedBytes / (1024.0 * 1024.0)
+                                                    val mbLabel = if (dl.totalBytes > 0L) {
+                                                        val mbTotal = dl.totalBytes / (1024.0 * 1024.0)
+                                                        "${dl.progressPercent}% (%.1f/%.1f MB)".format(mbDone, mbTotal)
+                                                    } else {
+                                                        "%.1f MB".format(mbDone)
+                                                    }
+                                                    Text(
+                                                        text = mbLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                                if (dl.totalBytes > 0L) {
+                                                    LinearProgressIndicator(
+                                                        progress = { (dl.progressPercent / 100f).coerceIn(0f, 1f) },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(6.dp)
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                    )
+                                                } else {
+                                                    LinearProgressIndicator(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(6.dp)
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { viewModel.cancelApkDownload(context) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("cancel_apk_download_button")
+                                                ) {
+                                                    Text("Hủy tải xuống")
+                                                }
+                                            }
+                                        }
+                                        is ApkDownloadState.Completed -> {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = ShieldEmerald.copy(alpha = 0.16f),
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Đã tải xong ${dl.fileName} vào thư mục Tải xuống (Downloads).",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Button(
+                                                        onClick = { viewModel.openDownloadsFolder(context) },
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .testTag("open_downloads_folder_button")
+                                                    ) {
+                                                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text("Mở thư mục Tải xuống để cài đặt")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        is ApkDownloadState.Failed -> {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.errorContainer,
+                                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = dl.message,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    modifier = Modifier.padding(10.dp)
+                                                )
+                                            }
+                                        }
+                                        ApkDownloadState.Idle -> {}
+                                    }
+
+                                    if (res.apkDownloadUrl != null && downloadState !is ApkDownloadState.Downloading) {
+                                        Button(
+                                            onClick = { viewModel.startApkDownload(context) },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("download_apk_direct_button")
+                                        ) {
+                                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Tải APK v${res.latestVersion} trực tiếp")
+                                        }
+                                    }
+
+                                    OutlinedButton(
                                         onClick = {
                                             runCatching {
                                                 context.startActivity(
@@ -217,7 +390,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                     ) {
                                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Mở trang tải bản v${res.latestVersion}")
+                                        Text("Mở trang GitHub Release")
                                     }
                                 }
                             }
@@ -225,7 +398,8 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                         is UpdateCheckResult.Error -> {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f),
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
@@ -264,9 +438,13 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Tự động kiểm tra khi mở ứng dụng", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "Thông báo nhẹ khi có bản phát hành mới",
+                                text = "Tự động kiểm tra khi mở ứng dụng",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Hiển thị thẻ thông báo khi có bản phát hành mới",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -276,6 +454,32 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                             onCheckedChange = { checked ->
                                 viewModel.updateGboardFeaturePrefs { it.copy(autoCheckUpdates = checked) }
                             }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Bao gồm bản thử nghiệm (Pre-release / Beta)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Nhận sớm các bản cập nhật thử nghiệm từ GitHub Releases",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = featurePrefs.includePreReleases,
+                            onCheckedChange = { checked ->
+                                viewModel.updateGboardFeaturePrefs { it.copy(includePreReleases = checked) }
+                            },
+                            modifier = Modifier.testTag("include_prereleases_switch")
                         )
                     }
 
@@ -320,7 +524,11 @@ internal fun KeyboardAppearanceCustomizerCard(viewModel: LuminaViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Rounded.Wallpaper, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Phong cách & Ảnh nền bàn phím", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Phong cách & Ảnh nền bàn phím",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
             @OptIn(ExperimentalLayoutApi::class)
@@ -340,7 +548,8 @@ internal fun KeyboardAppearanceCustomizerCard(viewModel: LuminaViewModel) {
                                 viewModel.updateGboardFeaturePrefs { it.copy(visualStyle = style.name) }
                             }
                         },
-                        label = { Text(style.label) }
+                        label = { Text(style.label) },
+                        modifier = Modifier.testTag("visual_style_${style.name.lowercase()}")
                     )
                 }
             }
@@ -375,12 +584,15 @@ internal fun KeyboardAppearanceCustomizerCard(viewModel: LuminaViewModel) {
             }
 
             if (featurePrefs.wallpaperImagePath.isNotBlank()) {
-                val preview = remember(featurePrefs.wallpaperImagePath) {
-                    ClipboardImageStore.decodeThumbnail(featurePrefs.wallpaperImagePath, 420)
+                val preview by produceState<Bitmap?>(initialValue = null, key1 = featurePrefs.wallpaperImagePath) {
+                    value = withContext(Dispatchers.IO) {
+                        ClipboardImageStore.decodeThumbnail(featurePrefs.wallpaperImagePath, 420)
+                    }
                 }
-                if (preview != null) {
+                val safePreview = preview
+                if (safePreview != null && !safePreview.isRecycled) {
                     Image(
-                        bitmap = preview.asImageBitmap(),
+                        bitmap = safePreview.asImageBitmap(),
                         contentDescription = "Xem trước ảnh nền bàn phím",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -394,7 +606,11 @@ internal fun KeyboardAppearanceCustomizerCard(viewModel: LuminaViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Độ tối lớp phủ ảnh nền", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = "Độ tối lớp phủ ảnh nền",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                         Text(
                             "${(featurePrefs.wallpaperDimAlpha * 100).roundToInt()}%",
                             style = MaterialTheme.typography.labelSmall,
@@ -417,9 +633,13 @@ internal fun KeyboardAppearanceCustomizerCard(viewModel: LuminaViewModel) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Hiển thị viền phím (Key Borders)", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Tắt để có giao diện phím phẳng tối giản như Gboard",
+                        text = "Hiển thị viền phím (Key Borders)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Tắt để có giao diện phím phẳng tối giản như Gboard",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -446,6 +666,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
     val customGifs by viewModel.customGifs.collectAsStateWithLifecycle()
     val ocrResult by viewModel.ocrResultText.collectAsStateWithLifecycle()
     val isScanningOcr by viewModel.isScanningOcr.collectAsStateWithLifecycle()
+    var newPinText by rememberSaveable { mutableStateOf("") }
 
     val pinImagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -472,7 +693,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Pinned Images & QR Codes for Clipboard
+            // 1. Pinned Images & Text Clipboard Manager
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -480,27 +701,75 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Bảng nhớ tạm Hình ảnh & Văn bản", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Bảng nhớ tạm Hình ảnh & Văn bản (${clipboardItems.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                     Text(
-                        text = "Ghim sẵn mã QR ngân hàng, ảnh hóa đơn, meme để gửi 1 chạm ngay từ ngăn Bảng nhớ trên bàn phím.",
+                        text = "Ghim sẵn mã QR ngân hàng, số tài khoản, địa chỉ hoặc đoạn mẫu để dán 1 chạm ngay từ ngăn Bảng nhớ trên bàn phím.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Button(
-                        onClick = {
-                            pinImagePicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pin_clipboard_image_button")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Ghim ảnh / Mã QR vào Bảng nhớ")
+                        OutlinedTextField(
+                            value = newPinText,
+                            onValueChange = { newPinText = it },
+                            placeholder = { Text("Nhập văn bản cần ghim...") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("clipboard_manual_pin_input")
+                        )
+                        Button(
+                            onClick = {
+                                if (newPinText.isNotBlank()) {
+                                    viewModel.addManualClipboardItem(newPinText.trim(), pinned = true)
+                                    newPinText = ""
+                                }
+                            },
+                            enabled = newPinText.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("clipboard_manual_pin_button")
+                        ) {
+                            Text("Ghim")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                pinImagePicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("pin_clipboard_image_button")
+                        ) {
+                            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ghim ảnh / QR")
+                        }
+                        if (clipboardItems.any { !it.isPinned }) {
+                            OutlinedButton(
+                                onClick = { viewModel.clearUnpinnedClipboardItems() },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.testTag("clear_unpinned_clipboard_button")
+                            ) {
+                                Text("Xóa chưa ghim")
+                            }
+                        }
                     }
 
                     val imageClips = remember(clipboardItems) { clipboardItems.filter { it.isImage } }
@@ -510,8 +779,10 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             imageClips.take(3).forEach { clip ->
-                                val bmp = remember(clip.imagePath) {
-                                    clip.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 200) }
+                                val bmp by produceState<Bitmap?>(initialValue = null, key1 = clip.imagePath) {
+                                    value = withContext(Dispatchers.IO) {
+                                        clip.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 200) }
+                                    }
                                 }
                                 Box(
                                     modifier = Modifier
@@ -520,9 +791,10 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                 ) {
-                                    if (bmp != null) {
+                                    val safeBmp = bmp
+                                    if (safeBmp != null && !safeBmp.isRecycled) {
                                         Image(
-                                            bitmap = bmp.asImageBitmap(),
+                                            bitmap = safeBmp.asImageBitmap(),
                                             contentDescription = clip.text,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
@@ -542,6 +814,61 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                             }
                         }
                     }
+
+                    val textClips = remember(clipboardItems) { clipboardItems.filter { !it.isImage } }
+                    if (textClips.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            textClips.take(8).forEach { clip ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (clip.isPinned) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    },
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = clip.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(onClick = { viewModel.togglePinClipboardItem(clip.id) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PushPin,
+                                                contentDescription = if (clip.isPinned) "Bỏ ghim" else "Ghim",
+                                                tint = if (clip.isPinned) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(onClick = { viewModel.deleteClipboardItem(clip.id) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Xóa mục",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -553,10 +880,14 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Quét chữ từ ảnh (Scan Text OCR)", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Quét chữ từ ảnh (Scan Text OCR)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                     Text(
-                        text = "Chọn ảnh chụp tài liệu, CCCD, tin nhắn hoặc ảnh chụp màn hình để trích xuất chữ tiếng Việt có dấu và tự sao chép vào Bảng nhớ tạm.",
+                        text = "Chọn ảnh chụp tài liệu, hóa đơn, tin nhắn hoặc ảnh chụp màn hình để trích xuất chữ tiếng Việt có dấu và tự sao chép vào Bảng nhớ tạm.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -586,11 +917,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = ocrResult,
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
@@ -606,7 +939,11 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.GifBox, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Hình dán & GIF tùy chỉnh (${customStickers.size + customGifs.size})", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Hình dán & GIF tùy chỉnh (${customStickers.size + customGifs.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                     Text(
                         text = "Ngoài bộ Sticker Việt Nam & GIF động có sẵn, bạn có thể nhập thêm ảnh cá nhân hoặc tệp GIF yêu thích vào ngăn biểu cảm.",
@@ -650,6 +987,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
 
 /**
  * Displays locally learned personal dictionary words with 1-tap forget chips.
+ * Collapsible so ShortcutsTab below always has generous viewport space.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -661,6 +999,8 @@ internal fun PersonalLearnedWordsCard(viewModel: LuminaViewModel) {
 
     if (sorted.isEmpty()) return
 
+    var expanded by rememberSaveable { mutableStateOf(sorted.size <= 6) }
+
     LiquidGlassCard(
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
@@ -668,40 +1008,60 @@ internal fun PersonalLearnedWordsCard(viewModel: LuminaViewModel) {
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Từ vựng cá nhân đã học (${learnedWords.size})",
-                style = MaterialTheme.typography.titleSmall
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                sorted.forEach { (word, count) ->
-                    Surface(
-                        onClick = { viewModel.removeLearnedWord(word) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Text(
+                    text = "Từ vựng cá nhân đã học (${learnedWords.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Thu gọn" else "Mở rộng",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (expanded) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    sorted.forEach { (word, count) ->
+                        Surface(
+                            onClick = { viewModel.removeLearnedWord(word) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            Text(
-                                text = "$word ($count)",
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Quên từ $word",
-                                modifier = Modifier.size(13.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "$word ($count)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Quên từ $word",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
                         }
                     }
                 }

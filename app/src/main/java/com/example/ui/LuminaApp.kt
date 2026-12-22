@@ -55,6 +55,7 @@ fun LuminaAppShell(
     LiquidGlassBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->

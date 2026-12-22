@@ -2,6 +2,7 @@ package com.example.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -16,52 +17,257 @@ sealed interface UpdateCheckResult {
         val releaseTitle: String,
         val releaseNotes: String,
         val publishedDate: String,
-        val releasePageUrl: String
+        val releasePageUrl: String,
+        val isPreRelease: Boolean = false,
+        val apkDownloadUrl: String? = null,
+        val apkFileName: String? = null,
+        val apkSizeBytes: Long = 0L
     ) : UpdateCheckResult
     data class Error(val message: String) : UpdateCheckResult
 }
 
 /**
- * Play-Policy-compliant In-App Update checker.
- * Queries GitHub Releases HTTPS API, compares semantic versions against BuildConfig.VERSION_NAME,
- * displays changelog, and opens the official release page via ACTION_VIEW (zero install permissions).
+ * Play-Policy-compliant In-App Update checker for GitHub Releases (`snowgemm/LuminaKey`).
+ * Supports `/releases?per_page=10` (including optional pre-releases), `/tags` fallback,
+ * SemVer comparison with pre-release qualifiers, and `.apk` asset extraction for DownloadManager.
  */
 object UpdateChecker {
 
+    private data class ParsedSemVer(
+        val major: Int,
+        val minor: Int,
+        val patch: Int,
+        val preRelease: String
+    )
+
     fun isNewerVersion(remoteTag: String, currentVersion: String): Boolean {
-        val remoteParts = parseSemVer(remoteTag)
-        val currentParts = parseSemVer(currentVersion)
-        val maxLen = maxOf(remoteParts.size, currentParts.size)
-        for (i in 0 until maxLen) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val c = currentParts.getOrElse(i) { 0 }
-            if (r > c) return true
-            if (r < c) return false
-        }
-        return false
+        val remote = parseSemVer(remoteTag)
+        val current = parseSemVer(currentVersion)
+
+        if (remote.major != current.major) return remote.major > current.major
+        if (remote.minor != current.minor) return remote.minor > current.minor
+        if (remote.patch != current.patch) return remote.patch > current.patch
+
+        // Same numeric X.Y.Z: stable (empty preRelease) > pre-release (e.g. 1.1.0 > 1.1.0-beta.1)
+        if (remote.preRelease.isEmpty() && current.preRelease.isNotEmpty()) return true
+        if (remote.preRelease.isNotEmpty() && current.preRelease.isEmpty()) return false
+        if (remote.preRelease == current.preRelease) return false
+
+        return comparePreRelease(remote.preRelease, current.preRelease) > 0
     }
 
-    private fun parseSemVer(raw: String): List<Int> {
-        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
-            .substringBefore("-")
-            .substringBefore("+")
-        return cleaned.split(".")
-            .map { part -> part.filter { it.isDigit() }.toIntOrNull() ?: 0 }
+    private fun parseSemVer(raw: String): ParsedSemVer {
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V").substringBefore("+")
+        val corePart = cleaned.substringBefore("-")
+        val prePart = if ('-' in cleaned) cleaned.substringAfter("-").lowercase() else ""
+        val parts = corePart.split(".").map { segment ->
+            segment.filter { it.isDigit() }.toIntOrNull() ?: 0
+        }
+        return ParsedSemVer(
+            major = parts.getOrElse(0) { 0 },
+            minor = parts.getOrElse(1) { 0 },
+            patch = parts.getOrElse(2) { 0 },
+            preRelease = prePart
+        )
+    }
+
+    private fun comparePreRelease(a: String, b: String): Int {
+        val aTokens = a.split('.', '-', '_')
+        val bTokens = b.split('.', '-', '_')
+        val maxLen = maxOf(aTokens.size, bTokens.size)
+        for (i in 0 until maxLen) {
+            val ta = aTokens.getOrElse(i) { "" }
+            val tb = bTokens.getOrElse(i) { "" }
+            if (ta == tb) continue
+            val na = ta.toIntOrNull()
+            val nb = tb.toIntOrNull()
+            return if (na != null && nb != null) {
+                na.compareTo(nb)
+            } else {
+                ta.compareTo(tb)
+            }
+        }
+        return 0
+    }
+
+    internal fun parseReleasesJson(
+        body: String,
+        repoSlug: String,
+        currentVersion: String,
+        includePreReleases: Boolean
+    ): UpdateCheckResult? {
+        val array = JSONArray(body)
+        if (array.length() == 0) return null
+
+        var bestCandidate: JSONObject? = null
+        var bestTag = ""
+
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            if (item.optBoolean("draft", false)) continue
+            val isPre = item.optBoolean("prerelease", false)
+            if (isPre && !includePreReleases) continue
+
+            val tagName = item.optString("tag_name", "").trim()
+            if (tagName.isEmpty()) continue
+
+            if (bestCandidate == null || isNewerVersion(tagName, bestTag)) {
+                bestCandidate = item
+                bestTag = tagName
+            }
+        }
+
+        val chosen = bestCandidate ?: return null
+        val tagName = chosen.optString("tag_name", "").trim()
+        val isPre = chosen.optBoolean("prerelease", false)
+        val title = chosen.optString("name", tagName).ifBlank { "Bản phát hành $tagName" }
+        val notes = chosen.optString("body", "").trim()
+            .ifBlank { "Cải thiện hiệu năng bàn phím, sửa lỗi bộ gõ và nâng cấp AI/Clipboard." }
+        val publishedAt = chosen.optString("published_at", "").take(10)
+        val htmlUrl = chosen.optString("html_url", "https://github.com/$repoSlug/releases")
+            .ifBlank { "https://github.com/$repoSlug/releases" }
+
+        var apkUrl: String? = null
+        var apkName: String? = null
+        var apkSize = 0L
+        val assets = chosen.optJSONArray("assets")
+        if (assets != null) {
+            for (j in 0 until assets.length()) {
+                val asset = assets.optJSONObject(j) ?: continue
+                val name = asset.optString("name", "").trim()
+                val downloadUrl = asset.optString("browser_download_url", "").trim()
+                if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotEmpty()) {
+                    // Prefer release-signed universal APK if multiple exist
+                    val isBetter = apkUrl == null ||
+                        (name.contains("release", ignoreCase = true) && !(apkName?.contains("release", ignoreCase = true) ?: false))
+                    if (isBetter) {
+                        apkUrl = downloadUrl
+                        apkName = name
+                        apkSize = asset.optLong("size", 0L)
+                    }
+                }
+            }
+        }
+
+        return if (isNewerVersion(tagName, currentVersion)) {
+            UpdateCheckResult.UpdateAvailable(
+                currentVersion = currentVersion,
+                latestVersion = tagName.removePrefix("v").removePrefix("V"),
+                releaseTitle = title,
+                releaseNotes = notes,
+                publishedDate = publishedAt,
+                releasePageUrl = htmlUrl,
+                isPreRelease = isPre,
+                apkDownloadUrl = apkUrl,
+                apkFileName = apkName,
+                apkSizeBytes = apkSize
+            )
+        } else {
+            UpdateCheckResult.UpToDate(
+                currentVersion = currentVersion,
+                checkedAtLabel = if (publishedAt.isNotEmpty()) {
+                    "Đã ở bản mới nhất ($tagName • $publishedAt)"
+                } else {
+                    "Bạn đang dùng phiên bản mới nhất ($currentVersion)"
+                }
+            )
+        }
+    }
+
+    internal fun parseTagsFallbackJson(
+        body: String,
+        repoSlug: String,
+        currentVersion: String
+    ): UpdateCheckResult? {
+        val array = JSONArray(body)
+        if (array.length() == 0) return null
+        var bestTag = ""
+        for (i in 0 until array.length()) {
+            val tagName = array.optJSONObject(i)?.optString("name", "")?.trim().orEmpty()
+            if (tagName.isEmpty()) continue
+            if (bestTag.isEmpty() || isNewerVersion(tagName, bestTag)) {
+                bestTag = tagName
+            }
+        }
+        if (bestTag.isEmpty()) return null
+        return if (isNewerVersion(bestTag, currentVersion)) {
+            UpdateCheckResult.UpdateAvailable(
+                currentVersion = currentVersion,
+                latestVersion = bestTag.removePrefix("v").removePrefix("V"),
+                releaseTitle = "Phiên bản $bestTag",
+                releaseNotes = "Đã phát hiện tag mới $bestTag trên kho $repoSlug.",
+                publishedDate = "",
+                releasePageUrl = "https://github.com/$repoSlug/releases/tag/$bestTag",
+                isPreRelease = bestTag.contains("-")
+            )
+        } else {
+            UpdateCheckResult.UpToDate(
+                currentVersion = currentVersion,
+                checkedAtLabel = "Bạn đang dùng bản mới nhất ($currentVersion • tag $bestTag)"
+            )
+        }
     }
 
     suspend fun checkLatestRelease(
         repoSlug: String,
-        currentVersion: String
+        currentVersion: String,
+        includePreReleases: Boolean = true
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         val cleanSlug = repoSlug.trim().trim('/')
         if (cleanSlug.isEmpty() || !cleanSlug.contains("/")) {
             return@withContext UpdateCheckResult.Error(
-                "Định dạng kho GitHub chưa hợp lệ (ví dụ: owner/LuminaKey)."
+                "Định dạng kho GitHub chưa hợp lệ (ví dụ: snowgemm/LuminaKey)."
             )
         }
-        val apiUrl = "https://api.github.com/repos/$cleanSlug/releases/latest"
+
+        // 1. Primary: GET /releases?per_page=10 (supports both Stable & Pre-release + APK assets)
+        val releasesUrl = "https://api.github.com/repos/$cleanSlug/releases?per_page=10"
+        val releasesResponse = fetchJson(releasesUrl, currentVersion)
+        when (releasesResponse.code) {
+            HttpURLConnection.HTTP_OK -> {
+                val parsed = runCatching {
+                    parseReleasesJson(releasesResponse.body, cleanSlug, currentVersion, includePreReleases)
+                }.getOrNull()
+                if (parsed != null) return@withContext parsed
+            }
+            HttpURLConnection.HTTP_FORBIDDEN -> {
+                return@withContext UpdateCheckResult.Error(
+                    "GitHub đang giới hạn tần suất kiểm tra (rate limit). Hãy thử lại sau vài phút."
+                )
+            }
+            HttpURLConnection.HTTP_NOT_FOUND -> {
+                return@withContext UpdateCheckResult.Error(
+                    "Không tìm thấy kho $cleanSlug trên GitHub."
+                )
+            }
+            -1 -> {
+                return@withContext UpdateCheckResult.Error(
+                    "Không có kết nối mạng hoặc không thể kết nối tới GitHub."
+                )
+            }
+        }
+
+        // 2. Fallback: GET /tags?per_page=10 (in case repo only pushes git tags without full Releases)
+        val tagsUrl = "https://api.github.com/repos/$cleanSlug/tags?per_page=10"
+        val tagsResponse = fetchJson(tagsUrl, currentVersion)
+        if (tagsResponse.code == HttpURLConnection.HTTP_OK) {
+            val parsedTag = runCatching {
+                parseTagsFallbackJson(tagsResponse.body, cleanSlug, currentVersion)
+            }.getOrNull()
+            if (parsedTag != null) return@withContext parsedTag
+        }
+
+        UpdateCheckResult.UpToDate(
+            currentVersion = currentVersion,
+            checkedAtLabel = "Bạn đang ở phiên bản hiện hành ($currentVersion). Chưa có bản phát hành mới trên $cleanSlug."
+        )
+    }
+
+    private data class HttpFetchResult(val code: Int, val body: String)
+
+    private fun fetchJson(apiUrl: String, currentVersion: String): HttpFetchResult {
         var conn: HttpURLConnection? = null
-        try {
+        return try {
             conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 9_000
@@ -70,53 +276,14 @@ object UpdateChecker {
                 setRequestProperty("User-Agent", "LuminaKey-Android/$currentVersion")
             }
             val code = conn.responseCode
-            when (code) {
-                HttpURLConnection.HTTP_OK -> {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val json = JSONObject(body)
-                    val tagName = json.optString("tag_name", "").trim()
-                    val title = json.optString("name", tagName).ifBlank { "Bản phát hành $tagName" }
-                    val notes = json.optString("body", "").trim()
-                        .ifBlank { "Cải thiện hiệu năng bàn phím, sửa lỗi bộ gõ và tối ưu trải nghiệm." }
-                    val publishedAt = json.optString("published_at", "").take(10)
-                    val htmlUrl = json.optString("html_url", "https://github.com/$cleanSlug/releases")
-                        .ifBlank { "https://github.com/$cleanSlug/releases" }
-
-                    if (tagName.isNotEmpty() && isNewerVersion(tagName, currentVersion)) {
-                        UpdateCheckResult.UpdateAvailable(
-                            currentVersion = currentVersion,
-                            latestVersion = tagName.removePrefix("v").removePrefix("V"),
-                            releaseTitle = title,
-                            releaseNotes = notes,
-                            publishedDate = publishedAt,
-                            releasePageUrl = htmlUrl
-                        )
-                    } else {
-                        UpdateCheckResult.UpToDate(
-                            currentVersion = currentVersion,
-                            checkedAtLabel = if (publishedAt.isNotEmpty()) {
-                                "Bản mới nhất phát hành ngày $publishedAt"
-                            } else {
-                                "Đang dùng phiên bản mới nhất"
-                            }
-                        )
-                    }
-                }
-                HttpURLConnection.HTTP_NOT_FOUND -> {
-                    UpdateCheckResult.UpToDate(
-                        currentVersion = currentVersion,
-                        checkedAtLabel = "Bạn đang ở phiên bản hiện hành ($currentVersion). Chưa có bản phát hành mới trên $cleanSlug."
-                    )
-                }
-                HttpURLConnection.HTTP_FORBIDDEN -> {
-                    UpdateCheckResult.Error("GitHub đang giới hạn tần suất kiểm tra. Thử lại sau vài phút.")
-                }
-                else -> {
-                    UpdateCheckResult.Error("Không thể kiểm tra cập nhật (mã HTTP $code).")
-                }
+            val body = if (code == HttpURLConnection.HTTP_OK) {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } else {
+                ""
             }
+            HttpFetchResult(code, body)
         } catch (_: Exception) {
-            UpdateCheckResult.Error("Không có kết nối mạng hoặc không thể kết nối máy chủ cập nhật.")
+            HttpFetchResult(-1, "")
         } finally {
             conn?.disconnect()
         }

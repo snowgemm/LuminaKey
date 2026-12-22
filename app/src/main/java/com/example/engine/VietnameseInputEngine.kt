@@ -190,10 +190,12 @@ object VietnameseInputEngine {
         if (parts.vowelBases.isEmpty()) return true // valid onset prefix like "ch", "ng", "ngh"
 
         // Vietnamese orthography constraints on initial consonant + first vowel
+        // Only 'k' pairs with e, ê, i, y; 'gh' and 'ngh' strictly pair with e, ê, i (never y).
         val firstV = parts.vowelBases[0]
-        if ((parts.onset == "k" || parts.onset == "gh" || parts.onset == "ngh") &&
-            firstV !in setOf('e', 'ê', 'i', 'y')
-        ) {
+        if (parts.onset == "k" && firstV !in setOf('e', 'ê', 'i', 'y')) {
+            return false
+        }
+        if ((parts.onset == "gh" || parts.onset == "ngh") && firstV !in setOf('e', 'ê', 'i')) {
             return false
         }
         if ((parts.onset == "c" || parts.onset == "ng") &&
@@ -230,7 +232,9 @@ object VietnameseInputEngine {
         mode: InputMethodMode,
         languageMode: LanguageMode,
         modernTonePlacement: Boolean = true,
-        autoRestoreEnglish: Boolean = true
+        autoRestoreEnglish: Boolean = true,
+        telexAdvancedEnabled: Boolean = false,
+        consonantShorthandEnabled: Boolean = false
     ): VietnameseCompositionState {
         val nextRaw = state.rawKeys + typedChar
         if (languageMode == LanguageMode.EN) {
@@ -254,7 +258,10 @@ object VietnameseInputEngine {
             currentWord = state.displayText,
             typedChar = typedChar,
             mode = mode,
-            modernTonePlacement = modernTonePlacement
+            modernTonePlacement = modernTonePlacement,
+            telexAdvancedEnabled = telexAdvancedEnabled,
+            consonantShorthandEnabled = consonantShorthandEnabled,
+            rawKeysBefore = state.rawKeys
         )
 
         if (!autoRestoreEnglish) {
@@ -282,16 +289,29 @@ object VietnameseInputEngine {
             )
         }
 
+        // Preserve pending single-letter Laban initial consonant shorthand prefixes (f, j, w) before vowel arrives
+        val isPendingConsonantShorthandPrefix = consonantShorthandEnabled &&
+            transformed.length == 1 &&
+            transformed[0].lowercaseChar() in setOf('f', 'j', 'w')
+
         // 2. Structural Vietnamese syllable violation -> auto-restore raw English keystrokes
         // Preserve authentic 1-key Telex repeat-key undo (e.g., "aa"+"a"->"aa", "as"+"s"->"as", "dd"+"d"->"dd")
+        // and Laban Telex Advanced 3rd-tap onset escape (e.g., "c"+"c"->"ch", +"c"->"cc")
         val wasTelexRepeatUndo = mode == InputMethodMode.TELEX &&
             !hasVietnameseDiacritic &&
-            transformed.length == state.displayText.length + 1 &&
-            nextRaw.length >= 2 &&
-            nextRaw.last().lowercaseChar() == nextRaw[nextRaw.lastIndex - 1].lowercaseChar() &&
+            (
+                (transformed.length == state.displayText.length + 1 &&
+                    nextRaw.length >= 2 &&
+                    nextRaw.last().lowercaseChar() == nextRaw[nextRaw.lastIndex - 1].lowercaseChar()) ||
+                (telexAdvancedEnabled &&
+                    transformed.length == 2 &&
+                    transformed[0].lowercaseChar() == transformed[1].lowercaseChar() &&
+                    nextRaw.length == 3 &&
+                    nextRaw.all { it.lowercaseChar() == transformed[0].lowercaseChar() })
+            ) &&
             rawLower !in VietnameseDictionary.englishWordSet
 
-        if (!isValidVietnameseSyllable(transformed) && !wasTelexRepeatUndo) {
+        if (!isValidVietnameseSyllable(transformed) && !wasTelexRepeatUndo && !isPendingConsonantShorthandPrefix) {
             // Only auto-restore when a Telex/VNI transform occurred or non-Vietnamese letters (f,j,w,z) are present.
             val hasForeignLetter = transformed.any { c ->
                 val lc = c.lowercaseChar()
@@ -339,41 +359,143 @@ object VietnameseInputEngine {
         typedChar: Char,
         mode: InputMethodMode,
         languageMode: LanguageMode,
-        modernTonePlacement: Boolean = true
+        modernTonePlacement: Boolean = true,
+        telexAdvancedEnabled: Boolean = false,
+        consonantShorthandEnabled: Boolean = false
     ): String {
         if (languageMode == LanguageMode.EN) {
             return currentWord + typedChar
         }
-        return processCharInternal(currentWord, typedChar, mode, modernTonePlacement)
+        return processCharInternal(
+            currentWord = currentWord,
+            typedChar = typedChar,
+            mode = mode,
+            modernTonePlacement = modernTonePlacement,
+            telexAdvancedEnabled = telexAdvancedEnabled,
+            consonantShorthandEnabled = consonantShorthandEnabled,
+            rawKeysBefore = currentWord
+        )
     }
 
     private fun processCharInternal(
         currentWord: String,
         typedChar: Char,
         mode: InputMethodMode,
-        modernTonePlacement: Boolean
+        modernTonePlacement: Boolean,
+        telexAdvancedEnabled: Boolean = false,
+        consonantShorthandEnabled: Boolean = false,
+        rawKeysBefore: String = currentWord
     ): String {
         if (currentWord.isEmpty()) {
             return if (mode == InputMethodMode.TELEX && (typedChar == 'w' || typedChar == 'W')) {
-                if (typedChar.isUpperCase()) "Ư" else "ư"
+                if (consonantShorthandEnabled) {
+                    typedChar.toString()
+                } else {
+                    if (typedChar.isUpperCase()) "Ư" else "ư"
+                }
             } else {
                 typedChar.toString()
             }
         }
 
         val lower = typedChar.lowercaseChar()
+
+        // Laban Key Initial Consonant Shorthands (f->ph, j->gi, w->qu before vowel)
+        if (consonantShorthandEnabled && currentWord.length == 1 && isVowel(typedChar)) {
+            val firstLower = currentWord[0].lowercaseChar()
+            val firstUpper = currentWord[0].isUpperCase()
+            val expanded = when {
+                firstLower == 'f' -> (if (firstUpper) "Ph" else "ph") + typedChar
+                firstLower == 'j' -> {
+                    val onset = if (firstUpper) "Gi" else "gi"
+                    if (lower == 'i') onset else onset + typedChar
+                }
+                firstLower == 'w' && lower in setOf('a', 'e', 'i', 'o', 'y') ->
+                    (if (firstUpper) "Qu" else "qu") + typedChar
+                else -> null
+            }
+            if (expanded != null) {
+                return expanded
+            }
+        }
+
         return when (mode) {
-            InputMethodMode.TELEX -> processTelex(currentWord, typedChar, lower, modernTonePlacement)
+            InputMethodMode.TELEX -> processTelex(
+                word = currentWord,
+                rawChar = typedChar,
+                lower = lower,
+                modernTonePlacement = modernTonePlacement,
+                telexAdvancedEnabled = telexAdvancedEnabled,
+                rawKeysBefore = rawKeysBefore
+            )
             InputMethodMode.VNI -> processVni(currentWord, typedChar, lower, modernTonePlacement)
         }
     }
+
+    private val telexAdvancedOnsetMap: Map<Char, String> = mapOf(
+        'c' to "ch",
+        'g' to "gi",
+        'k' to "kh",
+        'n' to "ng",
+        'q' to "qu",
+        'p' to "ph",
+        't' to "th"
+    )
 
     private fun processTelex(
         word: String,
         rawChar: Char,
         lower: Char,
-        modernTonePlacement: Boolean
+        modernTonePlacement: Boolean,
+        telexAdvancedEnabled: Boolean = false,
+        rawKeysBefore: String = word
     ): String {
+        // Laban Key Telex Nâng Cao:
+        // Initial doubled consonants: cc->ch, gg->gi, kk->kh, nn->ng, qq->qu, pp->ph, tt->th (3rd tap escapes!)
+        if (telexAdvancedEnabled) {
+            val mappedDigraph = telexAdvancedOnsetMap[lower]
+            if (mappedDigraph != null) {
+                if (word.length == 1 && word[0].lowercaseChar() == lower) {
+                    return if (word[0].isUpperCase()) {
+                        mappedDigraph.replaceFirstChar { it.uppercaseChar() }
+                    } else {
+                        mappedDigraph
+                    }
+                }
+                // 3rd-tap escape: e.g. c+c -> ch, then +c -> cc
+                if (word.length == 2 &&
+                    word.lowercase(Locale.ROOT) == mappedDigraph &&
+                    rawKeysBefore.length == 2 &&
+                    rawKeysBefore.lowercase(Locale.ROOT) == "$lower$lower"
+                ) {
+                    val first = if (word[0].isUpperCase()) lower.uppercaseChar() else lower
+                    return "$first$rawChar"
+                }
+            }
+
+            // Laban Key Telex Nâng Cao: uu -> ươ (3rd tap escapes to uu!)
+            if (lower == 'u') {
+                val parts = parseSyllable(word)
+                if (parts != null && !parts.hasTrailingLettersAfterCoda && parts.onset != "q") {
+                    if (parts.vowelBases == "ươ" && word.endsWith("ươ", ignoreCase = true) &&
+                        rawKeysBefore.lowercase(Locale.ROOT).endsWith("uu")
+                    ) {
+                        val prefix = word.dropLast(2)
+                        val firstU = if (word[word.length - 2].isUpperCase()) 'U' else 'u'
+                        return "$prefix$firstU$rawChar"
+                    }
+                    if (parts.vowelBases == "u" && parts.coda.isEmpty() && word.last().lowercaseChar() == 'u') {
+                        val uChar = word.last()
+                        val tone = toneOf(uChar)
+                        val prefix = word.dropLast(1)
+                        val newU = composeVowel('ư', Tone.NONE, uChar.isUpperCase())
+                        val newO = composeVowel('ơ', tone, rawChar.isUpperCase())
+                        return rebalanceTone("$prefix$newU$newO", modernTonePlacement)
+                    }
+                }
+            }
+        }
+
         // Tone marks: s, f, r, x, j, z (remove)
         val telexTone = when (lower) {
             's' -> Tone.ACUTE
@@ -1049,6 +1171,77 @@ object VietnameseInputEngine {
             }
         }
         return sb.toString()
+    }
+
+    /**
+     * Laban Key Final Consonant Shorthand expansion on word commit (space / punctuation):
+     * g -> ng (khôg -> không, đag -> đang), h -> nh (mìh -> mình, bìh -> bình), k -> ch (thík -> thích).
+     */
+    fun expandFinalConsonantShorthand(word: String): String {
+        if (word.length < 2) return word
+        val last = word.last()
+        val lastLower = last.lowercaseChar()
+        if (lastLower !in setOf('g', 'h', 'k')) return word
+        val prevChar = word[word.length - 2]
+        if (!isVowel(prevChar)) return word
+
+        val replacement = when (lastLower) {
+            'g' -> if (last.isUpperCase()) "NG" else "ng"
+            'h' -> if (last.isUpperCase()) "NH" else "nh"
+            'k' -> if (last.isUpperCase()) "CH" else "ch"
+            else -> return word
+        }
+        val candidate = word.dropLast(1) + replacement
+        return if (isValidVietnameseSyllable(candidate)) candidate else word
+    }
+
+    /**
+     * Laban Key Quick Vietnamese Accent Bar direct applicator.
+     * Supports tone keys ('s', 'f', 'r', 'x', 'j', 'z'), vowel modifiers ('^', 'w'), and 'đ' ('d').
+     */
+    fun applyDirectAccent(
+        word: String,
+        accentKey: Char,
+        modernTonePlacement: Boolean = true
+    ): String {
+        if (word.isEmpty()) return word
+        return when (accentKey.lowercaseChar()) {
+            's' -> applyTone(word, Tone.ACUTE, 's', isRemoveKey = false, modernTonePlacement) ?: word
+            'f' -> applyTone(word, Tone.GRAVE, 'f', isRemoveKey = false, modernTonePlacement) ?: word
+            'r' -> applyTone(word, Tone.HOOK, 'r', isRemoveKey = false, modernTonePlacement) ?: word
+            'x' -> applyTone(word, Tone.TILDE, 'x', isRemoveKey = false, modernTonePlacement) ?: word
+            'j' -> applyTone(word, Tone.DOT, 'j', isRemoveKey = false, modernTonePlacement) ?: word
+            'z' -> applyTone(word, Tone.NONE, 'z', isRemoveKey = true, modernTonePlacement) ?: word
+            '^' -> toggleAnyCircumflex(word, '6', modernTonePlacement).let {
+                if (it.endsWith('6') && !word.endsWith('6')) word else it
+            }
+            'w' -> applyTelexW(word, 'w', modernTonePlacement).let {
+                if (it.endsWith('w') && !word.endsWith('w')) word else it
+            }
+            'd' -> toggleInitialD(word, 'd').let {
+                if (it.length > word.length && it.endsWith('d')) word else it
+            }
+            else -> word
+        }
+    }
+
+    /**
+     * Gboard Auto-Brackets Wrap: typing an opening bracket/quote while text is selected
+     * wraps the selection cleanly instead of overwriting it.
+     */
+    fun wrapWithBrackets(selectedText: String, openChar: Char): String? {
+        if (selectedText.isEmpty()) return null
+        val closeChar = when (openChar) {
+            '(' -> ')'
+            '[' -> ']'
+            '{' -> '}'
+            '"' -> '"'
+            '\'' -> '\''
+            '«' -> '»'
+            '<' -> '>'
+            else -> return null
+        }
+        return "$openChar$selectedText$closeChar"
     }
 
     /**

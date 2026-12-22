@@ -6,8 +6,9 @@ import kotlin.math.hypot
 
 /**
  * Ultra-fast offline Gboard-style Glide Typing (Swipe-to-Type) path decoder.
- * Shares vocabulary directly with [VietnameseDictionary] for zero duplicated memory
- * and decodes Vietnamese (with natural diacritics) & English words in <8ms on low-end devices.
+ * - Fixes double-letter word scoring (hello, good, coffee, tốt, thầy) by collapsing
+ *   consecutive identical characters in target skeletons before sequence alignment.
+ * - Incorporates user Personal Dictionary and Personal/Static Bigram context for smarter ranking.
  */
 object GlideTypingEngine {
 
@@ -29,6 +30,7 @@ object GlideTypingEngine {
     private data class LexEntry(
         val word: String,
         val skeleton: String,
+        val collapsedSkeleton: String,
         val isVietnamese: Boolean,
         val priority: Int
     )
@@ -40,6 +42,7 @@ object GlideTypingEngine {
             else LexEntry(
                 word = w,
                 skeleton = skel,
+                collapsedSkeleton = collapseRepeats(skel),
                 isVietnamese = true,
                 priority = 400 - idx.coerceAtMost(350)
             )
@@ -50,6 +53,7 @@ object GlideTypingEngine {
             else LexEntry(
                 word = w,
                 skeleton = skel,
+                collapsedSkeleton = collapseRepeats(skel),
                 isVietnamese = false,
                 priority = 320 - idx.coerceAtMost(280)
             )
@@ -59,12 +63,15 @@ object GlideTypingEngine {
 
     /**
      * Decodes a list of consecutively touched lowercase letters during a glide gesture
-     * into up to 3 best-matching candidate words.
+     * into up to 3 best-matching candidate words, boosted by user personal dictionary & bigrams.
      */
     fun decode(
         traversedKeys: List<Char>,
         languageMode: LanguageMode,
-        capitalizeFirst: Boolean = false
+        capitalizeFirst: Boolean = false,
+        previousWord: String = "",
+        learnedWords: Map<String, Int> = emptyMap(),
+        personalBigrams: Map<String, Map<String, Int>> = emptyMap()
     ): List<String> {
         val collapsed = buildList<Char> {
             traversedKeys.forEach { raw ->
@@ -78,9 +85,41 @@ object GlideTypingEngine {
 
         val firstKey = collapsed.first()
         val lastKey = collapsed.last()
+        val prevLower = previousWord.trim().lowercase()
+        val staticNextWords = if (prevLower.isNotEmpty()) {
+            VietnameseDictionary.nextWordBigrams[prevLower].orEmpty()
+                .mapTo(HashSet()) { it.lowercase() }
+        } else {
+            emptySet()
+        }
+        val personalNextMap = if (prevLower.isNotEmpty()) {
+            personalBigrams[prevLower].orEmpty()
+        } else {
+            emptyMap()
+        }
 
-        val candidates = LEXICON
-            .asSequence()
+        // Merge static lexicon + user's personal dictionary entries
+        val dynamicEntries = if (learnedWords.isNotEmpty()) {
+            learnedWords.entries.mapNotNull { (word, freq) ->
+                val skel = VietnameseDictionary.stripDiacritics(word).lowercase().filter { it in 'a'..'z' }
+                if (skel.length < 2) null
+                else LexEntry(
+                    word = word,
+                    skeleton = skel,
+                    collapsedSkeleton = collapseRepeats(skel),
+                    isVietnamese = word.any { it.code > 127 } || languageMode != LanguageMode.EN,
+                    priority = (360 + freq * 18).coerceAtMost(550)
+                )
+            }
+        } else {
+            emptyList()
+        }
+
+        val combinedPool = if (dynamicEntries.isEmpty()) LEXICON.asSequence() else {
+            (LEXICON.asSequence() + dynamicEntries.asSequence())
+        }
+
+        val candidates = combinedPool
             .filter { entry ->
                 when (languageMode) {
                     LanguageMode.VI -> entry.isVietnamese
@@ -89,7 +128,7 @@ object GlideTypingEngine {
                 }
             }
             .mapNotNull { entry ->
-                val skel = entry.skeleton
+                val skel = entry.collapsedSkeleton
                 val startDist = keyDistance(firstKey, skel.first())
                 val endDist = keyDistance(lastKey, skel.last())
                 if (startDist > 1.35f || endDist > 1.35f) return@mapNotNull null
@@ -97,7 +136,6 @@ object GlideTypingEngine {
                 val seqScore = orderedPathScore(collapsed, skel)
                 if (seqScore < 0.55f) return@mapNotNull null
 
-                // Penalize candidates that completely ignore a far-away key the user glided to (e.g. 'a' in "chao" vs "cho")
                 var detourPenalty = 0f
                 for (k in collapsed) {
                     var minDist = Float.MAX_VALUE
@@ -110,17 +148,26 @@ object GlideTypingEngine {
                     }
                 }
 
+                val wordLower = entry.word.lowercase()
                 val lengthPenalty = abs(skel.length - collapsed.size) * 0.045f
                 val langBoost = if (languageMode == LanguageMode.VI_EN && entry.isVietnamese) 0.08f else 0f
                 val capBoost = if (capitalizeFirst && entry.word.firstOrNull()?.isUpperCase() == true) 0.08f else 0f
                 val freqBoost = entry.priority * 0.0005f
+                val learnedBoost = (learnedWords[wordLower] ?: 0).coerceAtMost(15) * 0.035f
+                val bigramBoost = when {
+                    personalNextMap.containsKey(wordLower) -> 0.45f
+                    wordLower in staticNextWords -> 0.30f
+                    else -> 0f
+                }
 
                 val totalScore = (1.5f - startDist) * 1.4f +
                     (1.5f - endDist) * 1.4f +
                     seqScore * 2.8f +
                     langBoost +
                     capBoost +
-                    freqBoost -
+                    freqBoost +
+                    learnedBoost +
+                    bigramBoost -
                     lengthPenalty -
                     detourPenalty
 
@@ -145,10 +192,24 @@ object GlideTypingEngine {
         }
     }
 
-    private fun orderedPathScore(path: List<Char>, target: String): Float {
+    private fun collapseRepeats(input: String): String {
+        if (input.length <= 1) return input
+        val sb = StringBuilder(input.length)
+        var prev = '\u0000'
+        for (c in input) {
+            if (c != prev) {
+                sb.append(c)
+                prev = c
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun orderedPathScore(path: List<Char>, collapsedTarget: String): Float {
+        if (collapsedTarget.isEmpty()) return 0f
         var pathIdx = 0
         var matchedWeight = 0f
-        for (ch in target) {
+        for (ch in collapsedTarget) {
             var bestLocal = 0f
             var bestIdx = pathIdx
             for (i in pathIdx until path.size) {
@@ -167,7 +228,7 @@ object GlideTypingEngine {
                 pathIdx = bestIdx.coerceAtMost(path.size - 1)
             }
         }
-        return matchedWeight / target.length.toFloat()
+        return matchedWeight / collapsedTarget.length.toFloat()
     }
 
     private fun keyDistance(a: Char, b: Char): Float {

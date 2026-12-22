@@ -94,7 +94,29 @@ object MultiLanguageLayouts {
         row3 = listOf("ฉ", "ฮ", "ฺ", "์", "ฒ", "ฬ", "ฦ", "?", "ฅ", "ข")
     )
 
-    fun rowsFor(language: KeyboardLanguage, shifted: Boolean): LanguageKeyRows {
+    private val DVORAK = LanguageKeyRows(
+        row1 = listOf("'", ",", ".", "p", "y", "f", "g", "c", "r", "l"),
+        row2 = listOf("a", "o", "e", "u", "i", "d", "h", "t", "n", "s"),
+        row3 = listOf(";", "q", "j", "k", "x", "b", "m", "w", "v", "z")
+    )
+
+    private val COLEMAK = LanguageKeyRows(
+        row1 = listOf("q", "w", "f", "p", "g", "j", "l", "u", "y", ";"),
+        row2 = listOf("a", "r", "s", "t", "d", "h", "n", "e", "i", "o"),
+        row3 = listOf("z", "x", "c", "v", "b", "k", "m")
+    )
+
+    private val PC_LAYOUT = LanguageKeyRows(
+        row1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+        row2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", ";"),
+        row3 = listOf("z", "x", "c", "v", "b", "n", "m", ",", ".")
+    )
+
+    fun rowsFor(
+        language: KeyboardLanguage,
+        shifted: Boolean,
+        latinLayout: com.example.data.LatinKeyboardLayout = com.example.data.LatinKeyboardLayout.QWERTY
+    ): LanguageKeyRows {
         return when (language) {
             KeyboardLanguage.KO -> if (shifted) KOREAN_SHIFT else KOREAN_NORMAL
             KeyboardLanguage.RU -> if (shifted) {
@@ -111,7 +133,16 @@ object MultiLanguageLayouts {
             KeyboardLanguage.VI,
             KeyboardLanguage.EN,
             KeyboardLanguage.JA,
-            KeyboardLanguage.ZH -> if (shifted) uppercaseRows(QWERTY) else QWERTY
+            KeyboardLanguage.ZH -> {
+                val baseRows = when (latinLayout) {
+                    com.example.data.LatinKeyboardLayout.DVORAK -> DVORAK
+                    com.example.data.LatinKeyboardLayout.COLEMAK -> COLEMAK
+                    com.example.data.LatinKeyboardLayout.PC -> PC_LAYOUT
+                    com.example.data.LatinKeyboardLayout.QWERTY,
+                    com.example.data.LatinKeyboardLayout.MORSE -> QWERTY
+                }
+                if (shifted) uppercaseRows(baseRows) else baseRows
+            }
         }
     }
 

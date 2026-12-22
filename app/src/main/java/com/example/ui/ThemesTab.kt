@@ -78,6 +78,7 @@ private val ACCENT_SWATCHES = listOf(
 @Composable
 fun ThemesTab(
     viewModel: LuminaViewModel,
+    headerContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
@@ -102,6 +103,8 @@ fun ThemesTab(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            headerContent?.invoke()
+
             Column {
                 Text(
                     text = "Giao Diện & Kích Thước",
@@ -463,6 +466,7 @@ fun ThemesTab(
                     Button(
                         onClick = {
                             val name = newThemeName.trim().ifEmpty { "Kính Lỏng Cá Nhân" }
+                            viewModel.updateGboardFeaturePrefs { it.copy(customThemeDarkSurface = darkCustomToggle) }
                             viewModel.saveCustomTheme(
                                 name = name,
                                 accentHex = settings.customAccentHex,
@@ -502,6 +506,9 @@ fun ThemesTab(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    viewModel.updateGboardFeaturePrefs {
+                                        it.copy(customThemeDarkSurface = custom.darkSurface)
+                                    }
                                     viewModel.updateSettings {
                                         it.copy(
                                             themeMode = ThemeMode.CUSTOM.name,

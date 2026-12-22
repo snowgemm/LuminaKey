@@ -228,6 +228,102 @@ object VietnameseDictionary {
         )
     }
 
+    // Laban Key / Vietnamese fast-chat slang -> full polite Vietnamese 1-tap suggestions
+    val vietnameseSlangMap: Map<String, String> by lazy {
+        mapOf(
+            "ko" to "không",
+            "k" to "không",
+            "hk" to "không",
+            "kh" to "không",
+            "dc" to "được",
+            "đc" to "được",
+            "mn" to "mọi người",
+            "ntn" to "như thế nào",
+            "ck" to "chuyển khoản",
+            "stk" to "số tài khoản",
+            "sdt" to "số điện thoại",
+            "sđt" to "số điện thoại",
+            "vs" to "với",
+            "r" to "rồi",
+            "bn" to "bao nhiêu",
+            "tks" to "cảm ơn",
+            "thanks" to "cảm ơn",
+            "bt" to "bình thường",
+            "dt" to "điện thoại",
+            "đt" to "điện thoại",
+            "trc" to "trước",
+            "ng" to "người",
+            "h" to "giờ",
+            "đag" to "đang",
+            "mik" to "mình",
+            "mk" to "mình",
+            "cx" to "cũng",
+            "đg" to "đang",
+            "j" to "gì",
+            "z" to "vậy",
+            "ak" to "à",
+            "nha" to "nhé",
+            "ib" to "nhắn tin",
+            "rep" to "trả lời"
+        )
+    }
+
+    // Gboard-style Offline Smart Compose multi-word phrase completions
+    private val smartComposePhrasesVi: Map<String, String> by lazy {
+        mapOf(
+            "cảm ơn bạn" to "rất nhiều nhé",
+            "cảm ơn anh" to "rất nhiều ạ",
+            "cảm ơn chị" to "rất nhiều ạ",
+            "chúc bạn" to "một ngày tốt lành",
+            "chúc mừng" to "sinh nhật bạn nhé",
+            "chúc cả nhà" to "buổi tối vui vẻ",
+            "hẹn gặp lại" to "bạn sớm nhé",
+            "xin lỗi vì" to "sự bất tiện này",
+            "mình đang trên" to "đường tới rồi nhé",
+            "bạn có rảnh" to "không mình trao đổi chút",
+            "gửi bạn" to "thông tin chi tiết nhé",
+            "nhờ bạn kiểm" to "tra giúp mình nhé",
+            "chờ mình chút" to "xíu nhé mình tới ngay",
+            "rất vui được" to "làm quen với bạn",
+            "chào buổi sáng" to "chúc bạn ngày mới vui vẻ",
+            "chúc ngủ ngon" to "mơ đẹp nhé"
+        )
+    }
+
+    private val smartComposePhrasesEn: Map<String, String> by lazy {
+        mapOf(
+            "thank you so" to "much for your help",
+            "looking forward" to "to hearing from you",
+            "let me know" to "if you need anything",
+            "have a great" to "day ahead",
+            "see you" to "soon",
+            "on my way" to "right now",
+            "please let me" to "know when you are free",
+            "sorry for the" to "late reply",
+            "hope you are" to "doing well"
+        )
+    }
+
+    fun suggestPhraseCompletion(textBeforeCursor: String, languageMode: LanguageMode): String? {
+        val normalized = textBeforeCursor.trimEnd().lowercase(Locale.ROOT)
+        if (normalized.length < 5) return null
+        val words = normalized.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.size < 2) return null
+
+        val last3 = if (words.size >= 3) words.takeLast(3).joinToString(" ") else ""
+        val last2 = words.takeLast(2).joinToString(" ")
+
+        if (languageMode != LanguageMode.EN) {
+            if (last3.isNotEmpty()) smartComposePhrasesVi[last3]?.let { return it }
+            smartComposePhrasesVi[last2]?.let { return it }
+        }
+        if (languageMode != LanguageMode.VI) {
+            if (last3.isNotEmpty()) smartComposePhrasesEn[last3]?.let { return it }
+            smartComposePhrasesEn[last2]?.let { return it }
+        }
+        return null
+    }
+
     private val offensiveWords: Set<String> = setOf(
         "fuck", "shit", "bitch", "asshole", "damn", "cunt",
         "địt", "đụ", "lồn", "cặc", "đéo", "đm", "vcl", "vl", "cc"
@@ -316,7 +412,9 @@ object VietnameseDictionary {
         learnedWords: Map<String, Int> = emptyMap(),
         blockedWords: Set<String> = emptySet(),
         blockOffensive: Boolean = true,
-        includeEmoji: Boolean = true
+        includeEmoji: Boolean = true,
+        personalBigrams: Map<String, Map<String, Int>> = emptyMap(),
+        vietnameseSlangExpandEnabled: Boolean = true
     ): List<String> {
         val results = linkedSetOf<String>()
 
@@ -334,15 +432,32 @@ object VietnameseDictionary {
             shortcuts.firstOrNull { it.enabled && it.trigger.trim().lowercase(Locale.ROOT) == lowerComp }
                 ?.let { results.add(it.expansion) }
 
+            // 1b. Laban Key Vietnamese fast-chat slang 1-tap suggestion (e.g. ko -> không, dc -> được, mn -> mọi người)
+            if (vietnameseSlangExpandEnabled && languageMode != LanguageMode.EN) {
+                vietnameseSlangMap[lowerComp]?.let { expanded ->
+                    val cased = if (composingWord.first().isUpperCase()) {
+                        expanded.replaceFirstChar { it.uppercaseChar() }
+                    } else {
+                        expanded
+                    }
+                    results.add(cased)
+                }
+            }
+
             // 2. Prefix shortcut matches
             shortcuts.asSequence()
                 .filter { it.enabled && it.trigger.lowercase(Locale.ROOT).startsWith(lowerComp) }
                 .take(2)
                 .forEach { results.add(it.expansion) }
 
-            // 3. Auto spell / diacritic restoration
+            // 3. Auto spell / diacritic restoration + Dynamic Hitbox spatial typo recovery
             if (autoSpellCheck) {
                 suggestAutoCorrection(composingWord, languageMode)?.let { results.add(it) }
+                DynamicHitboxDecoder.correctAdjacentKeySlip(
+                    typedWord = composingWord,
+                    languageMode = languageMode,
+                    learnedWords = learnedWords
+                )?.let { results.add(it) }
             }
 
             // 4. User personal learned words (highest frequency first)
@@ -395,13 +510,25 @@ object VietnameseDictionary {
                 predictEmoji(composingWord, "")?.let { results.add(it) }
             }
         } else {
-            // Next-word prediction based on previous completed word
+            // Next-word prediction based on previous completed word & Smart Compose offline
+            suggestPhraseCompletion(fullText, languageMode)?.let { phrase ->
+                results.add(phrase)
+            }
+
             val lastWord = fullText.trimEnd()
                 .split(Regex("\\s+"))
                 .lastOrNull()
                 ?.trim('.', ',', '!', '?', ';', ':')
                 ?.lowercase(Locale.ROOT)
                 .orEmpty()
+
+            // Prioritize user's personal learned bigrams first
+            if (lastWord.isNotEmpty()) {
+                personalBigrams[lastWord]?.entries
+                    ?.sortedByDescending { it.value }
+                    ?.take(3)
+                    ?.forEach { results.add(it.key) }
+            }
 
             nextWordBigrams[lastWord]?.forEach { results.add(it) }
             if (includeEmoji) {

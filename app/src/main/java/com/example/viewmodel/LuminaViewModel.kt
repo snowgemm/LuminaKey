@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
@@ -13,6 +14,9 @@ import com.example.ai.AiAssistAction
 import com.example.ai.AiStreamEvent
 import com.example.ai.LuminaAiService
 import com.example.ai.TranslateLanguage
+import com.example.data.AiProviderMode
+import com.example.data.ApkDownloadState
+import com.example.data.AppUpdateDownloader
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
 import com.example.data.CustomThemePreset
@@ -354,10 +358,35 @@ class LuminaViewModel(
     private var settingsSaveJob: Job? = null
     private var lastSyncedSystemClip: String? = null
 
+    private val localPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        val latestSettings = repository.loadLocalSettingsFallback()
+        if (_localSettings.value != latestSettings) {
+            _localSettings.value = latestSettings
+        }
+        val latestFeaturePrefs = repository.loadGboardFeaturePrefs()
+        if (_gboardFeaturePrefs.value != latestFeaturePrefs) {
+            _gboardFeaturePrefs.value = latestFeaturePrefs
+        }
+        _clipboardItems.value = repository.loadClipboardItems()
+        _learnedWords.value = repository.loadLearnedWords()
+        _recentEmojis.value = repository.loadRecentEmojis()
+    }
+
     init {
+        repository.registerLocalChangeListener(localPrefsListener)
         viewModelScope.launch {
             repository.seedDefaultShortcutsIfEmpty()
         }
+    }
+
+    override fun onCleared() {
+        repository.unregisterLocalChangeListener(localPrefsListener)
+        super.onCleared()
+    }
+
+    private fun currentAiProviderMode(): AiProviderMode {
+        return runCatching { AiProviderMode.valueOf(_gboardFeaturePrefs.value.aiProviderMode) }
+            .getOrDefault(AiProviderMode.AUTO_HYBRID)
     }
 
     fun clearSnackbar() {
@@ -1138,10 +1167,14 @@ class LuminaViewModel(
             _inlineTranslateState.update { it.copy(isTranslating = true, error = null) }
             try {
                 val tState = _inlineTranslateState.value
+                val fPrefs = _gboardFeaturePrefs.value
                 val result = aiService.translateInlineText(
                     sourceText = sourceText,
                     sourceLang = tState.sourceLang,
-                    targetLang = tState.targetLang
+                    targetLang = tState.targetLang,
+                    providerMode = currentAiProviderMode(),
+                    openRouterApiKey = fPrefs.openRouterApiKey,
+                    openRouterModel = fPrefs.openRouterModel
                 )
                 _inlineTranslateState.update {
                     it.copy(translatedText = result, isTranslating = false, error = null)
@@ -1316,10 +1349,14 @@ class LuminaViewModel(
             delay(debounceMs)
             _playground.update { it.copy(isFetchingAiSuggestions = true) }
             try {
+                val fPrefs = _gboardFeaturePrefs.value
                 val result = aiService.fetchSmartSuggestions(
                     contextText = state.beforeCursorText,
                     currentWord = state.composingWord,
-                    languageMode = LanguageMode.fromRaw(settings.languageMode)
+                    languageMode = LanguageMode.fromRaw(settings.languageMode),
+                    providerMode = currentAiProviderMode(),
+                    openRouterApiKey = fPrefs.openRouterApiKey,
+                    openRouterModel = fPrefs.openRouterModel
                 )
                 _playground.update { current ->
                     current.copy(
@@ -1361,10 +1398,14 @@ class LuminaViewModel(
         deepAssistJob?.cancel()
         deepAssistJob = viewModelScope.launch {
             try {
+                val fPrefs = _gboardFeaturePrefs.value
                 aiService.streamDeepAssist(
                     inputText = sourceText,
                     action = action,
-                    languageMode = LanguageMode.fromRaw(settings.languageMode)
+                    languageMode = LanguageMode.fromRaw(settings.languageMode),
+                    providerMode = currentAiProviderMode(),
+                    openRouterApiKey = fPrefs.openRouterApiKey,
+                    openRouterModel = fPrefs.openRouterModel
                 ).collect { event ->
                     when (event) {
                         is AiStreamEvent.Thinking -> _aiAssistState.value = AiAssistUiState.Thinking(action)
@@ -1552,13 +1593,72 @@ class LuminaViewModel(
     private val _isScanningOcr = MutableStateFlow(false)
     val isScanningOcr: StateFlow<Boolean> = _isScanningOcr.asStateFlow()
 
+    val apkDownloadState: StateFlow<ApkDownloadState> = AppUpdateDownloader.state
+
+    private val _openRouterTestState = MutableStateFlow<String?>(null)
+    val openRouterTestState: StateFlow<String?> = _openRouterTestState.asStateFlow()
+
+    private val _isTestingOpenRouter = MutableStateFlow(false)
+    val isTestingOpenRouter: StateFlow<Boolean> = _isTestingOpenRouter.asStateFlow()
+
+    fun testOpenRouterConnection() {
+        val prefs = _gboardFeaturePrefs.value
+        viewModelScope.launch {
+            _isTestingOpenRouter.value = true
+            _openRouterTestState.value = null
+            val result = aiService.testOpenRouterConnection(
+                openRouterApiKey = prefs.openRouterApiKey,
+                openRouterModel = prefs.openRouterModel
+            )
+            result.onSuccess { message ->
+                _openRouterTestState.value = message
+                _snackbarMessage.value = "Kết nối OpenRouter Free thành công!"
+            }.onFailure { err ->
+                val detail = err.localizedMessage ?: "Không thể kết nối OpenRouter Free."
+                _openRouterTestState.value = "Lỗi: $detail"
+                _snackbarMessage.value = "Kiểm tra OpenRouter thất bại."
+            }
+            _isTestingOpenRouter.value = false
+        }
+    }
+
+    fun startApkDownload(context: Context) {
+        val available = _updateCheckResult.value as? UpdateCheckResult.UpdateAvailable ?: return
+        val url = available.apkDownloadUrl ?: return
+        val fileName = available.apkFileName ?: "LuminaKey-${available.latestVersion}.apk"
+        AppUpdateDownloader.startDownload(
+            context = context,
+            apkUrl = url,
+            fileName = fileName,
+            versionLabel = "v${available.latestVersion}"
+        )
+        _snackbarMessage.value = "Đang tải $fileName vào thư mục Tải xuống..."
+    }
+
+    fun cancelApkDownload(context: Context) {
+        AppUpdateDownloader.cancelDownload(context)
+        _snackbarMessage.value = "Đã hủy tải xuống bản cập nhật."
+    }
+
+    fun openDownloadsFolder(context: Context) {
+        if (!AppUpdateDownloader.openDownloadsFolder(context)) {
+            _snackbarMessage.value = "Mở ứng dụng Tệp → Thư mục Tải xuống (Downloads) để cài đặt APK."
+        }
+    }
+
     fun checkForAppUpdates(currentVersion: String, silentIfUpToDate: Boolean = false) {
-        val repoSlug = _gboardFeaturePrefs.value.updateRepoSlug
+        val prefs = _gboardFeaturePrefs.value
+        val repoSlug = prefs.updateRepoSlug
+        val includePreReleases = prefs.includePreReleases
         viewModelScope.launch {
             if (!silentIfUpToDate) {
                 _updateCheckResult.value = UpdateCheckResult.Checking
             }
-            val result = UpdateChecker.checkLatestRelease(repoSlug, currentVersion)
+            val result = UpdateChecker.checkLatestRelease(
+                repoSlug = repoSlug,
+                currentVersion = currentVersion,
+                includePreReleases = includePreReleases
+            )
             _updateCheckResult.value = result
             if (!silentIfUpToDate) {
                 when (result) {
@@ -1699,8 +1799,15 @@ class LuminaViewModel(
                     _snackbarMessage.value = "Không thể đọc ảnh đã chọn."
                     return@launch
                 }
+                val fPrefs = _gboardFeaturePrefs.value
                 val text = try {
-                    aiService.recognizeHandwritingOrOcr(bmp, isHandwriting = false)
+                    aiService.recognizeHandwritingOrOcr(
+                        bitmap = bmp,
+                        isHandwriting = false,
+                        providerMode = currentAiProviderMode(),
+                        openRouterApiKey = fPrefs.openRouterApiKey,
+                        openRouterModel = fPrefs.openRouterModel
+                    )
                 } finally {
                     bmp.recycle()
                 }
