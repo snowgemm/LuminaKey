@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.KeyFontStyle
 
 val BeVietnamProFontFamily = FontFamily(
     Font(R.font.be_vietnam_pro, FontWeight.Light),
@@ -16,11 +17,60 @@ val BeVietnamProFontFamily = FontFamily(
     Font(R.font.be_vietnam_pro, FontWeight.Bold)
 )
 
+val PlusJakartaSansFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans, FontWeight.Light),
+    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
+)
+
+val OutfitFontFamily = FontFamily(
+    Font(R.font.outfit, FontWeight.Light),
+    Font(R.font.outfit, FontWeight.Normal),
+    Font(R.font.outfit, FontWeight.Medium),
+    Font(R.font.outfit, FontWeight.SemiBold),
+    Font(R.font.outfit, FontWeight.Bold)
+)
+
+val SpaceGroteskFontFamily = FontFamily(
+    Font(R.font.space_grotesk, FontWeight.Light),
+    Font(R.font.space_grotesk, FontWeight.Normal),
+    Font(R.font.space_grotesk, FontWeight.Medium),
+    Font(R.font.space_grotesk, FontWeight.SemiBold),
+    Font(R.font.space_grotesk, FontWeight.Bold)
+)
+
+val PlayfairDisplayFontFamily = FontFamily(
+    Font(R.font.playfair_display, FontWeight.Normal),
+    Font(R.font.playfair_display, FontWeight.Medium),
+    Font(R.font.playfair_display, FontWeight.SemiBold),
+    Font(R.font.playfair_display, FontWeight.Bold)
+)
+
 val JetBrainsMonoFontFamily = FontFamily(
+    Font(R.font.jetbrains_mono, FontWeight.Light),
     Font(R.font.jetbrains_mono, FontWeight.Normal),
     Font(R.font.jetbrains_mono, FontWeight.Medium),
-    Font(R.font.jetbrains_mono, FontWeight.SemiBold)
+    Font(R.font.jetbrains_mono, FontWeight.SemiBold),
+    Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
+
+fun resolveKeyFontFamily(styleRaw: String): FontFamily = when (KeyFontStyle.fromRaw(styleRaw)) {
+    KeyFontStyle.BE_VIETNAM -> BeVietnamProFontFamily
+    KeyFontStyle.PLUS_JAKARTA -> PlusJakartaSansFontFamily
+    KeyFontStyle.OUTFIT -> OutfitFontFamily
+    KeyFontStyle.SPACE_GROTESK -> SpaceGroteskFontFamily
+    KeyFontStyle.PLAYFAIR -> PlayfairDisplayFontFamily
+    KeyFontStyle.JETBRAINS_MONO -> JetBrainsMonoFontFamily
+}
+
+fun resolveKeyFontWeight(level: Int): FontWeight = when (level.coerceIn(0, 3)) {
+    0 -> FontWeight.Light
+    1 -> FontWeight.Normal
+    2 -> FontWeight.SemiBold
+    else -> FontWeight.Bold
+}
 
 val LuminaTypography = Typography(
     displaySmall = TextStyle(

@@ -33,9 +33,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -148,8 +152,6 @@ internal fun ClipboardKeyboardDrawer(
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
-    var showAddNote by remember { mutableStateOf(false) }
-    var draftNote by remember { mutableStateOf("") }
     var isEditMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -291,26 +293,24 @@ internal fun ClipboardKeyboardDrawer(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = {
-                            if (onPinCurrentSelection != null) {
-                                onPinCurrentSelection()
-                            } else {
-                                showAddNote = !showAddNote
-                            }
-                        },
-                        modifier = Modifier.testTag("clipboard_add_button")
-                    ) {
-                        Icon(
-                            imageVector = if (onPinCurrentSelection != null) Icons.Rounded.PushPin else Icons.Rounded.Add,
-                            contentDescription = if (onPinCurrentSelection != null) {
-                                "Ghim nhanh chữ đang chọn hoặc mục vừa chép"
-                            } else {
-                                "Thêm mục ghim mới"
+                    if (onPinCurrentSelection != null || recent.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                if (onPinCurrentSelection != null) {
+                                    onPinCurrentSelection()
+                                } else {
+                                    recent.firstOrNull()?.let { onTogglePin(it.id) }
+                                }
                             },
-                            tint = colors.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                            modifier = Modifier.testTag("clipboard_add_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Ghim nhanh chữ đang chọn hoặc mục vừa chép",
+                                tint = colors.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                     if (recent.isNotEmpty()) {
                         IconButton(
@@ -328,65 +328,6 @@ internal fun ClipboardKeyboardDrawer(
                     Switch(
                         checked = clipboardEnabled,
                         onCheckedChange = onToggleEnabled
-                    )
-                }
-            }
-        }
-
-        if (showAddNote && onPinCurrentSelection == null && !isEditMode) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = glass.keySurface,
-                    border = BorderStroke(1.dp, glass.specularBorderTop),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        BasicTextField(
-                            value = draftNote,
-                            onValueChange = { draftNote = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.onSurface),
-                            cursorBrush = SolidColor(colors.primary),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { inner ->
-                                if (draftNote.isEmpty()) {
-                                    Text(
-                                        text = "Nhập đoạn văn bản muốn ghim sẵn...",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant
-                                    )
-                                }
-                                inner()
-                            }
-                        )
-                    }
-                }
-                Surface(
-                    onClick = {
-                        if (draftNote.isNotBlank()) {
-                            onAddManualPin(draftNote)
-                            draftNote = ""
-                            showAddNote = false
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.primary
-                ) {
-                    Text(
-                        text = "Ghim",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
             }
@@ -839,10 +780,18 @@ internal fun InlineTranslateBar(
                     color = ShieldEmerald
                 )
             } else {
+                val cursorTransition = rememberInfiniteTransition(label = "translate_cursor")
+                val cursorAlpha by cursorTransition.animateFloat(
+                    initialValue = 1f,
+                    targetValue = 0f,
+                    animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
+                    label = "translate_cursor_alpha"
+                )
+                val showCaret = cursorAlpha > 0.45f
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = glass.keySurface,
-                    border = BorderStroke(1.dp, glass.specularBorderTop),
+                    color = colors.primaryContainer.copy(alpha = 0.25f),
+                    border = BorderStroke(1.4.dp, colors.primary.copy(alpha = 0.65f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -854,9 +803,9 @@ internal fun InlineTranslateBar(
                     ) {
                         Text(
                             text = if (state.fullSourceText.isEmpty()) {
-                                "Gõ bên dưới để dịch trực tiếp sang ${state.targetLang.displayLabel}..."
+                                "${if (showCaret) "│ " else "  "}Gõ bên dưới để dịch trực tiếp sang ${state.targetLang.displayLabel}..."
                             } else {
-                                "${state.fullSourceText}│"
+                                "${state.fullSourceText}${if (showCaret) "│" else ""}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (state.fullSourceText.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
@@ -1510,15 +1459,69 @@ internal fun InlineResizeBar(
     }
 }
 
+enum class StylusInkGesture(val label: String) {
+    NEWLINE("Xuống dòng ↵"),
+    SPLIT_OR_JOIN("Tách / Nối khoảng trắng |"),
+    INSERT_CARET("Chèn ký tự ^"),
+    STRIKE_DELETE("Xóa từ vừa nhập")
+}
+
+private fun detectStylusInkGesture(points: List<Offset>): StylusInkGesture? {
+    if (points.size < 6) return null
+    val first = points.first()
+    val last = points.last()
+    val minX = points.minOf { it.x }
+    val maxX = points.maxOf { it.x }
+    val minY = points.minOf { it.y }
+    val maxY = points.maxOf { it.y }
+    val width = (maxX - minX).coerceAtLeast(1f)
+    val height = (maxY - minY).coerceAtLeast(1f)
+
+    // 1. Vertical bar `|`: tall narrow stroke top->bottom
+    if (height >= 72f && width <= height * 0.24f && last.y - first.y >= height * 0.78f) {
+        return StylusInkGesture.SPLIT_OR_JOIN
+    }
+    // 2. Down-then-left `↵` newline gesture
+    val corner = points.maxByOrNull { it.y } ?: last
+    val downLeg = corner.y - first.y
+    val leftLeg = corner.x - last.x
+    if (downLeg >= 44f && leftLeg >= 56f && kotlin.math.abs(corner.x - first.x) <= downLeg * 0.65f &&
+        kotlin.math.abs(last.y - corner.y) <= leftLeg * 0.5f
+    ) {
+        return StylusInkGesture.NEWLINE
+    }
+    // 3. Caret `^`: goes up-right to a sharp peak, then down-right
+    val peak = points.minByOrNull { it.y } ?: first
+    val peakIdx = points.indexOf(peak)
+    if (peakIdx in 2 until (points.size - 2) &&
+        first.y - peak.y >= 36f &&
+        last.y - peak.y >= 36f &&
+        peak.x > first.x + 14f &&
+        last.x > peak.x + 14f &&
+        kotlin.math.abs(last.y - first.y) <= height * 0.45f
+    ) {
+        return StylusInkGesture.INSERT_CARET
+    }
+    // 4. Long horizontal strike-through (right->left or left->right with tiny vertical variance)
+    if (width >= 150f && height <= 26f && kotlin.math.abs(last.x - first.x) >= width * 0.85f) {
+        return StylusInkGesture.STRIKE_DELETE
+    }
+    return null
+}
+
 /**
- * Gboard-style Handwriting Canvas Panel.
+ * Gboard-style Handwriting & Stylus Gesture Canvas Panel.
+ * Supports Stylus ink gestures (`^` insert, `|` split/join space, `↵` down-left newline, strike delete)
+ * alongside full AI handwriting recognition.
  */
 @Composable
 internal fun HandwritingCanvasPanel(
     isRecognizing: Boolean,
     statusMessage: String?,
     showAiControls: Boolean,
+    stylusGesturesEnabled: Boolean = true,
     onRecognizeBitmap: (Bitmap) -> Unit,
+    onStylusGesture: ((StylusInkGesture) -> Unit)? = null,
     onSendSketchBitmap: ((Bitmap) -> Unit)?,
     onClose: () -> Unit
 ) {
@@ -1526,6 +1529,7 @@ internal fun HandwritingCanvasPanel(
     val glass = LocalLiquidGlass.current
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var lastGestureBanner by remember { mutableStateOf<String?>(null) }
 
     fun renderStrokesToBitmap(): Bitmap? {
         val allStrokes = strokes.toList()
@@ -1582,11 +1586,47 @@ internal fun HandwritingCanvasPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(256.dp)
+            .height(266.dp)
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .testTag("gboard_handwriting_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // Compact Stylus Gesture Quick Bar
+        if (stylusGesturesEnabled && onStylusGesture != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    "|" to StylusInkGesture.SPLIT_OR_JOIN,
+                    "↵" to StylusInkGesture.NEWLINE,
+                    "^" to StylusInkGesture.INSERT_CARET,
+                    "⌫ Xóa" to StylusInkGesture.STRIKE_DELETE
+                ).forEach { (chipLabel, gesture) ->
+                    Surface(
+                        onClick = {
+                            onStylusGesture(gesture)
+                            lastGestureBanner = gesture.label
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = glass.keyActionSurface,
+                        border = BorderStroke(1.dp, glass.specularBorderTop)
+                    ) {
+                        Text(
+                            text = chipLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = glass.keyActionContent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = glass.keySurface,
@@ -1599,7 +1639,7 @@ internal fun HandwritingCanvasPanel(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(Unit) {
+                        .pointerInput(stylusGesturesEnabled, onStylusGesture) {
                             detectDragGestures(
                                 onDragStart = { start -> activeStroke = listOf(start) },
                                 onDrag = { change, _ ->
@@ -1608,7 +1648,18 @@ internal fun HandwritingCanvasPanel(
                                 },
                                 onDragEnd = {
                                     if (activeStroke.isNotEmpty()) {
-                                        strokes.add(activeStroke)
+                                        val gesture = if (stylusGesturesEnabled && strokes.isEmpty() && onStylusGesture != null) {
+                                            detectStylusInkGesture(activeStroke)
+                                        } else {
+                                            null
+                                        }
+                                        if (gesture != null && onStylusGesture != null) {
+                                            onStylusGesture(gesture)
+                                            lastGestureBanner = "Cử chỉ bút: ${gesture.label}"
+                                        } else {
+                                            strokes.add(activeStroke)
+                                            lastGestureBanner = null
+                                        }
                                         activeStroke = emptyList()
                                     }
                                 },
@@ -1641,14 +1692,19 @@ internal fun HandwritingCanvasPanel(
 
                 if (strokes.isEmpty() && activeStroke.isEmpty()) {
                     Text(
-                        text = "Viết tay tiếng Việt / ký hiệu vào đây...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant.copy(alpha = 0.65f),
+                        text = if (stylusGesturesEnabled) {
+                            "Viết tay tiếng Việt • Vẽ | tách từ, ↵ xuống dòng, ^ chèn"
+                        } else {
+                            "Viết tay tiếng Việt / ký hiệu vào đây..."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
 
-                if (!statusMessage.isNullOrBlank()) {
+                val bannerText = statusMessage?.takeIf { it.isNotBlank() } ?: lastGestureBanner
+                if (!bannerText.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = colors.primaryContainer,
@@ -1657,7 +1713,7 @@ internal fun HandwritingCanvasPanel(
                             .padding(8.dp)
                     ) {
                         Text(
-                            text = statusMessage,
+                            text = bannerText,
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)

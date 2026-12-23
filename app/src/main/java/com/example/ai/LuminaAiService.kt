@@ -187,21 +187,29 @@ class LuminaAiService {
         }
 
         val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        var triedOpenRouter = false
         if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
-            val orSuggestions = runCatching {
+            triedOpenRouter = true
+            val orSuggestions = try {
                 OpenRouterClient.fetchSmartSuggestions(
                     recentContext = "$trimmedContext $currentWord".trim(),
                     languageHint = langHint,
                     apiKey = openRouterApiKey,
                     preferredModel = openRouterModel
                 )
-            }.getOrDefault(emptyList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(AI_TAG, "OpenRouter smart suggestions failed", e)
+                emptyList()
+            }
             if (orSuggestions.isNotEmpty()) {
                 return SmartSuggestionResult(nextWords = orSuggestions, spellFix = null)
             }
         }
 
-        val firebaseResult = runCatching {
+        var firebaseError: Throwable? = null
+        val firebaseResult = try {
             val prompt = """
                 Keyboard prediction task ($langHint).
                 Current sentence: "$trimmedContext"
@@ -237,13 +245,20 @@ class LuminaAiService {
                     .takeIf { it.isNotEmpty() && !it.equals(currentWord, ignoreCase = false) }
                 SmartSuggestionResult(nextWords = suggestions, spellFix = fix)
             }
+        } catch (e: CancellationException) {
+            if (e !is TimeoutCancellationException) throw e
+            firebaseError = e
+            null
+        } catch (e: Throwable) {
+            firebaseError = e
+            null
         }
 
-        if (firebaseResult.isSuccess) {
-            return firebaseResult.getOrThrow()
+        if (firebaseResult != null) {
+            return firebaseResult
         }
 
-        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter && !triedOpenRouter) {
             val fallbackSuggestions = OpenRouterClient.fetchSmartSuggestions(
                 recentContext = "$trimmedContext $currentWord".trim(),
                 languageHint = langHint,
@@ -255,8 +270,10 @@ class LuminaAiService {
             }
         }
 
-        throw firebaseResult.exceptionOrNull()
-            ?: IllegalStateException("Không thể lấy gợi ý AI.")
+        throw IllegalStateException(
+            formatDualEngineError(firebaseError, null, hasOpenRouter, providerMode),
+            firebaseError
+        )
     }
 
     /**
@@ -282,18 +299,23 @@ class LuminaAiService {
         """.trimIndent()
 
         val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        var triedOpenRouter = false
+        var openRouterError: Throwable? = null
         if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
+            triedOpenRouter = true
             val orRes = OpenRouterClient.completeText(
                 systemPrompt = writingSystemText,
                 userPrompt = prompt,
                 apiKey = openRouterApiKey,
                 preferredModel = openRouterModel,
-                maxTokens = 768
+                maxTokens = 1024
             )
             if (orRes.isSuccess) return orRes.getOrThrow().trim()
+            openRouterError = orRes.exceptionOrNull()
         }
 
-        val fbRes = runCatching {
+        var firebaseError: Throwable? = null
+        val fbText = try {
             withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
                 val buffer = StringBuilder()
                 deepFallbackModel.generateContentStream(prompt).collect { chunk ->
@@ -301,24 +323,34 @@ class LuminaAiService {
                 }
                 buffer.toString().trim()
             }
+        } catch (e: CancellationException) {
+            if (e !is TimeoutCancellationException) throw e
+            firebaseError = e
+            ""
+        } catch (e: Throwable) {
+            firebaseError = e
+            ""
         }
-        if (fbRes.isSuccess && fbRes.getOrThrow().isNotEmpty()) {
-            return fbRes.getOrThrow()
+        if (fbText.isNotEmpty()) {
+            return fbText
         }
 
-        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter && !triedOpenRouter) {
             val orFallback = OpenRouterClient.completeText(
                 systemPrompt = writingSystemText,
                 userPrompt = prompt,
                 apiKey = openRouterApiKey,
                 preferredModel = openRouterModel,
-                maxTokens = 768
+                maxTokens = 1024
             )
             if (orFallback.isSuccess) return orFallback.getOrThrow().trim()
+            openRouterError = orFallback.exceptionOrNull()
         }
 
-        throw fbRes.exceptionOrNull()
-            ?: IllegalStateException("Không thể dịch lúc này. Hãy thử lại hoặc cấu hình OpenRouter Free.")
+        throw IllegalStateException(
+            formatDualEngineError(firebaseError, openRouterError, hasOpenRouter, providerMode),
+            openRouterError ?: firebaseError
+        )
     }
 
     /**
@@ -333,7 +365,10 @@ class LuminaAiService {
         openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
     ): String {
         val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        var triedOpenRouter = false
+        var openRouterError: Throwable? = null
         if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
+            triedOpenRouter = true
             val orVision = OpenRouterClient.recognizeVisionOcr(
                 bitmap = bitmap,
                 isHandwriting = isHandwriting,
@@ -341,6 +376,7 @@ class LuminaAiService {
                 preferredModel = openRouterModel
             )
             if (orVision.isSuccess) return orVision.getOrThrow().trim()
+            openRouterError = orVision.exceptionOrNull()
         }
 
         val instruction = if (isHandwriting) {
@@ -351,7 +387,8 @@ class LuminaAiService {
                 "Chỉ trả về văn bản trích xuất, không thêm lời bình."
         }
 
-        val fbRes = runCatching {
+        var firebaseError: Throwable? = null
+        val fbText = try {
             val inputContent = content {
                 image(bitmap)
                 text(instruction)
@@ -363,12 +400,19 @@ class LuminaAiService {
                 }
                 buffer.toString().trim()
             }
+        } catch (e: CancellationException) {
+            if (e !is TimeoutCancellationException) throw e
+            firebaseError = e
+            ""
+        } catch (e: Throwable) {
+            firebaseError = e
+            ""
         }
-        if (fbRes.isSuccess && fbRes.getOrThrow().isNotEmpty()) {
-            return fbRes.getOrThrow()
+        if (fbText.isNotEmpty()) {
+            return fbText
         }
 
-        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter && !triedOpenRouter) {
             val orVisionFallback = OpenRouterClient.recognizeVisionOcr(
                 bitmap = bitmap,
                 isHandwriting = isHandwriting,
@@ -376,10 +420,115 @@ class LuminaAiService {
                 preferredModel = openRouterModel
             )
             if (orVisionFallback.isSuccess) return orVisionFallback.getOrThrow().trim()
+            openRouterError = orVisionFallback.exceptionOrNull()
         }
 
-        throw fbRes.exceptionOrNull()
-            ?: IllegalStateException("Không thể nhận dạng hình ảnh lúc này.")
+        throw IllegalStateException(
+            formatDualEngineError(firebaseError, openRouterError, hasOpenRouter, providerMode),
+            openRouterError ?: firebaseError
+        )
+    }
+
+    /**
+     * Real-time ASL Sign-to-Text vision recognition from RAM-only front-camera bitmap.
+     * Never writes images to disk.
+     */
+    suspend fun recognizeAslSignFromBitmap(
+        bitmap: Bitmap,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+    ): String {
+        val instruction =
+            "Nhận diện cử chỉ tay Ngôn ngữ ký hiệu Mỹ (ASL - chữ cái hoặc từ phổ biến như Hello, Thank you, Yes, No, Help, Please, Love, OK) trong ảnh camera trước này. " +
+                "Chỉ trả về duy nhất chữ cái hoặc từ/cụm từ tương ứng (ngắn gọn), không giải thích. Nếu không thấy cử chỉ tay rõ ràng, trả về chuỗi rỗng."
+        var firebaseError: Throwable? = null
+        val fbText = try {
+            val inputContent = content {
+                image(bitmap)
+                text(instruction)
+            }
+            withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
+                val buffer = StringBuilder()
+                deepFallbackModel.generateContentStream(inputContent).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString().trim()
+            }
+        } catch (e: CancellationException) {
+            if (e !is TimeoutCancellationException) throw e
+            firebaseError = e
+            ""
+        } catch (e: Throwable) {
+            firebaseError = e
+            ""
+        }
+        if (fbText.isNotEmpty()) return fbText
+
+        val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+            val orVision = OpenRouterClient.recognizeVisionOcr(
+                bitmap = bitmap,
+                isHandwriting = true,
+                apiKey = openRouterApiKey,
+                preferredModel = openRouterModel
+            )
+            if (orVision.isSuccess) return orVision.getOrThrow().trim()
+        }
+
+        if (firebaseError != null) {
+            Log.w(AI_TAG, "ASL vision recognition failed: ${firebaseError.message}")
+        }
+        return ""
+    }
+
+    /**
+     * Generates up to 3 concise one-tap contextual Smart Replies for the current message context.
+     */
+    suspend fun fetchSmartReplies(
+        contextText: String,
+        languageMode: LanguageMode,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+    ): List<String> {
+        val trimmed = contextText.takeLast(240).trim()
+        if (trimmed.isEmpty()) {
+            return listOf("Ok bạn nhé 👍", "Để mình kiểm tra ngay", "Cảm ơn bạn nhiều!")
+        }
+        val langHint = when (languageMode) {
+            LanguageMode.VI -> "Tiếng Việt tự nhiên"
+            LanguageMode.EN -> "Natural concise English"
+            LanguageMode.VI_EN -> "Cùng ngôn ngữ với tin nhắn"
+        }
+        val prompt = """
+            Dựa trên nội dung tin nhắn sau, gợi ý đúng 3 câu trả lời nhanh ngắn gọn (mỗi câu 2-7 từ, $langHint), mỗi câu trên 1 dòng, không đánh số:
+            "$trimmed"
+        """.trimIndent()
+
+        val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        val raw = if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
+            OpenRouterClient.completeText(writingSystemText, prompt, openRouterApiKey, openRouterModel, 180)
+                .getOrNull().orEmpty()
+        } else {
+            runCatching {
+                withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
+                    val buf = StringBuilder()
+                    deepFallbackModel.generateContentStream(prompt).collect { buf.append(it.text.orEmpty()) }
+                    buf.toString()
+                }
+            }.getOrNull().orEmpty().ifBlank {
+                if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+                    OpenRouterClient.completeText(writingSystemText, prompt, openRouterApiKey, openRouterModel, 180)
+                        .getOrNull().orEmpty()
+                } else ""
+            }
+        }
+        return raw.lines()
+            .map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' ') }
+            .filter { it.isNotBlank() && it.length <= 48 }
+            .distinct()
+            .take(3)
     }
 
     fun streamCustomEdit(
@@ -434,10 +583,13 @@ class LuminaAiService {
     ): Flow<AiStreamEvent> = flow {
         emit(AiStreamEvent.Thinking)
         val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
+        var triedOpenRouter = false
+        var openRouterError: Throwable? = null
 
         // Path A: User explicitly prefers OpenRouter Free first
         if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
-            val orResult = runCatching {
+            triedOpenRouter = true
+            val orText = try {
                 val acc = StringBuilder()
                 OpenRouterClient.streamChatCompletion(
                     systemPrompt = writingSystemText,
@@ -449,12 +601,17 @@ class LuminaAiService {
                     emit(AiStreamEvent.Chunk(acc.toString()))
                 }
                 acc.toString().trim()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                openRouterError = t
+                Log.w(AI_TAG, "OpenRouter primary attempt failed (${t.message})", t)
+                ""
             }
-            if (orResult.isSuccess && orResult.getOrThrow().isNotEmpty()) {
-                emit(AiStreamEvent.Completed(orResult.getOrThrow()))
+            if (orText.isNotEmpty()) {
+                emit(AiStreamEvent.Completed(orText))
                 return@flow
             }
-            // Fall through to Firebase AI Logic if OpenRouter fails
             emit(AiStreamEvent.Thinking)
         }
 
@@ -492,7 +649,9 @@ class LuminaAiService {
                 }
             }
         } catch (e: CancellationException) {
-            throw e
+            if (e !is TimeoutCancellationException) throw e
+            firebaseError = e
+            ""
         } catch (e: Throwable) {
             firebaseError = e
             Log.w(AI_TAG, "Firebase AI Logic failed (${e.message}); checking OpenRouter Free failover", e)
@@ -505,32 +664,87 @@ class LuminaAiService {
             return@flow
         }
 
-        // Path C: Automatic OpenRouter Free Failover (so GitHub APKs / App Check failures never break AI!)
-        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
+        // Path C: Automatic OpenRouter Free Failover (only if not already attempted in Path A!)
+        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter && !triedOpenRouter) {
             emit(AiStreamEvent.Thinking)
-            val acc = StringBuilder()
-            OpenRouterClient.streamChatCompletion(
-                systemPrompt = writingSystemText,
-                userPrompt = prompt,
-                apiKey = openRouterApiKey,
-                preferredModel = openRouterModel
-            ).collect { delta ->
-                acc.append(delta)
-                emit(AiStreamEvent.Chunk(acc.toString()))
+            val orFallbackText = try {
+                val acc = StringBuilder()
+                OpenRouterClient.streamChatCompletion(
+                    systemPrompt = writingSystemText,
+                    userPrompt = prompt,
+                    apiKey = openRouterApiKey,
+                    preferredModel = openRouterModel
+                ).collect { delta ->
+                    acc.append(delta)
+                    emit(AiStreamEvent.Chunk(acc.toString()))
+                }
+                acc.toString().trim()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                openRouterError = t
+                Log.w(AI_TAG, "OpenRouter failover failed (${t.message})", t)
+                ""
             }
-            val cleanedOr = acc.toString().trim()
-            if (cleanedOr.isNotEmpty()) {
-                emit(AiStreamEvent.Completed(cleanedOr))
+            if (orFallbackText.isNotEmpty()) {
+                emit(AiStreamEvent.Completed(orFallbackText))
                 return@flow
             }
         }
 
-        val reason = if (!hasOpenRouter && providerMode != AiProviderMode.FIREBASE_ONLY) {
-            "AI tạm thời chưa khả dụng (${firebaseError?.message ?: "lỗi kết nối"}). Bạn có thể nhập OpenRouter Free Key miễn phí trong Cài đặt → Trợ lý AI để dùng ổn định 100%."
-        } else {
-            firebaseError?.message ?: "Trợ lý AI không trả về nội dung. Vui lòng thử lại."
+        val reason = formatDualEngineError(
+            firebaseError = firebaseError,
+            openRouterError = openRouterError,
+            hasOpenRouter = hasOpenRouter,
+            providerMode = providerMode
+        )
+        throw IllegalStateException(reason, openRouterError ?: firebaseError)
+    }
+
+    internal fun formatDualEngineError(
+        firebaseError: Throwable?,
+        openRouterError: Throwable?,
+        hasOpenRouter: Boolean,
+        providerMode: AiProviderMode
+    ): String {
+        val orMsg = openRouterError?.message?.trim().orEmpty()
+        if (orMsg.isNotEmpty() && (providerMode == AiProviderMode.OPENROUTER_FIRST || hasOpenRouter)) {
+            return orMsg
         }
-        throw IllegalStateException(reason, firebaseError)
+
+        val fbMsg = firebaseError?.message?.trim().orEmpty()
+        val fbLower = fbMsg.lowercase()
+        val isAppCheckOrInitIssue = "app check" in fbLower ||
+            "attestation" in fbLower ||
+            "403" in fbLower ||
+            "401" in fbLower ||
+            "firebaseapp" in fbLower ||
+            "not initialized" in fbLower ||
+            "recaptcha" in fbLower ||
+            "api key" in fbLower
+
+        if (isAppCheckOrInitIssue) {
+            return if (!hasOpenRouter) {
+                "Bản APK cài ngoài chưa xác thực được Firebase AI. Hãy vào Cài đặt → Sửa văn bản, Emoji & AI → dán OpenRouter Free Key miễn phí (openrouter.ai/keys) để dùng AI ổn định."
+            } else {
+                "Firebase AI từ chối xác thực trên bản APK này. Hãy chọn chế độ 'Ưu tiên OpenRouter Free' trong Cài đặt → Sửa văn bản, Emoji & AI."
+            }
+        }
+
+        if (firebaseError is TimeoutCancellationException || "timeout" in fbLower) {
+            return "Máy chủ AI phản hồi chậm (hết thời gian chờ). Vui lòng thử lại."
+        }
+
+        if ("unable to resolve host" in fbLower || "failed to connect" in fbLower || "network" in fbLower) {
+            return "Không có kết nối mạng tới máy chủ AI. Kiểm tra Wi-Fi/4G và thử lại."
+        }
+
+        if (!hasOpenRouter && providerMode != AiProviderMode.FIREBASE_ONLY) {
+            val detail = fbMsg.take(90).ifBlank { "lỗi kết nối" }
+            return "Không gọi được AI ($detail). Dán OpenRouter Free Key (openrouter.ai/keys) trong Cài đặt → Sửa văn bản, Emoji & AI để dùng ổn định 100%."
+        }
+
+        return fbMsg.take(180).ifBlank { "Trợ lý AI không phản hồi. Vui lòng thử lại sau." }
     }
 
     private suspend inline fun collectStream(

@@ -4,7 +4,9 @@ enum class ClipboardSmartChipType {
     OTP,
     URL,
     EMAIL,
-    PHONE
+    PHONE,
+    DATE_TIME,
+    ADDRESS
 }
 
 data class ClipboardSmartChip(
@@ -14,9 +16,10 @@ data class ClipboardSmartChip(
 )
 
 /**
- * Extracts structured one-tap actionable payloads (OTP, URL, Email, Phone)
- * from raw clipboard text and filters out raw Android content/file URI noise
- * that apps sometimes place in ClipData text alongside images.
+ * Multi-Component Smart Clipboard Extractor:
+ * Splits a single copied message containing URLs, addresses, dates/times, phone numbers,
+ * emails, or OTP codes into separate one-tap paste chips, while filtering raw Android
+ * content/file URI noise.
  */
 object ClipboardSmartExtractor {
 
@@ -36,6 +39,14 @@ object ClipboardSmartExtractor {
 
     private val vnPhoneRegex = Regex(
         """(?<!\d)(?:\+?84|0)(?:3|5|7|8|9)(?:[\s.\-]?\d){8}(?!\d)"""
+    )
+
+    private val dateTimeRegex = Regex(
+        """(?i)(?:\b\d{1,2}[:h]\d{2}(?:\s*(?:am|pm|giờ|g))?\b|\b\d{1,2}[/\-]\d{1,2}(?:[/\-]\d{2,4})?\b)"""
+    )
+
+    private val addressRegex = Regex(
+        """(?i)(?:\b(?:số\s*)?\d{1,4}[A-Za-z]?(?:/\d{1,3})?\s+(?:đường\s+|phố\s+|ngõ\s+|hẻm\s+)?[\p{L}0-9\s]{3,36}(?:,\s*(?:P\.?|Phường|Q\.?|Quận|TP\.?|Hà Nội|HCM|Hồ Chí Minh|Đà Nẵng)[\p{L}0-9\s,]{1,28})|\b\d{1,5}\s+[A-Za-z0-9\s]{2,28}\s+(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Lane|Ln)\b)"""
     )
 
     private val otpKeywordRegex = Regex(
@@ -78,24 +89,14 @@ object ClipboardSmartExtractor {
             )
         }
 
-        // 2. Email
-        emailRegex.find(trimmed)?.value?.let { email ->
-            val shortLabel = if (email.length > 22) email.take(20) + "…" else email
-            addUnique(
-                type = ClipboardSmartChipType.EMAIL,
-                label = shortLabel,
-                payload = email
-            )
-        }
-
-        // 3. URL
+        // 2. URL
         urlRegex.find(trimmed)?.value?.trimEnd('.', ',', ';', ')', ']', '!', '?')?.let { url ->
             val host = url
                 .removePrefix("https://")
                 .removePrefix("http://")
                 .substringBefore('/')
                 .ifBlank { url.take(20) }
-            val shortHost = if (host.length > 22) host.take(20) + "…" else host
+            val shortHost = if (host.length > 20) host.take(18) + "…" else host
             addUnique(
                 type = ClipboardSmartChipType.URL,
                 label = shortHost,
@@ -103,10 +104,38 @@ object ClipboardSmartExtractor {
             )
         }
 
-        // 4. Vietnamese Phone Number
+        // 3. Street Address (Vietnamese & English)
+        addressRegex.find(trimmed)?.value?.trim()?.trimEnd(',', ';', '.')?.let { addr ->
+            val shortAddr = if (addr.length > 22) addr.take(20) + "…" else addr
+            addUnique(
+                type = ClipboardSmartChipType.ADDRESS,
+                label = shortAddr,
+                payload = addr
+            )
+        }
+
+        // 4. Date / Time
+        dateTimeRegex.find(trimmed)?.value?.trim()?.let { dt ->
+            addUnique(
+                type = ClipboardSmartChipType.DATE_TIME,
+                label = dt,
+                payload = dt
+            )
+        }
+
+        // 5. Email
+        emailRegex.find(trimmed)?.value?.let { email ->
+            val shortLabel = if (email.length > 20) email.take(18) + "…" else email
+            addUnique(
+                type = ClipboardSmartChipType.EMAIL,
+                label = shortLabel,
+                payload = email
+            )
+        }
+
+        // 6. Vietnamese Phone Number
         vnPhoneRegex.find(trimmed)?.value?.let { rawPhone ->
             val compactPhone = rawPhone.replace(Regex("""[\s.\-]"""), "")
-            // Don't emit phone if it's already identical to an extracted OTP
             if (compactPhone != otpCode) {
                 addUnique(
                     type = ClipboardSmartChipType.PHONE,
@@ -116,13 +145,12 @@ object ClipboardSmartExtractor {
             }
         }
 
-        return result
+        return result.take(4)
     }
 
     /**
      * Produces the best primary suggestion chip label + exact paste payload for the
-     * fresh clipboard bar on top of the keyboard (so an OTP SMS pastes just "482910"
-     * instead of the entire 200-character bank message).
+     * fresh clipboard bar on top of the keyboard.
      */
     fun buildFreshBarChip(text: String): Pair<String, String> {
         val trimmed = text.trim()
@@ -134,7 +162,7 @@ object ClipboardSmartExtractor {
         val compactPreview = trimmed
             .replace('\n', ' ')
             .replace(Regex("\\s+"), " ")
-        val label = if (compactPreview.length > 26) compactPreview.take(24) + "…" else compactPreview
+        val label = if (compactPreview.length > 24) compactPreview.take(22) + "…" else compactPreview
         return label to trimmed
     }
 

@@ -125,9 +125,73 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    // Validation Helper: Owner-only AI Config (OpenRouter Free key + model + mode)
+    function isValidUserAiConfig(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'openRouterApiKey', 'openRouterModel', 'aiProviderMode', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'openRouterApiKey', 'openRouterModel', 'aiProviderMode', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.openRouterApiKey is string && data.openRouterApiKey.size() <= 256 &&
+             isNonBlankString(data.openRouterModel, 1, 128) &&
+             data.aiProviderMode is string &&
+             data.aiProviderMode in ['AUTO_HYBRID', 'OPENROUTER_FIRST', 'FIREBASE_ONLY'] &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('createdAt' in data) || isValidTimestamp(data.createdAt));
+    }
+
+    // Validation Helper: Community Theme Gallery item
+    function isValidCommunityTheme(data, uid) {
+      return data.keys().hasAll([
+               'authorUid', 'authorName', 'name', 'category', 'accentHex', 'tintHex',
+               'keyFillHex', 'keyTextHex', 'glassOpacity', 'glassBlurDp', 'darkSurface',
+               'keyShapeStyle', 'keyMaterialStyle', 'keyFontStyle', 'wallpaperPresetId',
+               'likesCount', 'downloadsCount', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'authorUid', 'authorName', 'name', 'description', 'category', 'accentHex', 'tintHex',
+               'keyFillHex', 'keyTextHex', 'glassOpacity', 'glassBlurDp', 'darkSurface',
+               'keyShapeStyle', 'keyMaterialStyle', 'keyFontStyle', 'wallpaperPresetId',
+               'likesCount', 'downloadsCount', 'createdAt', 'updatedAt'
+             ]) &&
+             data.authorUid is string && data.authorUid == uid &&
+             isNonBlankString(data.authorName, 1, 48) &&
+             isNonBlankString(data.name, 1, 48) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 160)) &&
+             data.category is string &&
+             data.category in ['LIQUID_GLASS', 'AMOLED', 'PASTEL', 'MINIMAL', 'ARTISTIC'] &&
+             isValidHexColor(data.accentHex) &&
+             isValidHexColor(data.tintHex) &&
+             isValidHexColor(data.keyFillHex) &&
+             isValidHexColor(data.keyTextHex) &&
+             data.glassOpacity is number && data.glassOpacity >= 0.15 && data.glassOpacity <= 0.95 &&
+             data.glassBlurDp is number && data.glassBlurDp >= 0 && data.glassBlurDp <= 28 &&
+             data.darkSurface is bool &&
+             isNonBlankString(data.keyShapeStyle, 1, 32) &&
+             isNonBlankString(data.keyMaterialStyle, 1, 32) &&
+             isNonBlankString(data.keyFontStyle, 1, 32) &&
+             data.wallpaperPresetId is string && data.wallpaperPresetId.size() <= 64 &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.downloadsCount is int && data.downloadsCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     match /users/{userId} {
       // Disallow storing arbitrary unvalidated data directly on the parent user document
       allow read, write: if false;
+
+      // Owner-only private AI configuration (OpenRouter key synced securely per Google account)
+      match /aiConfig/{configId} {
+        allow get: if isOwner(userId) && configId == 'openrouter';
+        allow list: if false;
+        allow create, update: if isOwner(userId) &&
+                                 configId == 'openrouter' &&
+                                 isValidUserAiConfig(incoming(), userId);
+        allow delete: if isOwner(userId) && configId == 'openrouter';
+      }
 
       // User-scoped singleton keyboard settings document (profile only; list disabled)
       match /settings/{settingId} {
@@ -191,6 +255,41 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(themeId);
       }
+    }
+
+    // Community Theme Gallery: signed-in users browse/publish/like; only author can edit/delete
+    match /communityThemes/{themeId} {
+      allow get: if isSignedIn() && isValidId(themeId);
+      allow list: if isSignedIn() && isBoundedQuery(50);
+
+      allow create: if isSignedIn() &&
+                       isValidId(themeId) &&
+                       isValidCommunityTheme(incoming(), request.auth.uid) &&
+                       incoming().likesCount == 0 &&
+                       incoming().downloadsCount == 0;
+
+      allow update: if isSignedIn() && isValidId(themeId) && (
+        // Author updating their own theme metadata
+        (existing().authorUid == request.auth.uid &&
+         isValidCommunityTheme(incoming(), request.auth.uid) &&
+         incoming().authorUid == existing().authorUid &&
+         incoming().createdAt == existing().createdAt)
+        ||
+        // Any signed-in user incrementing like or download count by +1/-1
+        (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'downloadsCount', 'updatedAt']) &&
+         incoming().likesCount is int &&
+         incoming().downloadsCount is int &&
+         incoming().likesCount >= 0 &&
+         incoming().downloadsCount >= existing().downloadsCount &&
+         incoming().downloadsCount <= existing().downloadsCount + 1 &&
+         incoming().likesCount >= existing().likesCount - 1 &&
+         incoming().likesCount <= existing().likesCount + 1 &&
+         isValidTimestamp(incoming().updatedAt))
+      );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(themeId) &&
+                       existing().authorUid == request.auth.uid;
     }
   }
 }

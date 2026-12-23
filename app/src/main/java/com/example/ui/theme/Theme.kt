@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.CuratedPresets
 import com.example.data.GboardFeaturePrefs
+import com.example.data.KeyMaterialStyle
+import com.example.data.KeyShapeStyle
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
 import com.example.data.ThemeMode
@@ -137,39 +139,49 @@ data class LiquidGlassTokens(
     val keySurface: Color,
     val keyActionSurface: Color,
     val keyActionContent: Color,
+    val keyLabelContent: Color,
     val specularBorderTop: Color,
     val specularBorderBottom: Color,
+    val topCausticSheen: Color,
+    val pressSpecularGlow: Color,
     val accentGlow: Color,
+    val glideTrailColor: Color,
     val glassOpacity: Float,
-    val ecoBatteryMode: Boolean,
+    val glassBlurDp: Float = 14f,
+    val specularRimIntensity: Float = 0.85f,
+    val ecoBatteryMode: Boolean = false,
     val litePerformanceMode: Boolean = false,
     val showKeyBorders: Boolean = true,
-    val isGboardMaterialStyle: Boolean = true
+    val isGboardMaterialStyle: Boolean = false,
+    val keyMaterialStyle: KeyMaterialStyle = KeyMaterialStyle.LIQUID_GLASS,
+    val keyShapeStyle: KeyShapeStyle = KeyShapeStyle.SQUIRCLE
 )
 
 val LocalLiquidGlass = staticCompositionLocalOf {
     LiquidGlassTokens(
         isDark = false,
-        glassSurface = Color(0xFFF0F4F9),
-        glassElevatedSurface = Color(0xFFFFFFFF),
-        keySurface = Color(0xFFFFFFFF),
-        keyActionSurface = Color(0xFFDCE6F4),
+        glassSurface = Color(0xCCF4F8FD),
+        glassElevatedSurface = Color(0xE8FFFFFF),
+        keySurface = Color(0xD9FFFFFF),
+        keyActionSurface = Color(0xCCDCE6F4),
         keyActionContent = Color(0xFF0F1F2C),
-        specularBorderTop = Color(0x22000000),
-        specularBorderBottom = Color(0x33000000),
+        keyLabelContent = Color(0xFF0B1724),
+        specularBorderTop = Color(0xE6FFFFFF),
+        specularBorderBottom = Color(0x2E0E7490),
+        topCausticSheen = Color(0x66FFFFFF),
+        pressSpecularGlow = Color(0x4D0E7490),
         accentGlow = ArcticPrimary,
-        glassOpacity = 0.92f,
+        glideTrailColor = ArcticPrimary,
+        glassOpacity = 0.74f,
+        glassBlurDp = 14f,
+        specularRimIntensity = 0.85f,
         ecoBatteryMode = false,
         litePerformanceMode = false,
         showKeyBorders = true,
-        isGboardMaterialStyle = true
+        isGboardMaterialStyle = false
     )
 }
 
-/**
- * Pure helper to determine dark/light mode consistently across both ColorScheme and LiquidGlassTokens.
- * Ensures OLED_DARK always forces dark text-contrast polarity regardless of selected preset.
- */
 fun resolveEffectiveDark(
     settings: KeyboardSettings,
     featurePrefs: GboardFeaturePrefs,
@@ -179,7 +191,7 @@ fun resolveEffectiveDark(
     val preset = CuratedPresets.findById(settings.selectedPresetId)
     val visualStyle = runCatching {
         KeyboardVisualStyle.valueOf(featurePrefs.visualStyle)
-    }.getOrDefault(KeyboardVisualStyle.GBOARD_MATERIAL)
+    }.getOrDefault(KeyboardVisualStyle.LIQUID_GLASS)
 
     return when {
         visualStyle == KeyboardVisualStyle.OLED_DARK -> true
@@ -190,10 +202,6 @@ fun resolveEffectiveDark(
     }
 }
 
-/**
- * Pure helper strictly separating Lite Performance Mode from Eco Battery Mode
- * so disabling Lite Mode ALWAYS restores the user's chosen visualStyle (Liquid Glass, Wallpaper, etc.).
- */
 fun resolveIsLiteMode(featurePrefs: GboardFeaturePrefs): Boolean = featurePrefs.litePerformanceMode
 
 fun resolveColorSchemeForTheme(
@@ -205,7 +213,7 @@ fun resolveColorSchemeForTheme(
     val preset = CuratedPresets.findById(settings.selectedPresetId)
     val visualStyle = runCatching {
         KeyboardVisualStyle.valueOf(featurePrefs.visualStyle)
-    }.getOrDefault(KeyboardVisualStyle.GBOARD_MATERIAL)
+    }.getOrDefault(KeyboardVisualStyle.LIQUID_GLASS)
 
     if (visualStyle == KeyboardVisualStyle.OLED_DARK) {
         return OledDarkColorScheme
@@ -229,7 +237,10 @@ fun resolveColorSchemeForTheme(
         }
         ThemeMode.CUSTOM -> {
             val accent = parseHexColor(settings.customAccentHex, ArcticPrimary)
-            buildCustomColorScheme(accent, effectiveDark)
+            val tint = featurePrefs.wallpaperTintHex.takeIf { it.isNotBlank() }?.let {
+                parseHexColor(it, accent)
+            }
+            buildCustomColorScheme(accent, effectiveDark, tint)
         }
     }
 }
@@ -239,27 +250,27 @@ private fun buildCustomColorScheme(accent: Color, dark: Boolean, tint: Color? = 
     val surfaceTint = tint ?: accent
     return if (dark) {
         base.copy(
-            primary = lerp(accent, Color.White, 0.25f),
+            primary = lerp(accent, Color.White, 0.22f),
             onPrimary = Color(0xFF041A24),
-            primaryContainer = lerp(accent, Color(0xFF0A141E), 0.65f),
+            primaryContainer = lerp(accent, Color(0xFF0A141E), 0.62f),
             onPrimaryContainer = Color(0xFFF0F9FF),
             secondary = lerp(accent, Color(0xFF818CF8), 0.35f),
-            background = lerp(Color(0xFF070F18), surfaceTint, 0.08f),
-            onBackground = Color(0xFFEFF6FC),
-            surface = lerp(Color(0xFF0C1724), surfaceTint, 0.10f),
-            onSurface = Color(0xFFEFF6FC),
+            background = lerp(Color(0xFF060C14), surfaceTint, 0.08f),
+            onBackground = Color(0xFFF1F7FD),
+            surface = lerp(Color(0xFF0C1522), surfaceTint, 0.10f),
+            onSurface = Color(0xFFF1F7FD),
             onSurfaceVariant = Color(0xFFB3C7D6)
         )
     } else {
         base.copy(
-            primary = lerp(accent, Color(0xFF082032), 0.12f),
+            primary = lerp(accent, Color(0xFF082032), 0.10f),
             onPrimary = Color.White,
-            primaryContainer = lerp(accent, Color.White, 0.80f),
-            onPrimaryContainer = lerp(accent, Color.Black, 0.65f),
-            secondary = lerp(accent, Color(0xFF3B82F6), 0.35f),
-            background = lerp(Color(0xFFF2F7FB), surfaceTint, 0.08f),
+            primaryContainer = lerp(accent, Color.White, 0.78f),
+            onPrimaryContainer = lerp(accent, Color.Black, 0.62f),
+            secondary = lerp(accent, Color(0xFF3B82F6), 0.32f),
+            background = lerp(Color(0xFFF2F7FC), surfaceTint, 0.09f),
             onBackground = Color(0xFF0B1924),
-            surface = lerp(Color(0xFFF8FBFE), surfaceTint, 0.06f),
+            surface = lerp(Color(0xFFF8FBFF), surfaceTint, 0.06f),
             onSurface = Color(0xFF0F1F2C),
             onSurfaceVariant = Color(0xFF3E5566)
         )
@@ -277,7 +288,7 @@ fun LuminaKeyTheme(
     val resolvedMode = ThemeMode.fromRaw(settings.themeMode)
     val visualStyle = runCatching {
         KeyboardVisualStyle.valueOf(featurePrefs.visualStyle)
-    }.getOrDefault(KeyboardVisualStyle.GBOARD_MATERIAL)
+    }.getOrDefault(KeyboardVisualStyle.LIQUID_GLASS)
 
     val effectiveDark = resolveEffectiveDark(settings, featurePrefs, systemDarkTheme)
 
@@ -291,15 +302,31 @@ fun LuminaKeyTheme(
         else -> resolveColorSchemeForTheme(settings, featurePrefs, effectiveDark)
     }
 
-    val opacity = settings.glassOpacity.toFloat().coerceIn(0.25f, 0.96f)
-    // CRITICAL FIX: Strictly decouple Lite Performance Mode from Eco Battery Mode so turning OFF Lite Mode always restores visualStyle!
+    val opacity = settings.glassOpacity.toFloat().coerceIn(0.20f, 0.96f)
+    val blurDp = featurePrefs.glassBlurDp.coerceIn(0f, 24f)
+    val rimIntensity = featurePrefs.specularRimIntensity.coerceIn(0f, 1f)
     val isLite = resolveIsLiteMode(featurePrefs)
+    val keyMaterial = KeyMaterialStyle.fromRaw(featurePrefs.keyMaterialStyle)
+    val keyShape = KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle)
     val isMaterialStyle = visualStyle == KeyboardVisualStyle.GBOARD_MATERIAL ||
         visualStyle == KeyboardVisualStyle.OLED_DARK ||
         visualStyle == KeyboardVisualStyle.HIGH_CONTRAST ||
         isLite
 
-    val glassTokens = when {
+    val customKeyFill = featurePrefs.customKeyFillHex.takeIf { it.isNotBlank() }?.let {
+        parseHexColor(it, Color.Unspecified).takeIf { c -> c != Color.Unspecified }
+    }
+    val customActionFill = featurePrefs.customActionKeyHex.takeIf { it.isNotBlank() }?.let {
+        parseHexColor(it, Color.Unspecified).takeIf { c -> c != Color.Unspecified }
+    }
+    val customKeyText = featurePrefs.customKeyTextHex.takeIf { it.isNotBlank() }?.let {
+        parseHexColor(it, Color.Unspecified).takeIf { c -> c != Color.Unspecified }
+    }
+    val customGlideTrail = featurePrefs.customGlideTrailHex.takeIf { it.isNotBlank() }?.let {
+        parseHexColor(it, colorScheme.primary)
+    } ?: colorScheme.primary
+
+    val baseTokens = when {
         visualStyle == KeyboardVisualStyle.HIGH_CONTRAST && effectiveDark -> LiquidGlassTokens(
             isDark = true,
             glassSurface = Color(0xFF000000),
@@ -307,14 +334,22 @@ fun LuminaKeyTheme(
             keySurface = Color(0xFF1A1A1A),
             keyActionSurface = Color(0xFF2B2B2B),
             keyActionContent = Color(0xFFFFFFFF),
+            keyLabelContent = Color(0xFFFFFFFF),
             specularBorderTop = Color(0xFFFFFFFF),
             specularBorderBottom = Color(0xFFCBD5E1),
+            topCausticSheen = Color.Transparent,
+            pressSpecularGlow = colorScheme.primary.copy(alpha = 0.35f),
             accentGlow = colorScheme.primary,
+            glideTrailColor = customGlideTrail,
             glassOpacity = 1f,
+            glassBlurDp = 0f,
+            specularRimIntensity = 1f,
             ecoBatteryMode = settings.ecoBatteryMode,
             litePerformanceMode = isLite,
             showKeyBorders = true,
-            isGboardMaterialStyle = true
+            isGboardMaterialStyle = true,
+            keyMaterialStyle = keyMaterial,
+            keyShapeStyle = keyShape
         )
         visualStyle == KeyboardVisualStyle.HIGH_CONTRAST && !effectiveDark -> LiquidGlassTokens(
             isDark = false,
@@ -323,102 +358,168 @@ fun LuminaKeyTheme(
             keySurface = Color(0xFFFFFFFF),
             keyActionSurface = Color(0xFFE2E8F0),
             keyActionContent = Color(0xFF000000),
+            keyLabelContent = Color(0xFF000000),
             specularBorderTop = Color(0xFF000000),
             specularBorderBottom = Color(0xFF000000),
+            topCausticSheen = Color.Transparent,
+            pressSpecularGlow = colorScheme.primary.copy(alpha = 0.25f),
             accentGlow = colorScheme.primary,
+            glideTrailColor = customGlideTrail,
             glassOpacity = 1f,
+            glassBlurDp = 0f,
+            specularRimIntensity = 1f,
             ecoBatteryMode = settings.ecoBatteryMode,
             litePerformanceMode = isLite,
             showKeyBorders = true,
-            isGboardMaterialStyle = true
+            isGboardMaterialStyle = true,
+            keyMaterialStyle = keyMaterial,
+            keyShapeStyle = keyShape
         )
         visualStyle == KeyboardVisualStyle.OLED_DARK -> LiquidGlassTokens(
             isDark = true,
             glassSurface = Color(0xFF000000),
             glassElevatedSurface = Color(0xFF0E0E10),
-            keySurface = if (featurePrefs.showKeyBorders) Color(0xFF1A1B1E) else Color.Transparent,
-            keyActionSurface = Color(0xFF23262D),
+            keySurface = if (featurePrefs.showKeyBorders && keyMaterial != KeyMaterialStyle.BORDERLESS) Color(0xFF17191E) else Color.Transparent,
+            keyActionSurface = Color(0xFF232730),
             keyActionContent = Color(0xFFF4F7FA),
-            specularBorderTop = Color.White.copy(alpha = 0.12f),
-            specularBorderBottom = Color.Black,
+            keyLabelContent = Color(0xFFF8FAFC),
+            specularBorderTop = Color.White.copy(alpha = 0.16f * rimIntensity),
+            specularBorderBottom = colorScheme.primary.copy(alpha = 0.18f * rimIntensity),
+            topCausticSheen = Color.White.copy(alpha = 0.08f * rimIntensity),
+            pressSpecularGlow = colorScheme.primary.copy(alpha = 0.32f),
             accentGlow = colorScheme.primary,
+            glideTrailColor = customGlideTrail,
             glassOpacity = 1f,
+            glassBlurDp = 0f,
+            specularRimIntensity = rimIntensity,
             ecoBatteryMode = settings.ecoBatteryMode,
             litePerformanceMode = isLite,
             showKeyBorders = featurePrefs.showKeyBorders,
-            isGboardMaterialStyle = true
+            isGboardMaterialStyle = true,
+            keyMaterialStyle = keyMaterial,
+            keyShapeStyle = keyShape
         )
         isMaterialStyle && effectiveDark -> LiquidGlassTokens(
             isDark = true,
             glassSurface = Color(0xFF1B1D21),
             glassElevatedSurface = Color(0xFF24272D),
-            keySurface = if (featurePrefs.showKeyBorders) Color(0xFF31343B) else Color.Transparent,
+            keySurface = if (featurePrefs.showKeyBorders && keyMaterial != KeyMaterialStyle.BORDERLESS) Color(0xFF31343B) else Color.Transparent,
             keyActionSurface = lerp(colorScheme.primaryContainer, Color(0xFF262A33), 0.55f),
             keyActionContent = Color(0xFFF1F5F9),
-            specularBorderTop = Color.White.copy(alpha = 0.08f),
+            keyLabelContent = Color(0xFFF8FAFC),
+            specularBorderTop = Color.White.copy(alpha = 0.12f * rimIntensity),
             specularBorderBottom = Color.Black.copy(alpha = 0.45f),
+            topCausticSheen = Color.White.copy(alpha = 0.07f * rimIntensity),
+            pressSpecularGlow = colorScheme.primary.copy(alpha = 0.28f),
             accentGlow = colorScheme.primary,
+            glideTrailColor = customGlideTrail,
             glassOpacity = 1f,
+            glassBlurDp = 0f,
+            specularRimIntensity = rimIntensity,
             ecoBatteryMode = settings.ecoBatteryMode,
             litePerformanceMode = isLite,
             showKeyBorders = featurePrefs.showKeyBorders,
-            isGboardMaterialStyle = true
+            isGboardMaterialStyle = true,
+            keyMaterialStyle = keyMaterial,
+            keyShapeStyle = keyShape
         )
         isMaterialStyle && !effectiveDark -> LiquidGlassTokens(
             isDark = false,
             glassSurface = lerp(colorScheme.surfaceContainerLow, Color(0xFFECEFF4), 0.45f),
             glassElevatedSurface = Color.White,
-            keySurface = if (featurePrefs.showKeyBorders) Color.White else Color.Transparent,
+            keySurface = if (featurePrefs.showKeyBorders && keyMaterial != KeyMaterialStyle.BORDERLESS) Color.White else Color.Transparent,
             keyActionSurface = lerp(colorScheme.primaryContainer, Color(0xFFD5DCE6), 0.45f),
             keyActionContent = Color(0xFF0F1F2C),
+            keyLabelContent = Color(0xFF0F1F2C),
             specularBorderTop = Color.Black.copy(alpha = 0.07f),
             specularBorderBottom = Color.Black.copy(alpha = 0.16f),
+            topCausticSheen = Color.White.copy(alpha = 0.45f * rimIntensity),
+            pressSpecularGlow = colorScheme.primary.copy(alpha = 0.22f),
             accentGlow = colorScheme.primary,
+            glideTrailColor = customGlideTrail,
             glassOpacity = 1f,
+            glassBlurDp = 0f,
+            specularRimIntensity = rimIntensity,
             ecoBatteryMode = settings.ecoBatteryMode,
             litePerformanceMode = isLite,
             showKeyBorders = featurePrefs.showKeyBorders,
-            isGboardMaterialStyle = true
+            isGboardMaterialStyle = true,
+            keyMaterialStyle = keyMaterial,
+            keyShapeStyle = keyShape
         )
         effectiveDark -> LiquidGlassTokens(
             isDark = true,
-            glassSurface = colorScheme.surface.copy(alpha = (opacity * 0.80f).coerceIn(0.36f, 0.90f)),
-            glassElevatedSurface = colorScheme.surfaceVariant.copy(alpha = (opacity * 0.90f).coerceIn(0.48f, 0.95f)),
-            keySurface = lerp(colorScheme.surfaceVariant, Color.White, 0.08f).copy(alpha = (opacity * 0.86f).coerceIn(0.42f, 0.94f)),
-            keyActionSurface = colorScheme.primaryContainer.copy(alpha = (opacity * 0.84f).coerceIn(0.45f, 0.92f)),
+            glassSurface = lerp(colorScheme.surface, Color(0xFF0A1320), 0.30f).copy(alpha = (opacity * 0.72f).coerceIn(0.24f, 0.88f)),
+            glassElevatedSurface = lerp(colorScheme.surfaceVariant, Color.White, 0.06f).copy(alpha = (opacity * 0.82f).coerceIn(0.32f, 0.92f)),
+            keySurface = when (keyMaterial) {
+                KeyMaterialStyle.BORDERLESS -> Color.Transparent
+                KeyMaterialStyle.LUMINOUS_OUTLINE -> Color(0xFF0B1220).copy(alpha = (opacity * 0.50f).coerceIn(0.22f, 0.72f))
+                KeyMaterialStyle.FROSTED_CRYSTAL -> lerp(colorScheme.surfaceVariant, Color.White, 0.16f).copy(alpha = (opacity * 0.76f).coerceIn(0.28f, 0.88f))
+                else -> lerp(colorScheme.surfaceVariant, Color.White, 0.10f).copy(alpha = (opacity * 0.74f).coerceIn(0.26f, 0.88f))
+            },
+            keyActionSurface = colorScheme.primaryContainer.copy(alpha = (opacity * 0.80f).coerceIn(0.34f, 0.92f)),
             keyActionContent = colorScheme.onPrimaryContainer,
-            specularBorderTop = Color.White.copy(alpha = 0.24f),
-            specularBorderBottom = colorScheme.primary.copy(alpha = 0.16f),
+            keyLabelContent = Color(0xFFF8FAFC),
+            specularBorderTop = Color.White.copy(alpha = (0.38f * rimIntensity).coerceIn(0.06f, 0.65f)),
+            specularBorderBottom = colorScheme.primary.copy(alpha = (0.24f * rimIntensity).coerceIn(0.05f, 0.55f)),
+            topCausticSheen = Color.White.copy(alpha = (0.20f * rimIntensity).coerceIn(0f, 0.34f)),
+            pressSpecularGlow = colorScheme.primary.copy(alpha = 0.42f),
             accentGlow = colorScheme.primary,
+            glideTrailColor = customGlideTrail,
             glassOpacity = opacity,
+            glassBlurDp = blurDp,
+            specularRimIntensity = rimIntensity,
             ecoBatteryMode = settings.ecoBatteryMode,
             litePerformanceMode = isLite,
             showKeyBorders = featurePrefs.showKeyBorders,
-            isGboardMaterialStyle = false
+            isGboardMaterialStyle = false,
+            keyMaterialStyle = keyMaterial,
+            keyShapeStyle = keyShape
         )
         else -> LiquidGlassTokens(
             isDark = false,
-            glassSurface = Color.White.copy(alpha = (opacity * 0.84f).coerceIn(0.45f, 0.93f)),
-            glassElevatedSurface = Color.White.copy(alpha = (opacity * 0.94f).coerceIn(0.60f, 0.97f)),
-            keySurface = Color.White.copy(alpha = (opacity * 0.92f).coerceIn(0.55f, 0.96f)),
-            keyActionSurface = colorScheme.primaryContainer.copy(alpha = (opacity * 0.88f).coerceIn(0.50f, 0.95f)),
+            glassSurface = Color.White.copy(alpha = (opacity * 0.66f).coerceIn(0.26f, 0.88f)),
+            glassElevatedSurface = Color.White.copy(alpha = (opacity * 0.84f).coerceIn(0.42f, 0.95f)),
+            keySurface = when (keyMaterial) {
+                KeyMaterialStyle.BORDERLESS -> Color.Transparent
+                KeyMaterialStyle.LUMINOUS_OUTLINE -> Color.White.copy(alpha = (opacity * 0.45f).coerceIn(0.20f, 0.70f))
+                KeyMaterialStyle.FROSTED_CRYSTAL -> Color.White.copy(alpha = (opacity * 0.78f).coerceIn(0.38f, 0.92f))
+                else -> Color.White.copy(alpha = (opacity * 0.76f).coerceIn(0.36f, 0.92f))
+            },
+            keyActionSurface = colorScheme.primaryContainer.copy(alpha = (opacity * 0.82f).coerceIn(0.38f, 0.94f)),
             keyActionContent = colorScheme.onPrimaryContainer,
-            specularBorderTop = Color.White.copy(alpha = 0.90f),
-            specularBorderBottom = colorScheme.outlineVariant.copy(alpha = 0.42f),
+            keyLabelContent = Color(0xFF0B1826),
+            specularBorderTop = Color.White.copy(alpha = (0.94f * rimIntensity).coerceIn(0.25f, 0.98f)),
+            specularBorderBottom = colorScheme.primary.copy(alpha = (0.24f * rimIntensity).coerceIn(0.08f, 0.45f)),
+            topCausticSheen = Color.White.copy(alpha = (0.58f * rimIntensity).coerceIn(0f, 0.78f)),
+            pressSpecularGlow = colorScheme.primary.copy(alpha = 0.30f),
             accentGlow = colorScheme.primary,
+            glideTrailColor = customGlideTrail,
             glassOpacity = opacity,
+            glassBlurDp = blurDp,
+            specularRimIntensity = rimIntensity,
             ecoBatteryMode = settings.ecoBatteryMode,
             litePerformanceMode = isLite,
             showKeyBorders = featurePrefs.showKeyBorders,
-            isGboardMaterialStyle = false
+            isGboardMaterialStyle = false,
+            keyMaterialStyle = keyMaterial,
+            keyShapeStyle = keyShape
         )
     }
+
+    val glassTokens = baseTokens.copy(
+        keySurface = customKeyFill?.copy(
+            alpha = if (keyMaterial == KeyMaterialStyle.BORDERLESS) 0f else opacity.coerceIn(0.32f, 0.96f)
+        ) ?: baseTokens.keySurface,
+        keyActionSurface = customActionFill?.copy(alpha = opacity.coerceIn(0.45f, 0.96f))
+            ?: baseTokens.keyActionSurface,
+        keyLabelContent = customKeyText ?: baseTokens.keyLabelContent
+    )
 
     MaterialTheme(
         colorScheme = colorScheme,
         typography = LuminaTypography
     ) {
-        // CRITICAL FIX: Always provide LocalContentColor from resolved colorScheme so Text/Icon never default to Color.Black on dark themes!
         CompositionLocalProvider(
             LocalLiquidGlass provides glassTokens,
             LocalContentColor provides colorScheme.onBackground

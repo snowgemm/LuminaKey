@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -106,6 +108,9 @@ internal fun GboardExpressionDrawer(
     customGifs: List<String>,
     litePerformanceMode: Boolean,
     globalEmojiSkinTone: String = "",
+    emojiSizeScale: Float = 1.0f,
+    emojiKitchenFavorites: List<String> = emptyList(),
+    onToggleKitchenFavorite: (String) -> Unit = {},
     onSetGlobalSkinTone: (String) -> Unit = {},
     onEmojiSelected: (String) -> Unit,
     onSendMedia: ((file: File, mimeType: String, label: String) -> Unit)?,
@@ -289,9 +294,11 @@ internal fun GboardExpressionDrawer(
             }
         }
 
-        // Emoji Kitchen Mashup Strip (appears after tapping an emoji when media sending is supported)
-        if (activeTab == GboardExpressionTab.EMOJI && kitchenBaseEmoji != null && onSendMedia != null) {
-            val base = kitchenBaseEmoji!!
+        // Emoji Kitchen Mashup Strip (Favorites + Live Mashups)
+        if (activeTab == GboardExpressionTab.EMOJI && onSendMedia != null &&
+            (kitchenBaseEmoji != null || emojiKitchenFavorites.isNotEmpty())
+        ) {
+            val base = kitchenBaseEmoji
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -311,58 +318,130 @@ internal fun GboardExpressionDrawer(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Kitchen",
+                        text = if (base != null) "Kitchen" else "★ Kitchen",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                EmojiCatalog.emojiKitchenPartners.forEach { partner ->
-                    if (partner != base) {
-                        val kitchenKey = "k:$base:$partner"
-                        val isSending = sendingMediaId == kitchenKey
+
+                // Pinned Favorite Emoji Kitchen combos first
+                emojiKitchenFavorites.forEach { favKey ->
+                    val parts = favKey.split("|")
+                    if (parts.size == 2) {
+                        val fBase = parts[0]
+                        val fPartner = parts[1]
+                        val sendId = "kfav:$favKey"
+                        val isSending = sendingMediaId == sendId
                         Surface(
-                            onClick = {
-                                if (sendingMediaId != null) return@Surface
-                                sendingMediaId = kitchenKey
-                                scope.launch {
-                                    try {
-                                        val file = withContext(Dispatchers.IO) {
-                                            RichMediaGenerator.renderEmojiKitchenPng(context, base, partner)
-                                        }
-                                        onSendMedia(file, "image/png", "$base+$partner")
-                                    } finally {
-                                        sendingMediaId = null
-                                    }
-                                }
-                            },
                             shape = RoundedCornerShape(16.dp),
-                            color = colors.primaryContainer.copy(alpha = 0.52f),
-                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f))
+                            color = colors.secondaryContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .combinedClickable(
+                                    onClick = {
+                                        if (sendingMediaId != null) return@combinedClickable
+                                        sendingMediaId = sendId
+                                        scope.launch {
+                                            try {
+                                                val file = withContext(Dispatchers.IO) {
+                                                    RichMediaGenerator.renderEmojiKitchenPng(context, fBase, fPartner)
+                                                }
+                                                onSendMedia(file, "image/png", "$fBase+$fPartner")
+                                            } finally {
+                                                sendingMediaId = null
+                                            }
+                                        }
+                                    },
+                                    onLongClick = { onToggleKitchenFavorite(favKey) }
+                                )
                         ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 if (isSending) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = colors.primary
-                                    )
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(text = base, fontSize = 18.sp)
-                                        Text(
-                                            text = "+",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
+                                    Icon(
+                                        imageVector = Icons.Rounded.Star,
+                                        contentDescription = "Yêu thích (nhấn giữ để bỏ)",
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(text = fBase, fontSize = 17.sp)
+                                    Text(text = fPartner, fontSize = 15.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (base != null) {
+                    EmojiCatalog.emojiKitchenPartners.forEach { partner ->
+                        if (partner != base) {
+                            val pairKey = "$base|$partner"
+                            val isFav = pairKey in emojiKitchenFavorites
+                            val kitchenKey = "k:$base:$partner"
+                            val isSending = sendingMediaId == kitchenKey
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.52f),
+                                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (sendingMediaId != null) return@combinedClickable
+                                            sendingMediaId = kitchenKey
+                                            scope.launch {
+                                                try {
+                                                    val file = withContext(Dispatchers.IO) {
+                                                        RichMediaGenerator.renderEmojiKitchenPng(context, base, partner)
+                                                    }
+                                                    onSendMedia(file, "image/png", "$base+$partner")
+                                                } finally {
+                                                    sendingMediaId = null
+                                                }
+                                            }
+                                        },
+                                        onLongClick = { onToggleKitchenFavorite(pairKey) }
+                                    )
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSending) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
                                             color = colors.primary
                                         )
-                                        Text(text = partner, fontSize = 16.sp)
+                                    } else {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(text = base, fontSize = 18.sp)
+                                            Text(
+                                                text = "+",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.primary
+                                            )
+                                            Text(text = partner, fontSize = 16.sp)
+                                            Icon(
+                                                imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                contentDescription = "Lưu yêu thích",
+                                                tint = if (isFav) colors.primary else colors.onSurfaceVariant,
+                                                modifier = Modifier
+                                                    .size(13.dp)
+                                                    .clickable { onToggleKitchenFavorite(pairKey) }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -424,7 +503,8 @@ internal fun GboardExpressionDrawer(
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(text = rendered, fontSize = 23.sp)
+                                    val scaledSp = (23f * emojiSizeScale.coerceIn(0.85f, 1.35f)).sp
+                                    Text(text = rendered, fontSize = scaledSp)
                                 }
                             }
                         }

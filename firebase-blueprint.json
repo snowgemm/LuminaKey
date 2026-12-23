@@ -202,9 +202,60 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UserAiConfig": {
+      "title": "UserAiConfig",
+      "description": "Owner-only synced OpenRouter Free API configuration for the signed-in Google account.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "openRouterApiKey": { "type": "string", "description": "User's private OpenRouter API key" },
+        "openRouterModel": { "type": "string", "description": "Preferred OpenRouter model ID" },
+        "aiProviderMode": { "type": "string", "enum": ["AUTO_HYBRID", "OPENROUTER_FIRST", "FIREBASE_ONLY"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "openRouterApiKey", "openRouterModel", "aiProviderMode", "updatedAt"]
+    },
+    "CommunityTheme": {
+      "title": "CommunityTheme",
+      "description": "User-published Liquid Glass keyboard theme shared with the LuminaKey community gallery.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["LIQUID_GLASS", "AMOLED", "PASTEL", "MINIMAL", "ARTISTIC"] },
+        "accentHex": { "type": "string" },
+        "tintHex": { "type": "string" },
+        "keyFillHex": { "type": "string" },
+        "keyTextHex": { "type": "string" },
+        "glassOpacity": { "type": "number" },
+        "glassBlurDp": { "type": "number" },
+        "darkSurface": { "type": "boolean" },
+        "keyShapeStyle": { "type": "string" },
+        "keyMaterialStyle": { "type": "string" },
+        "keyFontStyle": { "type": "string" },
+        "wallpaperPresetId": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "downloadsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorUid", "authorName", "name", "category", "accentHex", "tintHex",
+        "keyFillHex", "keyTextHex", "glassOpacity", "glassBlurDp", "darkSurface",
+        "keyShapeStyle", "keyMaterialStyle", "keyFontStyle", "wallpaperPresetId",
+        "likesCount", "downloadsCount", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
+    "/users/{userId}/aiConfig/openrouter": {
+      "schema": { "$ref": "#/entities/UserAiConfig" },
+      "description": "Owner-only OpenRouter API key and model preferences synced securely across devices."
+    },
     "/users/{userId}/settings/profile": {
       "schema": { "$ref": "#/entities/KeyboardSettings" },
       "description": "Singleton synced keyboard configuration document per user (get/create/update/delete only; list disabled)."
@@ -216,6 +267,10 @@
     "/users/{userId}/themes/{themeId}": {
       "schema": { "$ref": "#/entities/CustomThemePreset" },
       "description": "User's custom Liquid Glass keyboard color themes; queried with bounded cursor pagination ordered by createdAt DESC."
+    },
+    "/communityThemes/{themeId}": {
+      "schema": { "$ref": "#/entities/CommunityTheme" },
+      "description": "Community-uploaded Liquid Glass keyboard themes readable by signed-in users, editable/deletable only by their author."
     }
   }
 }

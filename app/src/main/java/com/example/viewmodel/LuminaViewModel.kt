@@ -19,19 +19,27 @@ import com.example.data.ApkDownloadState
 import com.example.data.AppUpdateDownloader
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
+import com.example.data.CommunityTheme
+import com.example.data.CommunityThemeCategory
+import com.example.data.CuratedCommunityThemes
 import com.example.data.CustomThemePreset
 import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
+import com.example.data.KeyFontStyle
+import com.example.data.KeyMaterialStyle
+import com.example.data.KeyShapeStyle
 import com.example.data.KeyboardRepository
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
 import com.example.data.LanguageMode
+import com.example.data.LatinKeyboardLayout
 import com.example.data.OneHandedMode
 import com.example.data.ShortcutCategory
 import com.example.data.TextShortcut
 import com.example.data.ThemeMode
 import com.example.data.UpdateCheckResult
 import com.example.data.UpdateChecker
+import com.example.data.UserAiConfig
 import com.example.engine.VietnameseInputEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,7 +76,25 @@ enum class KeyboardPanelMode {
     NUMPAD,
     HANDWRITING,
     QUICK_SHORTCUTS,
-    RESIZE
+    RESIZE,
+    OCR_CAMERA,
+    ASL_CAMERA
+}
+
+enum class QuickSettingsProfile(val label: String, val subtitle: String) {
+    BALANCED("Cân bằng", "Gõ mượt, Liquid Glass chuẩn, tiết kiệm pin"),
+    SPEED_PRO("Siêu tốc 2 ngón", "Rollover nhanh, chording, phản hồi tức thì"),
+    MINIMAL_BATTERY("Tối giản & Pin", "Nhẹ mượt, giảm hiệu ứng, không rung thừa")
+}
+
+enum class SettingsSectionId {
+    TYPING_VI,
+    HAPTIC_GESTURE,
+    LAYOUT_ERGONOMICS,
+    CORRECTION_DICT,
+    CLIPBOARD_PRIVACY,
+    AI_SYNC,
+    ACCESSIBILITY_BACKUP
 }
 
 enum class TextEditAction {
@@ -346,6 +372,29 @@ class LuminaViewModel(
     private val _gboardFeaturePrefs = MutableStateFlow(repository.loadGboardFeaturePrefs())
     val gboardFeaturePrefs: StateFlow<GboardFeaturePrefs> = _gboardFeaturePrefs.asStateFlow()
 
+    private val _emojiKitchenFavorites = MutableStateFlow(repository.loadEmojiKitchenFavorites())
+    val emojiKitchenFavorites: StateFlow<List<String>> = _emojiKitchenFavorites.asStateFlow()
+
+    private val _likedCommunityThemeIds = MutableStateFlow<Set<String>>(emptySet())
+    val likedCommunityThemeIds: StateFlow<Set<String>> = _likedCommunityThemeIds.asStateFlow()
+
+    val communityThemes: StateFlow<List<CommunityTheme>> = repository.observeCommunityThemes()
+        .map { remote ->
+            val seenIds = remote.mapTo(HashSet()) { it.id }
+            remote + CuratedCommunityThemes.featured.filter { it.id !in seenIds }
+        }
+        .catch {
+            emit(CuratedCommunityThemes.featured)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = CuratedCommunityThemes.featured
+        )
+
+    private val _cloudAiConfigStatus = MutableStateFlow("Chưa đồng bộ khóa OpenRouter")
+    val cloudAiConfigStatus: StateFlow<String> = _cloudAiConfigStatus.asStateFlow()
+
     private val _imeStatus = MutableStateFlow(ImeStatus())
     val imeStatus: StateFlow<ImeStatus> = _imeStatus.asStateFlow()
 
@@ -357,6 +406,8 @@ class LuminaViewModel(
     private var inlineTranslateJob: Job? = null
     private var settingsSaveJob: Job? = null
     private var lastSyncedSystemClip: String? = null
+    private var lastAiAction: AiAssistAction = AiAssistAction.SPELL_GRAMMAR_CHECK
+    private var lastAiCustomInstruction: String? = null
 
     private val localPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         val latestSettings = repository.loadLocalSettingsFallback()
@@ -370,12 +421,38 @@ class LuminaViewModel(
         _clipboardItems.value = repository.loadClipboardItems()
         _learnedWords.value = repository.loadLearnedWords()
         _recentEmojis.value = repository.loadRecentEmojis()
+        _emojiKitchenFavorites.value = repository.loadEmojiKitchenFavorites()
     }
 
     init {
         repository.registerLocalChangeListener(localPrefsListener)
         viewModelScope.launch {
             repository.seedDefaultShortcutsIfEmpty()
+        }
+        // Automatically sync owner's encrypted-at-rest Firestore OpenRouter key to local mirror on sign-in
+        viewModelScope.launch {
+            repository.observeUserAiConfig()
+                .catch { e -> Log.w(VM_TAG, "Cloud AI config observer skipped: ${e.message}") }
+                .collect { remoteCfg ->
+                    if (remoteCfg != null && _gboardFeaturePrefs.value.openRouterCloudSyncEnabled) {
+                        val current = _gboardFeaturePrefs.value
+                        val mergedKey = remoteCfg.openRouterApiKey.ifBlank { current.openRouterApiKey }
+                        val mergedModel = remoteCfg.openRouterModel.ifBlank { current.openRouterModel }
+                        if (mergedKey != current.openRouterApiKey || mergedModel != current.openRouterModel) {
+                            val updated = current.copy(
+                                openRouterApiKey = mergedKey,
+                                openRouterModel = mergedModel
+                            )
+                            _gboardFeaturePrefs.value = updated
+                            repository.saveGboardFeaturePrefs(updated)
+                        }
+                        _cloudAiConfigStatus.value = if (mergedKey.isNotBlank()) {
+                            "Đã tự đồng bộ khóa OpenRouter từ Firebase"
+                        } else {
+                            "Đã kết nối Firebase (chưa lưu khóa OpenRouter)"
+                        }
+                    }
+                }
         }
     }
 
@@ -1377,6 +1454,8 @@ class LuminaViewModel(
     // --- Deep Thinking AI Assistant (gemini-4-carbon, ThinkingLevel.HIGH) ---
 
     fun runDeepAiAssist(action: AiAssistAction) {
+        lastAiAction = action
+        lastAiCustomInstruction = null
         val settings = _localSettings.value
         val state = _playground.value
         if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
@@ -1425,6 +1504,66 @@ class LuminaViewModel(
                     message = e.localizedMessage ?: "Không thể kết nối Trợ lý AI. Vui lòng thử lại."
                 )
             }
+        }
+    }
+
+    fun runCustomAiEdit(instruction: String) {
+        val cleanInst = instruction.trim()
+        if (cleanInst.isEmpty()) return
+        lastAiAction = AiAssistAction.CUSTOM_EDIT
+        lastAiCustomInstruction = cleanInst
+        val settings = _localSettings.value
+        val state = _playground.value
+        if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
+            _aiAssistState.value = AiAssistUiState.Error(
+                action = AiAssistAction.CUSTOM_EDIT,
+                message = "Lá chắn Bảo mật đang bật — Trợ lý AI đám mây tạm dừng."
+            )
+            return
+        }
+        val sourceText = state.fullDisplayText.trim()
+        if (sourceText.isEmpty()) {
+            _aiAssistState.value = AiAssistUiState.Error(
+                action = AiAssistAction.CUSTOM_EDIT,
+                message = "Hãy nhập nội dung trước khi chạy lệnh AI."
+            )
+            return
+        }
+        deepAssistJob?.cancel()
+        deepAssistJob = viewModelScope.launch {
+            try {
+                val fPrefs = _gboardFeaturePrefs.value
+                aiService.streamCustomEdit(
+                    inputText = sourceText,
+                    customInstruction = cleanInst,
+                    languageMode = LanguageMode.fromRaw(settings.languageMode),
+                    providerMode = currentAiProviderMode(),
+                    openRouterApiKey = fPrefs.openRouterApiKey,
+                    openRouterModel = fPrefs.openRouterModel
+                ).collect { event ->
+                    when (event) {
+                        is AiStreamEvent.Thinking -> _aiAssistState.value = AiAssistUiState.Thinking(AiAssistAction.CUSTOM_EDIT)
+                        is AiStreamEvent.Chunk -> _aiAssistState.value = AiAssistUiState.Streaming(AiAssistAction.CUSTOM_EDIT, event.accumulatedText)
+                        is AiStreamEvent.Completed -> _aiAssistState.value = AiAssistUiState.Success(AiAssistAction.CUSTOM_EDIT, event.finalText)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _aiAssistState.value = AiAssistUiState.Error(
+                    action = AiAssistAction.CUSTOM_EDIT,
+                    message = e.localizedMessage ?: "Không thể chạy lệnh AI lúc này."
+                )
+            }
+        }
+    }
+
+    fun regenerateLastAiAssist() {
+        val custom = lastAiCustomInstruction
+        if (!custom.isNullOrBlank()) {
+            runCustomAiEdit(custom)
+        } else {
+            runDeepAiAssist(lastAiAction)
         }
     }
 
@@ -1702,7 +1841,7 @@ class LuminaViewModel(
     fun pinImageToClipboard(context: Context, uri: Uri, label: String = "Ảnh đã ghim") {
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) {
-                ClipboardImageStore.saveClipboardImageFromUri(context.applicationContext, uri)
+                ClipboardImageStore.saveClipboardImageFromUri(context, uri)
             }
             if (saved != null) {
                 _clipboardItems.value = repository.addClipboardImageItem(
@@ -1721,7 +1860,7 @@ class LuminaViewModel(
     fun setCustomWallpaper(context: Context, uri: Uri) {
         viewModelScope.launch {
             val savedPath = withContext(Dispatchers.IO) {
-                ClipboardImageStore.saveWallpaperFromUri(context.applicationContext, uri)
+                ClipboardImageStore.saveWallpaperFromUri(context, uri)
             }
             if (savedPath != null) {
                 updateGboardFeaturePrefs {
@@ -1750,7 +1889,7 @@ class LuminaViewModel(
     fun importCustomSticker(context: Context, uri: Uri) {
         viewModelScope.launch {
             val path = withContext(Dispatchers.IO) {
-                ClipboardImageStore.saveCustomStickerFromUri(context.applicationContext, uri)
+                ClipboardImageStore.saveCustomStickerFromUri(context, uri)
             }
             if (path != null) {
                 _customStickers.value = repository.addCustomSticker(path)
@@ -1768,7 +1907,7 @@ class LuminaViewModel(
     fun importCustomGif(context: Context, uri: Uri) {
         viewModelScope.launch {
             val path = withContext(Dispatchers.IO) {
-                ClipboardImageStore.saveCustomGifFromUri(context.applicationContext, uri)
+                ClipboardImageStore.saveCustomGifFromUri(context, uri)
             }
             if (path != null) {
                 _customGifs.value = repository.addCustomGif(path)
@@ -1793,7 +1932,7 @@ class LuminaViewModel(
             _isScanningOcr.value = true
             try {
                 val bmp = withContext(Dispatchers.IO) {
-                    ClipboardImageStore.decodeForOcr(context.applicationContext, uri)
+                    ClipboardImageStore.decodeForOcr(context, uri)
                 }
                 if (bmp == null) {
                     _snackbarMessage.value = "Không thể đọc ảnh đã chọn."
@@ -1820,11 +1959,364 @@ class LuminaViewModel(
                 } else {
                     _snackbarMessage.value = "Không tìm thấy văn bản rõ ràng trong ảnh."
                 }
-            } catch (_: Exception) {
-                _snackbarMessage.value = "Không thể quét chữ lúc này. Kiểm tra kết nối mạng."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _snackbarMessage.value = e.message?.take(200) ?: "Không thể quét chữ lúc này. Kiểm tra kết nối mạng."
             } finally {
                 _isScanningOcr.value = false
             }
         }
+    }
+
+    // --- Firebase OpenRouter Key Sync (Owner-only Firestore) ---
+
+    fun saveOpenRouterConfig(
+        apiKey: String,
+        model: String,
+        syncToCloud: Boolean = _gboardFeaturePrefs.value.openRouterCloudSyncEnabled
+    ) {
+        val cleanKey = apiKey.trim()
+        val cleanModel = model.trim()
+        updateGboardFeaturePrefs {
+            it.copy(
+                openRouterApiKey = cleanKey,
+                openRouterModel = cleanModel,
+                openRouterCloudSyncEnabled = syncToCloud
+            )
+        }
+        if (syncToCloud) {
+            viewModelScope.launch {
+                repository.saveUserAiConfig(
+                    openRouterApiKey = cleanKey,
+                    openRouterModel = cleanModel,
+                    aiProviderMode = _gboardFeaturePrefs.value.aiProviderMode
+                ).onSuccess {
+                    _cloudAiConfigStatus.value = if (cleanKey.isNotBlank()) {
+                        "Đã lưu & tự đồng bộ khóa OpenRouter lên Firebase"
+                    } else {
+                        "Đã xóa khóa OpenRouter trên Firebase"
+                    }
+                    _snackbarMessage.value = "Đã đồng bộ khóa OpenRouter lên tài khoản Firebase!"
+                }.onFailure { err ->
+                    _cloudAiConfigStatus.value = "Đã lưu cục bộ (chưa đồng bộ Firebase)"
+                    _snackbarMessage.value = err.localizedMessage ?: "Đã lưu trên máy; đăng nhập Google để đồng bộ Firebase."
+                }
+            }
+        } else {
+            _cloudAiConfigStatus.value = "Chỉ lưu cục bộ trên máy"
+            _snackbarMessage.value = "Đã lưu khóa OpenRouter cục bộ."
+        }
+    }
+
+    // --- Community Theme Gallery Actions ---
+
+    fun applyCommunityTheme(theme: CommunityTheme) {
+        updateSettings {
+            it.copy(
+                themeMode = ThemeMode.CUSTOM.name,
+                customAccentHex = theme.accentHex,
+                glassOpacity = theme.glassOpacity.coerceIn(0.15, 0.95)
+            )
+        }
+        updateGboardFeaturePrefs {
+            it.copy(
+                visualStyle = if (theme.wallpaperPresetId.isNotBlank()) {
+                    KeyboardVisualStyle.CUSTOM_WALLPAPER.name
+                } else {
+                    KeyboardVisualStyle.LIQUID_GLASS.name
+                },
+                customThemeDarkSurface = theme.darkSurface,
+                wallpaperPresetId = theme.wallpaperPresetId,
+                wallpaperImagePath = if (theme.wallpaperPresetId.isNotBlank()) "" else it.wallpaperImagePath,
+                wallpaperTintHex = theme.tintHex,
+                glassBlurDp = theme.glassBlurDp.toFloat().coerceIn(0f, 28f),
+                keyShapeStyle = KeyShapeStyle.fromRaw(theme.keyShapeStyle).name,
+                keyMaterialStyle = KeyMaterialStyle.fromRaw(theme.keyMaterialStyle).name,
+                keyFontStyle = KeyFontStyle.fromRaw(theme.keyFontStyle).name,
+                customKeyFillHex = theme.keyFillHex,
+                customKeyTextHex = theme.keyTextHex
+            )
+        }
+        if (!theme.id.startsWith("featured_")) {
+            viewModelScope.launch {
+                repository.updateCommunityThemeCounter(
+                    themeId = theme.id,
+                    nextLikesCount = theme.likesCount,
+                    nextDownloadsCount = theme.downloadsCount + 1L
+                )
+            }
+        }
+        _snackbarMessage.value = "Đã áp dụng chủ đề \"${theme.name}\"!"
+    }
+
+    fun publishCurrentThemeToCommunity(
+        title: String,
+        description: String,
+        category: CommunityThemeCategory
+    ) {
+        val settings = _localSettings.value
+        val prefs = _gboardFeaturePrefs.value
+        viewModelScope.launch {
+            repository.publishCommunityTheme(
+                name = title.trim(),
+                description = description.trim(),
+                category = category,
+                settings = settings,
+                featurePrefs = prefs
+            )
+                .onSuccess {
+                    _snackbarMessage.value = "Đã đăng chủ đề \"$title\" lên Kho Cộng đồng!"
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.localizedMessage ?: "Không thể đăng chủ đề. Hãy đăng nhập Google trước."
+                }
+        }
+    }
+
+    fun toggleLikeCommunityTheme(theme: CommunityTheme) {
+        val alreadyLiked = theme.id in _likedCommunityThemeIds.value
+        _likedCommunityThemeIds.update { set ->
+            if (alreadyLiked) set - theme.id else set + theme.id
+        }
+        if (!theme.id.startsWith("featured_")) {
+            viewModelScope.launch {
+                repository.updateCommunityThemeCounter(
+                    themeId = theme.id,
+                    nextLikesCount = (theme.likesCount + if (alreadyLiked) -1L else 1L).coerceAtLeast(0L),
+                    nextDownloadsCount = theme.downloadsCount
+                )
+            }
+        }
+    }
+
+    fun deleteCommunityTheme(themeId: String) {
+        viewModelScope.launch {
+            repository.deleteCommunityTheme(themeId)
+                .onSuccess { _snackbarMessage.value = "Đã xóa chủ đề khỏi Kho Cộng đồng." }
+                .onFailure { err -> _snackbarMessage.value = err.localizedMessage ?: "Không thể xóa chủ đề." }
+        }
+    }
+
+    // --- Emoji Kitchen Favorites ---
+
+    fun toggleEmojiKitchenFavorite(pairKey: String) {
+        _emojiKitchenFavorites.value = repository.toggleEmojiKitchenFavorite(pairKey)
+    }
+
+    // --- UX-First Settings Profiles, Per-Section Reset, Backup/Restore & Clear Learned Data ---
+
+    fun applyQuickSettingsProfile(profile: QuickSettingsProfile) {
+        when (profile) {
+            QuickSettingsProfile.BALANCED -> {
+                updateSettings {
+                    it.copy(
+                        hapticFeedback = true,
+                        autoSpellCheck = true,
+                        ecoBatteryMode = false
+                    )
+                }
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        litePerformanceMode = false,
+                        glassBlurDp = 14f,
+                        specularRimIntensity = 0.85f,
+                        keyRolloverEnabled = true,
+                        chordingEnabled = true,
+                        progressiveBackspaceEnabled = true,
+                        showKeyPopupPreview = true,
+                        keypressSoundEnabled = false,
+                        longPressDelayMs = 260,
+                        vibrationStrength = 0.65f,
+                        vibrationDurationMs = 16
+                    )
+                }
+            }
+            QuickSettingsProfile.SPEED_PRO -> {
+                updateSettings {
+                    it.copy(
+                        hapticFeedback = true,
+                        autoSpellCheck = true,
+                        ecoBatteryMode = false
+                    )
+                }
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        litePerformanceMode = false,
+                        glideTypingEnabled = true,
+                        keyRolloverEnabled = true,
+                        chordingEnabled = true,
+                        progressiveBackspaceEnabled = true,
+                        smartPunctuationSpacing = true,
+                        doubleSpacePeriod = true,
+                        showKeyPopupPreview = false,
+                        keypressSoundEnabled = false,
+                        longPressDelayMs = 200,
+                        vibrationStrength = 0.50f,
+                        vibrationDurationMs = 10,
+                        spacebarSensitivity = 1.35f,
+                        edgePalmRejectionDp = 10
+                    )
+                }
+            }
+            QuickSettingsProfile.MINIMAL_BATTERY -> {
+                updateSettings {
+                    it.copy(
+                        hapticFeedback = false,
+                        ecoBatteryMode = true
+                    )
+                }
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        litePerformanceMode = true,
+                        glassBlurDp = 0f,
+                        specularRimIntensity = 0.35f,
+                        showGlideTrail = false,
+                        showKeyPopupPreview = false,
+                        keypressSoundEnabled = false,
+                        voiceButtonEnabled = false
+                    )
+                }
+            }
+        }
+        _snackbarMessage.value = "Đã áp dụng cấu hình \"${profile.label}\"!"
+    }
+
+    fun resetSettingsSection(section: SettingsSectionId) {
+        val defaults = GboardFeaturePrefs()
+        when (section) {
+            SettingsSectionId.TYPING_VI -> {
+                updateSettings {
+                    it.copy(
+                        inputMethod = InputMethodMode.TELEX.name,
+                        languageMode = LanguageMode.VI_EN.name,
+                        autoSpellCheck = true
+                    )
+                }
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        glideTypingEnabled = defaults.glideTypingEnabled,
+                        modernTonePlacement = defaults.modernTonePlacement,
+                        recomposeOnCursorReturn = defaults.recomposeOnCursorReturn,
+                        autoRestoreEnglish = defaults.autoRestoreEnglish,
+                        autoCapitalization = defaults.autoCapitalization,
+                        doubleSpacePeriod = defaults.doubleSpacePeriod,
+                        smartPunctuationSpacing = defaults.smartPunctuationSpacing
+                    )
+                }
+            }
+            SettingsSectionId.HAPTIC_GESTURE -> {
+                updateSettings { it.copy(hapticFeedback = true) }
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        keypressSoundEnabled = defaults.keypressSoundEnabled,
+                        vibrationStrength = defaults.vibrationStrength,
+                        vibrationDurationMs = defaults.vibrationDurationMs,
+                        keySoundProfile = defaults.keySoundProfile,
+                        longPressDelayMs = defaults.longPressDelayMs,
+                        showKeyPopupPreview = defaults.showKeyPopupPreview,
+                        chordingEnabled = defaults.chordingEnabled,
+                        progressiveBackspaceEnabled = defaults.progressiveBackspaceEnabled,
+                        spacebarCursorEnabled = defaults.spacebarCursorEnabled,
+                        spacebarSensitivity = defaults.spacebarSensitivity,
+                        gestureDeleteEnabled = defaults.gestureDeleteEnabled,
+                        flickKeysEnabled = defaults.flickKeysEnabled,
+                        edgePalmRejectionDp = defaults.edgePalmRejectionDp,
+                        keyRolloverEnabled = defaults.keyRolloverEnabled
+                    )
+                }
+            }
+            SettingsSectionId.LAYOUT_ERGONOMICS -> {
+                updateSettings {
+                    it.copy(
+                        keyboardHeightScale = 1.0,
+                        oneHandedMode = OneHandedMode.NONE.name,
+                        showNumberRow = true
+                    )
+                }
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        latinLayout = defaults.latinLayout,
+                        showSecondaryHints = defaults.showSecondaryHints,
+                        bottomLiftDp = defaults.bottomLiftDp,
+                        sideMarginDp = defaults.sideMarginDp,
+                        floatingKeyboardMode = false,
+                        autoFloatOnLandscape = defaults.autoFloatOnLandscape,
+                        splitKeyboardMode = false,
+                        splitGapDp = defaults.splitGapDp,
+                        perAppProgrammerRowEnabled = defaults.perAppProgrammerRowEnabled
+                    )
+                }
+            }
+            SettingsSectionId.CORRECTION_DICT -> {
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        autocorrectLevel = defaults.autocorrectLevel,
+                        postCorrectionEnabled = defaults.postCorrectionEnabled,
+                        splitMissingSpaceEnabled = defaults.splitMissingSpaceEnabled,
+                        undoAutoCorrectOnBackspace = defaults.undoAutoCorrectOnBackspace,
+                        blockOffensiveWords = defaults.blockOffensiveWords,
+                        nextWordPredictionEnabled = defaults.nextWordPredictionEnabled
+                    )
+                }
+            }
+            SettingsSectionId.CLIPBOARD_PRIVACY -> {
+                updateSettings { it.copy(incognitoMode = false, offlinePrivacyMode = false) }
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        clipboardHistoryEnabled = defaults.clipboardHistoryEnabled,
+                        clipboardTtlMinutes = defaults.clipboardTtlMinutes,
+                        recentScreenshotsInClipboard = defaults.recentScreenshotsInClipboard,
+                        autoIncognitoPrivateBrowser = defaults.autoIncognitoPrivateBrowser
+                    )
+                }
+            }
+            SettingsSectionId.AI_SYNC -> {
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        aiProviderMode = defaults.aiProviderMode,
+                        openRouterCloudSyncEnabled = defaults.openRouterCloudSyncEnabled,
+                        smartVoiceRamblerEnabled = defaults.smartVoiceRamblerEnabled
+                    )
+                }
+            }
+            SettingsSectionId.ACCESSIBILITY_BACKUP -> {
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        latinLayout = if (it.latinLayout == LatinKeyboardLayout.MORSE.name) {
+                            LatinKeyboardLayout.QWERTY.name
+                        } else {
+                            it.latinLayout
+                        },
+                        morseCharTimeoutMs = defaults.morseCharTimeoutMs,
+                        morseWordTimeoutMs = defaults.morseWordTimeoutMs,
+                        morseRepeatRateMs = defaults.morseRepeatRateMs,
+                        stylusGestureEnabled = defaults.stylusGestureEnabled
+                    )
+                }
+            }
+        }
+        _snackbarMessage.value = "Đã đặt lại nhóm cài đặt về mặc định."
+    }
+
+    fun clearAllLearnedData() {
+        repository.clearAllLearnedData()
+        _learnedWords.value = emptyMap()
+        _snackbarMessage.value = "Đã xóa sạch từ điển cá nhân, lịch sử gõ và tọa độ chạm đã học."
+    }
+
+    fun exportBackupJson(): String = repository.exportBackupJson()
+
+    fun importBackupJson(rawJson: String): Boolean {
+        val ok = repository.importBackupJson(rawJson)
+        if (ok) {
+            _localSettings.value = repository.loadLocalSettingsFallback()
+            _gboardFeaturePrefs.value = repository.loadGboardFeaturePrefs()
+            _learnedWords.value = repository.loadLearnedWords()
+            _snackbarMessage.value = "Đã khôi phục cấu hình LuminaKey thành công!"
+        } else {
+            _snackbarMessage.value = "Dữ liệu sao lưu JSON không hợp lệ."
+        }
+        return ok
     }
 }

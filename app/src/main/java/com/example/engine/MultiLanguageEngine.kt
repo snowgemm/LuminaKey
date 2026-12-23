@@ -135,6 +135,8 @@ object MultiLanguageLayouts {
             KeyboardLanguage.JA,
             KeyboardLanguage.ZH -> {
                 val baseRows = when (latinLayout) {
+                    com.example.data.LatinKeyboardLayout.QWERTZ -> QWERTZ
+                    com.example.data.LatinKeyboardLayout.AZERTY -> AZERTY
                     com.example.data.LatinKeyboardLayout.DVORAK -> DVORAK
                     com.example.data.LatinKeyboardLayout.COLEMAK -> COLEMAK
                     com.example.data.LatinKeyboardLayout.PC -> PC_LAYOUT

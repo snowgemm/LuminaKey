@@ -7,8 +7,12 @@ import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -42,8 +46,9 @@ object OpenRouterClient {
 
     private val TEXT_FAILOVER_CHAIN = listOf(
         "openrouter/free",
-        "google/gemma-3-27b-it:free",
         "meta-llama/llama-3.3-70b-instruct:free",
+        "google/gemma-3-27b-it:free",
+        "mistralai/mistral-small-3.1-24b-instruct:free",
         "qwen/qwen3-next-80b-a3b-instruct:free"
     )
 
@@ -53,11 +58,20 @@ object OpenRouterClient {
     )
 
     fun resolveApiKey(localOverrideKey: String): String {
-        val local = localOverrideKey.trim()
+        val local = sanitizeApiKey(localOverrideKey)
         if (local.isNotEmpty() && local != PLACEHOLDER_KEY) return local
-        val baked = runCatching { BuildConfig.OPENROUTER_API_KEY.trim() }.getOrDefault("")
+        val baked = runCatching { sanitizeApiKey(BuildConfig.OPENROUTER_API_KEY) }.getOrDefault("")
         if (baked.isNotEmpty() && baked != PLACEHOLDER_KEY) return baked
         return ""
+    }
+
+    internal fun sanitizeApiKey(raw: String): String {
+        var cleaned = raw.trim()
+        if (cleaned.startsWith("Bearer ", ignoreCase = true)) {
+            cleaned = cleaned.substring(7).trim()
+        }
+        // Strip accidental line breaks/spaces introduced when copying from mobile browsers
+        return cleaned.replace(Regex("\\s+"), "")
     }
 
     fun hasConfiguredKey(localOverrideKey: String): Boolean {
@@ -75,12 +89,49 @@ object OpenRouterClient {
         }
     }
 
+    /**
+     * Gemma 3 models on OpenRouter (Google AI Studio backend) reject `"role": "system"` with
+     * HTTP 400 (`Developer instruction is not enabled`), and `openrouter/free` can dynamically
+     * route to Gemma 3 or models without system-role support. Merging instructions into the
+     * user prompt keeps requests 100% compatible across all free providers.
+     */
+    internal fun shouldMergeSystemIntoUser(model: String): Boolean {
+        val normalized = model.trim().lowercase()
+        return normalized == DEFAULT_FREE_MODEL ||
+            normalized.contains("gemma") ||
+            normalized.contains("o1-")
+    }
+
+    internal fun buildTextMessages(
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        forceMergeSystem: Boolean = false
+    ): JSONArray {
+        val arr = JSONArray()
+        val sys = systemPrompt.trim()
+        val usr = userPrompt.trim()
+        if (sys.isNotEmpty() && (forceMergeSystem || shouldMergeSystemIntoUser(model))) {
+            arr.put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("content", "$sys\n\n$usr")
+            )
+        } else {
+            if (sys.isNotEmpty()) {
+                arr.put(JSONObject().put("role", "system").put("content", sys))
+            }
+            arr.put(JSONObject().put("role", "user").put("content", usr))
+        }
+        return arr
+    }
+
     fun streamChatCompletion(
         systemPrompt: String,
         userPrompt: String,
         apiKey: String,
         preferredModel: String = DEFAULT_FREE_MODEL,
-        maxTokens: Int = 1024
+        maxTokens: Int = 1536
     ): Flow<String> = flow {
         val resolvedKey = resolveApiKey(apiKey)
         if (resolvedKey.isEmpty()) {
@@ -98,18 +149,10 @@ object OpenRouterClient {
                     put("stream", true)
                     put("max_tokens", maxTokens)
                     put("temperature", 0.45)
-                    put(
-                        "messages",
-                        JSONArray().apply {
-                            if (systemPrompt.isNotBlank()) {
-                                put(JSONObject().put("role", "system").put("content", systemPrompt))
-                            }
-                            put(JSONObject().put("role", "user").put("content", userPrompt))
-                        }
-                    )
+                    put("messages", buildTextMessages(model, systemPrompt, userPrompt))
                 }
 
-                val conn = openConnection(resolvedKey, connectTimeoutMs = 10_000, readTimeoutMs = 30_000)
+                val conn = openConnection(resolvedKey, connectTimeoutMs = 12_000, readTimeoutMs = 35_000)
                 try {
                     OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                         writer.write(payload.toString())
@@ -118,7 +161,10 @@ object OpenRouterClient {
                     val code = conn.responseCode
                     if (code !in 200..299) {
                         val errBody = readErrorBody(conn)
-                        val ex = IllegalStateException("OpenRouter HTTP $code ($model): $errBody")
+                        val ex = OpenRouterHttpException(
+                            code = code,
+                            message = formatHttpError(code, errBody, model)
+                        )
                         if (shouldRetryWithNextModel(code)) {
                             lastError = ex
                             continue
@@ -126,9 +172,18 @@ object OpenRouterClient {
                         throw ex
                     }
 
+                    var sseError: OpenRouterHttpException? = null
                     BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
                         var line: String? = reader.readLine()
                         while (line != null) {
+                            val streamErr = parseSseErrorLine(line)
+                            if (streamErr != null) {
+                                sseError = OpenRouterHttpException(
+                                    code = streamErr.first,
+                                    message = formatHttpError(streamErr.first, streamErr.second, model)
+                                )
+                                break
+                            }
                             val delta = parseSseDeltaLine(line)
                             if (delta != null) {
                                 emittedAny = true
@@ -138,16 +193,49 @@ object OpenRouterClient {
                         }
                     }
                     if (emittedAny) return@flow
+
+                    val streamFailure = sseError
+                    if (streamFailure != null) {
+                        lastError = streamFailure
+                        if (!shouldRetryWithNextModel(streamFailure.code)) {
+                            throw streamFailure
+                        }
+                        continue
+                    }
+
+                    // Model returned 200 SSE with 0 content tokens (e.g., reasoning-only or upstream drop)
+                    lastError = IllegalStateException("Mô hình miễn phí ($model) không trả về nội dung.")
                 } finally {
                     conn.disconnect()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 lastError = t
                 if (emittedAny) throw t
+                if (t is OpenRouterHttpException && !shouldRetryWithNextModel(t.code)) {
+                    throw t
+                }
             }
         }
 
-        throw lastError ?: IllegalStateException("OpenRouter Free không phản hồi.")
+        // Last-resort non-streaming fallback if SSE failed/returned empty across models
+        val nonStreamRes = completeText(
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            apiKey = resolvedKey,
+            preferredModel = preferredModel,
+            maxTokens = maxTokens
+        )
+        if (nonStreamRes.isSuccess) {
+            val text = nonStreamRes.getOrThrow().trim()
+            if (text.isNotEmpty()) {
+                emit(text)
+                return@flow
+            }
+        }
+
+        throw normalizeThrowable(lastError ?: nonStreamRes.exceptionOrNull())
     }.flowOn(Dispatchers.IO)
 
     suspend fun completeText(
@@ -155,7 +243,7 @@ object OpenRouterClient {
         userPrompt: String,
         apiKey: String,
         preferredModel: String = DEFAULT_FREE_MODEL,
-        maxTokens: Int = 1024
+        maxTokens: Int = 1536
     ): Result<String> = withContext(Dispatchers.IO) {
         val resolvedKey = resolveApiKey(apiKey)
         if (resolvedKey.isEmpty()) {
@@ -172,15 +260,7 @@ object OpenRouterClient {
                     put("stream", false)
                     put("max_tokens", maxTokens)
                     put("temperature", 0.3)
-                    put(
-                        "messages",
-                        JSONArray().apply {
-                            if (systemPrompt.isNotBlank()) {
-                                put(JSONObject().put("role", "system").put("content", systemPrompt))
-                            }
-                            put(JSONObject().put("role", "user").put("content", userPrompt))
-                        }
-                    )
+                    put("messages", buildTextMessages(model, systemPrompt, userPrompt))
                 }
                 val result = executeJsonRequest(resolvedKey, payload, model)
                 if (result.isSuccess) return@withContext result
@@ -189,11 +269,13 @@ object OpenRouterClient {
                 if (err is OpenRouterHttpException && !shouldRetryWithNextModel(err.code)) {
                     return@withContext Result.failure(err)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 lastError = t
             }
         }
-        Result.failure(lastError ?: IllegalStateException("OpenRouter không phản hồi."))
+        Result.failure(normalizeThrowable(lastError))
     }
 
     suspend fun fetchSmartSuggestions(
@@ -212,7 +294,7 @@ object OpenRouterClient {
             userPrompt = "Context: \"$recentContext\"",
             apiKey = apiKey,
             preferredModel = preferredModel,
-            maxTokens = 160
+            maxTokens = 384
         )
         return res.getOrNull()?.let { parseSuggestionsFromJson(it) } ?: emptyList()
     }
@@ -275,11 +357,13 @@ object OpenRouterClient {
                 if (err is OpenRouterHttpException && !shouldRetryWithNextModel(err.code)) {
                     return@withContext Result.failure(err)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 lastError = t
             }
         }
-        Result.failure(lastError ?: IllegalStateException("OpenRouter Vision không phản hồi."))
+        Result.failure(normalizeThrowable(lastError))
     }
 
     suspend fun testConnection(
@@ -291,7 +375,7 @@ object OpenRouterClient {
             userPrompt = "Ping",
             apiKey = apiKey,
             preferredModel = preferredModel,
-            maxTokens = 16
+            maxTokens = 256
         )
         return result.map { text ->
             val preview = text.trim().take(40).ifEmpty { "OK" }
@@ -321,6 +405,27 @@ object OpenRouterClient {
     }
 
     /**
+     * Detects error payloads embedded inside HTTP 200 SSE streams (`data: {"error": {...}}`)
+     * or raw JSON error lines returned by OpenRouter upstream providers.
+     */
+    internal fun parseSseErrorLine(line: String): Pair<Int, String>? {
+        val trimmed = line.trim()
+        val jsonPayload = when {
+            trimmed.startsWith("data:") -> trimmed.removePrefix("data:").trim()
+            trimmed.startsWith("{") -> trimmed
+            else -> return null
+        }
+        if (jsonPayload.isEmpty() || jsonPayload == "[DONE]") return null
+        return runCatching {
+            val root = JSONObject(jsonPayload)
+            val errObj = root.optJSONObject("error") ?: return null
+            val code = errObj.optInt("code", 502)
+            val msg = errObj.optString("message", "").ifBlank { "Upstream provider error" }
+            code to msg
+        }.getOrNull()
+    }
+
+    /**
      * Pure parser for structured JSON suggestions returned by OpenRouter models,
      * tolerating optional ```json markdown fences.
      */
@@ -344,7 +449,6 @@ object OpenRouterClient {
                 }
             }.distinct().take(3)
         }.getOrElse {
-            // Fallback: newline or comma separated plain suggestions
             cleaned.lines()
                 .map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ' ') }
                 .filter { it.isNotEmpty() && it.length <= 30 && !it.startsWith("{") }
@@ -358,7 +462,7 @@ object OpenRouterClient {
         payload: JSONObject,
         model: String
     ): Result<String> {
-        val conn = openConnection(apiKey, connectTimeoutMs = 10_000, readTimeoutMs = 25_000)
+        val conn = openConnection(apiKey, connectTimeoutMs = 12_000, readTimeoutMs = 30_000)
         return try {
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
@@ -367,9 +471,18 @@ object OpenRouterClient {
             val code = conn.responseCode
             if (code !in 200..299) {
                 val errBody = readErrorBody(conn)
-                return Result.failure(OpenRouterHttpException(code, "OpenRouter HTTP $code ($model): $errBody"))
+                return Result.failure(OpenRouterHttpException(code, formatHttpError(code, errBody, model)))
             }
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val embeddedErr = extractBodyError(body)
+            if (embeddedErr != null) {
+                return Result.failure(
+                    OpenRouterHttpException(
+                        code = embeddedErr.first,
+                        message = formatHttpError(embeddedErr.first, embeddedErr.second, model)
+                    )
+                )
+            }
             val content = extractNonStreamingContent(body)
             if (content.isBlank()) {
                 Result.failure(IllegalStateException("OpenRouter trả về nội dung rỗng ($model)."))
@@ -381,6 +494,16 @@ object OpenRouterClient {
         }
     }
 
+    internal fun extractBodyError(responseBody: String): Pair<Int, String>? {
+        return runCatching {
+            val root = JSONObject(responseBody)
+            val err = root.optJSONObject("error") ?: return null
+            val code = err.optInt("code", 502)
+            val message = err.optString("message", "").ifBlank { "Lỗi máy chủ OpenRouter" }
+            code to message
+        }.getOrNull()
+    }
+
     internal fun extractNonStreamingContent(responseBody: String): String {
         return runCatching {
             val root = JSONObject(responseBody)
@@ -389,6 +512,38 @@ object OpenRouterClient {
             val message = choices.optJSONObject(0)?.optJSONObject("message") ?: return ""
             message.optString("content", "").trim()
         }.getOrDefault("")
+    }
+
+    internal fun formatHttpError(httpCode: Int, rawBody: String, model: String): String {
+        val extracted = runCatching {
+            val obj = JSONObject(rawBody)
+            obj.optJSONObject("error")?.optString("message", "")?.ifBlank { null }
+        }.getOrNull() ?: rawBody.take(140)
+
+        return when (httpCode) {
+            401 -> "OpenRouter API Key không hợp lệ hoặc đã bị thu hồi (HTTP 401). Hãy kiểm tra lại khóa tại openrouter.ai/keys."
+            402 -> "Tài khoản OpenRouter đã hết hạn mức miễn phí (HTTP 402). Hãy thử lại sau hoặc đổi sang openrouter/free."
+            403 -> "OpenRouter từ chối quyền truy cập (HTTP 403): $extracted"
+            429 -> "Mô hình miễn phí trên OpenRouter đang quá tải lượt gọi (HTTP 429). Vui lòng thử lại sau vài giây."
+            404 -> "Mô hình $model hiện không khả dụng trên OpenRouter (HTTP 404)."
+            in 500..599 -> "Máy chủ OpenRouter ($model) tạm bận (HTTP $httpCode). Vui lòng thử lại."
+            else -> "OpenRouter HTTP $httpCode ($model): $extracted"
+        }
+    }
+
+    private fun normalizeThrowable(t: Throwable?): Throwable {
+        return when (t) {
+            null -> IllegalStateException("OpenRouter Free không phản hồi. Hãy thử lại.")
+            is UnknownHostException, is ConnectException -> IllegalStateException(
+                "Không thể kết nối đến openrouter.ai. Kiểm tra Wi-Fi/4G hoặc VPN rồi thử lại.",
+                t
+            )
+            is SocketTimeoutException -> IllegalStateException(
+                "OpenRouter phản hồi quá lâu (hết thời gian chờ). Vui lòng thử lại.",
+                t
+            )
+            else -> t
+        }
     }
 
     private fun openConnection(
@@ -411,14 +566,20 @@ object OpenRouterClient {
     private fun readErrorBody(conn: HttpURLConnection): String {
         return runCatching {
             conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?.take(220)
+                ?.take(260)
                 ?: conn.responseMessage
                 ?: "Unknown error"
         }.getOrDefault("Unknown error")
     }
 
-    private fun shouldRetryWithNextModel(httpCode: Int): Boolean {
-        return httpCode == 404 || httpCode == 408 || httpCode == 429 || httpCode >= 500
+    internal fun shouldRetryWithNextModel(httpCode: Int): Boolean {
+        // Never retry invalid/unauthorized keys (401/403); retry model-specific or transient issues.
+        return httpCode == 400 ||
+            httpCode == 402 ||
+            httpCode == 404 ||
+            httpCode == 408 ||
+            httpCode == 429 ||
+            httpCode >= 500
     }
 
     private class OpenRouterHttpException(val code: Int, message: String) : IllegalStateException(message)

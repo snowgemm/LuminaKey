@@ -716,4 +716,246 @@ class KeyboardRepository(
             Result.failure(e)
         }
     }
+
+    // --- Owner-Only OpenRouter AI Config Sync (/users/{userId}/aiConfig/openrouter) ---
+
+    fun observeUserAiConfig(): Flow<UserAiConfig?> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/aiConfig/openrouter"
+        emitAll(
+            db.collection("users").document(uid)
+                .collection("aiConfig").document("openrouter")
+                .snapshots()
+                .map { snapshot ->
+                    if (!snapshot.exists()) return@map null
+                    val cfg = snapshot.toObject(
+                        UserAiConfig::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                    if (cfg != null) {
+                        val current = localMirror.loadGboardFeaturePrefs()
+                        if (current.openRouterCloudSyncEnabled) {
+                            val updated = current.copy(
+                                openRouterApiKey = cfg.openRouterApiKey.trim().ifBlank { current.openRouterApiKey },
+                                openRouterModel = cfg.openRouterModel.trim().ifBlank { current.openRouterModel },
+                                aiProviderMode = cfg.aiProviderMode.ifBlank { current.aiProviderMode }
+                            )
+                            if (updated != current) {
+                                localMirror.saveGboardFeaturePrefs(updated)
+                            }
+                        }
+                    }
+                    cfg
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    }
+                    emit(null)
+                }
+        )
+    }
+
+    suspend fun saveUserAiConfig(
+        openRouterApiKey: String,
+        openRouterModel: String,
+        aiProviderMode: String
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/aiConfig/openrouter"
+        return try {
+            val uid = requireUserId()
+            val cleanKey = openRouterApiKey.trim().take(256)
+            val cleanModel = openRouterModel.trim().ifBlank { LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL }.take(128)
+            val cleanMode = runCatching { AiProviderMode.valueOf(aiProviderMode).name }
+                .getOrDefault(AiProviderMode.AUTO_HYBRID.name)
+            val docRef = db.collection("users").document(uid)
+                .collection("aiConfig").document("openrouter")
+            docPath = docRef.path
+            docRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "openRouterApiKey" to cleanKey,
+                    "openRouterModel" to cleanModel,
+                    "aiProviderMode" to cleanMode,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // --- Community Theme Gallery (/communityThemes/{themeId}) ---
+
+    fun observeCommunityThemes(limit: Long = 40L): Flow<List<CommunityTheme>> = flow {
+        requireUserId()
+        val path = "communityThemes"
+        emitAll(
+            db.collection("communityThemes")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(limit.coerceIn(1L, 50L))
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CommunityTheme::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun publishCommunityTheme(
+        name: String,
+        description: String,
+        category: CommunityThemeCategory,
+        settings: KeyboardSettings,
+        featurePrefs: GboardFeaturePrefs
+    ): Result<CommunityTheme> {
+        var docPath = "communityThemes"
+        return try {
+            val user = auth.currentUser ?: throw IllegalStateException("Vui lòng đăng nhập Google để đăng chủ đề.")
+            val uid = user.uid
+            val authorName = (user.displayName?.trim()?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")
+                ?: "Thành viên LuminaKey").take(48)
+            val cleanName = name.trim().take(48)
+            require(cleanName.isNotEmpty()) { "Vui lòng nhập tên chủ đề." }
+            val cleanDesc = description.trim().take(160)
+
+            val accentHex = if (HEX_COLOR_REGEX.matches(settings.customAccentHex)) settings.customAccentHex else "#38BDF8"
+            val tintHex = featurePrefs.wallpaperTintHex.takeIf { HEX_COLOR_REGEX.matches(it) }
+                ?: if (featurePrefs.customThemeDarkSurface) "#0F172A" else "#F2F7FC"
+            val keyFillHex = featurePrefs.customKeyFillHex.takeIf { HEX_COLOR_REGEX.matches(it) }
+                ?: if (featurePrefs.customThemeDarkSurface) "#1E293B" else "#FFFFFF"
+            val keyTextHex = featurePrefs.customKeyTextHex.takeIf { HEX_COLOR_REGEX.matches(it) }
+                ?: if (featurePrefs.customThemeDarkSurface) "#F8FAFC" else "#0F172A"
+
+            val docRef = db.collection("communityThemes").document()
+            docPath = docRef.path
+            val payload = mapOf(
+                "authorUid" to uid,
+                "authorName" to authorName,
+                "name" to cleanName,
+                "description" to cleanDesc,
+                "category" to category.name,
+                "accentHex" to accentHex,
+                "tintHex" to tintHex,
+                "keyFillHex" to keyFillHex,
+                "keyTextHex" to keyTextHex,
+                "glassOpacity" to settings.glassOpacity.coerceIn(0.15, 0.95),
+                "glassBlurDp" to featurePrefs.glassBlurDp.toDouble().coerceIn(0.0, 24.0),
+                "darkSurface" to featurePrefs.customThemeDarkSurface,
+                "keyShapeStyle" to KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle).name,
+                "keyMaterialStyle" to KeyMaterialStyle.fromRaw(featurePrefs.keyMaterialStyle).name,
+                "keyFontStyle" to KeyFontStyle.fromRaw(featurePrefs.keyFontStyle).name,
+                "wallpaperPresetId" to featurePrefs.wallpaperPresetId.take(64),
+                "likesCount" to 0L,
+                "downloadsCount" to 0L,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(
+                CommunityTheme(
+                    id = docRef.id,
+                    authorUid = uid,
+                    authorName = authorName,
+                    name = cleanName,
+                    description = cleanDesc,
+                    category = category.name,
+                    accentHex = accentHex,
+                    tintHex = tintHex,
+                    keyFillHex = keyFillHex,
+                    keyTextHex = keyTextHex,
+                    glassOpacity = settings.glassOpacity.coerceIn(0.15, 0.95),
+                    glassBlurDp = featurePrefs.glassBlurDp.toDouble().coerceIn(0.0, 24.0),
+                    darkSurface = featurePrefs.customThemeDarkSurface,
+                    keyShapeStyle = KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle).name,
+                    keyMaterialStyle = KeyMaterialStyle.fromRaw(featurePrefs.keyMaterialStyle).name,
+                    keyFontStyle = KeyFontStyle.fromRaw(featurePrefs.keyFontStyle).name,
+                    wallpaperPresetId = featurePrefs.wallpaperPresetId.take(64)
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCommunityThemeCounter(
+        themeId: String,
+        nextLikesCount: Long,
+        nextDownloadsCount: Long
+    ): Result<Unit> {
+        if (themeId.startsWith("featured_")) return Result.success(Unit)
+        var docPath = "communityThemes/$themeId"
+        return try {
+            requireUserId()
+            val docRef = db.collection("communityThemes").document(themeId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "likesCount" to nextLikesCount.coerceAtLeast(0L),
+                    "downloadsCount" to nextDownloadsCount.coerceAtLeast(0L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCommunityTheme(themeId: String): Result<Unit> {
+        if (themeId.startsWith("featured_")) return Result.success(Unit)
+        var docPath = "communityThemes/$themeId"
+        return try {
+            requireUserId()
+            val docRef = db.collection("communityThemes").document(themeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun exportBackupJson(): String = localMirror.exportBackupJson()
+
+    fun importBackupJson(json: String): Boolean = localMirror.importBackupJson(json)
+
+    fun clearAllLearnedData() = localMirror.clearAllLearnedData()
+
+    fun loadEmojiKitchenFavorites(): List<String> = localMirror.loadEmojiKitchenFavorites()
+
+    fun toggleEmojiKitchenFavorite(pairKey: String): List<String> = localMirror.toggleEmojiKitchenFavorite(pairKey)
 }

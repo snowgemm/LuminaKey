@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SignLanguage
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
@@ -77,12 +79,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.data.ClipboardSmartChip
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
 import com.example.engine.MorseCodeEngine
 import com.example.ui.theme.LocalLiquidGlass
 import com.example.ui.theme.ShieldEmerald
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.viewmodel.KeyboardPanelMode
 import com.example.voice.VoiceInputState
 
@@ -98,6 +103,8 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
     GboardToolId.TRANSLATE -> Icons.Rounded.Translate
     GboardToolId.AI_ASSIST -> Icons.Rounded.AutoAwesome
     GboardToolId.TEXT_EDIT -> Icons.Rounded.OpenWith
+    GboardToolId.OCR_SCAN -> Icons.Rounded.DocumentScanner
+    GboardToolId.ASL_SIGN -> Icons.Rounded.SignLanguage
     GboardToolId.UNDO -> Icons.AutoMirrored.Rounded.Undo
     GboardToolId.REDO -> Icons.AutoMirrored.Rounded.Redo
     GboardToolId.ONE_HANDED -> Icons.Rounded.StayCurrentPortrait
@@ -136,6 +143,7 @@ internal fun GboardTopStrip(
     showAiControls: Boolean,
     swipeDeleteCount: Int,
     freshClipboardChip: String?,
+    freshClipboardSmartChips: List<ClipboardSmartChip> = emptyList(),
     freshClipboardIsImage: Boolean,
     canUndo: Boolean,
     canRedo: Boolean = false,
@@ -152,6 +160,8 @@ internal fun GboardTopStrip(
     onSuggestionClick: (String) -> Unit,
     onBlockSuggestion: (String) -> Unit,
     onPasteFreshClipboard: () -> Unit,
+    onPasteSmartClipboardPayload: ((String) -> Unit)? = null,
+    onDismissFreshClipboard: (() -> Unit)? = null,
     onUndo: () -> Unit,
     onRedo: () -> Unit = {},
     onRestoreUndoEntry: (String) -> Unit = {},
@@ -325,35 +335,110 @@ internal fun GboardTopStrip(
                     }
                 }
 
-                !freshClipboardChip.isNullOrBlank() && featurePrefs.clipboardHistoryEnabled -> {
-                    Surface(
-                        onClick = onPasteFreshClipboard,
-                        shape = RoundedCornerShape(18.dp),
-                        color = colors.secondaryContainer.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.35f)),
+                (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&
+                    featurePrefs.clipboardHistoryEnabled -> {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(34.dp)
-                            .testTag("gboard_fresh_clipboard_chip")
+                            .fillMaxHeight(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (freshClipboardIsImage) Icons.Rounded.Image else Icons.Rounded.ContentPaste,
-                                contentDescription = null,
-                                tint = colors.onSecondaryContainer,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = freshClipboardChip,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.onSecondaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        if (freshClipboardSmartChips.size > 1 && !freshClipboardIsImage && onPasteSmartClipboardPayload != null) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                freshClipboardSmartChips.take(4).forEachIndexed { idx, chip ->
+                                    Surface(
+                                        onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = colors.secondaryContainer.copy(alpha = 0.88f),
+                                        border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.35f)),
+                                        modifier = Modifier
+                                            .height(32.dp)
+                                            .widthIn(max = 176.dp)
+                                            .testTag("gboard_smart_clip_chip_$idx")
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = chip.chipLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.onSecondaryContainer,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            val label = freshClipboardSmartChips.firstOrNull()?.chipLabel
+                                ?: freshClipboardChip.orEmpty()
+                            Surface(
+                                onClick = {
+                                    val smartPayload = freshClipboardSmartChips.firstOrNull()?.pastePayload
+                                    if (!freshClipboardIsImage && smartPayload != null && onPasteSmartClipboardPayload != null) {
+                                        onPasteSmartClipboardPayload(smartPayload)
+                                    } else {
+                                        onPasteFreshClipboard()
+                                    }
+                                },
+                                shape = RoundedCornerShape(18.dp),
+                                color = colors.secondaryContainer.copy(alpha = 0.88f),
+                                border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .widthIn(min = 120.dp, max = 236.dp)
+                                    .height(34.dp)
+                                    .testTag("gboard_fresh_clipboard_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (freshClipboardIsImage) Icons.Rounded.Image else Icons.Rounded.ContentPaste,
+                                        contentDescription = null,
+                                        tint = colors.onSecondaryContainer,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        if (onDismissFreshClipboard != null) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(onClick = onDismissFreshClipboard)
+                                    .testTag("gboard_fresh_clipboard_dismiss"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Ẩn gợi ý bảng nhớ tạm",
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -876,6 +961,8 @@ private fun isToolActive(
     GboardToolId.TRANSLATE -> panelMode == KeyboardPanelMode.TRANSLATE
     GboardToolId.AI_ASSIST -> panelMode == KeyboardPanelMode.AI
     GboardToolId.TEXT_EDIT -> panelMode == KeyboardPanelMode.TEXT_EDIT
+    GboardToolId.OCR_SCAN -> panelMode == KeyboardPanelMode.OCR_CAMERA
+    GboardToolId.ASL_SIGN -> panelMode == KeyboardPanelMode.ASL_CAMERA
     GboardToolId.ONE_HANDED -> oneHandedMode != OneHandedMode.NONE
     GboardToolId.FLOATING -> featurePrefs.floatingKeyboardMode
     GboardToolId.SPLIT -> featurePrefs.splitKeyboardMode
