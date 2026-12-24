@@ -34,7 +34,7 @@ private val BedColors = listOf(
 )
 private val KeyColors = listOf(
     "Trắng" to Color(0xFFFFFFFF), "Kem" to Color(0xFFFFFBF0), "Lam nhạt" to Color(0xFFF0F5FF), "Hồng nhạt" to Color(0xFFFFF1F6),
-    "Xám đậm" to Color(0xFF323A42), "Xanh đêm" to Color(0xFF24365C), "Lục đậm" to Color(0xFF203B2B), "Than" to Color(0xFF1D1F22)
+    "Xám đậm" to Color(0xFF323A42), "Xanh đêm" to Color(0xFF24365C), "Lục đậm" to Color(0xFF203B2B), "Đen nhạt" to Color(0xFF1D1F22)
 )
 private val AccentColors = listOf(
     "Vàng" to Color(0xFFF6B81A), "Lam" to Color(0xFF2450B2), "Lục" to Color(0xFF2F7A3F), "Đỏ gạch" to Color(0xFFB3422A), "Hồng" to Color(0xFFB93A6B),
@@ -87,13 +87,20 @@ internal fun AppearanceEditor(
     SliderRow("Góc phím", cornerDp, 4f..20f, "${cornerDp.roundToInt()}", {
         onChange(look.copy(shape = KeyShapeStyle.ROUNDED.name, keyCornerDp = it.roundToInt().toDouble()))
     })
-    SliderRow("Khe giữa phím", look.gapDp, 1.5f..8f, "${(look.gapDp * 4f / 3f).roundToInt()}", { onChange(look.copy(gapDp = it)) })
+    SliderRow("Khe giữa phím", look.gapDp, 1.5f..8f, "${(look.gapDp * 11f / 9f).roundToInt()}", { onChange(look.copy(gapDp = it)) })
     SwitchRow(
         "Nền phím", "Tắt thì chữ nằm thẳng trên nền bàn phím", tokens.keyBackground,
         { onChange(look.withKeyBackground(it)) }
     )
 
     if (look.choice != ThemeChoice.Photo) {
+        if (tokens.photo != null) {
+            Text(
+                "Chọn màu riêng thì ảnh nền đổi thành màu phẳng.",
+                style = MaterialTheme.typography.bodySmall, color = LocalLumina.current.ink2,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)
+            )
+        }
         Swatches("Màu nền", BedColors, tokens.bed) { onChange(look.withColors(tokens, bed = it)) }
         Swatches("Màu phím", KeyColors, tokens.key) { onChange(look.withColors(tokens, key = it)) }
         Swatches("Màu nhấn", AccentColors, tokens.accent) { onChange(look.withColors(tokens, accent = it)) }

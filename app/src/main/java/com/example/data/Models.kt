@@ -74,8 +74,8 @@ enum class CommunityThemeCategory(val displayLabel: String) {
     }
 }
 
-/** Chủ đề Đèn vàng, xem ui/theme/LuminaThemes.kt. */
-const val DEFAULT_THEME_ID = "den_vang"
+/** Màu Lục, xem ui/theme/LuminaThemes.kt. */
+const val DEFAULT_THEME_ID = "a_luc"
 
 @Keep
 @IgnoreExtraProperties

@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.viewmodel.KeyboardPanelMode
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -15,8 +16,13 @@ import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
 import com.example.ui.LuminaKeyboard
 import com.example.ui.theme.LuminaKeyTheme
+import com.example.ui.theme.LuminaThemes
+import com.example.ai.AiAssistAction
 import com.example.viewmodel.AiAssistUiState
+import com.example.viewmodel.InlineTranslateState
+import com.example.data.ClipboardItem
 import java.io.File
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +36,9 @@ import org.robolectric.annotation.GraphicsMode
 class KeyboardShotTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun warm() = warmPhotos(720, ids = listOf("a_luc", "d_xanh", "b_hong", "c_den"))
 
     private fun shot(
         name: String,
@@ -50,22 +59,38 @@ class KeyboardShotTest {
         capsLock: Boolean = false,
         panelProvider: () -> KeyboardPanelMode
     ) {
-        rule.setContent {
-            LuminaKeyTheme(settings = settings, featurePrefs = prefs) {
-                LuminaKeyboard(
-                    settings = settings, featurePrefs = prefs, isShifted = capsLock, isCapsLock = capsLock, isSymbolsLayer = false,
-                    isToolbarPinned = false, panelMode = panelProvider(), safeBottomInsetDp = 16.dp,
-                    isSensitiveField = false, suggestions = listOf("trưa", "trường", "trước"),
-                    aiSuggestions = emptyList(), spellFix = null, matchingShortcutExpansion = null,
-                    isFetchingAiSuggestions = false, aiAssistState = AiAssistUiState.Idle,
-                    recentEmojis = emptyList(), onCharKey = {}, onPunctuationKey = {}, onBackspace = {},
-                    onSpace = {}, onEnter = {}, onShift = {}, onToggleSymbols = {}, onToggleInputMethod = {},
-                    onCycleLanguage = {}, onSetOneHanded = {}, onSuggestionClick = {}, onEmojiClick = {},
-                    onRunAiAction = {}, onApplyAiResult = {}, onDismissAi = {}
-                )
-            }
+        rule.setContent { Keyboard(settings, prefs, capsLock, panelProvider()) }
+    }
+
+    @Composable
+    private fun Keyboard(
+        settings: KeyboardSettings,
+        prefs: GboardFeaturePrefs = GboardFeaturePrefs(),
+        capsLock: Boolean = false,
+        panel: KeyboardPanelMode = KeyboardPanelMode.NONE
+    ) {
+        LuminaKeyTheme(settings = settings, featurePrefs = prefs) {
+            LuminaKeyboard(
+                settings = settings, featurePrefs = prefs, isShifted = capsLock, isCapsLock = capsLock, isSymbolsLayer = false,
+                isToolbarPinned = false, panelMode = panel, safeBottomInsetDp = 16.dp,
+                isSensitiveField = false, suggestions = listOf("trưa", "trường", "trước"),
+                aiSuggestions = emptyList(), spellFix = null, matchingShortcutExpansion = null,
+                isFetchingAiSuggestions = false, aiAssistState = if (panel == KeyboardPanelMode.AI) rewritten else AiAssistUiState.Idle,
+                clipboardItems = clips, inlineTranslateState = translated,
+                recentEmojis = emptyList(), onCharKey = {}, onPunctuationKey = {}, onBackspace = {},
+                onSpace = {}, onEnter = {}, onShift = {}, onToggleSymbols = {}, onToggleInputMethod = {},
+                onCycleLanguage = {}, onSetOneHanded = {}, onSuggestionClick = {}, onEmojiClick = {},
+                onRunAiAction = {}, onApplyAiResult = {}, onDismissAi = {}
+            )
         }
     }
+
+    private val clips = listOf(
+        ClipboardItem("1", "Bến xe Giáp Bát, cổng số 2, xe chạy lúc 6 giờ 15", System.currentTimeMillis()),
+        ClipboardItem("2", "Số nhà 12, ngõ 45 đường Láng", System.currentTimeMillis(), isPinned = true)
+    )
+    private val translated = InlineTranslateState(inputText = "Mai mấy giờ mình đi", translatedText = "What time are we leaving tomorrow")
+    private val rewritten = AiAssistUiState.Success(AiAssistAction.entries.first(), "Tới nơi khoảng giờ trưa nhé.")
 
     private fun save(name: String) {
         rule.waitForIdle()
@@ -92,15 +117,19 @@ class KeyboardShotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h780dp-notnight-xhdpi")
-    fun keyboardLight() = shot("keyboard_light")
-
-    @Test
-    @Config(qualifiers = "w360dp-h780dp-night-xhdpi")
-    fun keyboardDark() = shot("keyboard_dark")
+    fun everyPhoto() {
+        var id by mutableStateOf(LuminaThemes.default.id)
+        rule.setContent { Keyboard(KeyboardSettings(selectedPresetId = id)) }
+        LuminaThemes.all.forEach { row ->
+            warmPhotos(720, ids = listOf(row.id))
+            id = row.id
+            save("keyboard_${row.id}")
+        }
+    }
 
     @Test
     @Config(qualifiers = "w360dp-h780dp-notnight-xhdpi")
-    fun keyboardMenLam() = shot("keyboard_men_lam", KeyboardSettings(selectedPresetId = "men_lam"), capsLock = true)
+    fun keyboardCapsLock() = shot("keyboard_caps", KeyboardSettings(selectedPresetId = "d_xanh"), capsLock = true)
 
     @Test
     @Config(qualifiers = "w360dp-h780dp-notnight-xhdpi")
@@ -118,7 +147,7 @@ class KeyboardShotTest {
     fun keyboardLandscape() = shot("keyboard_landscape")
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
     fun panelsLandscape() {
         var panel by mutableStateOf(KeyboardPanelMode.NONE)
         draw(panelProvider = { panel })
@@ -134,9 +163,9 @@ class KeyboardShotTest {
         KeyboardPanelMode.OCR_CAMERA, KeyboardPanelMode.EMOJI, KeyboardPanelMode.QUICK_SHORTCUTS, KeyboardPanelMode.RESIZE
     )
 
-    private fun allPanels(suffix: String) {
+    private fun allPanels(suffix: String, theme: String) {
         var panel by mutableStateOf(KeyboardPanelMode.NONE)
-        draw(panelProvider = { panel })
+        draw(KeyboardSettings(selectedPresetId = theme), panelProvider = { panel })
         for (mode in panels) {
             panel = mode
             save("panel_${mode.name.lowercase()}$suffix")
@@ -145,9 +174,9 @@ class KeyboardShotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h780dp-notnight-xhdpi")
-    fun panelsLight() = allPanels("")
+    fun panelsLight() = allPanels("", "b_hong")
 
     @Test
     @Config(qualifiers = "w360dp-h780dp-night-xhdpi")
-    fun panelsDark() = allPanels("_dark")
+    fun panelsDark() = allPanels("_dark", "c_den")
 }

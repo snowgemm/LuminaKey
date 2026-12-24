@@ -131,7 +131,7 @@ internal fun HandwritingCanvasPanel(
     ) {
         PanelHeader("Viết tay", onClose)
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(20.dp),
             color = tokens.key,
             modifier = Modifier
                 .fillMaxWidth()
@@ -185,8 +185,8 @@ internal fun HandwritingCanvasPanel(
                 if (strokes.isEmpty() && activeStroke.isEmpty()) {
                     Text(
                         text = "Viết chữ vào đây",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -194,7 +194,7 @@ internal fun HandwritingCanvasPanel(
                 val bannerText = statusMessage?.takeIf { it.isNotBlank() } ?: lastGestureBanner
                 if (!bannerText.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = colors.primaryContainer,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -220,7 +220,7 @@ internal fun HandwritingCanvasPanel(
         ) {
             Surface(
                 onClick = onClose,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = tokens.fnKey,
                 modifier = Modifier.height(40.dp)
             ) {
@@ -260,7 +260,7 @@ internal fun HandwritingCanvasPanel(
                         }
                     },
                     enabled = strokes.isNotEmpty(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = tokens.fnKey,
                     modifier = Modifier.height(40.dp)
                 ) {
@@ -288,7 +288,7 @@ internal fun HandwritingCanvasPanel(
                         }
                     },
                     enabled = strokes.isNotEmpty() && !isRecognizing,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.height(40.dp)
                 ) {

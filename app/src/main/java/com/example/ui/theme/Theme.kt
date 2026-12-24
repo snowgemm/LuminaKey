@@ -15,6 +15,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -33,7 +34,7 @@ import com.example.data.PerformanceTier
  */
 internal fun LuminaTokens.toColorScheme(): ColorScheme {
     val surface = key.compositeOver(bed)
-    val quiet = fnKey.compositeOver(bed)
+    val quiet = if (photo != null) key.compositeOver(surface) else fnKey.compositeOver(bed)
     val line = hairline.compositeOver(surface)
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
@@ -103,10 +104,23 @@ fun LuminaKeyTheme(
 
 private val AppTypography by lazy { buildLuminaTypography() }
 
-/** Màu của app cài đặt: luôn là Đèn vàng, không đổi theo chủ đề bàn phím. */
+/** Bộ màu bàn phím đang dùng, để app lấy ảnh làm đầu trang. */
+val LocalKeyboardTokens = staticCompositionLocalOf { LuminaThemes.default.tokens }
+
+/** App mặc áo của chủ đề đang chọn: ảnh làm đầu trang, màu nhấn của chủ đề; sáng tối theo máy. */
 @Composable
-fun LuminaAppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    ProvideLumina(if (dark) LuminaThemes.appDark else LuminaThemes.appLight, AppTypography, content)
+fun LuminaAppTheme(
+    settings: KeyboardSettings = KeyboardSettings(),
+    featurePrefs: GboardFeaturePrefs = GboardFeaturePrefs(),
+    dark: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val keyboard = remember(settings, featurePrefs, dark, context) {
+        resolveKeyboardTokens(settings, featurePrefs, dark, systemTokens(context, dark))
+    }
+    val app = remember(keyboard, dark) { LuminaThemes.app(dark, keyboard) }
+    CompositionLocalProvider(LocalKeyboardTokens provides keyboard) { ProvideLumina(app, AppTypography, content) }
 }
 
 @Composable

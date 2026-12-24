@@ -156,7 +156,8 @@ internal fun ExpressionDrawer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(38.dp),
+                .height(38.dp)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -174,7 +175,7 @@ internal fun ExpressionDrawer(
                             activeTab = tab
                             skinToneTargetEmoji = null
                         },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = if (selected) colors.primaryContainer else Color.Transparent,
                         modifier = Modifier.testTag("expr_tab_${tab.name.lowercase()}")
                     ) {
@@ -218,7 +219,7 @@ internal fun ExpressionDrawer(
                 if (activeFilterQuery.isNotBlank()) {
                     Surface(
                         onClick = { activeFilterQuery = "" },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = colors.errorContainer
                     ) {
                         Text(
@@ -234,7 +235,7 @@ internal fun ExpressionDrawer(
                     val isSelected = activeFilterQuery == query
                     Surface(
                         onClick = { activeFilterQuery = if (isSelected) "" else query },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = if (isSelected) colors.primaryContainer else tokens.key,
                         border = BorderStroke(1.dp, tokens.hairline)
                     ) {
@@ -253,7 +254,7 @@ internal fun ExpressionDrawer(
         skinToneTargetEmoji?.let { base ->
             val variants = remember(base) { EmojiCatalog.skinToneVariants(base) }
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = colors.surfaceContainerHigh,
                 border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
@@ -334,11 +335,11 @@ internal fun ExpressionDrawer(
                         val sendId = "kfav:$favKey"
                         val isSending = sendingMediaId == sendId
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = colors.secondaryContainer.copy(alpha = 0.65f),
                             border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.45f)),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .combinedClickable(
                                     onClick = {
                                         if (sendingMediaId != null) return@combinedClickable
@@ -387,11 +388,11 @@ internal fun ExpressionDrawer(
                             val kitchenKey = "k:$base:$partner"
                             val isSending = sendingMediaId == kitchenKey
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 color = colors.primaryContainer.copy(alpha = 0.52f),
                                 border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(20.dp))
                                     .combinedClickable(
                                         onClick = {
                                             if (sendingMediaId != null) return@combinedClickable
@@ -485,7 +486,7 @@ internal fun ExpressionDrawer(
                                 Box(
                                     modifier = Modifier
                                         .height(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(20.dp))
                                         .combinedClickable(
                                             onClick = {
                                                 skinToneTargetEmoji = null
@@ -529,7 +530,7 @@ internal fun ExpressionDrawer(
                                 onClick = {
                                     onSendMedia?.invoke(File(gifPath), "image/gif", "GIF của bạn")
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 color = tokens.key,
                                 border = BorderStroke(1.dp, tokens.hairline),
                                 modifier = Modifier.height(78.dp)
@@ -614,7 +615,7 @@ internal fun ExpressionDrawer(
                                 onClick = {
                                     onSendMedia?.invoke(File(path), "image/png", "Sticker ảnh")
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 color = tokens.key,
                                 border = BorderStroke(1.dp, tokens.hairline),
                                 modifier = Modifier.height(74.dp)
@@ -653,7 +654,7 @@ internal fun ExpressionDrawer(
                                         onEmojiSelected("${tpl.emoji} ${tpl.caption}")
                                     }
                                 },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier.height(74.dp)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
@@ -714,7 +715,7 @@ internal fun ExpressionDrawer(
                             EmojiCatalog.kaomojiCategories.forEach { cat ->
                                 Surface(
                                     onClick = { selectedKaomojiCat = cat.id },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = if (selectedKaomojiCat == cat.id) colors.primaryContainer else tokens.key
                                 ) {
                                     Text(
@@ -740,7 +741,7 @@ internal fun ExpressionDrawer(
                             items(items) { kao ->
                                 Surface(
                                     onClick = { onEmojiSelected(kao) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = tokens.key,
                                     border = BorderStroke(1.dp, tokens.hairline)
                                 ) {
@@ -775,7 +776,7 @@ internal fun ExpressionDrawer(
                             EmojiCatalog.specialSymbolCategories.forEach { cat ->
                                 Surface(
                                     onClick = { selectedSymbolCat = cat.id },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = if (selectedSymbolCat == cat.id) colors.primaryContainer else tokens.key
                                 ) {
                                     Text(
@@ -801,7 +802,7 @@ internal fun ExpressionDrawer(
                             items(items) { sym ->
                                 Surface(
                                     onClick = { onEmojiSelected(sym) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = tokens.key,
                                     border = BorderStroke(1.dp, tokens.hairline)
                                 ) {
@@ -829,7 +830,7 @@ internal fun ExpressionDrawer(
         ) {
             Surface(
                 onClick = onClose,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = tokens.fnKey,
                 modifier = Modifier
                     .height(40.dp)
@@ -995,7 +996,7 @@ private fun GifReactionCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         color = bgColor,
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
         modifier = Modifier.height(78.dp)

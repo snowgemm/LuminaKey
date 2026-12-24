@@ -11,7 +11,6 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.BuildConfig
 import com.example.data.GboardFeaturePrefs
-import com.example.data.InputMethodMode
 import com.example.data.KeyboardSettings
 import com.example.data.UpdateCheckResult
 import java.text.Normalizer
@@ -32,49 +31,25 @@ internal enum class SettingsGroup(val title: String, val icon: ImageVector) {
     }
 }
 
-/** Dòng nhỏ dưới tên nhóm: tình trạng hiện tại, để khỏi phải mở ra xem. */
-internal fun SettingsGroup.status(
-    settings: KeyboardSettings,
-    prefs: GboardFeaturePrefs,
-    update: UpdateCheckResult
-): String = when (this) {
-    SettingsGroup.TYPING -> InputMethodMode.fromRaw(settings.inputMethod).label +
-        if (prefs.modernTonePlacement) ", dấu kiểu mới" else ", dấu kiểu cũ"
-    SettingsGroup.LAYOUT -> {
-        val height = when {
-            settings.keyboardHeightScale < 0.95 -> "thấp"
-            settings.keyboardHeightScale > 1.05 -> "cao"
-            else -> "vừa"
-        }
-        (if (settings.showNumberRow) "Có hàng số" else "Không hàng số") + ", chiều cao $height"
-    }
+/** Giá trị ngắn ở bên phải dòng trên trang chủ. */
+internal fun SettingsGroup.shortStatus(settings: KeyboardSettings, prefs: GboardFeaturePrefs, update: UpdateCheckResult): String? = when (this) {
+    SettingsGroup.LAYOUT, SettingsGroup.TYPING, SettingsGroup.LANGUAGES -> null
     SettingsGroup.CORRECTION -> when {
-        !settings.autoSpellCheck -> "Đang tắt gợi ý"
-        prefs.autocorrectLevel >= 3 -> "Tự thêm dấu và sửa lỗi"
-        prefs.autocorrectLevel == 2 -> "Tự sửa lỗi rõ ràng"
-        else -> "Chỉ gợi ý, không tự sửa"
+        !settings.autoSpellCheck -> "Tắt"
+        prefs.autocorrectLevel >= 3 -> "Thêm dấu"
+        prefs.autocorrectLevel == 2 -> "Sửa lỗi rõ"
+        else -> "Chỉ gợi ý"
     }
     SettingsGroup.CLIPBOARD -> when {
-        !prefs.clipboardHistoryEnabled -> "Đang tắt"
+        !prefs.clipboardHistoryEnabled -> "Tắt"
         prefs.clipboardTtlMinutes <= 0 -> "Không tự xóa"
-        prefs.clipboardTtlMinutes % 1440 == 0 -> "Tự xóa sau ${prefs.clipboardTtlMinutes / 1440} ngày"
-        prefs.clipboardTtlMinutes % 60 == 0 -> "Tự xóa sau ${prefs.clipboardTtlMinutes / 60} giờ"
-        else -> "Tự xóa sau ${prefs.clipboardTtlMinutes} phút"
+        prefs.clipboardTtlMinutes % 1440 == 0 -> "${prefs.clipboardTtlMinutes / 1440} ngày"
+        prefs.clipboardTtlMinutes % 60 == 0 -> "${prefs.clipboardTtlMinutes / 60} giờ"
+        else -> "${prefs.clipboardTtlMinutes} phút"
     }
-    SettingsGroup.WRITING -> when {
-        !prefs.writingAssistEnabled -> "Đang tắt"
-        settings.offlinePrivacyMode -> "Đang tắt vì không dùng mạng"
-        settings.incognitoMode -> "Đang tắt vì đang ẩn danh"
-        else -> "Đang bật"
-    }
-    SettingsGroup.PRIVACY -> if (settings.incognitoMode) "Ẩn danh đang bật" else "Ẩn danh đang tắt"
-    SettingsGroup.VERSION -> when (update) {
-        is UpdateCheckResult.UpToDate -> "Đang dùng bản mới nhất"
-        is UpdateCheckResult.UpdateAvailable -> "Có bản mới ${update.latestVersion}"
-        UpdateCheckResult.Checking -> "Đang kiểm tra bản mới"
-        else -> "Kiểm tra bản mới"
-    }
-    SettingsGroup.LANGUAGES -> ""
+    SettingsGroup.WRITING -> if (prefs.writingAssistEnabled && !settings.offlinePrivacyMode && !settings.incognitoMode) "Bật" else "Tắt"
+    SettingsGroup.PRIVACY -> if (settings.incognitoMode) "Đang ẩn danh" else null
+    SettingsGroup.VERSION -> (update as? UpdateCheckResult.UpdateAvailable)?.let { "Có bản mới" }
 }
 
 /** Một dòng tìm được. [group] null là nằm ở tab Giao diện. */

@@ -15,7 +15,7 @@ data class AdaptiveKeyboardMetrics(
 )
 
 object AdaptiveKeyboardMetricsCalculator {
-    const val NUMBER_ROW_RATIO = 0.86f
+    const val NUMBER_ROW_RATIO = 0.8f
     private const val STRIP = 36f
     private const val MIN_KEY = 24f
     private const val MAX_KEY = 40f

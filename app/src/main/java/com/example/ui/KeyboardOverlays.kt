@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.outlined.KeyboardDoubleArrowRight
@@ -103,7 +103,7 @@ internal fun LabanQuickAccentBar(
         LABAN_ACCENT_BAR_KEYS.forEach { (label, code) ->
             Surface(
                 onClick = { onDirectAccent(code) },
-                shape = RoundedCornerShape(10.dp),
+                shape = CircleShape,
                 color = tokens.fnKey,
                 modifier = Modifier.height(28.dp)
             ) {
@@ -148,7 +148,7 @@ internal fun ProgrammerUtilityBar(
         keys.forEach { k ->
             Surface(
                 onClick = { onKey(k) },
-                shape = RoundedCornerShape(9.dp),
+                shape = CircleShape,
                 color = tokens.fnKey,
                 modifier = Modifier.height(28.dp)
             ) {

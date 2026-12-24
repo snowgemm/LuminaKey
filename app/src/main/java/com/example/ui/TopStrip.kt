@@ -2,7 +2,6 @@ package com.example.ui
 
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -16,44 +15,38 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Shortcut
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.BackHand
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Height
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.MicNone
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.StayCurrentPortrait
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,8 +75,7 @@ import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.keySp
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.theme.photoTextStyle
 import com.example.viewmodel.KeyboardPanelMode
 import com.example.voice.VoiceInputState
 
@@ -98,12 +90,12 @@ internal data class SuggestionSlot(
 internal fun GboardToolId.icon(): ImageVector = when (this) {
     GboardToolId.CLIPBOARD -> Icons.Outlined.ContentPaste
     GboardToolId.TRANSLATE -> Icons.Outlined.Translate
-    GboardToolId.AI_ASSIST -> Icons.Outlined.AutoAwesome
+    GboardToolId.AI_ASSIST -> Icons.Outlined.EditNote
     GboardToolId.TEXT_EDIT -> Icons.Outlined.OpenWith
     GboardToolId.OCR_SCAN -> Icons.Outlined.DocumentScanner
     GboardToolId.UNDO -> Icons.AutoMirrored.Outlined.Undo
     GboardToolId.REDO -> Icons.AutoMirrored.Outlined.Redo
-    GboardToolId.ONE_HANDED -> Icons.Outlined.StayCurrentPortrait
+    GboardToolId.ONE_HANDED -> Icons.Outlined.BackHand
     GboardToolId.FLOATING -> Icons.Outlined.PictureInPictureAlt
     GboardToolId.SPLIT -> Icons.Outlined.VerticalSplit
     GboardToolId.RESIZE -> Icons.Outlined.Height
@@ -115,7 +107,7 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
 }
 
 /**
- * Thanh trên cao 44 dp: nút công cụ bên trái, gợi ý hoặc công cụ đã ghim ở giữa, mic hoặc hoàn tác bên phải.
+ * Thanh trên cao 54 dp: nút công cụ bên trái, gợi ý hoặc công cụ đã ghim ở giữa, mic hoặc hoàn tác bên phải.
  * Ở giữa lần lượt ưu tiên: báo số từ sắp xóa, xác nhận ẩn gợi ý, nội dung vừa sao chép, tự điền, rồi gợi ý.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -153,7 +145,7 @@ internal fun TopStrip(
     onRestoreUndoEntry: (String) -> Unit = {},
     onQuickAiFix: () -> Unit = {},
     onVoiceToggle: () -> Unit,
-    heightDp: Float = 44f,
+    heightDp: Float = 54f,
     modifier: Modifier = Modifier
 ) {
     val menu = LocalImeOverlayMenuController.current
@@ -180,7 +172,7 @@ internal fun TopStrip(
     val stripModifier = modifier
         .fillMaxWidth()
         .height(heightDp.dp)
-        .padding(horizontal = 1.dp)
+        .padding(horizontal = 5.dp)
         .testTag("gboard_top_strip")
 
     Row(
@@ -191,17 +183,16 @@ internal fun TopStrip(
         // Left: [⊞] / [←]
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .combinedClickable(onClick = onToggleToolsGrid)
                 .testTag("gboard_tools_grid_button"),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = if (isPanelOpen) Icons.AutoMirrored.Outlined.ArrowBack else Icons.Outlined.Widgets,
+            StripDisc(
+                icon = if (isPanelOpen) Icons.AutoMirrored.Outlined.ArrowBack else Icons.Outlined.Apps,
                 contentDescription = if (isPanelOpen) "Quay lại bàn phím" else "Bảng công cụ",
-                tint = tokens.ink2,
-                modifier = Modifier.size(22.dp)
+                size = heightDp
             )
         }
 
@@ -215,7 +206,7 @@ internal fun TopStrip(
             when {
                 swipeDeleteCount > 0 -> {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         color = colors.errorContainer,
                         modifier = Modifier.height(34.dp)
                     ) {
@@ -236,7 +227,7 @@ internal fun TopStrip(
                 pendingBlockSuggestion != null -> {
                     val wordToBlock = pendingBlockSuggestion.orEmpty()
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         color = colors.errorContainer,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -268,7 +259,7 @@ internal fun TopStrip(
                                     onBlockSuggestion(wordToBlock)
                                     pendingBlockSuggestion = null
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = CircleShape,
                                 color = colors.error
                             ) {
                                 Text(
@@ -281,7 +272,7 @@ internal fun TopStrip(
                             }
                             Surface(
                                 onClick = { pendingBlockSuggestion = null },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = CircleShape,
                                 color = colors.surface.copy(alpha = 0.72f)
                             ) {
                                 Text(
@@ -313,12 +304,12 @@ internal fun TopStrip(
                             ) {
                                 freshClipboardSmartChips.take(4).forEachIndexed { idx, chip ->
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                         color = tokens.key,
                                         modifier = Modifier
                                             .height(32.dp)
                                             .widthIn(max = 176.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(CircleShape)
                                             .combinedClickable(
                                                 onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
                                                 onLongClick = {
@@ -346,7 +337,7 @@ internal fun TopStrip(
                                                 text = chip.chipLabel,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = colors.onSecondaryContainer,
+                                                color = tokens.ink,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -358,12 +349,12 @@ internal fun TopStrip(
                             val label = freshClipboardSmartChips.firstOrNull()?.chipLabel
                                 ?: freshClipboardChip.orEmpty()
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = CircleShape,
                                 color = tokens.key,
                                 modifier = Modifier
                                     .widthIn(max = 220.dp)
                                     .height(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(CircleShape)
                                     .combinedClickable(
                                         onClick = {
                                             val smartPayload = freshClipboardSmartChips.firstOrNull()?.pastePayload
@@ -398,22 +389,19 @@ internal fun TopStrip(
                                     Icon(
                                         imageVector = if (freshClipboardIsImage) Icons.Outlined.Image else Icons.Outlined.ContentPaste,
                                         contentDescription = "Dán từ bảng nhớ (nhấn giữ để ẩn)",
-                                        tint = colors.onSecondaryContainer,
+                                        tint = tokens.ink,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Medium,
-                                        color = colors.onSecondaryContainer,
+                                        color = tokens.ink,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
-                        }
-
-                        if (onDismissFreshClipboard != null) {
                         }
                     }
                 }
@@ -455,7 +443,7 @@ internal fun TopStrip(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(if (isActive) tokens.fnKey else Color.Transparent)
+                                    .background(if (isActive) tokens.round else Color.Transparent)
                                     .combinedClickable(onClick = { onInvokeTool(tool) })
                                     .testTag("pinned_tool_${tool.name.lowercase()}"),
                                 contentAlignment = Alignment.Center
@@ -463,7 +451,7 @@ internal fun TopStrip(
                                 Icon(
                                     imageVector = tool.icon(),
                                     contentDescription = tool.label,
-                                    tint = if (isActive) tokens.ink else tokens.ink2,
+                                    tint = tokens.ink,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -502,7 +490,7 @@ internal fun TopStrip(
                         if (showAiControls && !isSensitiveField && !incognitoMode && orderedThree[0] == null && orderedThree[2] == null) {
                             Surface(
                                 onClick = onQuickAiFix,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = CircleShape,
                                 color = tokens.key,
                                 modifier = Modifier
                                     .height(32.dp)
@@ -524,19 +512,22 @@ internal fun TopStrip(
                                         text = "Sửa ngay",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = colors.onPrimaryContainer
+                                        color = tokens.ink
                                     )
                                 }
                             }
                         }
                         orderedThree.forEachIndexed { idx, slot ->
+                            if (idx > 0 && slot != null && orderedThree[idx - 1] != null) {
+                                Box(Modifier.width(1.dp).height(20.dp).background(tokens.ink.copy(alpha = 0.25f)))
+                            }
                             val isCenter = idx == 1
                             val isSmartCompose = slot != null && slot.text == smartComposeChip
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(CircleShape)
                                     .then(
                                         if (slot != null) {
                                             Modifier.combinedClickable(
@@ -572,17 +563,15 @@ internal fun TopStrip(
                                         }
                                         Text(
                                             text = slot.text,
+                                            style = photoTextStyle(),
                                             fontSize = keySp(16f),
                                             fontStyle = if (isSmartCompose) FontStyle.Italic else FontStyle.Normal,
                                             fontWeight = if (isCenter || slot.isSpellFix || slot.isShortcut) {
-                                                FontWeight.SemiBold
+                                                FontWeight.Bold
                                             } else {
-                                                FontWeight.Normal
+                                                FontWeight.Medium
                                             },
-                                            color = when {
-                                                isCenter || slot.isSpellFix || slot.isShortcut -> tokens.ink
-                                                else -> tokens.ink2
-                                            },
+                                            color = tokens.ink,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
@@ -632,7 +621,7 @@ internal fun TopStrip(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.Undo,
                                 contentDescription = "Hoàn tác (nhấn giữ để xem lịch sử)",
-                                tint = tokens.ink2,
+                                tint = tokens.ink,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -660,21 +649,38 @@ internal fun TopStrip(
             val isListening = voiceState is VoiceInputState.Listening
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(if (isListening) colors.errorContainer else Color.Transparent)
                     .combinedClickable(onClick = onVoiceToggle)
                     .testTag("gboard_voice_mic_button"),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (isListening) Icons.Outlined.Stop else Icons.Outlined.MicNone,
+                StripDisc(
+                    icon = if (isListening) Icons.Outlined.Stop else Icons.Outlined.Mic,
                     contentDescription = if (isListening) "Dừng nhập giọng nói" else "Nhập bằng giọng nói",
-                    tint = if (isListening) colors.error else tokens.ink2,
-                    modifier = Modifier.size(22.dp)
+                    size = heightDp,
+                    fill = if (isListening) colors.errorContainer else tokens.round,
+                    tint = if (isListening) colors.onErrorContainer else tokens.ink
                 )
             }
         }
+    }
+}
+
+/** Nút tròn 38 dp ở hai đầu thanh gợi ý. */
+@Composable
+private fun StripDisc(
+    icon: ImageVector,
+    contentDescription: String,
+    size: Float,
+    fill: Color = LocalLumina.current.round,
+    tint: Color = LocalLumina.current.ink
+) {
+    Box(
+        Modifier.size(if (size < 48f) 32.dp else 38.dp).background(fill, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(if (size < 48f) 18.dp else 20.dp))
     }
 }
 

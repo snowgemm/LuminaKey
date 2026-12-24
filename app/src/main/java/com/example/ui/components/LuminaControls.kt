@@ -10,9 +10,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -21,12 +21,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -60,8 +60,8 @@ fun LuminaSwitch(
     enabled: Boolean = true
 ) {
     val tokens = LocalLumina.current
-    val track by animateColorAsState(if (checked) tokens.accent else QuietTrack.copy(alpha = 0.4f), tween(120), label = "track")
-    val thumbX by animateDpAsState(if (checked) 22.dp else 4.dp, tween(120), label = "thumb")
+    val track by animateColorAsState(if (checked) tokens.accent else QuietTrack.copy(alpha = 0.4f), tween(160), label = "track")
+    val thumbX by animateDpAsState(if (checked) 24.dp else 4.dp, tween(160), label = "thumb")
     val touch = if (onCheckedChange != null) {
         Modifier
             .minimumInteractiveComponentSize()
@@ -70,11 +70,11 @@ fun LuminaSwitch(
         Modifier
     }
     Box(modifier.then(touch), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(46.dp, 28.dp).clip(CircleShape).background(track), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(track), contentAlignment = Alignment.CenterStart) {
             Box(
                 Modifier
                     .offset(x = thumbX)
-                    .size(20.dp)
+                    .size(22.dp)
                     .background(if (checked) tokens.onAccent else Color.White, CircleShape)
             )
         }
@@ -93,13 +93,14 @@ fun SegmentedControl(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(QuietTrack.copy(alpha = 0.18f))
+            .clip(CircleShape)
+            .background(if (tokens.photo == null) tokens.bed else tokens.fnKey)
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
+            val fill by animateColorAsState(tokens.ink.copy(alpha = if (selected) 1f else 0f), tween(160), label = "segment")
             Box(
                 Modifier
                     .weight(1f)
@@ -112,8 +113,8 @@ fun SegmentedControl(
                         onClick = { onSelect(index) }
                     )
                     .padding(4.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (!selected) Color.Transparent else if (tokens.isDark) tokens.pressed(tokens.key) else tokens.key)
+                    .clip(CircleShape)
+                    .background(fill)
                     .heightIn(min = 40.dp)
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -122,7 +123,8 @@ fun SegmentedControl(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     fontSize = keySp(14.5f),
-                    color = if (selected) tokens.ink else tokens.ink2,
+                    color = if (selected) tokens.bed else tokens.ink2,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
@@ -137,7 +139,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val tokens = LocalLumina.current
     ButtonBody(
         text, onClick, modifier, enabled,
-        fill = if (enabled) tokens.accent else tokens.fnKey,
+        fill = if (enabled) tokens.accent else tokens.round,
         color = if (enabled) tokens.onAccent else tokens.ink2,
         weight = FontWeight.SemiBold
     )
@@ -148,7 +150,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     val tokens = LocalLumina.current
     ButtonBody(
         text, onClick, modifier, enabled,
-        fill = tokens.fnKey,
+        fill = tokens.round,
         color = if (enabled) tokens.ink else tokens.ink2,
         weight = FontWeight.Medium
     )
@@ -167,17 +169,17 @@ private fun ButtonBody(
     val tokens = LocalLumina.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shown by animateColorAsState(if (pressed) tokens.pressed(fill) else fill, tween(if (pressed) 40 else 120), label = "button")
+    val shown by animateColorAsState(if (pressed) tokens.pressed(fill) else fill, tween(if (pressed) 40 else 140), label = "button")
     Box(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CircleShape)
             .background(shown)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), fontWeight = weight, color = color, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), fontWeight = weight, color = color, textAlign = TextAlign.Center)
     }
 }
 
@@ -194,11 +196,11 @@ fun ChoiceChip(
     Box(
         modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) tokens.ink else tokens.fnKey)
+            .clip(CircleShape)
+            .background(if (selected) tokens.ink else tokens.round)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 40.dp)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -252,7 +254,7 @@ fun SliderRow(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalLumina.current
-    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = tokens.ink)
             Text(valueLabel, style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
@@ -268,16 +270,36 @@ fun SliderRow(
                 val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
                 layout(constraints.maxWidth, placeable.height) { placeable.place(-overhang, 0) }
             },
-            thumb = { Box(Modifier.size(20.dp).background(tokens.ink, CircleShape)) },
+            thumb = { Box(Modifier.size(22.dp).background(tokens.ink, CircleShape)) },
             track = { state ->
                 SliderDefaults.Track(
                     state,
-                    Modifier.height(4.dp),
+                    Modifier.height(6.dp),
                     colors = SliderDefaults.colors(activeTrackColor = tokens.ink, inactiveTrackColor = tokens.fnKey),
                     drawStopIndicator = null,
                     thumbTrackGapSize = 0.dp
                 )
             }
         )
+    }
+}
+
+/** Nút tròn chỉ có biểu tượng. Vùng chạm 48, hình tròn 40. */
+@Composable
+fun RoundButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    fill: Color = LocalLumina.current.round,
+    tint: Color = LocalLumina.current.ink
+) {
+    Box(
+        modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(40.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(21.dp))
+        }
     }
 }

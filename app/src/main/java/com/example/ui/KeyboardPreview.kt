@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import com.example.data.GboardFeaturePrefs
+import com.example.data.KeyboardImeAction
 import com.example.data.KeyboardSettings
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.viewmodel.AiAssistUiState
@@ -19,7 +20,8 @@ internal fun KeyboardPreview(
     settings: KeyboardSettings,
     prefs: GboardFeaturePrefs,
     bottomInset: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bed: (@Composable (Modifier) -> Unit)? = null
 ) {
     var shifted by remember { mutableStateOf(false) }
     var symbols by remember { mutableStateOf(false) }
@@ -32,6 +34,7 @@ internal fun KeyboardPreview(
             isSymbolsLayer = symbols,
             isToolbarPinned = false,
             isSensitiveField = false,
+            imeAction = KeyboardImeAction.SEND,
             suggestions = listOf("trưa", "trường", "trước"),
             aiSuggestions = emptyList(),
             spellFix = null,
@@ -55,6 +58,7 @@ internal fun KeyboardPreview(
             onRunAiAction = {},
             onApplyAiResult = {},
             onDismissAi = {},
+            bed = bed,
             modifier = modifier.testTag("appearance_preview")
         )
     }

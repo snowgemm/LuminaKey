@@ -31,7 +31,7 @@ internal fun PersonalLearnedWords(viewModel: LuminaViewModel) {
     @Composable
     fun words(list: List<String>, onClick: (String) -> Unit) {
         FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

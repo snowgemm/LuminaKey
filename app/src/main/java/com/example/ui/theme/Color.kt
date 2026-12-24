@@ -3,7 +3,6 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
-val ShieldEmerald = Color(0xFF10B981)
 val EcoAmber = Color(0xFFF59E0B)
 
 fun parseHexColor(hex: String, fallback: Color): Color {

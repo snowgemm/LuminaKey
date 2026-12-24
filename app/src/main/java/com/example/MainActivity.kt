@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.ComponentCallbacks2
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,7 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.KeyboardRepository
+import com.example.data.WallpaperBitmapCache
 import com.example.data.configureAppCheck
 import com.example.data.currentFirebaseUser
 import com.example.data.firebaseAuthOrNull
@@ -40,22 +41,25 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             LuminaKeyRoot(
-                onSystemBarThemeChanged = { dark ->
-                    val style = if (dark) {
-                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                    }
-                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onSystemBars = { statusOnDark, navigationOnDark ->
+                    enableEdgeToEdge(statusBarStyle = barStyle(statusOnDark), navigationBarStyle = barStyle(navigationOnDark))
                 }
             )
         }
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) WallpaperBitmapCache.trim()
+    }
+
+    private fun barStyle(onDark: Boolean) =
+        if (onDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
 }
 
 @Composable
 private fun LuminaKeyRoot(
-    onSystemBarThemeChanged: (Boolean) -> Unit
+    onSystemBars: (statusOnDark: Boolean, navigationOnDark: Boolean) -> Unit
 ) {
     var currentUser by remember { mutableStateOf(currentFirebaseUser()) }
     val systemDark = isSystemInDarkTheme()
@@ -81,10 +85,11 @@ private fun LuminaKeyRoot(
         )
         // Keep settings listener subscribed; key(uid) detaches it on sign-in/out.
         viewModel.settingsState.collectAsStateWithLifecycle()
-        SideEffect { onSystemBarThemeChanged(systemDark) }
+        val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
+        val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
 
-        LuminaAppTheme(dark = systemDark) {
-            LuminaAppShell(viewModel = viewModel, onSignedOut = {})
+        LuminaAppTheme(settings, prefs, dark = systemDark) {
+            LuminaAppShell(viewModel = viewModel, onSignedOut = {}, onSystemBars = onSystemBars)
         }
     }
 }

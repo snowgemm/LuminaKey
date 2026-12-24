@@ -52,7 +52,7 @@ internal fun QuickShortcutsDrawer(
                 items(active, key = { it.id.ifEmpty { it.trigger } }) { item ->
                     Surface(
                         onClick = { onInsertShortcut(item.expansion) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = tokens.key,
                         modifier = Modifier.fillMaxWidth()
                     ) {

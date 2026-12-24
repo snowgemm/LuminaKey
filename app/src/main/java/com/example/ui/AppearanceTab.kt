@@ -6,66 +6,75 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.CommunityTheme
 import com.example.data.currentFirebaseUser
-import com.example.ui.components.PanelHeader
+import com.example.ui.components.CompactRow
+import com.example.ui.components.LuminaSheet
 import com.example.ui.components.PrimaryButton
+import com.example.ui.components.RoundButton
 import com.example.ui.components.ScreenTitle
-import com.example.ui.components.SecondaryButton
-import com.example.ui.components.SegmentedControl
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.LuminaThemes
 import com.example.ui.theme.LuminaTokens
 import com.example.ui.theme.ThemeChoice
-import com.example.ui.theme.pick
 import com.example.ui.theme.resolveKeyCorner
 import com.example.ui.theme.resolveKeyboardTokens
 import com.example.ui.theme.systemTokens
 import com.example.viewmodel.LuminaViewModel
+import kotlinx.coroutines.flow.drop
+
+private enum class AppearancePage(val title: String) {
+    MAIN("Giao diện"), EDIT("Chỉnh phím và chữ"), OWN("Của bạn"), COMMUNITY("Cộng đồng")
+}
+
+private enum class AppearanceSheet { MORE, SAVE, PUBLISH }
 
 /**
- * Tab Giao diện. Bản xem thử là bàn phím thật, nằm đúng chỗ của nó ở đáy màn hình.
- * Chạm chủ đề là đổi ngay ở bản xem thử, bấm "Dùng giao diện này" mới lưu.
+ * Tab Giao diện: dãy thẻ ảnh với bàn phím thật bên trong. Vuốt để xem thử, bấm "Dùng giao diện này" mới lưu.
+ * Ba trang con đặt bàn phím thật ở đáy màn hình để thấy ngay từng thay đổi.
  */
 @Composable
 internal fun AppearanceTab(
     viewModel: LuminaViewModel,
-    bottomInset: Dp,
     onBack: (() -> Unit)?,
+    onDetailChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -77,9 +86,9 @@ internal fun AppearanceTab(
     var saved by remember { mutableStateOf(active) }
     var look by remember { mutableStateOf(active) }
     var community by remember { mutableStateOf<CommunityTheme?>(null) }
-    var segment by rememberSaveable { mutableIntStateOf(0) }
-    var editing by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(AppearancePage.MAIN) }
     var sheet by remember { mutableStateOf<AppearanceSheet?>(null) }
+    LaunchedEffect(page) { onDetailChange(page != AppearancePage.MAIN) }
 
     // Thêm font hoặc ảnh thì view model lưu luôn. Thêm font không được làm mất chủ đề đang xem thử.
     LaunchedEffect(active) {
@@ -87,10 +96,7 @@ internal fun AppearanceTab(
         saved = active
     }
 
-    val shownSettings = remember(settings, look) { look.applyTo(settings).docked() }
-    val shownPrefs = remember(prefs, look) { look.applyTo(prefs).docked() }
     val dynamic = remember(context, dark) { systemTokens(context, dark) }
-    val tokens = remember(shownSettings, shownPrefs, dark) { resolveKeyboardTokens(shownSettings, shownPrefs, dark, dynamic) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         uri?.let { viewModel.setCustomWallpaper(context, it) }
     }
@@ -106,63 +112,73 @@ internal fun AppearanceTab(
         viewModel.updateGboardFeaturePrefs { look.applyTo(it) }
         community = null
     }
+    val applyButton: @Composable (Modifier) -> Unit = { place ->
+        val changed = look != active
+        PrimaryButton(if (changed) "Dùng giao diện này" else "Đang dùng", apply, place.fillMaxWidth().testTag("appearance_apply"), enabled = changed)
+    }
     val signedIn = remember { currentFirebaseUser() != null }
 
-    if (editing) BackHandler { editing = false } else if (onBack != null) BackHandler(onBack = onBack)
+    if (page != AppearancePage.MAIN) BackHandler { page = AppearancePage.MAIN } else if (onBack != null) BackHandler(onBack = onBack)
 
-    val scroll = rememberScrollState()
-    LaunchedEffect(editing) { scroll.scrollTo(0) }
-    Column(modifier.fillMaxSize()) {
-        ScrollScreen(Modifier.weight(1f), scroll) {
-            if (editing) {
-                PanelHeader("Chỉnh phím và chữ", { editing = false })
-                AppearanceEditor(
+    if (page == AppearancePage.MAIN) {
+        val cards = remember(look, active, dark, dynamic) { lookCards(look, dark, dynamic) }
+        val selected = cards.indexOfFirst { it.look == look }.coerceAtLeast(0)
+        val pager = rememberPagerState(selected) { cards.size }
+        val latest by rememberUpdatedState(cards)
+        val shown by rememberUpdatedState(selected)
+        LaunchedEffect(pager) {
+            snapshotFlow { pager.settledPage }.drop(1).collect { at ->
+                if (at != shown) latest.getOrNull(at)?.let { change(it.look) }
+            }
+        }
+        LaunchedEffect(selected) { if (pager.targetPage != selected) pager.animateScrollToPage(selected) }
+
+        ScrollScreen(modifier.statusBarsPadding(), bottomSpace = 100.dp, wide = true) {
+            Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp)) {
+                ScreenTitle(AppearancePage.MAIN.title) {
+                    RoundButton(Icons.Outlined.Tune, "Thêm lựa chọn", { sheet = AppearanceSheet.MORE }, Modifier.testTag("appearance_more"))
+                }
+            }
+            LookPager(cards, pager, settings, prefs)
+            Text(
+                cards[selected].name, style = MaterialTheme.typography.headlineMedium, color = LocalLumina.current.ink,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)
+            )
+            LookThumbs(cards, selected, { change(cards[it].look) }, pickPhoto, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp))
+            applyButton(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 14.dp))
+        }
+    } else {
+        val shownSettings = remember(settings, look) { look.applyTo(settings).docked() }
+        val shownPrefs = remember(prefs, look) { look.applyTo(prefs).docked() }
+        val tokens = remember(shownSettings, shownPrefs, dark) { resolveKeyboardTokens(shownSettings, shownPrefs, dark, dynamic) }
+        DockedPage(page.title, { page = AppearancePage.MAIN }, applyButton, { KeyboardPreview(shownSettings, shownPrefs, it) }, modifier) {
+            when (page) {
+                AppearancePage.OWN -> OwnThemes(viewModel, look, signedIn, dark, change, onSave = { sheet = AppearanceSheet.SAVE })
+                AppearancePage.COMMUNITY -> CommunityThemes(viewModel, look, onPreview = { theme ->
+                    community = theme
+                    look = look.withCommunity(theme)
+                })
+                else -> AppearanceEditor(
                     look, tokens, resolveKeyCorner(shownSettings, shownPrefs).value, customFonts,
                     onChange = change,
                     onImportFont = { viewModel.importCustomFont(context, it) },
                     onPickPhoto = pickPhoto
                 )
-            } else {
-                ScreenTitle("Giao diện", onBack = onBack) {
-                    AppearanceMenu(
-                        canPublish = signedIn && look == active && look.choice == ThemeChoice.Custom,
-                        onPublish = { sheet = AppearanceSheet.PUBLISH },
-                        onReset = { change(KeyboardLook.Default.copy(photoPath = look.photoPath, bedHex = look.bedHex, keyHex = look.keyHex, accentHex = look.accentHex, inkHex = look.inkHex, darkSurface = look.darkSurface)) }
-                    )
-                }
-                SegmentedControl(
-                    listOf("Có sẵn", "Của bạn", "Cộng đồng"), segment, { segment = it },
-                    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
-                )
-                when (segment) {
-                    0 -> ThemeTileGrid(builtInTiles(look, dark, dynamic, change, pickPhoto))
-                    1 -> OwnThemes(viewModel, look, signedIn, dark, change, onSave = { sheet = AppearanceSheet.SAVE })
-                    else -> CommunityThemes(viewModel, look, onPreview = { theme ->
-                        community = theme
-                        look = look.withCommunity(theme)
-                    })
-                }
             }
         }
-        // Hai nút đứng yên ngay trên bàn phím để luôn với tới, kể cả khi danh sách dài.
-        HorizontalDivider(color = if (scroll.canScrollForward) LocalLumina.current.hairline else Color.Transparent)
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (!editing) {
-                SecondaryButton("Chỉnh phím và chữ", { editing = true }, Modifier.weight(1f).fillMaxHeight().testTag("appearance_edit"))
-            }
-            val changed = look != active
-            PrimaryButton(
-                if (changed) "Dùng giao diện này" else "Đang dùng", apply,
-                Modifier.weight(1f).fillMaxHeight().testTag("appearance_apply"), enabled = changed
-            )
-        }
-        KeyboardPreview(shownSettings, shownPrefs, bottomInset)
     }
 
     when (sheet) {
+        AppearanceSheet.MORE -> LuminaSheet("Thêm lựa chọn", { sheet = null }) {
+            val open = { next: AppearancePage -> sheet = null; page = next }
+            CompactRow(AppearancePage.EDIT.title, null, Icons.Outlined.TextFields, { open(AppearancePage.EDIT) }, Modifier.testTag("appearance_edit"))
+            CompactRow(AppearancePage.OWN.title, null, Icons.Outlined.BookmarkBorder, { open(AppearancePage.OWN) })
+            CompactRow(AppearancePage.COMMUNITY.title, null, Icons.Outlined.Groups, { open(AppearancePage.COMMUNITY) })
+            if (signedIn && look == active && look.choice == ThemeChoice.Custom) {
+                CompactRow("Chia sẻ lên cộng đồng", null, Icons.Outlined.Share, { sheet = AppearanceSheet.PUBLISH })
+            }
+            CompactRow("Về giao diện ban đầu", null, Icons.Outlined.RestartAlt, { sheet = null; change(look.reset()) })
+        }
         AppearanceSheet.SAVE -> SaveThemeSheet({ sheet = null }) { name ->
             apply()
             viewModel.saveCustomTheme(name, look.accentHex, look.bedHex, settings.glassOpacity, look.darkSurface)
@@ -176,50 +192,37 @@ internal fun AppearanceTab(
     }
 }
 
-internal enum class AppearanceSheet { SAVE, PUBLISH }
-
-private fun builtInTiles(
-    look: KeyboardLook,
-    dark: Boolean,
-    dynamic: LuminaTokens?,
-    onChange: (KeyboardLook) -> Unit,
-    onPickPhoto: () -> Unit
-): List<ThemeTileData> {
-    val choice = look.choice
-    return buildList {
-        LuminaThemes.all.forEach { row ->
-            add(ThemeTileData(row.id, row.name, row.pick(dark), choice == ThemeChoice.Row(row)) { onChange(look.withRow(row)) })
-        }
-        if (dynamic != null) {
-            add(ThemeTileData("system", "Theo máy", dynamic, choice == ThemeChoice.System) { onChange(look.withSystem()) })
-        }
-        add(
-            ThemeTileData("photo", "Ảnh riêng", null, choice == ThemeChoice.Photo) {
-                if (look.photoPath.isBlank() || choice == ThemeChoice.Photo) onPickPhoto() else onChange(look.withPhoto())
-            }
-        )
+/** Trang con: nội dung cuộn ở trên, nút lưu và bàn phím thật đứng yên ở đáy. */
+@Composable
+private fun DockedPage(
+    title: String,
+    onBack: () -> Unit,
+    applyButton: @Composable (Modifier) -> Unit,
+    keyboard: @Composable (bottomInset: androidx.compose.ui.unit.Dp) -> Unit,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        ScreenTitle(title, onBack = onBack)
+        ScrollScreen(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars), bottomSpace = 8.dp, content = content)
+        applyButton(Modifier.widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 10.dp))
+        keyboard(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
     }
 }
 
-@Composable
-private fun AppearanceMenu(canPublish: Boolean, onPublish: () -> Unit, onReset: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val tokens = LocalLumina.current
-    androidx.compose.foundation.layout.Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "Thêm lựa chọn", tint = tokens.ink)
-        }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            if (canPublish) {
-                DropdownMenuItem(
-                    text = { Text("Chia sẻ lên cộng đồng", style = MaterialTheme.typography.bodyMedium) },
-                    onClick = { open = false; onPublish() }
-                )
-            }
-            DropdownMenuItem(
-                text = { Text("Về giao diện ban đầu", style = MaterialTheme.typography.bodyMedium) },
-                onClick = { open = false; onReset() }
-            )
-        }
+/** Các ảnh có sẵn, màu theo máy, rồi ảnh riêng và màu tự chọn nếu đã có. */
+private fun lookCards(look: KeyboardLook, dark: Boolean, dynamic: LuminaTokens?): List<LookCard> = buildList {
+    fun put(key: String, name: String, next: KeyboardLook, spoken: String = name) =
+        add(LookCard(key, name, spoken, next, next.tokens(dark, dynamic)))
+    val choice = look.choice
+    LuminaThemes.all.forEach { row ->
+        val same = LuminaThemes.all.filter { it.name == row.name }
+        val at = same.indexOf(row)
+        // Mã cũ trong máy vẫn được giữ nguyên cho tới khi người dùng chọn lại.
+        val next = if (choice == ThemeChoice.Row(row)) look else look.withRow(row)
+        put(row.id, row.name, next, if (at == 0) row.name else "${row.name} ${at + 1}")
     }
+    if (dynamic != null) put("system", "Theo máy", if (choice == ThemeChoice.System) look else look.withSystem())
+    if (look.photoPath.isNotBlank()) put("photo", "Ảnh riêng", if (choice == ThemeChoice.Photo) look else look.withPhoto())
+    if (choice == ThemeChoice.Custom || look.hasOwnColors) put("own", "Của bạn", if (choice == ThemeChoice.Custom) look else look.withOwnColors())
 }

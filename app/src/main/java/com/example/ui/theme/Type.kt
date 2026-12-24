@@ -49,7 +49,7 @@ fun resolveKeyFontFamily(styleRaw: String, customFontPath: String = ""): FontFam
 
 fun resolveKeyFontWeight(level: Int): FontWeight = when (level.coerceIn(0, 3)) {
     0 -> FontWeight.Light
-    1 -> FontWeight.Normal
+    1 -> FontWeight.Medium
     2 -> FontWeight.SemiBold
     else -> FontWeight.Bold
 }
@@ -59,8 +59,8 @@ private fun style(family: FontFamily, weight: FontWeight, size: Float, line: Flo
 
 /** Dòng cao từ 1,4 lần cỡ chữ vì tiếng Việt có dấu chồng. */
 fun buildLuminaTypography(family: FontFamily = BeVietnamProFontFamily): Typography = Typography(
-    displaySmall = style(family, FontWeight.Bold, 28f, 40f).copy(letterSpacing = (-0.4).sp),
-    headlineMedium = style(family, FontWeight.Bold, 22f, 32f),
+    displaySmall = style(family, FontWeight.Bold, 34f, 48f).copy(letterSpacing = (-1).sp),
+    headlineMedium = style(family, FontWeight.Bold, 28f, 40f).copy(letterSpacing = (-0.6).sp),
     headlineSmall = style(family, FontWeight.Bold, 22f, 32f),
     titleLarge = style(family, FontWeight.SemiBold, 17f, 25f),
     titleMedium = style(family, FontWeight.Medium, 16f, 23f),

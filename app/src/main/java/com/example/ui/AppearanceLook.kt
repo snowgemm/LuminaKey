@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import com.example.data.CommunityTheme
 import com.example.data.CustomThemePreset
@@ -78,9 +79,11 @@ internal data class KeyboardLook(
 
     /** Đổi một màu. Hai màu còn lại lấy từ chủ đề đang xem để bàn phím không đổi hẳn sang bộ khác. */
     fun withColors(from: LuminaTokens, bed: Color? = null, key: Color? = null, accent: Color? = null): KeyboardLook {
-        val keyColor = key ?: from.key
+        val flatBed = from.bed.copy(alpha = 1f)
+        // Phím trên ảnh trong mờ, nên lấy màu thật sự nhìn thấy.
+        val keyColor = (key ?: from.key).compositeOver(flatBed)
         return withOwnColors().copy(
-            bedHex = (bed ?: from.bed).toHex(),
+            bedHex = (bed ?: flatBed).toHex(),
             keyHex = keyColor.toHex(),
             accentHex = (accent ?: from.accent).toHex(),
             inkHex = "",
@@ -97,6 +100,11 @@ internal data class KeyboardLook(
         darkSurface = theme.darkSurface, shape = KeyShapeStyle.fromRaw(theme.keyShapeStyle).name,
         material = KeyMaterialStyle.fromRaw(theme.keyMaterialStyle).name,
         font = KeyFontStyle.fromRaw(theme.keyFontStyle).name, fontPath = "", communityId = theme.id
+    )
+
+    /** Về mặc định, nhưng giữ ảnh riêng và màu tự chọn để còn quay lại được. */
+    fun reset() = Default.copy(
+        photoPath = photoPath, bedHex = bedHex, keyHex = keyHex, accentHex = accentHex, inkHex = inkHex, darkSurface = darkSurface
     )
 
     fun withFontOf(other: KeyboardLook) = copy(font = other.font, fontPath = other.fontPath, fontName = other.fontName)

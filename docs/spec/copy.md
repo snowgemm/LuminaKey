@@ -21,4 +21,4 @@ Plain, friendly Vietnamese, the way a helpful friend would say it. A row title n
 | Incognito | Ẩn danh |
 | Offline Privacy | Không dùng mạng |
 | Popup | Phóng to phím khi chạm |
-| AMOLED Đen Tuyền | Than |
+| AMOLED Đen Tuyền, Than | Đen |

@@ -1,31 +1,42 @@
 # Look
 
-Reference: `docs/ref/ui-sheet.png` (approved picture, 8 screens). Exact values: `docs/ref/ui.html`, grep the class you need.
+Reference: `docs/ref/ui-sheet.png`. Top row: home, Giao diện, keyboard dark, keyboard light, tools. Below: the keyboard on all ten photos. Values: `docs/ref/ui.html`, grep the class. The owner rejected the flat grey version as boring and drawn/pattern backgrounds as ugly: photos carry the beauty, the interface stays precise on top of them.
 
-**Idea: đèn vàng.** Lumina means light, so there is exactly one lit thing on screen: the key or button that does the main action. Everything else is quiet slate.
+## Themes
+Photos `res/drawable-nodpi/nen_*.webp`, 1080x1440. Never draw, tint-shift or generate a background in code. Colour names are one plain word.
 
-## Tokens
-| | bed | key | fn key | ink | ink 2 | accent | on accent |
-|---|---|---|---|---|---|---|---|
-| Đèn vàng (light, default) | E3E7EA | FFFFFF | CBD2D7 | 17202A | 5A6671 | F6B81A | 1B1603 |
-| Đèn vàng (dark, default) | 1A1F24 | 323A42 | 252C32 | EDF1F4 | 9AA6B0 | FFC53D | 1B1603 |
-| Men lam | DDE5F1 | FFFFFF | C2CFE4 | 12234A | 4F6188 | 2450B2 | FFFFFF |
-| Lá chuối | DEE8DD | FFFFFF | C3D3C1 | 15291A | 516A56 | 2F7A3F | FFFFFF |
-| Gạch nung | EDE1DC | FFFFFF | DCC7BF | 33170F | 7B574C | B3422A | FFFFFF |
-| Hoa sen | F2E1E8 | FFFFFF | E2C6D2 | 3A1526 | 80586A | B93A6B | FFFFFF |
-| Than (pure black) | 000000 | 1D1F22 | 121416 | F2F4F5 | A0A7AD | F2F4F5 | 000000 |
+| Colour | Photos (first is default) | Keys | Accent / on accent |
+|---|---|---|---|
+| Lục (app default) | a_luc | dark | FFC27A / 2A1A06 |
+| Vàng | a_vang, e_vang | dark | F6B81A / 1B1603 |
+| | d_vang | light | F6B81A / 1B1603 |
+| Xanh | d_xanh, a_xanh | dark | A9CBFF / 0A1B33 |
+| Hồng | b_hong | light | B93A6B / FFFFFF |
+| Đen | c_den, b_den, d_den | dark | F2F4F5 / 101215 |
+| Đỏ | none yet: leave the colour out until `nen_f_do.webp` exists | dark | E69F78 / 1F0E0C |
 
-Also: "Theo máy" (Material You colours mapped to the same roles) and "Ảnh riêng" (user photo, dark scrim until key text reaches 4.5:1). App: light bg F4F6F7, surface FFFFFF; dark bg 111518, surface 1C2227; hairline = ink at 10%.
+Themes are rows of data: adding a photo is one file plus one line. "Theo máy" and "Ảnh riêng" stay.
 
-- Accent only as a fill: Enter, the one main button, the selected tab, switches that are on. Never as text on a light background (yellow on white is unreadable), never twice in one view.
-- Flat colours. No gradient, blur, glow, sheen, translucent key, coloured shadow or animated background.
-- Key: radius 8, shadow 0/1/0 black 18%, no border. Buttons and inputs 12. Chips 10. Switch is a pill.
-- Font Be Vietnam Pro: title 28/700, sub-screen title 22/700, row 16/500, body 15/400, secondary 13.5/400. Key letter 21/400, function key 15/500. Line height 1.4 or more, because of stacked diacritics.
-- Spacing 4, 8, 12, 16, 20, 24, 32. Screen edge 20. Settings rows are plain rows, at least 64 high, without a card around them.
-- Icons: `Icons.Outlined`, one weight, no tile behind them. No emoji as an icon.
-- Key press: colour one step darker plus the popup, 40 ms in, 120 ms out. Panels swap with a 120 ms fade at the same height as the letters, so nothing jumps. Off when the system turns animations off.
-- Touch targets 48 dp; each row fills the full width with no dead gap between keys (the gap belongs to the nearest key).
-- Corner symbols on letter keys: off by default. Number row: on by default in portrait, off in landscape.
+**Dark keys**: ink FFFFFF; key white 17% with a 1 px inner top line of white 14%; function key black 26%; round buttons white 16%. Photo scrim black, 16% at the top to 24% at the bottom; 34 to 40% for a_vang, e_vang, a_xanh.
+**Light keys**: ink 2A1710; key white 66%; function key white 38%; round buttons white 55%; photo veil white 10%.
+Crop: photo fills the width, vertical position 34%, so its subject sits behind the suggestions.
+**Readable text comes first.** Suggestions and the number row have no key behind them: sample the photo under each, using the 95th percentile and not the single brightest pixel (a thin moon must not blacken the picture), and raise only a soft vertical scrim behind those two rows until 4.5:1.
 
-## Signature
-On "Giao diện" the preview is the real keyboard, docked at the bottom at its real place and size. Touch a theme and the keyboard under your thumbs changes at once.
+## Keyboard
+Top corners 26. Keys radius 12, height 47, gaps 5.5 and 7, letters 21/500. Number row without key shapes, 17/500. Enter is a full pill, wider than a letter key. Suggestions between two 38 dp round buttons, separated by hairlines. Pressed key: white +18% (light keys: ink 12%), 40 ms in, 140 ms out. No live blur: it costs frames on cheap phones and the photos are calm enough.
+
+## App
+The app wears the chosen theme: its photo is the header, its accent is the accent.
+| | bg | tile | raised | ink | ink 2 |
+|---|---|---|---|---|---|
+| dark | 0C1312 | 19211F | 26302D | EEF3F0 | 9FB0AA |
+| light | F3F5F4 | FFFFFF | E4E9E7 | 14201D | 55655F |
+
+- **Bàn phím**: photo header 258 high fading into bg, title 34/700 on it, "Chạm để gõ thử" pill. Then controls you use right there: Telex/VNI switch, tall height slider, four tiles (Rung, Hàng số, Âm phím, Gõ lướt) that fill with accent when on. Then rows for the deeper groups. First-run steps replace the tiles until the keyboard is on.
+- **Giao diện**: a horizontal pager of tall cards, one photo each, with the real keyboard inside; neighbours peek at both sides. Under it the colour name, round photo thumbnails, a button for "Ảnh riêng", then "Dùng giao diện này". "Của bạn" and "Cộng đồng" open from the top right button, along with "Chỉnh phím và chữ".
+- **Bottom bar**: floating pill, 60 high, the current tab shows icon and name, the others only the icon (with content descriptions). Lists keep 100 dp of free space at the end.
+- **Settings pages**: large title, rows grouped in tiles of radius 24 without dividers between tiles; switches use accent.
+- **Tools panel**: last copied item on top, then round-square buttons 58 with radius 22 and a label. Other panels use the same photo, tiles and buttons.
+- Radii: 24 tile, 28 field, pill for buttons and switches. Font Be Vietnam Pro, line height 1.4. Edge 16 to 20. Icons `Icons.Outlined`.
+- Motion: tiles change colour in 160 ms; the pager scales neighbours to 0.86; changing theme cross-fades the photo in 240 ms. Off when system animations are off.
+- Text on a photo always meets 4.5:1. Touch targets 48.

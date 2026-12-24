@@ -100,7 +100,7 @@ fun ActiveImeOverlayMenu(
                     indication = null,
                     onClick = {}
                 ),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(24.dp),
             color = colors.surface,
             contentColor = colors.onSurface,
             shadowElevation = 4.dp
@@ -141,7 +141,7 @@ fun ActiveImeOverlayMenu(
                 ) {
                     request.items.forEach { item ->
                         val bg = if (item.selected) {
-                            tokens.fnKey.copy(alpha = 1f)
+                            colors.primaryContainer
                         } else {
                             Color.Transparent
                         }
@@ -155,7 +155,7 @@ fun ActiveImeOverlayMenu(
                                 onDismiss()
                                 item.onClick()
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(24.dp),
                             color = bg,
                             modifier = Modifier
                                 .fillMaxWidth()

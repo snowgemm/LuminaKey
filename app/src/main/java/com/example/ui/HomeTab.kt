@@ -2,23 +2,29 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,17 +40,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.components.PanelHeader
-import com.example.ui.components.RowDivider
+import com.example.ui.components.CompactRow
+import com.example.ui.components.RoundButton
 import com.example.ui.components.ScreenTitle
 import com.example.ui.components.ValueRow
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.photoTextStyle
 import com.example.viewmodel.LuminaViewModel
 
-/** Tab Bàn phím: hai bước bật máy lần đầu, sau đó là sáu nhóm cài đặt. */
+/** Tab Bàn phím: hai bước bật máy lần đầu, sau đó là điều khiển hay dùng và các nhóm cài đặt. */
 @Composable
 internal fun HomeTab(
     viewModel: LuminaViewModel,
@@ -63,8 +75,8 @@ internal fun HomeTab(
     if (group != null) {
         val back = { openGroup = if (group == SettingsGroup.LANGUAGES && !searching) SettingsGroup.TYPING else null }
         BackHandler(onBack = back)
-        Column(modifier.fillMaxSize()) {
-            PanelHeader(group.title, back)
+        Column(modifier.fillMaxSize().statusBarsPadding()) {
+            ScreenTitle(group.title, onBack = back)
             when (group) {
                 SettingsGroup.TYPING -> TypingStyleScreen(viewModel) { openGroup = SettingsGroup.LANGUAGES }
                 SettingsGroup.LANGUAGES -> LanguagesScreen(viewModel)
@@ -89,42 +101,43 @@ internal fun HomeTab(
         return
     }
 
-    ScrollScreen(modifier) {
-        ScreenTitle("Bàn phím") {
-            if (setupDone) {
-                IconButton(onClick = { searching = true }, modifier = Modifier.testTag("settings_search")) {
-                    Icon(Icons.Outlined.Search, contentDescription = "Tìm cài đặt", tint = LocalLumina.current.ink)
-                }
-            }
-        }
-        if (setupDone) {
-            GroupList(viewModel) { openGroup = it }
-        } else {
-            val status by viewModel.imeStatus.collectAsStateWithLifecycle()
-            SetupSteps(status)
-        }
-    }
-}
-
-@Composable
-private fun GroupList(viewModel: LuminaViewModel, onOpen: (SettingsGroup) -> Unit) {
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val update by viewModel.updateCheckResult.collectAsStateWithLifecycle()
-    var trial by rememberSaveable { mutableStateOf("") }
-
-    PlainField(
-        value = trial,
-        onValueChange = { trial = it },
-        placeholder = "Gõ thử ở đây",
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp).testTag("home_trial_field")
-    )
-    SettingsGroup.main.forEach { item ->
-        ValueRow(item.title, item.status(settings, prefs, update), { onOpen(item) }, icon = item.icon)
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val short = LocalConfiguration.current.screenHeightDp < 480
+    ScrollScreen(modifier, bottomSpace = 100.dp, wide = true) {
+        PhotoHeader(minHeight = (if (short) 150.dp else 224.dp) + top) {
+            Column(
+                Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).padding(top = top + 12.dp, start = 20.dp, end = 16.dp).fillMaxWidth()
+            ) {
+                OnPhoto {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Bàn phím", style = MaterialTheme.typography.displaySmall.merge(photoTextStyle().let { TextStyle(shadow = it.shadow) }),
+                            color = LocalLumina.current.ink, modifier = Modifier.weight(1f).semantics { heading() }
+                        )
+                        if (setupDone) RoundButton(Icons.Outlined.Search, "Tìm cài đặt", { searching = true }, Modifier.testTag("settings_search"))
+                    }
+                }
+            }
+            if (setupDone) {
+                TrialPill(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+            }
+        }
+        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()) {
+            if (setupDone) {
+                HomeControls(viewModel, settings, prefs) { openGroup = SettingsGroup.TYPING }
+                Spacer(Modifier.height(10.dp))
+                (SettingsGroup.main - SettingsGroup.TYPING + SettingsGroup.VERSION).forEach { item ->
+                    CompactRow(item.title, item.shortStatus(settings, prefs, update), item.icon, { openGroup = item })
+                }
+            } else {
+                val status by viewModel.imeStatus.collectAsStateWithLifecycle()
+                SetupSteps(status)
+            }
+        }
     }
-    RowDivider()
-    val version = SettingsGroup.VERSION
-    ValueRow(version.title, version.status(settings, prefs, update), { onOpen(version) }, icon = version.icon)
 }
 
 @Composable
@@ -134,8 +147,8 @@ private fun SearchScreen(onBack: () -> Unit, onOpen: (SearchEntry) -> Unit, modi
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val found = remember(query) { SettingsIndex.find(query) }
 
-    Column(modifier.fillMaxSize()) {
-        PanelHeader("Tìm cài đặt", onBack)
+    Column(modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenTitle("Tìm cài đặt", onBack = onBack)
         ScrollScreen {
             PlainField(
                 value = query,
@@ -168,17 +181,21 @@ private fun SearchScreen(onBack: () -> Unit, onOpen: (SearchEntry) -> Unit, modi
 internal fun ScrollScreen(
     modifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState(),
+    /** Khoảng trống cuối trang. Trang có thanh tab nổi cần 100 dp. */
+    bottomSpace: Dp = 24.dp,
+    /** true: nội dung tự giới hạn bề rộng, để ảnh đầu trang chạy hết màn hình. */
+    wide: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(scroll).padding(bottom = 16.dp),
+            Modifier.widthIn(max = if (wide) Dp.Unspecified else 640.dp).fillMaxSize().verticalScroll(scroll).navigationBarsPadding().padding(bottom = bottomSpace),
             content = content
         )
     }
 }
 
-/** Ô nhập phẳng, bo 12, viền mảnh. */
+/** Ô nhập bo 28. */
 @Composable
 internal fun PlainField(
     value: String,
@@ -189,9 +206,9 @@ internal fun PlainField(
 ) {
     val tokens = LocalLumina.current
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, tokens.hairline),
+        shape = RoundedCornerShape(28.dp),
+        color = if (tokens.isDark) tokens.fnKey else tokens.key,
+        border = if (tokens.isDark) null else BorderStroke(1.dp, tokens.hairline),
         modifier = modifier.fillMaxWidth()
     ) {
         BasicTextField(
@@ -202,7 +219,7 @@ internal fun PlainField(
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = tokens.ink),
             cursorBrush = SolidColor(tokens.ink),
             decorationBox = { field ->
-                Box(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.heightIn(min = 52.dp).padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = tokens.ink2)
                     field()
                 }

@@ -2,10 +2,12 @@ package com.example
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import com.example.data.CuratedCommunityThemes
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
+import com.example.data.PhotoPixels
 import com.example.data.ThemeMode
 import com.example.ui.SettingsGroup
 import com.example.ui.SettingsIndex
@@ -15,8 +17,10 @@ import com.example.ui.theme.MIN_TEXT_CONTRAST
 import com.example.ui.theme.ThemeChoice
 import com.example.ui.theme.contrast
 import com.example.ui.theme.deriveTokens
-import com.example.ui.theme.lerpSrgb
-import com.example.ui.theme.photoScrimAlpha
+import com.example.ui.theme.photoCrop
+import com.example.ui.theme.photoShade
+import com.example.ui.theme.TextBand
+import com.example.ui.theme.shadeColor
 import com.example.ui.theme.resolveIsLiteMode
 import com.example.ui.theme.resolveKeyboardTokens
 import com.example.ui.theme.themeChoice
@@ -44,22 +48,26 @@ class ThemeContrastAndLiteModeTest {
     }
 
     @Test
-    fun everyBuiltInThemeIsReadable() {
+    fun appAndFlatColorsAreReadable() {
+        assertReadable("Phẳng sáng", LuminaThemes.flatLight)
+        assertReadable("Phẳng tối", LuminaThemes.flatDark)
         LuminaThemes.all.forEach {
-            assertReadable("${it.name} sáng", it.light)
-            assertReadable("${it.name} tối", it.dark)
+            assertReadable("App sáng với ${it.id}", LuminaThemes.app(dark = false, keyboard = it.tokens))
+            assertReadable("App tối với ${it.id}", LuminaThemes.app(dark = true, keyboard = it.tokens))
         }
-        assertReadable("App sáng", LuminaThemes.appLight)
-        assertReadable("App tối", LuminaThemes.appDark)
     }
 
     @Test
     fun photoThemeIsReadableOnAnyPhoto() {
         listOf(Color.White, Color(0xFFFFF176), Color(0xFF80DEEA), Color.Gray, Color.Black).forEach { photo ->
             listOf(0.05f, 0.36f, 0.85f).forEach { wanted ->
-                val scrim = photoScrimAlpha(photo, LuminaThemes.photo.ink2, wanted)
-                assertTrue(scrim >= wanted)
-                assertReadable("Ảnh ${photo.toHex()} phủ $wanted", LuminaThemes.photo, lerpSrgb(photo, scrim))
+                val tokens = LuminaThemes.userPhoto(GboardFeaturePrefs(wallpaperImagePath = "/anh.jpg", wallpaperDimAlpha = wanted))
+                val pixels = PhotoPixels(8, 8, IntArray(64) { photo.toArgb() })
+                val band = TextBand(0f, 1f, tokens.ink2, listOf(Color.Transparent, tokens.key, tokens.fnKey))
+                photoShade(pixels, photoCrop(8, 8, 8f, 8f, 0.5f, 1f), tokens, wanted, wanted, listOf(band)).forEach { (_, alpha) ->
+                    assertTrue(alpha >= wanted - 0.001f)
+                    assertReadable("Ảnh ${photo.toHex()} phủ $wanted", tokens, shadeColor(tokens).copy(alpha = alpha).compositeOver(photo))
+                }
             }
         }
     }
@@ -84,8 +92,9 @@ class ThemeContrastAndLiteModeTest {
     @Test
     fun themesSavedByOldVersionsMapToTheNearestOne() {
         val expected = mapOf(
-            "arctic_crystal" to "men_lam", "obsidian_liquid" to "than", "jade_mist" to "la_chuoi", "tet_blossom" to "gach_nung",
-            "lotus_pink" to "hoa_sen", "amber_glass" to "den_vang", "không có thật" to "den_vang", "" to "den_vang"
+            "den_vang" to "a_vang", "men_lam" to "d_xanh", "la_chuoi" to "a_luc", "hoa_sen" to "b_hong", "than" to "c_den", "gach_nung" to "a_luc",
+            "arctic_crystal" to "d_xanh", "obsidian_liquid" to "c_den", "jade_mist" to "a_luc", "tet_blossom" to "a_luc",
+            "lotus_pink" to "b_hong", "amber_glass" to "a_vang", "không có thật" to "a_luc", "" to "a_luc"
         )
         expected.forEach { (old, new) ->
             val settings = KeyboardSettings(themeMode = ThemeMode.PRESET.name, selectedPresetId = old)
@@ -93,10 +102,10 @@ class ThemeContrastAndLiteModeTest {
             assertEquals(new, LuminaThemes.byId(old).id)
         }
         val oled = GboardFeaturePrefs(visualStyle = KeyboardVisualStyle.OLED_DARK.name)
-        assertEquals(LuminaThemes.byId("than").light, resolveKeyboardTokens(KeyboardSettings(), oled, systemDark = false))
+        assertEquals(LuminaThemes.byId("c_den").tokens, resolveKeyboardTokens(KeyboardSettings(), oled, systemDark = false))
         // Ảnh có sẵn của bản cũ không còn nên không được rơi vào chủ đề ảnh trống.
         val lostPhoto = GboardFeaturePrefs(visualStyle = KeyboardVisualStyle.CUSTOM_WALLPAPER.name, wallpaperPresetId = "aurora_glass")
-        assertEquals(ThemeChoice.Row(LuminaThemes.denVang), themeChoice(KeyboardSettings(), lostPhoto))
+        assertEquals(ThemeChoice.Row(LuminaThemes.default), themeChoice(KeyboardSettings(), lostPhoto))
     }
 
     @Test
@@ -107,9 +116,11 @@ class ThemeContrastAndLiteModeTest {
     }
 
     @Test
-    fun defaultThemeFollowsTheSystem() {
-        assertEquals(LuminaThemes.denVang.light, resolveKeyboardTokens(KeyboardSettings(), GboardFeaturePrefs(), systemDark = false))
-        assertEquals(LuminaThemes.denVang.dark, resolveKeyboardTokens(KeyboardSettings(), GboardFeaturePrefs(), systemDark = true))
+    fun newInstallsStartWithTheGreenPhoto() {
+        assertEquals("a_luc", LuminaThemes.default.id)
+        listOf(true, false).forEach { dark ->
+            assertEquals(LuminaThemes.default.tokens, resolveKeyboardTokens(KeyboardSettings(), GboardFeaturePrefs(), systemDark = dark))
+        }
     }
 
     @Test

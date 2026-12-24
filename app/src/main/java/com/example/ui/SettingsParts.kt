@@ -24,20 +24,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.ChoiceChip
 import com.example.ui.components.SettingRow
+import com.example.ui.components.SettingsTile
 import com.example.ui.components.ValueRow
 import com.example.ui.theme.LocalLumina
 
 /** "Tùy chọn khác" của một nhóm cài đặt. */
 @Composable
-internal fun MoreOptions(content: @Composable () -> Unit) {
+internal fun MoreOptions(tag: String = "group_more", content: @Composable () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    ValueRow(
-        "Tùy chọn khác", null, { open = !open },
-        trailingIcon = if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-        quiet = true,
-        modifier = Modifier.testTag("group_more")
-    )
-    AnimatedVisibility(open) { Column { content() } }
+    SettingsTile {
+        ValueRow(
+            "Tùy chọn khác", null, { open = !open },
+            trailingIcon = if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+            quiet = true,
+            modifier = Modifier.testTag(tag)
+        )
+        AnimatedVisibility(open) { Column { content() } }
+    }
 }
 
 /** Tên một lựa chọn, câu giải thích và các nút chọn xuống dòng được. */
@@ -46,7 +49,7 @@ internal fun MoreOptions(content: @Composable () -> Unit) {
 internal fun <T> ChoiceRow(title: String, subtitle: String?, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     SettingRow(title, subtitle)
     FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -58,7 +61,7 @@ internal fun <T> ChoiceRow(title: String, subtitle: String?, options: List<Pair<
 internal fun NoteText(text: String) {
     Text(
         text, style = MaterialTheme.typography.bodyMedium, color = LocalLumina.current.ink2,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
     )
 }
 

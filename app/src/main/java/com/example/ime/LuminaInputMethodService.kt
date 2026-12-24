@@ -22,8 +22,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.provider.Settings
 import android.os.VibratorManager
+import android.provider.Settings
 import android.text.InputType
 import android.util.Size
 import android.view.Gravity
@@ -99,8 +99,6 @@ import com.example.ai.AiStreamEvent
 import com.example.ai.LuminaAiService
 import com.example.ai.TranslateLanguage
 import com.example.data.AiProviderMode
-import com.example.data.LandscapeLayoutMode
-import com.example.data.ensureAppCheckConfigured
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
 import com.example.data.ClipboardSmartChip
@@ -114,6 +112,7 @@ import com.example.data.KeySoundProfile
 import com.example.data.KeyboardFieldType
 import com.example.data.KeyboardImeAction
 import com.example.data.KeyboardSettings
+import com.example.data.LandscapeLayoutMode
 import com.example.data.LanguageMode
 import com.example.data.LatinKeyboardLayout
 import com.example.data.LocalKeyboardMirror
@@ -122,16 +121,16 @@ import com.example.data.PerformanceTier
 import com.example.data.RecentScreenshotsScanner
 import com.example.data.TextShortcut
 import com.example.data.WallpaperBitmapCache
-import com.example.engine.HardwareKey
-import com.example.engine.TypingAssists
-import com.example.engine.AmountChip
+import com.example.data.ensureAppCheckConfigured
 import com.example.engine.ActiveInputTarget
+import com.example.engine.AmountChip
 import com.example.engine.ChinesePinyinEngine
 import com.example.engine.ComposingBufferRecovery
 import com.example.engine.CursorSyncGuard
 import com.example.engine.EditorQuirksProfile
 import com.example.engine.Hangul2BeolsikEngine
 import com.example.engine.HapticThrottleGuard
+import com.example.engine.HardwareKey
 import com.example.engine.InputConnectionQuirks
 import com.example.engine.InternalBufferEditor
 import com.example.engine.InternalBufferState
@@ -143,12 +142,14 @@ import com.example.engine.PersonalizedSpatialModel
 import com.example.engine.PhantomSpaceController
 import com.example.engine.ShiftState
 import com.example.engine.ShiftStateMachine
+import com.example.engine.TypingAssists
 import com.example.engine.VietnameseCompositionState
 import com.example.engine.VietnameseDictionary
 import com.example.engine.VietnameseInputEngine
 import com.example.ui.InImeCameraMode
 import com.example.ui.LuminaKeyboard
 import com.example.ui.theme.LuminaKeyTheme
+import com.example.ui.theme.resolveKeyboardTokens
 import com.example.viewmodel.AiAssistUiState
 import com.example.viewmodel.InlineTranslateState
 import com.example.viewmodel.KeyboardPanelMode
@@ -364,6 +365,7 @@ class LuminaInputMethodService :
             onVoiceCommand = ::handleVoiceCommand
         )
         reloadLocalConfig()
+        warmBedPhoto()
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -1238,6 +1240,13 @@ class LuminaInputMethodService :
         CustomFontStore.trimCache()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
+    }
+
+    /** Giải mã sẵn ảnh nền để lần mở bàn phím đầu tiên đã có ảnh. */
+    private fun warmBedPhoto() {
+        val photo = resolveKeyboardTokens(settings, featurePrefs, systemDark = true).photo ?: return
+        val width = WallpaperBitmapCache.widthFor(resources.displayMetrics.widthPixels)
+        imeScope.launch(Dispatchers.IO) { photo.decode(applicationContext, width) }
     }
 
     private fun reloadLocalConfig() {

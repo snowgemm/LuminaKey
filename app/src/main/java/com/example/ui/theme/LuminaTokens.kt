@@ -3,12 +3,13 @@ package com.example.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 
 /**
  * Mọi màu của bàn phím và app. Trong app: bed là nền màn hình, key là bề mặt, fnKey là nền phụ.
- * accent chỉ dùng để tô nền (Enter, nút chính, tab đang chọn, công tắc bật), không dùng làm màu chữ.
+ * accent chỉ dùng để tô nền (Enter, nút chính, ô và công tắc đang bật), không dùng làm màu chữ.
  */
 @Immutable
 data class LuminaTokens(
@@ -21,17 +22,26 @@ data class LuminaTokens(
     val onAccent: Color,
     /** false: phím không có nền, chữ nằm thẳng trên bed. */
     val keyBackground: Boolean = true,
-    val isPhoto: Boolean = false,
+    /** Nút tròn và nút vuông nằm thẳng trên nền. */
+    val round: Color = fnKey,
+    /** Vệt sáng 1 px ở mép trên phím, chỉ có trên nền ảnh tối. */
+    val keyLine: Color = Color.Transparent,
+    /** Có ảnh thì key, fnKey, round trong mờ và bed là màu trung bình của ảnh. */
+    val photo: BedPhoto? = null,
     /** Máy yếu, tự nhận ra: bỏ vệt gõ lướt và bóng của ô phóng to. */
     val lite: Boolean = false
 ) {
     val isDark: Boolean = ink.luminance() > 0.5f
     val hairline: Color = ink.copy(alpha = 0.10f)
 
-    fun pressed(fill: Color): Color = lerp(fill, ink, if (fill == accent) 0.16f else 0.18f)
+    fun pressed(fill: Color): Color = when {
+        fill.alpha == 1f -> lerp(fill, if (fill == accent) onAccent else ink, 0.16f)
+        isDark -> Color.White.copy(alpha = 0.18f).compositeOver(fill)
+        else -> ink.copy(alpha = 0.12f).compositeOver(fill)
+    }
 }
 
-val LocalLumina = staticCompositionLocalOf { LuminaThemes.denVang.light }
+val LocalLumina = staticCompositionLocalOf { LuminaThemes.default.tokens }
 
 fun contrast(a: Color, b: Color): Float {
     val la = a.luminance() + 0.05f

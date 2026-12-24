@@ -9,13 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalLumina
 
@@ -40,9 +40,9 @@ fun SettingRow(
 ) {
     val tokens = LocalLumina.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = tokens.ink, modifier = Modifier.size(24.dp))
         // 3 dp để dấu chồng ở dòng dưới không chạm dấu nặng ở dòng trên.
@@ -72,7 +72,7 @@ fun ValueRow(
     SettingRow(
         title, value, modifier.clickable(role = Role.Button, onClick = onClick), icon, quiet,
         trailing = if (showArrow) {
-            { Icon(trailingIcon, contentDescription = null, tint = if (quiet) tokens.ink2 else tokens.ink, modifier = Modifier.size(24.dp)) }
+            { Icon(trailingIcon, contentDescription = null, tint = tokens.ink2, modifier = Modifier.size(22.dp)) }
         } else {
             null
         }
@@ -96,7 +96,7 @@ fun SwitchRow(
     )
 }
 
-/** Tên của một tab. [onBack] chỉ có ở tab che mất thanh điều hướng. */
+/** Tên của một màn hình. [onBack] chỉ có ở màn hình con. */
 @Composable
 fun ScreenTitle(
     text: String,
@@ -105,12 +105,12 @@ fun ScreenTitle(
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = if (onBack == null) 20.dp else 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = if (onBack == null) 20.dp else 12.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (onBack != null) BackButton(onBack, Modifier.padding(end = 4.dp))
+        if (onBack != null) BackButton(onBack, Modifier.padding(end = 8.dp))
         Text(
-            text, style = MaterialTheme.typography.displaySmall, color = LocalLumina.current.ink,
+            text, style = if (onBack == null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, color = LocalLumina.current.ink,
             modifier = Modifier.weight(1f).semantics { heading() }
         )
         actions()
@@ -119,29 +119,40 @@ fun ScreenTitle(
 
 @Composable
 private fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onBack, modifier = modifier) {
-        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Quay lại", tint = LocalLumina.current.ink)
-    }
+    RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, "Quay lại", onBack, modifier)
 }
 
-/** Đầu màn hình con: mũi tên về và tên màn hình. */
+/** Đầu một bảng trong bàn phím: mũi tên về và tên bảng. */
 @Composable
 fun PanelHeader(text: String, onBack: () -> Unit, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     val tokens = LocalLumina.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BackButton(onBack)
         Text(
-            text, style = MaterialTheme.typography.titleMedium, color = tokens.ink,
-            modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }
+            text, style = MaterialTheme.typography.titleLarge, color = tokens.ink,
+            modifier = Modifier.weight(1f).padding(start = 8.dp).semantics { heading() }
         )
         actions()
     }
 }
 
+/** Dòng gọn: biểu tượng, tên, giá trị hiện tại ở bên phải. */
 @Composable
-fun RowDivider(modifier: Modifier = Modifier) {
-    HorizontalDivider(modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = LocalLumina.current.hairline)
+fun CompactRow(title: String, value: String?, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val tokens = LocalLumina.current
+    Row(
+        modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tokens.ink, modifier = Modifier.size(24.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = tokens.ink, modifier = Modifier.weight(1f))
+        if (!value.isNullOrBlank()) {
+            Text(value, style = MaterialTheme.typography.bodySmall, color = tokens.ink2, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 128.dp))
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = tokens.ink2, modifier = Modifier.size(20.dp))
+    }
 }

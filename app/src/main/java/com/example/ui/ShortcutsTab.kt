@@ -4,16 +4,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,9 +29,11 @@ import com.example.ui.components.ChoiceChip
 import com.example.ui.components.LuminaSheet
 import com.example.ui.components.LuminaSwitch
 import com.example.ui.components.PrimaryButton
+import com.example.ui.components.RoundButton
 import com.example.ui.components.ScreenTitle
 import com.example.ui.components.SecondaryButton
 import com.example.ui.components.SettingRow
+import com.example.ui.components.SettingsTile
 import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
@@ -63,11 +62,9 @@ fun ShortcutsTab(viewModel: LuminaViewModel, modifier: Modifier = Modifier) {
     val tokens = LocalLumina.current
     val button = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()
 
-    ScrollScreen(modifier) {
+    ScrollScreen(modifier.statusBarsPadding(), bottomSpace = 100.dp) {
         ScreenTitle("Gõ tắt") {
-            IconButton(onClick = { adding = true }, modifier = Modifier.testTag("shortcut_add")) {
-                Icon(Icons.Outlined.Add, contentDescription = "Thêm gõ tắt", tint = tokens.ink)
-            }
+            RoundButton(Icons.Outlined.Add, "Thêm gõ tắt", { adding = true }, Modifier.testTag("shortcut_add"))
         }
         NoteText("Gõ từ viết tắt rồi bấm cách, cả câu hiện ra")
         when (val current = state) {
@@ -101,9 +98,11 @@ fun ShortcutsTab(viewModel: LuminaViewModel, modifier: Modifier = Modifier) {
                         (wanted.isEmpty() || it.trigger.lowercase().contains(wanted) || it.expansion.lowercase().contains(wanted))
                 }
                 if (shown.isEmpty()) NoteText("Không tìm thấy từ nào")
-                shown.forEach { item ->
-                    SettingRow(item.trigger, item.expansion.take(90), Modifier.clickable { editingId = item.id }) {
-                        LuminaSwitch(item.enabled, { viewModel.toggleShortcut(item.id, it) })
+                if (shown.isNotEmpty()) SettingsTile(Modifier.padding(top = 6.dp)) {
+                    shown.forEach { item ->
+                        SettingRow(item.trigger, item.expansion.take(90), Modifier.clickable { editingId = item.id }) {
+                            LuminaSwitch(item.enabled, { viewModel.toggleShortcut(item.id, it) })
+                        }
                     }
                 }
                 if (hasMore) {

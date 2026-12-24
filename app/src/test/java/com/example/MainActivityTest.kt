@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollTo
 import com.google.firebase.FirebaseApp
 import org.junit.Assert.assertTrue
@@ -46,14 +47,14 @@ class MainActivityTest {
     fun chosenThemeIsSavedOnlyAfterTheButton() {
         rule.onNodeWithTag("nav_tab_studio").performClick()
         rule.onNodeWithText("Đang dùng").assertIsDisplayed()
-        rule.onNodeWithText("Men lam").performClick()
+        rule.onNodeWithContentDescription("Xanh").performScrollTo().performClick()
         rule.onNodeWithText("Dùng giao diện này").assertIsDisplayed()
-        assertEquals("den_vang", LocalKeyboardMirror(rule.activity).loadSettings().selectedPresetId)
+        assertEquals("a_luc", LocalKeyboardMirror(rule.activity).loadSettings().selectedPresetId)
         rule.onNodeWithTag("appearance_apply").performClick()
         rule.onNodeWithText("Đang dùng").assertIsDisplayed()
         // Cài đặt được ghi xuống máy sau một nhịp ngắn.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         rule.onNodeWithText("Đang dùng").assertIsDisplayed()
-        assertEquals("men_lam", LocalKeyboardMirror(rule.activity).loadSettings().selectedPresetId)
+        assertEquals("d_xanh", LocalKeyboardMirror(rule.activity).loadSettings().selectedPresetId)
     }
 }

@@ -158,7 +158,7 @@ internal fun AiKeyboardDrawer(
 @Composable
 private fun ResultCard(text: String, onCopy: (() -> Unit)? = null) {
     val tokens = LocalLumina.current
-    Surface(shape = RoundedCornerShape(12.dp), color = tokens.key, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = tokens.key, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.Top) {
             Text(
                 text,
@@ -186,7 +186,7 @@ private fun PromptBox(
 ) {
     val tokens = LocalLumina.current
     val menu = LocalImeOverlayMenuController.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(28.dp)
     Surface(shape = shape, color = tokens.key, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(

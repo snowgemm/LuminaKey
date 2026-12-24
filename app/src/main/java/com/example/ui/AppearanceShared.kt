@@ -41,8 +41,8 @@ import com.example.data.KeyboardSettings
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
 
-private fun KeyboardLook.tokens(dark: Boolean): LuminaTokens =
-    resolveKeyboardTokens(applyTo(KeyboardSettings()), applyTo(GboardFeaturePrefs()), dark)
+internal fun KeyboardLook.tokens(dark: Boolean, dynamic: LuminaTokens? = null): LuminaTokens =
+    resolveKeyboardTokens(applyTo(KeyboardSettings()), applyTo(GboardFeaturePrefs()), dark, dynamic)
 
 /** Mục Của bạn: màu tự chọn đang có trên máy và các giao diện đã lưu theo tài khoản. */
 @Composable
@@ -69,7 +69,7 @@ internal fun OwnThemes(
     }
 
     if (tiles.isEmpty()) {
-        Note("Bạn chưa có giao diện riêng", "Bấm Chỉnh phím và chữ ở dưới rồi chọn màu, giao diện của bạn sẽ hiện ở đây.")
+        Note("Bạn chưa có giao diện riêng", "Vào Chỉnh phím và chữ rồi chọn màu, giao diện của bạn sẽ hiện ở đây.")
     } else {
         ThemeTileGrid(tiles)
     }

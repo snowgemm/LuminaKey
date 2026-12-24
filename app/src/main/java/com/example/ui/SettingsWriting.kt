@@ -1,6 +1,5 @@
 package com.example.ui
 
-import com.example.data.AiProviderMode
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,9 +17,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ai.OpenRouterClient
 import com.example.data.APP_OWNER_EMAIL
+import com.example.data.AiProviderMode
 import com.example.ui.components.SecondaryButton
+import com.example.ui.components.SettingsTile
 import com.example.ui.components.SwitchRow
-import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.LuminaViewModel
 
 /** Dịch và trợ lý viết. Tắt công tắc đầu là không gửi gì đi. */
@@ -29,16 +29,20 @@ internal fun WritingAssistantSection(viewModel: LuminaViewModel) {
     val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val testState by viewModel.openRouterTestState.collectAsStateWithLifecycle()
     val testing by viewModel.isTestingOpenRouter.collectAsStateWithLifecycle()
-    val button = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()
+    val button = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth()
 
     ScrollScreen {
-        SwitchRow("Dịch và trợ lý viết", "Chữ chỉ được gửi đi khi bạn bấm Dịch, Viết lại hoặc Đọc chữ", prefs.writingAssistEnabled, { on ->
-            viewModel.updateGboardFeaturePrefs { it.copy(writingAssistEnabled = on) }
-        })
+        SettingsTile {
+            SwitchRow("Dịch và trợ lý viết", "Chữ chỉ được gửi đi khi bạn bấm Dịch, Viết lại hoặc Đọc chữ", prefs.writingAssistEnabled, { on ->
+                viewModel.updateGboardFeaturePrefs { it.copy(writingAssistEnabled = on) }
+            })
+        }
         if (!prefs.writingAssistEnabled) return@ScrollScreen
-        SwitchRow("Giọng nói", "Nút micro trên thanh gợi ý, đọc được cả dấu câu", prefs.voiceButtonEnabled, { on ->
-            viewModel.updateGboardFeaturePrefs { it.copy(voiceButtonEnabled = on) }
-        })
+        SettingsTile {
+            SwitchRow("Giọng nói", "Nút micro trên thanh gợi ý, đọc được cả dấu câu", prefs.voiceButtonEnabled, { on ->
+                viewModel.updateGboardFeaturePrefs { it.copy(voiceButtonEnabled = on) }
+            })
+        }
         MoreOptions {
             ChoiceRow("Dịch vụ AI", null, AiProviderMode.entries.map { it.name to it.label }, prefs.aiProviderMode) { mode ->
                 viewModel.updateGboardFeaturePrefs { it.copy(aiProviderMode = mode) }

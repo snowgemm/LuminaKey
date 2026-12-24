@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,11 +30,11 @@ import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.LuminaTokens
 import com.example.ui.theme.keySp
 
-/** Một ô chủ đề. [tokens] null là ô thêm ảnh. */
+/** Một ô giao diện. */
 internal data class ThemeTileData(
     val key: String,
     val name: String,
-    val tokens: LuminaTokens?,
+    val tokens: LuminaTokens,
     val selected: Boolean,
     val onClick: () -> Unit
 )
@@ -73,16 +70,7 @@ private fun ThemeTile(tile: ThemeTileData, modifier: Modifier = Modifier) {
                 .padding(3.dp)
         ) {
             val shape = RoundedCornerShape(12.dp)
-            if (tile.tokens == null) {
-                Box(
-                    Modifier.fillMaxSize().background(app.key, shape).border(1.dp, app.hairline, shape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = app.ink2, modifier = Modifier.size(26.dp))
-                }
-            } else {
-                MiniKeyboard(tile.tokens, Modifier.fillMaxSize().clip(shape).background(tile.tokens.bed).border(1.dp, app.hairline, shape))
-            }
+            MiniKeyboard(tile.tokens, Modifier.fillMaxSize().clip(shape).background(tile.tokens.bed).border(1.dp, app.hairline, shape))
         }
         Text(
             tile.name,

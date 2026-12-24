@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,6 +29,7 @@ import com.example.data.ClipboardImageStore
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SecondaryButton
 import com.example.ui.components.SettingRow
+import com.example.ui.components.SettingsTile
 import com.example.ui.components.SwitchRow
 import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.LuminaViewModel
@@ -66,40 +66,44 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
             viewModel.updateGboardFeaturePrefs { it.copy(recentScreenshotsInClipboard = true, screenshotsTreeUri = uri.toString()) }
         }
     }
-    val button = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()
+    val button = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth()
 
     ScrollScreen {
-        SwitchRow("Lưu bảng nhớ", "Chữ và ảnh bạn chép được giữ trên máy này", prefs.clipboardHistoryEnabled, { on ->
-            viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = on) }
-        })
-        ChoiceRow(
-            "Tự xóa sau", "Mục đã ghim thì giữ lại",
-            listOf(15 to "15 phút", 30 to "30 phút", 60 to "1 giờ", 180 to "3 giờ"),
-            prefs.clipboardTtlMinutes
-        ) { minutes -> viewModel.updateGboardFeaturePrefs { it.copy(clipboardTtlMinutes = minutes) } }
-
-        SettingRow("Mục ghim", "Số tài khoản, mã QR hay câu hay dùng, dán nhanh từ bảng nhớ")
-        PlainField(newPin, { newPin = it }, "Nội dung cần ghim", Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-        PrimaryButton("Ghim", {
-            viewModel.addManualClipboardItem(newPin.trim(), pinned = true)
-            newPin = ""
-        }, button, enabled = newPin.isNotBlank())
-        SecondaryButton("Ghim ảnh hoặc QR", { pinPicker.launch(image) }, button)
-        items.filter { it.isPinned }.forEach { clip ->
-            val thumb by produceState<Bitmap?>(null, clip.imagePath) {
-                value = withContext(Dispatchers.IO) { clip.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 200) } }
-            }
-            SettingRow(if (clip.isImage) "Ảnh" else clip.text.take(60), null) {
-                thumb?.takeIf { !it.isRecycled }?.let {
-                    Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
-                }
-                IconButton(onClick = { viewModel.deleteClipboardItem(clip.id) }) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Xóa mục ghim", tint = LocalLumina.current.ink2)
-                }
-            }
+        SettingsTile {
+            SwitchRow("Lưu bảng nhớ", "Chữ và ảnh bạn chép được giữ trên máy này", prefs.clipboardHistoryEnabled, { on ->
+                viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = on) }
+            })
+            ChoiceRow(
+                "Tự xóa sau", "Mục đã ghim thì giữ lại",
+                listOf(15 to "15 phút", 30 to "30 phút", 60 to "1 giờ", 180 to "3 giờ"),
+                prefs.clipboardTtlMinutes
+            ) { minutes -> viewModel.updateGboardFeaturePrefs { it.copy(clipboardTtlMinutes = minutes) } }
         }
-        if (items.any { !it.isPinned }) {
-            SecondaryButton("Xóa mục chưa ghim", { viewModel.clearUnpinnedClipboardItems() }, button)
+
+        SettingsTile {
+            SettingRow("Mục ghim", "Số tài khoản, mã QR hay câu hay dùng, dán nhanh từ bảng nhớ")
+            PlainField(newPin, { newPin = it }, "Nội dung cần ghim", Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+            PrimaryButton("Ghim", {
+                viewModel.addManualClipboardItem(newPin.trim(), pinned = true)
+                newPin = ""
+            }, button, enabled = newPin.isNotBlank())
+            SecondaryButton("Ghim ảnh hoặc QR", { pinPicker.launch(image) }, button)
+            items.filter { it.isPinned }.forEach { clip ->
+                val thumb by produceState<Bitmap?>(null, clip.imagePath) {
+                    value = withContext(Dispatchers.IO) { clip.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 200) } }
+                }
+                SettingRow(if (clip.isImage) "Ảnh" else clip.text.take(60), null) {
+                    thumb?.takeIf { !it.isRecycled }?.let {
+                        Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
+                    }
+                    IconButton(onClick = { viewModel.deleteClipboardItem(clip.id) }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Xóa mục ghim", tint = LocalLumina.current.ink2)
+                    }
+                }
+            }
+            if (items.any { !it.isPinned }) {
+                SecondaryButton("Xóa mục chưa ghim", { viewModel.clearUnpinnedClipboardItems() }, button)
+            }
         }
 
         MoreOptions {

@@ -5,7 +5,11 @@ import android.graphics.Bitmap
 import android.view.inputmethod.InputMethodInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import com.example.ui.SettingsGroup
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -39,6 +43,8 @@ class ShotTest {
                 shadowOf(imm).setEnabledInputMethodInfoList(listOf(InputMethodInfo(app.packageName, "x", "LuminaKey", null)))
             }
             if (description.methodName.contains("BigFont")) RuntimeEnvironment.setFontScale(1.3f)
+            warmPhotos(160, 540)
+            warmPhotos(720, ids = listOf("a_luc"))
         }
     }
 
@@ -64,8 +70,10 @@ class ShotTest {
         save("shortcuts$suffix")
         rule.onNodeWithTag("nav_tab_studio").performClick()
         save("look$suffix")
-        rule.onNodeWithText("Men lam").performClick()
-        save("look_men_lam$suffix")
+        rule.onNodeWithContentDescription("Hồng").performScrollTo().performClick()
+        save("look_hong$suffix")
+        rule.onNodeWithTag("appearance_more").performClick()
+        save("look_more$suffix")
         rule.onNodeWithTag("appearance_edit").performClick()
         save("look_edit$suffix")
     }
@@ -80,6 +88,19 @@ class ShotTest {
     @Test
     fun appBigFont() = shootAppTabs("_big")
 
+    /** Đầu trang mang ảnh sáng và ảnh tối khác, để nhìn chữ trên ảnh. */
+    @Test
+    fun homeOnOtherPhotos() {
+        listOf("Hồng", "Vàng", "Xanh").forEachIndexed { index, name ->
+            rule.onNodeWithTag("nav_tab_studio").performClick()
+            rule.onNodeWithContentDescription(name).performScrollTo().performClick()
+            rule.onNodeWithTag("appearance_apply").performClick()
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            warmPhotos(720, ids = listOf("b_hong", "a_vang", "d_xanh"))
+            save("home_photo_$index")
+        }
+    }
+
     @Test
     fun setupFirst() = save("setup")
 
@@ -90,7 +111,7 @@ class ShotTest {
     fun groupsStillOpen() {
         val titles = listOf(
             "Phím và bố cục", "Gợi ý và sửa lỗi", "Bảng nhớ tạm", "Dịch và trợ lý viết",
-            "Riêng tư và dữ liệu", "Phiên bản ${BuildConfig.VERSION_NAME}"
+            "Riêng tư và dữ liệu", SettingsGroup.VERSION.title
         )
         titles.forEachIndexed { index, title ->
             rule.onNodeWithText(title).performScrollTo().performClick()
@@ -102,10 +123,13 @@ class ShotTest {
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         }
         rule.onNodeWithTag("nav_tab_studio").performClick()
+        rule.onNodeWithTag("appearance_more").performClick()
         rule.onNodeWithText("Cộng đồng").performClick()
         rule.onNodeWithText("Anh đào").performClick()
         save("look_community")
-        rule.onNodeWithText("Của bạn").performClick()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithTag("appearance_more").performClick()
+        rule.onNode(hasText("Của bạn") and hasClickAction()).performClick()
         save("look_own")
     }
 }

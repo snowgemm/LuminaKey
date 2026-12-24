@@ -215,7 +215,7 @@ internal fun KeyPopupOverlay(
             .coerceAtLeast(-with(density) { 36.dp.toPx() })
 
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(16.dp),
             color = colors.surface,
             shadowElevation = if (tokens.lite) 1.dp else 4.dp,
             modifier = Modifier
@@ -252,7 +252,7 @@ internal fun KeyPopupOverlay(
             .coerceAtLeast(-with(density) { 36.dp.toPx() })
 
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(16.dp),
             color = colors.surface,
             shadowElevation = if (tokens.lite) 1.dp else 4.dp,
             modifier = Modifier
@@ -271,7 +271,7 @@ internal fun KeyPopupOverlay(
                         modifier = Modifier
                             .width(itemWidthDp)
                             .height(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(if (selected) colors.primary else colors.surface.copy(alpha = 0f)),
                         contentAlignment = Alignment.Center
                     ) {

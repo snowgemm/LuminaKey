@@ -56,7 +56,6 @@ import com.example.ai.TranslateLanguage
 import com.example.ai.TranslateTone
 import com.example.ui.components.LuminaCard
 import com.example.ui.theme.LocalLumina
-import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.InlineTranslateState
 
 /**
@@ -114,7 +113,7 @@ internal fun InlineTranslateBar(
         TranslateLanguage.entries.map { lang -> ImeOverlayMenuItem(lang.displayLabel, selected = lang == state.sourceLang) { onSelectSource(lang) } }
     )
 ) },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = tokens.fnKey
                         ) {
                             Text(
@@ -148,7 +147,7 @@ internal fun InlineTranslateBar(
         TranslateLanguage.targetLanguages.map { lang -> ImeOverlayMenuItem(lang.displayLabel, selected = lang == state.targetLang) { onSelectTarget(lang) } }
     )
 ) },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = colors.primaryContainer
                         ) {
                             Text(
@@ -177,7 +176,7 @@ internal fun InlineTranslateBar(
                     val selected = state.tone == tone
                     Surface(
                         onClick = { onSelectTone(tone) },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = if (selected) colors.primaryContainer else tokens.key,
                         border = BorderStroke(
                             1.dp,
@@ -200,7 +199,7 @@ internal fun InlineTranslateBar(
                 Text(
                     text = "Đang bật Ẩn danh hoặc Không dùng mạng nên chưa dịch được",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ShieldEmerald
+                    color = colors.onSurface
                 )
             } else {
                 val cursorTransition = rememberInfiniteTransition(label = "translate_cursor")
@@ -213,12 +212,12 @@ internal fun InlineTranslateBar(
                 val showCaret = cursorAlpha > 0.45f
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = colors.primaryContainer.copy(alpha = 0.25f),
                         border = BorderStroke(1.4.dp, colors.primary.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .combinedClickable(
                                 onClick = {},
                                 onLongClick = {
@@ -308,11 +307,13 @@ internal fun InlineTranslateBar(
                     Button(
                         onClick = onInsertResult,
                         enabled = state.translatedText.isNotBlank(),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primary,
-                            contentColor = colors.onPrimary
+                            containerColor = LocalLumina.current.accent,
+                            contentColor = LocalLumina.current.onAccent,
+                            disabledContainerColor = LocalLumina.current.round,
+                            disabledContentColor = colors.onSurfaceVariant
                         ),
                         modifier = Modifier.testTag("translate_insert_button")
                     ) {

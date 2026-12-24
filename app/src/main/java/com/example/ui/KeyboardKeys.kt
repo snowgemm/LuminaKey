@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ import com.example.engine.SpacebarCursorController
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.keySp
 import com.example.ui.theme.keySurface
+import com.example.ui.theme.photoTextStyle
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -199,6 +201,8 @@ internal fun KeyButton(
     showHint: Boolean = false,
     rolloverController: KeyRolloverController? = null,
     isActionTint: Boolean = false,
+    /** Chữ nằm thẳng trên nền, dùng cho hàng số. */
+    bare: Boolean = false,
     flickEnabled: Boolean = true,
     showPopup: Boolean = true,
     longPressDelayMs: Long = 280L,
@@ -384,7 +388,7 @@ internal fun KeyButton(
                 }
             }
             .padding(horizontal = horizPad, vertical = vertPad)
-            .keySurface(if (isActionTint) tokens.fnKey else tokens.key, corner, isPressed)
+            .keySurface(if (isActionTint) tokens.fnKey else tokens.key, corner, isPressed, bare = bare)
     ) {
         if (showHint && !secondaryHint.isNullOrBlank()) {
             Text(
@@ -399,7 +403,7 @@ internal fun KeyButton(
         }
         val baseSp = when {
             label.length > 2 -> 13f
-            label.length == 1 && label[0].isDigit() -> 18f
+            label.length == 1 && label[0].isDigit() -> 17f
             else -> 21f
         }
         Text(
@@ -410,6 +414,7 @@ internal fun KeyButton(
             fontWeight = fontWeight,
             color = tokens.ink,
             maxLines = 1,
+            style = if (bare) photoTextStyle() else LocalTextStyle.current,
             modifier = Modifier.align(Alignment.Center)
         )
     }
@@ -646,9 +651,9 @@ internal fun SpacebarKey(
         Text(
             text = if (isTrackingCursor) "◀  Con trỏ  ▶" else label,
             fontFamily = fontFamily,
-            fontSize = keySp(13f),
-            color = if (isTrackingCursor) tokens.ink else tokens.ink2,
-            fontWeight = if (isTrackingCursor) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = keySp(13.5f),
+            color = tokens.ink,
+            fontWeight = if (isTrackingCursor) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

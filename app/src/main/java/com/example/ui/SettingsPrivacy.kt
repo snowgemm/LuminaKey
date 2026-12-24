@@ -27,6 +27,7 @@ import com.example.data.onGoogleSignInClicked
 import com.example.data.signOutUser
 import com.example.ui.components.SecondaryButton
 import com.example.ui.components.SettingRow
+import com.example.ui.components.SettingsTile
 import com.example.ui.components.SwitchRow
 import com.example.ui.components.ValueRow
 import com.example.ui.theme.LocalLumina
@@ -45,37 +46,45 @@ internal fun PrivacyPerformanceDetailSection(viewModel: LuminaViewModel, onSigne
     var confirm by rememberSaveable { mutableStateOf("") }
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    val button = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()
+    val button = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth()
 
     ScrollScreen {
-        SwitchRow("Ẩn danh", "Không học từ mới, không lưu bảng nhớ, không dịch hay viết lại", settings.incognitoMode, { on ->
-            viewModel.updateSettings { it.copy(incognitoMode = on) }
-        })
-        SwitchRow("Không dùng mạng", "Chỉ dùng bộ gõ và từ điển trên máy", settings.offlinePrivacyMode, { on ->
-            viewModel.updateSettings { it.copy(offlinePrivacyMode = on) }
-        })
+        SettingsTile {
+            SwitchRow("Ẩn danh", "Không học từ mới, không lưu bảng nhớ, không dịch hay viết lại", settings.incognitoMode, { on ->
+                viewModel.updateSettings { it.copy(incognitoMode = on) }
+            })
+            SwitchRow("Không dùng mạng", "Chỉ dùng bộ gõ và từ điển trên máy", settings.offlinePrivacyMode, { on ->
+                viewModel.updateSettings { it.copy(offlinePrivacyMode = on) }
+            })
+        }
         // Bản cài không có Firebase thì ẩn hẳn phần tài khoản.
         if (com.example.data.firebaseAuthOrNull() != null) {
-            if (user == null) {
-                SettingRow("Đăng nhập Google", "Để đồng bộ cài đặt và đăng chủ đề")
-                SecondaryButton("Đăng nhập với Google", {
-                    onGoogleSignInClicked(
-                        context = context, credentialManager = credentials, onAuthSuccess = {},
-                        onAuthError = viewModel::showSnackbar, scope = scope
-                    )
-                }, button)
-            } else {
-                SettingRow("Tài khoản đồng bộ", user.email ?: user.displayName ?: "Đã đăng nhập Google")
-                SecondaryButton("Đăng xuất", {
-                    signOutUser(credentialManager = credentials, scope = scope, onSignOutComplete = onSignedOut)
-                }, button)
+            SettingsTile {
+                if (user == null) {
+                    SettingRow("Đăng nhập Google", "Để đồng bộ cài đặt và đăng chủ đề")
+                    SecondaryButton("Đăng nhập với Google", {
+                        onGoogleSignInClicked(
+                            context = context, credentialManager = credentials, onAuthSuccess = {},
+                            onAuthError = viewModel::showSnackbar, scope = scope
+                        )
+                    }, button)
+                } else {
+                    SettingRow("Tài khoản đồng bộ", user.email ?: user.displayName ?: "Đã đăng nhập Google")
+                    SecondaryButton("Đăng xuất", {
+                        signOutUser(credentialManager = credentials, scope = scope, onSignOutComplete = onSignedOut)
+                    }, button)
+                }
             }
         }
-        ValueRow("Sao lưu và khôi phục", "Chép cài đặt ra một đoạn mã, dán lại khi cần", { backup = viewModel.exportBackupJson() })
-        ValueRow("Xóa dữ liệu đã học", "Từ riêng, cụm từ hay dùng và thói quen gõ", { confirm = "learned" })
-        ValueRow("Xóa bảng nhớ và ảnh tạm", "Kể cả mục đã ghim", { confirm = "cache" })
-        ValueRow("Quyền micro", "Dùng khi nói thay vì gõ", { microphone.launch(Manifest.permission.RECORD_AUDIO) })
-        ValueRow("Quyền máy ảnh", "Dùng khi quét chữ", { camera.launch(Manifest.permission.CAMERA) })
+        SettingsTile {
+            ValueRow("Sao lưu và khôi phục", "Chép cài đặt ra một đoạn mã, dán lại khi cần", { backup = viewModel.exportBackupJson() })
+            ValueRow("Xóa dữ liệu đã học", "Từ riêng, cụm từ hay dùng và thói quen gõ", { confirm = "learned" })
+            ValueRow("Xóa bảng nhớ và ảnh tạm", "Kể cả mục đã ghim", { confirm = "cache" })
+        }
+        SettingsTile {
+            ValueRow("Quyền micro", "Dùng khi nói thay vì gõ", { microphone.launch(Manifest.permission.RECORD_AUDIO) })
+            ValueRow("Quyền máy ảnh", "Dùng khi quét chữ", { camera.launch(Manifest.permission.CAMERA) })
+        }
     }
 
     backup?.let { code ->

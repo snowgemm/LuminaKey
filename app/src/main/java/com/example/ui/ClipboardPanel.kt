@@ -253,8 +253,10 @@ internal fun ClipboardKeyboardDrawer(
             ) {
                 Text(
                     text = "Chưa có gì. Chữ bạn chép sẽ hiện ở đây, mục chưa ghim tự xóa sau một thời gian.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
                 )
             }
         } else {
@@ -364,7 +366,7 @@ internal fun ClipboardGridCard(
     @OptIn(ExperimentalFoundationApi::class)
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(20.dp),
             color = when {
                 isSelected -> colors.primaryContainer.copy(alpha = 0.72f)
                 item.isPinned -> colors.primaryContainer.copy(alpha = 0.45f)
@@ -377,7 +379,7 @@ internal fun ClipboardGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (item.isImage) 114.dp else if (smartChips.isNotEmpty()) 112.dp else 94.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .combinedClickable(
                     onClick = onPaste,
                     onLongClick = { if (!isEditMode) menu?.show(

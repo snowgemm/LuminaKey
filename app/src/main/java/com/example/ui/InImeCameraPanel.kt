@@ -72,7 +72,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.theme.LocalLumina
-import com.example.ui.theme.ShieldEmerald
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -170,7 +169,7 @@ internal fun InImeCameraPanel(
 
         if (privacyBlocked) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = tokens.key,
                 border = BorderStroke(1.dp, tokens.hairline),
                 modifier = Modifier
@@ -186,13 +185,13 @@ internal fun InImeCameraPanel(
                     Text(
                         text = "Đang bật Ẩn danh hoặc Không dùng mạng. Tắt đi để quét chữ nhé.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ShieldEmerald
+                        color = colors.onSurface
                     )
                 }
             }
         } else if (!hasCameraPermission) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = tokens.key,
                 border = BorderStroke(1.dp, tokens.hairline),
                 modifier = Modifier
@@ -221,7 +220,7 @@ internal fun InImeCameraPanel(
                                     openAppCameraSettings(context)
                                 }
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.testTag("camera_grant_permission_button")
                         ) {
                             Text("Cấp quyền máy ảnh")
@@ -233,7 +232,7 @@ internal fun InImeCameraPanel(
                                     Manifest.permission.CAMERA
                                 ) == PackageManager.PERMISSION_GRANTED
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = tokens.fnKey,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
@@ -257,7 +256,7 @@ internal fun InImeCameraPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Color.Black)
             ) {
                 AndroidView(
@@ -313,7 +312,7 @@ internal fun InImeCameraPanel(
                 ) {
                     if (!cameraBindError.isNullOrBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = colors.errorContainer.copy(alpha = 0.9f),
                             modifier = Modifier.align(Alignment.Center)
                         ) {
@@ -328,7 +327,7 @@ internal fun InImeCameraPanel(
 
                     if (!statusMessage.isNullOrBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = Color.Black.copy(alpha = 0.65f),
                             modifier = Modifier.align(Alignment.TopStart)
                         ) {
@@ -355,7 +354,7 @@ internal fun InImeCameraPanel(
                     extractedBlocks.forEachIndexed { idx, block ->
                         Surface(
                             onClick = { onInsertText(block) },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = colors.primaryContainer,
                             border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
                             modifier = Modifier
@@ -394,7 +393,7 @@ internal fun InImeCameraPanel(
                         }
                     },
                     enabled = !isProcessing && cameraBindError == null,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primary,
@@ -429,7 +428,7 @@ internal fun InImeCameraPanel(
                 if (extractedBlocks.isNotEmpty()) {
                     Surface(
                         onClick = { onInsertText(extractedBlocks.joinToString(" ")) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = colors.secondaryContainer,
                         modifier = Modifier
                             .height(42.dp)

@@ -38,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.SentimentSatisfiedAlt
@@ -51,8 +50,6 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StayCurrentPortrait
 import androidx.compose.material.icons.outlined.UnfoldMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,7 +71,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -284,6 +280,8 @@ fun LuminaKeyboard(
     onProgrammerKey: (String) -> Unit = { onPunctuationKey(it) },
     onPlayKeySound: () -> Unit = {},
     onTriggerHaptic: ((Boolean) -> Unit)? = null,
+    /** Nền thay thế, dùng khi bàn phím nằm trên tấm ảnh lớn ở tab Giao diện. */
+    bed: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val menu = LocalImeOverlayMenuController.current
@@ -319,7 +317,7 @@ fun LuminaKeyboard(
     } else {
         null
     }
-    val keyHeight = landscape?.keyHeightDp?.dp ?: (46f * scale).dp
+    val keyHeight = landscape?.keyHeightDp?.dp ?: (47f * scale).dp
 
     val keyFontFamily: FontFamily = remember(featurePrefs.keyFontStyle, featurePrefs.customFontPath) {
         resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
@@ -333,8 +331,8 @@ fun LuminaKeyboard(
     val showHintLabels = featurePrefs.showSecondaryHints
 
     val keyCorner = resolveKeyCorner(settings, featurePrefs)
-    // Khe nằm trong vùng chạm của phím: 6 dp ngang và 7 dp dọc ở mức mặc định.
-    val keyHorizPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 2f / 3f).dp
+    // Khe nằm trong vùng chạm của phím: 5.5 dp ngang và 7 dp dọc ở mức mặc định.
+    val keyHorizPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 11f / 18f).dp
     val keyVertPad = landscape?.let { (it.rowGapDp / 2f).dp }
         ?: (featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f).dp
     val effectiveShowPopup = featurePrefs.showKeyPopupPreview && !isSensitiveField
@@ -361,7 +359,7 @@ fun LuminaKeyboard(
 
     // Android 10+ System Back-Gesture Exclusion on left & right keyboard edges (≤200dp vertical limit)
     DisposableEffect(hostView, containerWidthPx, containerHeightPx, isFloating) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isFloating && containerWidthPx > 200f && containerHeightPx > 120f) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isFloating && bed == null && containerWidthPx > 200f && containerHeightPx > 120f) {
             val edgeW = with(density) { 26.dp.toPx() }.roundToInt()
             val maxH = with(density) { 196.dp.toPx() }.roundToInt().coerceAtMost(containerHeightPx.roundToInt())
             val topY = (containerHeightPx.roundToInt() - maxH).coerceAtLeast(0)
@@ -436,7 +434,7 @@ fun LuminaKeyboard(
         topThree
     }
 
-    val containerShape = if (isFloating) RoundedCornerShape(12.dp) else RectangleShape
+    val containerShape = if (isFloating) RoundedCornerShape(26.dp) else RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     val bottomLift = if (isFloating) 4.dp else safeBottomInsetDp + (4 + if (landscape != null) 0 else featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
 
     // Bảng thay chỗ cả thanh gợi ý và hàng phím. Viết lại chỉ thu về thanh nhỏ khi đang gõ yêu cầu.
@@ -449,8 +447,10 @@ fun LuminaKeyboard(
         KeyboardPanelMode.AI -> !isAiPromptActive
         else -> true
     }
-    var keysHeightPx by remember(configuration.orientation) { mutableIntStateOf(0) }
-    val stripHeight = landscape?.topStripHeightDp ?: 44f
+    // Bảng công cụ giữ lại thanh gợi ý ở trên.
+    val keepStrip = panelMode == KeyboardPanelMode.TOOLS_GRID && landscape == null
+    var gridHeightPx by remember(configuration.orientation) { mutableIntStateOf(0) }
+    val stripHeight = landscape?.topStripHeightDp ?: 54f
     val aiPanel: @Composable () -> Unit = {
         AiKeyboardDrawer(
                             privacyBlocked = isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode,
@@ -507,17 +507,24 @@ fun LuminaKeyboard(
                     }
                 )
         ) {
-            KeyboardBed(featurePrefs, Modifier.matchParentSize())
+            // Bốn hàng phím nằm dưới cùng; mọi thứ phía trên là chữ nằm thẳng trên ảnh.
+            val keysHeight = (keyHeight + keyVertPad * 2) * 4 + bottomLift + if (isFloating) 40.dp else 0.dp
+            val keysHeightPx = if (fullPanel || keepStrip) 0f else with(density) { keysHeight.toPx() }
+            if (bed != null) {
+                bed(Modifier.matchParentSize())
+            } else {
+                KeyboardBed(Modifier.matchParentSize(), keysHeightPx, panel = panelMode != KeyboardPanelMode.NONE)
+            }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = bottomLift),
             ) {
-                if (!fullPanel && !(compactBar && landscape != null)) {
+                if ((!fullPanel || keepStrip) && !(compactBar && landscape != null)) {
                     TopStrip(
                         panelMode = panelMode,
-                        showToolbarTools = mathResultChip == null && (isToolbarPinned || panelMode != KeyboardPanelMode.NONE),
+                        showToolbarTools = mathResultChip == null && (isToolbarPinned || (panelMode != KeyboardPanelMode.NONE && !keepStrip)),
                         featurePrefs = toolPrefs,
                         oneHandedMode = oneHanded,
                         incognitoMode = settings.incognitoMode,
@@ -619,7 +626,7 @@ fun LuminaKeyboard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .onSizeChanged { if (panelMode == KeyboardPanelMode.NONE) keysHeightPx = it.height }
+                        .onSizeChanged { if (panelMode == KeyboardPanelMode.NONE) gridHeightPx = it.height }
                 ) {
                 // Per-App Programmer Quick Bar (Termux / IDE / Code Editors)
                 if (landscape == null && showProgrammerRow && featurePrefs.perAppProgrammerRowEnabled && panelMode == KeyboardPanelMode.NONE) {
@@ -661,7 +668,7 @@ fun LuminaKeyboard(
 
                 // 4. Full-Height Panel Replacements OR Main Keyboard Grid
                 if (fullPanel) {
-                    val measured = if (keysHeightPx > 0) with(density) { keysHeightPx.toDp() } else {
+                    val measured = if (gridHeightPx > 0) with(density) { gridHeightPx.toDp() } else {
                         val rows = if (settings.showNumberRow && landscape == null) 4f + AdaptiveKeyboardMetricsCalculator.NUMBER_ROW_RATIO else 4f
                         keyHeight * rows + keyVertPad * (if (rows > 4f) 10 else 8)
                     }
@@ -669,7 +676,7 @@ fun LuminaKeyboard(
                         Modifier
                             .align(Alignment.CenterHorizontally)
                             .then(landscape?.let { Modifier.width(it.contentWidthDp.dp) } ?: Modifier.fillMaxWidth())
-                            .height(stripHeight.dp + measured)
+                            .height(if (keepStrip) measured else stripHeight.dp + measured)
                     ) {
                         when (panelMode) {
                             KeyboardPanelMode.AI -> aiPanel()
@@ -693,6 +700,8 @@ fun LuminaKeyboard(
                             oneHandedMode = oneHanded,
                             incognitoMode = settings.incognitoMode,
                             showAiControls = showAiControls,
+                            lastCopied = clipboardItems.maxByOrNull { it.createdAtMillis }?.takeIf { featurePrefs.clipboardHistoryEnabled && !isSensitiveField },
+                            onPasteCopied = { item -> if (item.isImage) onClipboardPasteImage?.invoke(item) else onClipboardPaste(item.text) },
                             onInvokeTool = onInvokeTool,
                             onTogglePinTool = onTogglePinTool,
                             onClose = { onSelectPanel(KeyboardPanelMode.NONE) }
@@ -1013,6 +1022,7 @@ fun LuminaKeyboard(
                                             ) { num ->
                                                 KeyButton(
                                                     label = num,
+                                                    bare = true,
                                                     secondaryHint = null,
                                                     slotHeight = keyHeight * AdaptiveKeyboardMetricsCalculator.NUMBER_ROW_RATIO + keyVertPad * 2,
                                                     corner = keyCorner,
@@ -1213,14 +1223,14 @@ fun LuminaKeyboard(
                                                     )
                                                 } else {
                                                     Icon(
-                                                        imageVector = if (isCapsLock) Icons.Outlined.KeyboardCapslock else Icons.Outlined.ArrowUpward,
+                                                        imageVector = Icons.Outlined.KeyboardCapslock,
                                                         contentDescription = when {
                                                             isCapsLock -> "Khóa chữ hoa"
                                                             isShifted -> "Chữ hoa"
                                                             else -> "Chữ thường"
                                                         },
                                                         tint = when {
-                                                            isCapsLock -> if (tokens.isPhoto) Color.Black else tokens.bed
+                                                            isCapsLock -> if (tokens.photo == null || !tokens.isDark) tokens.bed else Color.Black
                                                             else -> tokens.ink
                                                         },
                                                         modifier = Modifier.size(22.dp)
@@ -1532,15 +1542,15 @@ fun LuminaKeyboard(
                                             // Adaptive Enter Pill + Long-Press quick menu (One-Handed / Emoji / Newline)
                                             val enterIcon = when (imeAction) {
                                                 KeyboardImeAction.SEARCH -> Icons.Outlined.Search
-                                                KeyboardImeAction.SEND -> Icons.AutoMirrored.Outlined.Send
+                                                KeyboardImeAction.SEND -> Icons.Outlined.ArrowUpward
                                                 KeyboardImeAction.GO, KeyboardImeAction.NEXT -> Icons.AutoMirrored.Outlined.ArrowForward
                                                 KeyboardImeAction.DONE -> Icons.Outlined.Check
                                                 KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
                                             }
-                                            Box(modifier = Modifier.weight(1.5f)) {
+                                            Box(modifier = Modifier.weight(1.6f)) {
                                                 FastActionKey(
                                                     slotHeight = slotHeight,
-                                                    corner = keyCorner,
+                                                    corner = 99.dp,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
                                                     background = tokens.accent,
