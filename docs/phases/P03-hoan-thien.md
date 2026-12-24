@@ -42,4 +42,4 @@ Chưa thử được / đã giả định: chưa thử trên máy thật hay LDP
 Gotcha: file trong ui/ lớn nhất là LuminaKeyboard.kt, vẫn dài hơn 400 dòng nhiều.
 Cậu cần làm: 1) Cài app/build/outputs/apk/debug/app-debug.apk vào điện thoại. 2) Xoay ngang, thử Dịch và Tách đôi. 3) Nhấn giữ Enter và phím ngôn ngữ, xem bàn phím có còn mở.
 Link: APK ở đường dẫn trên; không có remote.
-Tiếp theo: xem tools/phase.py next.
+**Tiếp theo: không còn phase nào đang chờ.**
