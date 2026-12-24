@@ -293,14 +293,16 @@ fun ThemesTab(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Làm lại Studio")
                         }
-                        OutlinedButton(
-                            onClick = { showPublishDialog = true },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("studio_publish_community_button")
-                        ) {
-                            Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text("Đăng", style = MaterialTheme.typography.labelMedium)
+                        if (com.example.data.currentFirebaseUser() != null) {
+                            OutlinedButton(
+                                onClick = { showPublishDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.testTag("studio_publish_community_button")
+                            ) {
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("Đăng", style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                 }
@@ -684,7 +686,7 @@ fun ThemesTab(
                                 ) {
                                     Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Lưu lên đám mây")
+                                    Text(if (com.example.data.currentFirebaseUser() != null) "Lưu lên đám mây" else "Dùng chủ đề này")
                                 }
                             }
                         }

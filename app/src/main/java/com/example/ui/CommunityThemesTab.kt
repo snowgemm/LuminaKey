@@ -308,22 +308,24 @@ fun CommunityThemesTab(
             }
         }
 
-        FloatingActionButton(
-            onClick = { showPublishDialog = true },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp)
-                .testTag("publish_community_theme_fab")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        if (com.example.data.currentFirebaseUser() != null) {
+            FloatingActionButton(
+                onClick = { showPublishDialog = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp)
+                    .testTag("publish_community_theme_fab")
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Text("Đăng chủ đề", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Text("Đăng chủ đề", style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }

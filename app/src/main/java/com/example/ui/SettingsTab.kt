@@ -366,7 +366,7 @@ internal fun GboardSettingsCategoryList(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = userEmail ?: "Đã đồng bộ đám mây Google",
+                            text = userEmail ?: "Cài đặt được lưu trên máy này",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -511,7 +511,7 @@ internal fun GboardSettingsCategoryList(
                     ),
                     Triple(
                         GboardSettingCategory.DICTIONARY,
-                        "$shortcutCount mẫu gõ tắt đám mây & từ vựng cá nhân",
+                        "$shortcutCount mẫu gõ tắt & từ vựng cá nhân",
                         MaterialTheme.colorScheme.tertiary
                     ),
                     Triple(

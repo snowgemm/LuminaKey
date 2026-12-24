@@ -62,7 +62,15 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      // Ảnh chụp chậm và chỉ để xem, không tính vào check.sh: thêm -Pshots khi cần.
+      all {
+        if (!project.hasProperty("shots")) it.exclude("**/*ShotTest*")
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

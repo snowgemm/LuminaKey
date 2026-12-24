@@ -1,4 +1,4 @@
-Status: CLAIMED 2026-12-24T06:55Z
+Status: DONE
 Needs: none
 Touches: app/**, gradle/**, docs/strings/**
 Model: Sonnet 5.6 · medium — cắt bỏ, sửa build và luật gõ nhỏ, test chứng minh được
@@ -28,13 +28,24 @@ The code builds on this machine, the app opens straight into its tabs without a 
 - Microphone and camera permission are asked only when the user taps that tool.
 
 ## Done when
-- [ ] `scripts/check.sh` passes; tests of removed features are deleted, the other old tests still pass
-- [ ] A Robolectric test starts `MainActivity` without Firebase and finds the tab bar, not the sign-in screen
-- [ ] New `ShotTest` (Robolectric `@GraphicsMode(NATIVE)`, `captureToImage`, no new dependency) writes PNGs to `app/build/shots/` for the keyboard in light, dark and landscape 780x360 and for each app tab at 360x780; excluded from `check.sh`
-- [ ] `grep -riE "morse|asl_|rainbow|neon_rim|LUMINOUS" app/src/main/java` finds nothing except stored-key compatibility
-- [ ] APK installed on the connected device or emulator, or the report says none was connected
+- [x] `scripts/check.sh` passes; tests of removed features are deleted, the other old tests still pass
+- [x] A Robolectric test starts `MainActivity` without Firebase and finds the tab bar, not the sign-in screen
+- [x] New `ShotTest` (Robolectric `@GraphicsMode(NATIVE)`, `captureToImage`, no new dependency) writes PNGs to `app/build/shots/` for the keyboard in light, dark and landscape 780x360 and for each app tab at 360x780; excluded from `check.sh`
+- [x] `grep -riE "morse|asl_|rainbow|neon_rim|LUMINOUS" app/src/main/java` finds nothing except stored-key compatibility
+- [x] APK installed on the connected device or emulator, or the report says none was connected
 
 ## Not now
 - colours, layout, renaming screens, new features, splitting more files
 
 ## Log
+
+2026-12-24, Sonnet 5.6.
+- Áp gói `cap-nhat-1` (chữ mới + đề bài này), bản gốc chuyển sang `..\cap-nhat-1-da-ap`.
+- Cây mã build được ngay từ đầu. App chạy không cần Firebase/đăng nhập (`data/FirebaseAccess.kt`, nhánh lưu trên máy trong `KeyboardRepository`); nút đăng nhập Google nằm ở Riêng tư.
+- Đã bỏ các tính năng trong mục Removed. Chất liệu phím còn 2 giá trị (nền phím bật/tắt).
+- Gõ: `engine/TypingAssists.kt` + test trong `TypingFixesTest`. Gõ tắt khi tắt tự sửa và quyền micro/máy ảnh đã đúng sẵn (đọc code, không có test).
+- Ảnh: `-Pshots`; `captureToImage` treo trên Robolectric nên vẽ thẳng cây View (`Screenshot.kt`).
+- Grep done-when còn đúng 1 dòng: từ khóa emoji 🌈 "rainbow" (không phải hiệu ứng, giữ lại).
+- Chưa thử: máy thật/emulator (không có máy nối), bàn phím rời trên máy thật, đăng nhập Google (không có google-services.json).
+- Chủ đề lưu khi chưa đăng nhập chỉ được áp dụng, không vào danh sách "Chủ đề cá nhân".
+- Trình kiểm tra cập nhật vẫn trỏ GitHub `snowgemm/LuminaKey`: bản trên đó (1.1.14) không có các sửa đổi này.

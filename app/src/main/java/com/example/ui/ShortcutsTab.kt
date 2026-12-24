@@ -109,23 +109,25 @@ fun ShortcutsTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                LiquidGlassPill(selected = true) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudDone,
-                            contentDescription = "Đã đồng bộ",
-                            tint = ShieldEmerald,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "Đám mây",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                if (com.example.data.currentFirebaseUser() != null) {
+                    LiquidGlassPill(selected = true) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = "Đã đồng bộ",
+                                tint = ShieldEmerald,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Đám mây",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                 }
             }
