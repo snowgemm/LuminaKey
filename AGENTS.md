@@ -13,7 +13,11 @@ Bàn phím tiếng Việt cho Android (Kotlin, Jetpack Compose) kèm app cài đ
 - `ui/Settings*.kt`: one file per settings group. `ui/theme/`: tokens.
 - `data/KeyboardPrefs.kt`: enums + `GboardFeaturePrefs`; `LocalKeyboardMirror.kt`: storage. `engine/`: pure Kotlin typing logic, tested.
 
+## Firebase and signing
+`google-services.json` and the signing key exist only as GitHub Actions secrets (`GOOGLE_SERVICES_JSON_BASE64`, `KEYSTORE_BASE64`…). APKs built by GitHub have Firebase, Google sign-in and the real signature; local builds have none and must still work. Never print, download or commit those values, and never add a step to the workflow that would. The Firestore database id is in `res/values/firebase_applet_config.xml`. Rules in `firestore.rules` take effect only when an owner deploys them.
+
 ## Hard rules
+- The repo is public: no screenshots of real chats, no logs, no keys, no personal data.
 - `engine/VietnameseInputEngine.kt` works (639 of 652 dictionary words round-trip in Telex; the other 13 only differ in old/new tone style). Change it only for a named bug, with a failing test first.
 - Never use `DropdownMenu`, `Dialog` or `Popup` in UI shown inside the keyboard: Android moves focus and closes the keyboard. Use `ImeOverlayMenu.kt`.
 - Preference keys, Firestore field names and `firestore.rules` stay as they are; unknown stored values fall back to a default instead of crashing.

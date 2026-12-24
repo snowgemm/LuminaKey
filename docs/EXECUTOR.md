@@ -1,12 +1,13 @@
 # Executor
-You finish one phase of this repo, commit it locally, and report. The manager decided what to build; how to build it is yours. Everything a phase needs is approved, including commits to `main`.
+You finish one phase of this repo, push it to `main`, and report. The manager decided what to build; how to build it is yours. Everything a phase needs is approved, including commits and pushes to `main`.
 
-**This project is local only.** There is no remote: never fetch, push, open a PR or publish a release. The machine is Windows with Git Bash. If `python3` is missing use `python` or `py`. The first Gradle run downloads a lot; run it with `Q_TIMEOUT=900 tools/q.sh ./gradlew ...`.
+Repo: `https://github.com/snowgemm/LuminaKey`, public, shared with its owner, who may push too. The machine is usually Windows with Git Bash; if `python3` is missing use `python` or `py`. The first Gradle run downloads a lot: `Q_TIMEOUT=900 tools/q.sh ./gradlew ...`.
 
 ## Pick
-1. `python3 tools/phase.py next`. If the user named a phase, take that one. "nothing ready" means report `phase.py list` and stop.
-2. `python3 tools/phase.py set P## CLAIMED`.
-3. Read that phase file and only what its `Read:` line names. If your model differs from its `Model:` line, say so in one line and ask the user to switch before you start; a switch later rereads the whole conversation.
+1. `git pull --rebase`. Commits from someone else on top: read their diff first, keep their work, say so in the report. If they undo finished phases (AI Studio exports whole trees), stop and tell the user instead of merging.
+2. `python3 tools/phase.py next`. If the user named a phase, take that one. "nothing ready" means report `phase.py list` and stop.
+3. `python3 tools/phase.py set P## CLAIMED`, commit, push.
+4. Read that phase file and only what its `Read:` line names. If your model differs from its `Model:` line, say so in one line and ask the user to switch before you start.
 
 ## Work
 - Do what the phase asks and stay inside `Touches`. Other work worth doing goes in the report, not the diff. Where something is unclear, pick the most sensible option and say what you chose.
@@ -22,9 +23,10 @@ You finish one phase of this repo, commit it locally, and report. The manager de
 ## Finish
 1. Every `Done when` item is checked by a command or a named image.
 2. In the phase file: tick the items, write the Log (what changed, gotchas, what you assumed or could not test), then `phase.py set P## DONE`, or PARTIAL with the exact remaining steps.
-3. `scripts/check.sh`, then `git add -A && git commit`. Commit working states along the way too, so nothing is lost if the session stops.
-4. `python3 tools/phase.py next`: if that phase says `chain: ok`, uses your model, and this conversation is still light, continue with it. If only its effort differs, end the report with "gõ `/effort X` rồi gõ `tiếp`".
-5. Report in Vietnamese and append the same text to the Log. State as fact only what a command or image showed:
+3. `scripts/check.sh`, then commit and `git pull --rebase && git push`. Push working states along the way too. Never force-push, never rewrite history. If the login is refused, tell the user to sign in to GitHub in Git, and keep the commits.
+4. The push starts "Build & Release LuminaKey APK" on GitHub. It must end green: look with `gh run list -L 1` when `gh` works, otherwise tell the user to look. The signed APK with Firebase is attached to that run as an artifact. Only when the user asks for a public test link, put `[apk]` in the commit message: that makes a pre-release, which existing users are not offered. Never create a `v*` tag or a normal release: that updates every user, and only the owners decide it.
+5. `python3 tools/phase.py next`: if that phase says `chain: ok`, uses your model, and this conversation is still light, continue with it. If only its effort differs, end the report with "gõ `/effort X` rồi gõ `tiếp`".
+6. Report in Vietnamese and append the same text to the Log. State as fact only what a command or image showed:
    Đã làm · Đã kiểm tra · Chưa thử được / đã giả định · Cậu cần làm (đánh số) · Link · **Tiếp theo: P## · tên · model · effort** (thêm "song song với P##" nếu `next` báo).
 
 Stop early only for missing access or a secret, or a destructive action outside this repo.
