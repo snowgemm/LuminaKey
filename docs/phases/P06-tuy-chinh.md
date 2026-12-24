@@ -1,4 +1,4 @@
-Status: TODO
+Status: CLAIMED 2026-12-24T20:31Z
 Needs: P05
 Touches: app/**, docs/spec/**, docs/DESIGN.md
 Model: Opus 5.6 · medium — rất nhiều tùy chọn mà vẫn phải dễ tìm, cần quyết định bố cục
