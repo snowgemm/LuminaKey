@@ -13,22 +13,22 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollTo
-import com.google.firebase.FirebaseApp
-import org.junit.Assert.assertTrue
+import com.example.data.currentFirebaseUser
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
+    /** Máy cá nhân build không có Firebase, GitHub build có: cả hai đều phải vào thẳng, không hỏi đăng nhập. */
     @Test
-    fun opensOnTheTabBarWithoutFirebase() {
-        assertTrue(FirebaseApp.getApps(RuntimeEnvironment.getApplication()).isEmpty())
+    fun opensOnTheTabBarSignedOut() {
+        assertNull(currentFirebaseUser())
         rule.onNodeWithTag("nav_tab_settings").assertIsDisplayed()
         rule.onNodeWithTag("nav_tab_shortcuts").assertIsDisplayed()
     }
