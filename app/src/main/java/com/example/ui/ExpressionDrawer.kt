@@ -1,6 +1,5 @@
 package com.example.ui
 
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,11 +72,11 @@ import com.example.data.ClipboardImageStore
 import com.example.engine.EmojiCatalog
 import com.example.engine.RichMediaGenerator
 import com.example.ui.theme.LocalLumina
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private val DEFAULT_RECENT_EMOJIS = listOf(
     "😂", "❤️", "👍", "🙏", "😍", "🔥", "🎉", "😭",
@@ -134,7 +134,9 @@ internal fun ExpressionDrawer(
     val displayedEmojis = remember(selectedCategoryId, activeFilterQuery, recentEmojis) {
         when {
             activeFilterQuery.isNotBlank() -> EmojiCatalog.search(activeFilterQuery)
-            selectedCategoryId == "recent" -> recentEmojis.ifEmpty { DEFAULT_RECENT_EMOJIS }
+            // Nối tiếp nhóm đầu để bảng không trống khi mới có vài emoji gần đây.
+            selectedCategoryId == "recent" ->
+                (recentEmojis.ifEmpty { DEFAULT_RECENT_EMOJIS } + EmojiCatalog.categories.first().items.map { it.symbol }).distinct()
             else -> EmojiCatalog.categories.firstOrNull { it.id == selectedCategoryId }
                 ?.items?.map { it.symbol }
                 .orEmpty()
@@ -165,7 +167,7 @@ internal fun ExpressionDrawer(
                 modifier = Modifier
                     .weight(1f)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ExpressionTab.entries.forEach { tab ->
@@ -184,7 +186,7 @@ internal fun ExpressionDrawer(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -854,7 +856,6 @@ internal fun ExpressionDrawer(
                     modifier = Modifier
                         .weight(1f)
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     EmojiBottomCatIcon(
@@ -957,7 +958,7 @@ private fun EmojiBottomCatIcon(
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .background(if (selected) colors.primaryContainer else Color.Transparent)
             .clickable(onClick = onClick),

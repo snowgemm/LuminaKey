@@ -88,7 +88,7 @@ internal fun ToolsPanel(
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             if (lastCopied != null && !editing && !landscape) {
                 item(span = { GridItemSpan(maxLineSpan) }) { CopiedCard(lastCopied) { onPasteCopied(lastCopied) } }
@@ -125,8 +125,8 @@ private fun CopiedCard(item: ClipboardItem, onPaste: () -> Unit) {
             .background(tokens.key)
             .clickable(onClickLabel = "Dán", role = Role.Button, onClick = onPaste)
             .testTag("tools_last_copied")
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.ContentPaste, contentDescription = null, tint = tokens.ink, modifier = Modifier.size(18.dp))
@@ -165,7 +165,7 @@ private fun ToolButton(tool: GboardToolId, active: Boolean, pinned: Boolean, onC
             .combinedClickable(interaction, indication = null, role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .testTag("tool_grid_${tool.name.lowercase()}"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Box(Modifier.size(58.dp).background(fill, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
             Icon(

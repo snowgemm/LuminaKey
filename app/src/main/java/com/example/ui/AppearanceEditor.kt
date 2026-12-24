@@ -20,6 +20,7 @@ import com.example.data.KeyFontStyle
 import com.example.data.KeyShapeStyle
 import com.example.ui.components.ChoiceChip
 import com.example.ui.components.ColorDot
+import com.example.ui.components.SettingsTile
 import com.example.ui.components.SliderRow
 import com.example.ui.components.SwitchRow
 import com.example.ui.theme.LocalLumina
@@ -55,9 +56,11 @@ internal fun AppearanceEditor(
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onImportFont) }
 
     if (look.choice == ThemeChoice.Photo) {
-        SliderRow("Phóng to ảnh", look.photoZoom, 1f..2.2f, "${(look.photoZoom * 100).roundToInt()}%", { onChange(look.copy(photoZoom = it)) })
-        SliderRow("Làm tối ảnh", look.photoDim, 0.05f..0.85f, "${(look.photoDim * 100).roundToInt()}%", { onChange(look.copy(photoDim = it)) })
-        SliderRow("Làm mờ ảnh", look.photoBlur, 0f..24f, "${look.photoBlur.roundToInt()}", { onChange(look.copy(photoBlur = it)) })
+        SettingsTile {
+            SliderRow("Phóng to ảnh", look.photoZoom, 1f..2.2f, "${(look.photoZoom * 100).roundToInt()}%", { onChange(look.copy(photoZoom = it)) })
+            SliderRow("Làm tối ảnh", look.photoDim, 0.05f..0.85f, "${(look.photoDim * 100).roundToInt()}%", { onChange(look.copy(photoDim = it)) })
+            SliderRow("Làm mờ ảnh", look.photoBlur, 0f..24f, "${look.photoBlur.roundToInt()}", { onChange(look.copy(photoBlur = it)) })
+        }
         ChipLine { ChoiceChip("Đổi ảnh khác", selected = false, onClick = onPickPhoto) }
     }
 
@@ -84,14 +87,16 @@ internal fun AppearanceEditor(
         ChoiceChip("Thêm tệp font", selected = false, onClick = { fontPicker.launch(arrayOf("font/*", "application/octet-stream", "application/x-font-ttf")) })
     }
 
-    SliderRow("Góc phím", cornerDp, 4f..20f, "${cornerDp.roundToInt()}", {
-        onChange(look.copy(shape = KeyShapeStyle.ROUNDED.name, keyCornerDp = it.roundToInt().toDouble()))
-    })
-    SliderRow("Khe giữa phím", look.gapDp, 1.5f..8f, "${(look.gapDp * 11f / 9f).roundToInt()}", { onChange(look.copy(gapDp = it)) })
-    SwitchRow(
-        "Nền phím", "Tắt thì chữ nằm thẳng trên nền bàn phím", tokens.keyBackground,
-        { onChange(look.withKeyBackground(it)) }
-    )
+    SettingsTile(Modifier.padding(top = 10.dp)) {
+        SliderRow("Góc phím", cornerDp, 4f..20f, "${cornerDp.roundToInt()}", {
+            onChange(look.copy(shape = KeyShapeStyle.ROUNDED.name, keyCornerDp = it.roundToInt().toDouble()))
+        })
+        SliderRow("Khe giữa phím", look.gapDp, 1.5f..8f, "${(look.gapDp * 11f / 9f).roundToInt()}", { onChange(look.copy(gapDp = it)) })
+        SwitchRow(
+            "Nền phím", "Tắt thì chữ nằm thẳng trên nền bàn phím", tokens.keyBackground,
+            { onChange(look.withKeyBackground(it)) }
+        )
+    }
 
     if (look.choice != ThemeChoice.Photo) {
         if (tokens.photo != null) {

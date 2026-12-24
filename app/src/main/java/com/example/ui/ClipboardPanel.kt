@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -35,8 +34,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -274,10 +271,10 @@ internal fun ClipboardKeyboardDrawer(
                             text = "Đã ghim (${pinned.size})",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primary,
-                            modifier = Modifier.padding(horizontal = 4.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp)
                         )
                     }
-                    items(pinned, key = { it.id }) { clip ->
+                    items(pinned, key = { it.id }, span = { GridItemSpan(if (pinned.size == 1) 2 else 1) }) { clip ->
                         val isSelected = clip.id in selectedIds
                         ClipboardGridCard(
                             item = clip,
@@ -304,10 +301,10 @@ internal fun ClipboardKeyboardDrawer(
                             text = "Gần đây (${recent.size})",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                         )
                     }
-                    items(recent, key = { it.id }) { clip ->
+                    items(recent, key = { it.id }, span = { GridItemSpan(if (recent.size == 1) 2 else 1) }) { clip ->
                         val isSelected = clip.id in selectedIds
                         ClipboardGridCard(
                             item = clip,
@@ -450,7 +447,7 @@ internal fun ClipboardGridCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
@@ -462,7 +459,7 @@ internal fun ClipboardGridCard(
                             text = item.text,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurface,
-                            maxLines = 2,
+                            maxLines = if (smartChips.isEmpty()) 4 else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
@@ -504,17 +501,18 @@ internal fun ClipboardGridCard(
                     }
                 }
             }
-            if (!isEditMode) {
+            // Tên mục đã nói đã ghim hay gần đây, chỉ ảnh mới cần dòng chú thích.
+            if (!isEditMode && item.isImage) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(28.dp)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (item.isImage) item.text.ifBlank { "Chạm để dán ảnh" } else if (item.isPinned) "Đã ghim" else "Gần đây",
+                        text = item.text.ifBlank { "Chạm để dán ảnh" },
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         color = if (item.isPinned) colors.primary else colors.onSurfaceVariant,

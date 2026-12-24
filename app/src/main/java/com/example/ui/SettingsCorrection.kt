@@ -25,7 +25,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     2 -> "Tự sửa lỗi rõ ràng, ví dụ khpng thành không"
                     else -> "Tự thêm dấu và sửa lỗi khi bấm cách"
                 },
-                listOf(0 to "Tắt", 1 to "Chỉ gợi ý", 2 to "Sửa lỗi rõ", 3 to "Thêm dấu"),
+                listOf(0 to "Không tự sửa", 1 to "Chỉ gợi ý", 2 to "Sửa lỗi rõ", 3 to "Thêm dấu"),
                 prefs.autocorrectLevel
             ) { level -> viewModel.updateGboardFeaturePrefs { it.copy(autocorrectLevel = level) } }
         }

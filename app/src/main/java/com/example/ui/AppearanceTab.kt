@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,7 +115,11 @@ internal fun AppearanceTab(
     }
     val applyButton: @Composable (Modifier) -> Unit = { place ->
         val changed = look != active
-        PrimaryButton(if (changed) "Dùng giao diện này" else "Đang dùng", apply, place.fillMaxWidth().testTag("appearance_apply"), enabled = changed)
+        // Nút mang màu nhấn của giao diện đang xem thử, không phải của giao diện đang dùng.
+        val accent = LuminaThemes.app(LocalLumina.current.isDark, look.tokens(dark, dynamic))
+        CompositionLocalProvider(LocalLumina provides accent) {
+            PrimaryButton(if (changed) "Dùng giao diện này" else "Đang dùng", apply, place.fillMaxWidth().testTag("appearance_apply"), enabled = changed)
+        }
     }
     val signedIn = remember { currentFirebaseUser() != null }
 
@@ -158,12 +163,14 @@ internal fun AppearanceTab(
                     community = theme
                     look = look.withCommunity(theme)
                 })
-                else -> AppearanceEditor(
-                    look, tokens, resolveKeyCorner(shownSettings, shownPrefs).value, customFonts,
-                    onChange = change,
-                    onImportFont = { viewModel.importCustomFont(context, it) },
-                    onPickPhoto = pickPhoto
-                )
+                else -> CompositionLocalProvider(LocalLumina provides LuminaThemes.app(LocalLumina.current.isDark, tokens)) {
+                    AppearanceEditor(
+                        look, tokens, resolveKeyCorner(shownSettings, shownPrefs).value, customFonts,
+                        onChange = change,
+                        onImportFont = { viewModel.importCustomFont(context, it) },
+                        onPickPhoto = pickPhoto
+                    )
+                }
             }
         }
     }

@@ -3,7 +3,7 @@
 Reference: `docs/ref/ui-sheet.png`. Top row: home, Giao diện, keyboard dark, keyboard light, tools. Below: the keyboard on all ten photos. Values: `docs/ref/ui.html`, grep the class. The owner rejected the flat grey version as boring and drawn/pattern backgrounds as ugly: photos carry the beauty, the interface stays precise on top of them.
 
 ## Themes
-Photos `res/drawable-nodpi/nen_*.webp`, 1080x1440. Never draw, tint-shift or generate a background in code. Colour names are one plain word.
+Photos `res/drawable-nodpi/nen_*.webp`, 1080x1440. Never draw, tint-shift or generate a background in code. Colour names are one plain word. In the app the order is Đen, Lục, Hồng, Xanh, Vàng, so the default card has neighbours on both sides.
 
 | Colour | Photos (first is default) | Keys | Accent / on accent |
 |---|---|---|---|
@@ -33,7 +33,7 @@ The app wears the chosen theme: its photo is the header, its accent is the accen
 | light | F3F5F4 | FFFFFF | E4E9E7 | 14201D | 55655F |
 
 - **Bàn phím**: photo header 258 high fading into bg, title 34/700 on it, "Chạm để gõ thử" pill. Then controls you use right there: Telex/VNI switch, tall height slider, four tiles (Rung, Hàng số, Âm phím, Gõ lướt) that fill with accent when on. Then rows for the deeper groups. First-run steps replace the tiles until the keyboard is on.
-- **Giao diện**: a horizontal pager of tall cards, one photo each, with the real keyboard inside; neighbours peek at both sides. Under it the colour name, round photo thumbnails, a button for "Ảnh riêng", then "Dùng giao diện này". "Của bạn" and "Cộng đồng" open from the top right button, along with "Chỉnh phím và chữ".
+- **Giao diện**: a horizontal pager of tall cards, one photo each, with the real keyboard inside; neighbours peek at both sides (dimmed 30% in the dark app, only smaller in the light one). The main button there takes the accent of the card being viewed. Under it the colour name, round photo thumbnails, a button for "Ảnh riêng", then "Dùng giao diện này". "Của bạn" and "Cộng đồng" open from the top right button, along with "Chỉnh phím và chữ".
 - **Bottom bar**: floating pill, 60 high, the current tab shows icon and name, the others only the icon (with content descriptions). Lists keep 100 dp of free space at the end.
 - **Settings pages**: large title, rows grouped in tiles of radius 24 without dividers between tiles; switches use accent.
 - **Tools panel**: last copied item on top, then round-square buttons 58 with radius 22 and a label. Other panels use the same photo, tiles and buttons.

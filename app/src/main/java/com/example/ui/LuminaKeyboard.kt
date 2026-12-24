@@ -1463,8 +1463,8 @@ fun LuminaKeyboard(
                                             val spaceWeight = when {
                                                 !showCommaPeriod && !featurePrefs.showGlobeKey -> 6.2f
                                                 !showCommaPeriod -> 5.2f
-                                                featurePrefs.showGlobeKey -> 3.2f
-                                                else -> 4.2f
+                                                featurePrefs.showGlobeKey -> 2.95f
+                                                else -> 3.95f
                                             }
 
                                             Box(modifier = Modifier.weight(spaceWeight)) {
@@ -1547,7 +1547,7 @@ fun LuminaKeyboard(
                                                 KeyboardImeAction.DONE -> Icons.Outlined.Check
                                                 KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
                                             }
-                                            Box(modifier = Modifier.weight(1.6f)) {
+                                            Box(modifier = Modifier.weight(1.85f)) {
                                                 FastActionKey(
                                                     slotHeight = slotHeight,
                                                     corner = 99.dp,

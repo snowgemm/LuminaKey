@@ -38,7 +38,8 @@ internal fun SettingsGroup.shortStatus(settings: KeyboardSettings, prefs: Gboard
         !settings.autoSpellCheck -> "Tắt"
         prefs.autocorrectLevel >= 3 -> "Thêm dấu"
         prefs.autocorrectLevel == 2 -> "Sửa lỗi rõ"
-        else -> "Chỉ gợi ý"
+        prefs.autocorrectLevel == 1 -> "Chỉ gợi ý"
+        else -> "Không tự sửa"
     }
     SettingsGroup.CLIPBOARD -> when {
         !prefs.clipboardHistoryEnabled -> "Tắt"

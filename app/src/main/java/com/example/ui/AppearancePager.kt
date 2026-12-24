@@ -68,6 +68,8 @@ internal fun LookPager(
     prefs: GboardFeaturePrefs,
     modifier: Modifier = Modifier
 ) {
+    // Trên nền sáng, thẻ mờ đi trông bạc màu nên chỉ thu nhỏ.
+    val dim = if (LocalLumina.current.isDark) 0.3f else 0f
     val cardHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).coerceIn(300f, 392f).dp
     BoxWithConstraints(modifier.fillMaxWidth()) {
         HorizontalPager(
@@ -85,7 +87,7 @@ internal fun LookPager(
                         val scale = 1f - (1f - NEIGHBOUR_SCALE) * away
                         scaleX = scale
                         scaleY = scale
-                        alpha = 1f - 0.3f * away
+                        alpha = 1f - dim * away
                     }
                     .clip(RoundedCornerShape(30.dp))
                     .background(card.tokens.bed)
@@ -145,39 +147,41 @@ internal fun LookThumbs(cards: List<LookCard>, selected: Int, onSelect: (Int) ->
     val app = LocalLumina.current
     val scroll = rememberScrollState()
     val density = LocalDensity.current
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val half = with(density) { (maxWidth / 2).toPx() }
-        LaunchedEffect(selected, scroll.maxValue) {
-            scroll.animateScrollTo((with(density) { (20 + 56 * selected + 28).dp.toPx() } - half).roundToInt().coerceAtLeast(0))
-        }
-        Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            cards.forEachIndexed { index, card ->
-                Box(
-                    Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .selectable(index == selected, role = Role.RadioButton) { onSelect(index) }
-                        .semantics { contentDescription = card.spoken }
-                        .border(2.5.dp, if (index == selected) app.ink else Color.Transparent, CircleShape)
-                        .padding(5.dp)
-                        .clip(CircleShape)
-                        .background(card.tokens.bed),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val photo = card.tokens.photo
-                    if (photo != null) {
-                        PhotoLayer(
-                            photo.copy(scrimTop = 0f, scrimBottom = 0f), card.tokens, with(density) { 46.dp.roundToPx() }, Modifier.fillMaxSize()
-                        ) { emptyList() }
-                    } else {
-                        Box(Modifier.size(18.dp).background(card.tokens.accent, CircleShape))
+    Row(modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val half = with(density) { (maxWidth / 2).toPx() }
+            LaunchedEffect(selected, scroll.maxValue) {
+                scroll.animateScrollTo((with(density) { (16 + 58 * selected + 28).dp.toPx() } - half).roundToInt().coerceAtLeast(0))
+            }
+            Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                cards.forEachIndexed { index, card ->
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .selectable(index == selected, role = Role.RadioButton) { onSelect(index) }
+                            .semantics { contentDescription = card.spoken }
+                            .border(2.5.dp, if (index == selected) app.ink else Color.Transparent, CircleShape)
+                            .padding(5.dp)
+                            .clip(CircleShape)
+                            .background(card.tokens.bed),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val photo = card.tokens.photo
+                        if (photo != null) {
+                            PhotoLayer(
+                                photo.copy(scrimTop = 0f, scrimBottom = 0f), card.tokens, with(density) { 46.dp.roundToPx() }, Modifier.fillMaxSize()
+                            ) { emptyList() }
+                        } else {
+                            Box(Modifier.size(18.dp).background(card.tokens.accent, CircleShape))
+                        }
                     }
                 }
             }
-            Box(Modifier.size(56.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onAddPhoto), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(46.dp).background(app.fnKey, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Ảnh riêng", tint = app.ink, modifier = Modifier.size(22.dp))
-                }
+        }
+        Box(Modifier.size(56.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onAddPhoto), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(46.dp).background(app.fnKey, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Ảnh riêng", tint = app.ink, modifier = Modifier.size(22.dp))
             }
         }
     }
