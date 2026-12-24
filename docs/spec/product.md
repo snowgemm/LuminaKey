@@ -7,6 +7,8 @@ Three tabs: **Bàn phím**, **Giao diện**, **Gõ tắt**. No sign-in to enter.
 
 First open, keyboard not enabled: "Bàn phím" shows only two steps, "Bật LuminaKey" then "Chọn LuminaKey", each a big button that ticks itself when the user returns. After that this block is gone for good.
 
+Above the first button, plain text: "Android sẽ cảnh báo rằng bàn phím có thể đọc chữ bạn gõ. Máy hiện câu này với mọi bàn phím cài thêm." then three short lines: "Không học, không lưu chữ ở ô mật khẩu", "Không cần đăng nhập", "Chỉ gửi chữ đi khi bạn bấm Dịch hoặc Viết lại". Each line must be true in the code; drop the line if it is not (cloud suggestions and voice included).
+
 ## Settings (six groups; anything marked * sits under "Tùy chọn khác" of its group)
 | Group | Rows |
 |---|---|

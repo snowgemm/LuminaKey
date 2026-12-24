@@ -149,7 +149,7 @@ internal fun PrivacyPerformanceDetailSection(
                 ) {
                     SectionHeader(
                         icon = Icons.Rounded.Speed,
-                        title = "Hiệu năng & Tối ưu Máy yếu (RAM 2–4 GB)",
+                        title = "Hiệu năng và pin",
                         tint = EcoAmber
                     )
                     Surface(
@@ -165,7 +165,7 @@ internal fun PrivacyPerformanceDetailSection(
                         )
                     }
                     Text(
-                        text = "Mức đồ họa & độ mượt bàn phím",
+                        text = "Mức hiệu ứng bàn phím",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -197,8 +197,8 @@ internal fun PrivacyPerformanceDetailSection(
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.Speed,
-                        title = "Bật nhanh Chế độ Siêu Nhẹ (Lite)",
-                        subtitle = "Tắt GPU Blur thời gian thực, nén ảnh nền RGB_565, giảm 70% RAM cho máy cấu hình thấp",
+                        title = "Chế độ nhẹ cho máy yếu",
+                        subtitle = "Tắt hiệu ứng mờ, nén ảnh nền để nhẹ máy và ít tốn RAM hơn",
                         checked = featurePrefs.litePerformanceMode || currentPerfTier == PerformanceTier.LITE,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs {
@@ -211,8 +211,8 @@ internal fun PrivacyPerformanceDetailSection(
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.BatterySaver,
-                        title = "Tiết kiệm Pin (Eco Battery)",
-                        subtitle = "Giảm tần suất xử lý nền giúp kéo dài thời lượng pin",
+                        title = "Tiết kiệm pin",
+                        subtitle = "Giảm chạy nền để đỡ hao pin",
                         checked = settings.ecoBatteryMode,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(ecoBatteryMode = checked) }
@@ -229,13 +229,13 @@ internal fun PrivacyPerformanceDetailSection(
                 ) {
                     SectionHeader(
                         icon = Icons.Rounded.Shield,
-                        title = "Bảo mật, Clipboard, Ảnh chụp màn hình & Quyền",
+                        title = "Riêng tư, bảng nhớ và quyền",
                         tint = ShieldEmerald
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.ContentPaste,
-                        title = "Lịch sử Clipboard (Văn bản & Hình ảnh)",
-                        subtitle = "Chỉ lưu cục bộ trên máy, tự tách OTP/URL/Địa chỉ (${clipboardItems.size} mục)",
+                        title = "Lưu lịch sử bảng nhớ",
+                        subtitle = "Chỉ lưu trên máy, tự tách OTP, link, địa chỉ (${clipboardItems.size} mục)",
                         checked = featurePrefs.clipboardHistoryEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = checked) }
@@ -244,7 +244,7 @@ internal fun PrivacyPerformanceDetailSection(
 
                     if (featurePrefs.clipboardHistoryEnabled) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Tự xóa mục Clipboard chưa ghim sau", style = MaterialTheme.typography.bodySmall)
+                            Text("Tự xóa mục chưa ghim sau", style = MaterialTheme.typography.bodySmall)
                             @OptIn(ExperimentalLayoutApi::class)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(15 to "15 phút", 30 to "30 phút", 60 to "1 giờ", 180 to "3 giờ").forEach { (mins, lbl) ->
@@ -259,11 +259,11 @@ internal fun PrivacyPerformanceDetailSection(
 
                         SettingSwitchRow(
                             icon = Icons.Rounded.Screenshot,
-                            title = "Hiện Ảnh chụp màn hình gần đây trong Clipboard",
+                            title = "Hiện ảnh chụp màn hình trong bảng nhớ",
                             subtitle = if (featurePrefs.screenshotsTreeUri.isNotBlank()) {
-                                "Đã cấp quyền chọn thư mục Screenshots (an toàn theo chuẩn Google Play)"
+                                "Đã chọn thư mục ảnh chụp màn hình"
                             } else {
-                                "Bật & chọn thư mục Pictures/Screenshots để tự hiện ảnh vừa chụp trong Clipboard"
+                                "Chọn thư mục Screenshots để ảnh vừa chụp tự hiện trong bảng nhớ"
                             },
                             checked = featurePrefs.recentScreenshotsInClipboard,
                             onCheckedChange = { checked ->
@@ -284,23 +284,23 @@ internal fun PrivacyPerformanceDetailSection(
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                if (featurePrefs.screenshotsTreeUri.isBlank()) "Chọn thư mục Ảnh chụp màn hình"
-                                else "Đổi thư mục Ảnh chụp màn hình"
+                                if (featurePrefs.screenshotsTreeUri.isBlank()) "Chọn thư mục ảnh chụp màn hình"
+                                else "Đổi thư mục ảnh chụp màn hình"
                             )
                         }
                     }
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.VisibilityOff,
-                        title = "Chế độ Ẩn danh (Incognito)",
-                        subtitle = "Không học từ mới, không lưu bảng nhớ tạm và tắt AI",
+                        title = "Chế độ ẩn danh",
+                        subtitle = "Không học từ mới, không lưu bảng nhớ và tắt AI",
                         checked = settings.incognitoMode,
                         onCheckedChange = { checked -> viewModel.updateSettings { it.copy(incognitoMode = checked) } }
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.Shield,
-                        title = "Tự ẩn danh ở tab Riêng tư & ô Mật khẩu",
-                        subtitle = "Tự động kích hoạt lá chắn ẩn danh khi trình duyệt báo cờ riêng tư",
+                        title = "Tự ẩn danh ở tab riêng tư và mật khẩu",
+                        subtitle = "Tự bật ẩn danh khi bạn mở tab riêng tư trên trình duyệt",
                         checked = featurePrefs.autoIncognitoPrivateBrowser,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(autoIncognitoPrivateBrowser = checked) }
@@ -308,8 +308,8 @@ internal fun PrivacyPerformanceDetailSection(
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.WifiOff,
-                        title = "Chế độ Ngoại tuyến 100% (Offline Privacy)",
-                        subtitle = "Ngắt mọi kết nối AI đám mây, chỉ dùng bộ gõ & từ điển trên máy",
+                        title = "Không dùng mạng",
+                        subtitle = "Tắt mọi tính năng cần mạng, chỉ dùng bộ gõ và từ điển trên máy",
                         checked = settings.offlinePrivacyMode,
                         onCheckedChange = { checked -> viewModel.updateSettings { it.copy(offlinePrivacyMode = checked) } }
                     )
@@ -325,7 +325,7 @@ internal fun PrivacyPerformanceDetailSection(
                         ) {
                             Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Quyền Micro")
+                            Text("Quyền micro")
                         }
                         OutlinedButton(
                             onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
@@ -336,7 +336,7 @@ internal fun PrivacyPerformanceDetailSection(
                         ) {
                             Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Quyền Camera")
+                            Text("Quyền máy ảnh")
                         }
                     }
 
@@ -352,7 +352,7 @@ internal fun PrivacyPerformanceDetailSection(
                     ) {
                         Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sao lưu & Khôi phục Cấu hình (JSON)")
+                        Text("Sao lưu và khôi phục cài đặt")
                     }
 
                     OutlinedButton(
@@ -364,7 +364,7 @@ internal fun PrivacyPerformanceDetailSection(
                     ) {
                         Icon(Icons.Rounded.AccessibilityNew, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Xóa sạch từ điển cá nhân & dữ liệu đã học")
+                        Text("Xóa từ đã học")
                     }
 
                     OutlinedButton(
@@ -376,7 +376,7 @@ internal fun PrivacyPerformanceDetailSection(
                     ) {
                         Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Xóa bộ nhớ đệm ảnh tạm & bảng nhớ")
+                        Text("Xóa ảnh tạm và bảng nhớ")
                     }
                 }
             }
@@ -384,11 +384,11 @@ internal fun PrivacyPerformanceDetailSection(
             if (showBackupDialog) {
                 AlertDialog(
                     onDismissRequest = { showBackupDialog = false },
-                    title = { Text("Sao lưu & Khôi phục JSON") },
+                    title = { Text("Sao lưu và khôi phục") },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Sao chép đoạn JSON bên dưới để lưu trữ, hoặc dán bản sao lưu cũ vào đây rồi nhấn Khôi phục.",
+                                text = "Chép đoạn mã bên dưới để cất lại, hoặc dán bản sao lưu cũ vào đây rồi bấm Khôi phục.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                             OutlinedTextField(
@@ -401,7 +401,7 @@ internal fun PrivacyPerformanceDetailSection(
                                 onClick = { clipboardManager.setText(AnnotatedString(backupJsonDraft)) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Sao chép JSON vào Clipboard")
+                                Text("Chép mã sao lưu")
                             }
                         }
                     },
@@ -425,8 +425,8 @@ internal fun PrivacyPerformanceDetailSection(
             if (showClearLearnedConfirm) {
                 AlertDialog(
                     onDismissRequest = { showClearLearnedConfirm = false },
-                    title = { Text("Xóa sạch dữ liệu đã học?") },
-                    text = { Text("Toàn bộ từ vựng cá nhân, cụm từ hay dùng (bigrams) và tọa độ gõ đã học sẽ bị xóa khỏi thiết bị.") },
+                    title = { Text("Xóa hết từ đã học?") },
+                    text = { Text("Toàn bộ từ riêng, cụm từ hay dùng và thói quen gõ sẽ bị xóa khỏi máy.") },
                     confirmButton = {
                         Button(onClick = {
                             viewModel.clearAllLearnedData()
@@ -449,7 +449,7 @@ internal fun PrivacyPerformanceDetailSection(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.CloudDone, "Tài khoản Đồng bộ")
+                    SectionHeader(Icons.Rounded.CloudDone, "Tài khoản đồng bộ")
                     Text(
                         text = currentUser?.email ?: currentUser?.displayName ?: "Đã kết nối tài khoản Google",
                         style = MaterialTheme.typography.titleSmall

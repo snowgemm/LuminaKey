@@ -428,7 +428,7 @@ internal fun InlineResizeBar(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Nâng đáy bàn phím: ${bottomLiftDp.coerceIn(0, 56)}dp",
+                    text = "Nâng đáy bàn phím: ${bottomLiftDp.coerceIn(0, 56)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant
                 )

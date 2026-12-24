@@ -319,7 +319,7 @@ internal fun GboardExpressionDrawer(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = if (base != null) "Kitchen" else "★ Kitchen",
+                        text = if (base != null) "Ghép emoji" else "★ Ghép emoji",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.primary,
                         fontWeight = FontWeight.SemiBold
@@ -528,7 +528,7 @@ internal fun GboardExpressionDrawer(
                             }
                             Surface(
                                 onClick = {
-                                    onSendMedia?.invoke(File(gifPath), "image/gif", "GIF tùy chỉnh")
+                                    onSendMedia?.invoke(File(gifPath), "image/gif", "GIF của bạn")
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 color = glass.keySurface,
@@ -539,7 +539,7 @@ internal fun GboardExpressionDrawer(
                                     if (bmp != null && !bmp!!.isRecycled) {
                                         Image(
                                             bitmap = bmp!!.asImageBitmap(),
-                                            contentDescription = "GIF tùy chỉnh",
+                                            contentDescription = "GIF của bạn",
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -612,7 +612,7 @@ internal fun GboardExpressionDrawer(
                             }
                             Surface(
                                 onClick = {
-                                    onSendMedia?.invoke(File(path), "image/png", "Hình dán ảnh")
+                                    onSendMedia?.invoke(File(path), "image/png", "Sticker ảnh")
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 color = glass.keySurface,
@@ -622,7 +622,7 @@ internal fun GboardExpressionDrawer(
                                 if (bmp != null && !bmp!!.isRecycled) {
                                     Image(
                                         bitmap = bmp!!.asImageBitmap(),
-                                        contentDescription = "Hình dán tùy chỉnh",
+                                        contentDescription = "Sticker của bạn",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -892,14 +892,14 @@ internal fun GboardExpressionDrawer(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Nhấn để gửi GIF động",
+                            text = "Chạm để gửi GIF",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant
                         )
                     }
                 } else if (activeTab == GboardExpressionTab.STICKERS) {
                     Text(
-                        text = "Nhấn hình dán để gửi ngay",
+                        text = "Chạm để gửi sticker",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant
                     )
@@ -1026,7 +1026,7 @@ private fun GifReactionCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$accentEmoji Ảnh động GIF",
+                        text = "$accentEmoji ảnh GIF",
                         style = MaterialTheme.typography.labelSmall,
                         color = accentColor.copy(alpha = 0.8f),
                         fontSize = 10.sp

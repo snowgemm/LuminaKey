@@ -48,7 +48,7 @@ private enum class LuminaDestination(
     val testTag: String
 ) {
     SETTINGS("Cài đặt", Icons.Rounded.Tune, "nav_tab_settings"),
-    STUDIO("Studio", Icons.Rounded.Palette, "nav_tab_studio"),
+    STUDIO("Giao diện", Icons.Rounded.Palette, "nav_tab_studio"),
     COMMUNITY("Cộng đồng", Icons.Rounded.Public, "nav_tab_community"),
     SHORTCUTS("Gõ tắt", Icons.AutoMirrored.Rounded.Shortcut, "nav_tab_shortcuts")
 }

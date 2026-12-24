@@ -217,7 +217,7 @@ internal fun InImeCameraPanel(
                 Column {
                     Text(
                         text = if (mode == InImeCameraMode.OCR_SCAN) {
-                            "Quét chữ trực tiếp (OCR)"
+                            "Quét chữ trực tiếp"
                         } else {
                             "Ngôn ngữ ký hiệu (ASL)"
                         },
@@ -227,7 +227,7 @@ internal fun InImeCameraPanel(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Xử lý trên RAM • Không lưu ảnh vào máy",
+                        text = "Chỉ xử lý tạm, không lưu ảnh vào máy",
                         style = MaterialTheme.typography.labelSmall,
                         color = ShieldEmerald,
                         maxLines = 1
@@ -265,7 +265,7 @@ internal fun InImeCameraPanel(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Lá chắn Bảo mật / Ngoại tuyến đang bật. Tạm tắt chế độ Ẩn danh hoặc Ngoại tuyến để quét bằng Camera AI.",
+                        text = "Đang bật Ẩn danh hoặc Không dùng mạng. Tắt đi để quét chữ nhé.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ShieldEmerald
                     )
@@ -288,7 +288,7 @@ internal fun InImeCameraPanel(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Cần cấp quyền Máy ảnh để quét chữ / dịch ngôn ngữ ký hiệu ngay trên bàn phím.",
+                        text = "Cần quyền máy ảnh để quét chữ ngay trên bàn phím.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurface
                     )
@@ -305,7 +305,7 @@ internal fun InImeCameraPanel(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("camera_grant_permission_button")
                         ) {
-                            Text("Cấp quyền Máy ảnh")
+                            Text("Cấp quyền máy ảnh")
                         }
                         Surface(
                             onClick = {
@@ -381,7 +381,7 @@ internal fun InImeCameraPanel(
                                     cameraBindError = null
                                 } catch (e: Exception) {
                                     Log.w(CAM_TAG, "Unable to bind CameraX in IME", e)
-                                    cameraBindError = "Không mở được camera trên thiết bị này."
+                                    cameraBindError = "Không mở được máy ảnh. Thử đóng rồi mở lại nhé."
                                 }
                             },
                             ContextCompat.getMainExecutor(ctx)

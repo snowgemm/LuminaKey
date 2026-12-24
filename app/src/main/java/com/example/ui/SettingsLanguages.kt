@@ -73,7 +73,7 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Bộ gõ Tiếng Việt (Chuẩn OpenKey/UniKey)", style = MaterialTheme.typography.titleMedium)
+                    Text("Bộ gõ tiếng Việt", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         InputMethodMode.entries.forEach { mode ->
                             FilterChip(
@@ -90,7 +90,7 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
                         title = "Bỏ dấu kiểu mới (hoà, uý, thuỷ)",
-                        subtitle = "Khi tắt sẽ đặt dấu kiểu cũ (hòa, úy, thủy). Khắc phục triệt để lỗi chưa, lưu, được, thuở.",
+                        subtitle = "Tắt đi sẽ bỏ dấu kiểu cũ (hòa, úy, thủy).",
                         checked = featurePrefs.modernTonePlacement,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(modernTonePlacement = checked) }
@@ -100,7 +100,7 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                     SettingSwitchRow(
                         icon = Icons.Rounded.Language,
                         title = "Tự giữ từ tiếng Anh khi gõ Telex",
-                        subtitle = "Tự khôi phục water, word, window, google, firefox, pass, good, text, fix… ngay khi gõ",
+                        subtitle = "Tự trả lại từ tiếng Anh như water, word, google, pass, fix... khi gõ Telex",
                         checked = featurePrefs.autoRestoreEnglish,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(autoRestoreEnglish = checked) }
@@ -109,8 +109,8 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
-                        title = "Cho phép sửa lại dấu khi quay lại từ đã gõ",
-                        subtitle = "Khi chạm hoặc bấm Xóa quay lại cuối từ Tiếng Việt vừa gõ, tự nối lại để thêm/đổi dấu mượt mà",
+                        title = "Sửa lại dấu từ đã gõ",
+                        subtitle = "Chạm hoặc bấm Xóa quay lại cuối từ cũ để thêm hoặc đổi dấu luôn",
                         checked = featurePrefs.recomposeOnCursorReturn,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(recomposeOnCursorReturn = checked) }
@@ -119,8 +119,8 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Keyboard,
-                        title = "Hiện gạch chân từ đang gõ (Composing Underline)",
-                        subtitle = "Tắt mặc định để không bao giờ bị dính gạch trắng hay lặp chữ khi nhắn Zalo / Messenger",
+                        title = "Gạch chân từ đang gõ",
+                        subtitle = "Nên tắt để tránh dính gạch hay lặp chữ trên Zalo, Messenger",
                         checked = featurePrefs.useComposingUnderline,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(useComposingUnderline = checked) }
@@ -134,7 +134,7 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đặt lại nhóm Bộ gõ về mặc định")
+                        Text("Đặt lại mục bộ gõ")
                     }
                 }
             }
@@ -145,11 +145,11 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.Keyboard, "Hệ sinh thái Tiếng Việt (Chuẩn Laban Key)")
+                    SectionHeader(Icons.Rounded.Keyboard, "Tiện ích gõ tiếng Việt")
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Speed,
-                        title = "Telex Nâng Cao (gõ nhanh 2 phím trùng)",
+                        title = "Telex nâng cao",
                         subtitle = "cc→ch, gg→gi, kk→kh, nn→ng, qq→qu, pp→ph, tt→th, uu→ư (gõ lần 3 để hoàn tác)",
                         checked = featurePrefs.telexAdvancedEnabled,
                         onCheckedChange = { checked ->
@@ -159,7 +159,7 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
-                        title = "Gõ tắt phụ âm đầu & cuối",
+                        title = "Gõ tắt phụ âm đầu, cuối",
                         subtitle = "Phụ âm đầu f→ph, j→gi, w→qu; phụ âm cuối g→ng, h→nh, k→ch",
                         checked = featurePrefs.consonantShorthandEnabled,
                         onCheckedChange = { checked ->
@@ -169,8 +169,8 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Tune,
-                        title = "Thanh dấu nhanh 1 chạm (Laban Accent Bar)",
-                        subtitle = "Hiển thị thanh ◌́ ◌̀ ◌̉ ◌̃ ◌̣ ◌̂ ◌̆ ◌̛ đ trên đỉnh bàn phím để bỏ dấu trực tiếp",
+                        title = "Thanh bỏ dấu nhanh",
+                        subtitle = "Hiện hàng dấu ◌́ ◌̀ ◌̉ ◌̃ ◌̣ ◌̂ ◌̆ ◌̛ đ phía trên để chạm bỏ dấu",
                         checked = featurePrefs.labanAccentBarEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(labanAccentBarEnabled = checked) }
@@ -179,8 +179,8 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.AutoAwesome,
-                        title = "Gợi ý mở rộng viết tắt Việt tự nhiên",
-                        subtitle = "Gợi ý ko→không, dc→được, hnay→hôm nay, nt→nhắn tin trên thanh đề xuất",
+                        title = "Gợi ý từ viết tắt hay dùng",
+                        subtitle = "Gợi ý ko→không, dc→được, hnay→hôm nay, nt→nhắn tin trên thanh trên",
                         checked = featurePrefs.vietnameseSlangExpandEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(vietnameseSlangExpandEnabled = checked) }
@@ -265,9 +265,9 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Đa ngôn ngữ bàn phím (Nhấn giữ phím Cách để đổi)", style = MaterialTheme.typography.titleMedium)
+                    Text("Ngôn ngữ bàn phím", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Chọn các ngôn ngữ muốn bật. Hỗ trợ đầy đủ Hangul 2-Beolsik (Hàn), Romaji→Kana (Nhật), Pinyin→Hán tự (Trung), ЙЦУКЕН (Nga), Kedmanee (Thái), AZERTY/QWERTZ.",
+                        text = "Chọn ngôn ngữ muốn dùng rồi nhấn giữ phím Cách để đổi. Hỗ trợ tiếng Hàn, Nhật, Trung, Nga, Thái và bố cục AZERTY, QWERTZ.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

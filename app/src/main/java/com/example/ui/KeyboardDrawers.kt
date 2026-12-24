@@ -148,7 +148,7 @@ internal fun AiKeyboardDrawer(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Trợ lý AI",
+                        text = "Viết lại",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface
@@ -156,7 +156,7 @@ internal fun AiKeyboardDrawer(
                 }
                 if (privacyBlocked) {
                     Text(
-                        text = "Đang bật Bảo mật",
+                        text = "Đang bảo mật",
                         style = MaterialTheme.typography.labelSmall,
                         color = ShieldEmerald
                     )
@@ -286,8 +286,8 @@ internal fun AiKeyboardDrawer(
                             ) {
                                 val displayText = when {
                                     aiPromptText.isNotEmpty() -> if (cursorBlink) "$aiPromptText│" else aiPromptText
-                                    isAiPromptActive -> if (cursorBlink) "│ Hỏi AI hoặc nhờ soạn tin ngay..." else "  Hỏi AI hoặc nhờ soạn tin ngay..."
-                                    else -> "Chạm để hỏi AI hoặc nhờ soạn tin tự do..."
+                                    isAiPromptActive -> if (cursorBlink) "│ Hỏi AI hoặc nhờ soạn tin..." else "  Hỏi AI hoặc nhờ soạn tin..."
+                                    else -> "Chạm để hỏi AI hoặc nhờ soạn tin..."
                                 }
                                 Text(
                                     text = displayText,
@@ -342,7 +342,7 @@ internal fun AiKeyboardDrawer(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "Gửi yêu cầu AI",
+                                contentDescription = "Gửi cho AI",
                                 tint = if (aiPromptText.isNotBlank()) colors.onPrimary else glass.keyActionContent,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -354,7 +354,7 @@ internal fun AiKeyboardDrawer(
             when (aiState) {
                 AiAssistUiState.Idle -> {
                     Text(
-                        text = "Nhắn hỏi hoặc nhờ AI soạn tin ngay kể cả khi ô nhập trống. Nhấn giữ ô lệnh để xóa nhanh.",
+                        text = "Hỏi hoặc nhờ AI soạn tin ngay cả khi chưa gõ gì. Nhấn giữ ô nhập để xóa nhanh.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )
@@ -492,7 +492,7 @@ internal fun AiKeyboardDrawer(
                                 }
                                 if (onOpenAiSettings != null) {
                                     TextButton(onClick = onOpenAiSettings) {
-                                        Text("Mở Cài đặt AI")
+                                        Text("Mở cài đặt AI")
                                     }
                                 }
                             }
@@ -537,7 +537,7 @@ internal fun QuickShortcutsDrawer(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Chèn nhanh Gõ tắt",
+                    text = "Chèn nhanh gõ tắt",
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.onSurface
                 )
@@ -560,7 +560,7 @@ internal fun QuickShortcutsDrawer(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Chưa có mẫu gõ tắt nào. Thêm trong Cài đặt → Từ điển & Gõ tắt.",
+                    text = "Chưa có mẫu gõ tắt nào. Thêm ở Cài đặt → Từ điển và gõ tắt.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )

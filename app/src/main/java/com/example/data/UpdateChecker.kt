@@ -120,9 +120,9 @@ object UpdateChecker {
         val chosen = bestCandidate ?: return null
         val tagName = chosen.optString("tag_name", "").trim()
         val isPre = chosen.optBoolean("prerelease", false)
-        val title = chosen.optString("name", tagName).ifBlank { "Bản phát hành $tagName" }
+        val title = chosen.optString("name", tagName).ifBlank { "Bản $tagName" }
         val notes = chosen.optString("body", "").trim()
-            .ifBlank { "Cải thiện hiệu năng bàn phím, sửa lỗi bộ gõ và nâng cấp AI/Clipboard." }
+            .ifBlank { "Sửa lỗi bộ gõ, tăng độ ổn định và cải thiện AI, bảng nhớ." }
         val publishedAt = chosen.optString("published_at", "").take(10)
         val htmlUrl = chosen.optString("html_url", "https://github.com/$repoSlug/releases")
             .ifBlank { "https://github.com/$repoSlug/releases" }
@@ -166,7 +166,7 @@ object UpdateChecker {
             UpdateCheckResult.UpToDate(
                 currentVersion = currentVersion,
                 checkedAtLabel = if (publishedAt.isNotEmpty()) {
-                    "Đã ở bản mới nhất ($tagName • $publishedAt)"
+                    "Bạn đang dùng bản mới nhất ($tagName, $publishedAt)"
                 } else {
                     "Bạn đang dùng phiên bản mới nhất ($currentVersion)"
                 }
@@ -195,7 +195,7 @@ object UpdateChecker {
                 currentVersion = currentVersion,
                 latestVersion = bestTag.removePrefix("v").removePrefix("V"),
                 releaseTitle = "Phiên bản $bestTag",
-                releaseNotes = "Đã phát hiện tag mới $bestTag trên kho $repoSlug.",
+                releaseNotes = "Có bản mới $bestTag trên $repoSlug.",
                 publishedDate = "",
                 releasePageUrl = "https://github.com/$repoSlug/releases/tag/$bestTag",
                 isPreRelease = bestTag.contains("-")
@@ -203,7 +203,7 @@ object UpdateChecker {
         } else {
             UpdateCheckResult.UpToDate(
                 currentVersion = currentVersion,
-                checkedAtLabel = "Bạn đang dùng bản mới nhất ($currentVersion • tag $bestTag)"
+                checkedAtLabel = "Bạn đang dùng bản mới nhất ($currentVersion, $bestTag)"
             )
         }
     }
@@ -216,7 +216,7 @@ object UpdateChecker {
         val cleanSlug = repoSlug.trim().trim('/')
         if (cleanSlug.isEmpty() || !cleanSlug.contains("/")) {
             return@withContext UpdateCheckResult.Error(
-                "Định dạng kho GitHub chưa hợp lệ (ví dụ: snowgemm/LuminaKey)."
+                "Địa chỉ kho GitHub chưa đúng, ví dụ: snowgemm/LuminaKey."
             )
         }
 
@@ -232,17 +232,17 @@ object UpdateChecker {
             }
             HttpURLConnection.HTTP_FORBIDDEN -> {
                 return@withContext UpdateCheckResult.Error(
-                    "GitHub đang giới hạn tần suất kiểm tra (rate limit). Hãy thử lại sau vài phút."
+                    "Kiểm tra quá nhiều lần nên GitHub tạm chặn. Chờ vài phút rồi thử lại nhé."
                 )
             }
             HttpURLConnection.HTTP_NOT_FOUND -> {
                 return@withContext UpdateCheckResult.Error(
-                    "Không tìm thấy kho $cleanSlug trên GitHub."
+                    "Không tìm thấy kho $cleanSlug trên GitHub. Kiểm tra lại tên kho nhé."
                 )
             }
             -1 -> {
                 return@withContext UpdateCheckResult.Error(
-                    "Không có kết nối mạng hoặc không thể kết nối tới GitHub."
+                    "Mất mạng nên chưa kiểm tra được cập nhật. Thử lại sau nhé."
                 )
             }
         }
@@ -259,7 +259,7 @@ object UpdateChecker {
 
         UpdateCheckResult.UpToDate(
             currentVersion = currentVersion,
-            checkedAtLabel = "Bạn đang ở phiên bản hiện hành ($currentVersion). Chưa có bản phát hành mới trên $cleanSlug."
+            checkedAtLabel = "Bạn đang dùng bản mới nhất ($currentVersion), chưa có bản mới trên $cleanSlug."
         )
     }
 

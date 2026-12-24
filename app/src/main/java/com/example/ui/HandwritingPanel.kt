@@ -56,7 +56,7 @@ import com.example.ui.theme.LocalLiquidGlass
 
 enum class StylusInkGesture(val label: String) {
     NEWLINE("Xuống dòng ↵"),
-    SPLIT_OR_JOIN("Tách / Nối khoảng trắng |"),
+    SPLIT_OR_JOIN("Tách hoặc nối từ |"),
     INSERT_CARET("Chèn ký tự ^"),
     STRIKE_DELETE("Xóa từ vừa nhập")
 }
@@ -288,9 +288,9 @@ internal fun HandwritingCanvasPanel(
                 if (strokes.isEmpty() && activeStroke.isEmpty()) {
                     Text(
                         text = if (stylusGesturesEnabled) {
-                            "Viết tay tiếng Việt • Vẽ | tách từ, ↵ xuống dòng, ^ chèn"
+                            "Viết tay tiếng Việt: vẽ | tách từ, ↵ xuống dòng, ^ chèn"
                         } else {
-                            "Viết tay tiếng Việt / ký hiệu vào đây..."
+                            "Viết chữ hoặc ký hiệu vào đây..."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant.copy(alpha = 0.7f),

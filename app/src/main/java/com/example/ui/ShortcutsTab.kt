@@ -99,12 +99,12 @@ fun ShortcutsTab(
             ) {
                 Column {
                     Text(
-                        text = "Kho Gõ Tắt",
+                        text = "Gõ tắt",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Tự động bung cụm từ dài khi nhấn Space",
+                        text = "Gõ từ viết tắt rồi nhấn Cách để điền câu",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -117,7 +117,7 @@ fun ShortcutsTab(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CloudDone,
-                            contentDescription = "Đã đồng bộ đám mây",
+                            contentDescription = "Đã đồng bộ",
                             tint = ShieldEmerald,
                             modifier = Modifier.size(15.dp)
                         )
@@ -235,11 +235,11 @@ fun ShortcutsTab(
                                         modifier = Modifier.size(36.dp)
                                     )
                                     Text(
-                                        text = "Chưa có phím tắt phù hợp",
+                                        text = "Không tìm thấy mẫu gõ tắt nào",
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     Text(
-                                        text = "Nhấn nút + bên dưới để tạo từ gõ tắt mới và đồng bộ tức thì.",
+                                        text = "Bấm nút + bên dưới để thêm mẫu gõ tắt mới.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -285,7 +285,7 @@ fun ShortcutsTab(
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text("Đang tải thêm...")
                                             } else {
-                                                Text("Tải thêm phím tắt")
+                                                Text("Tải thêm gõ tắt")
                                             }
                                         }
                                     }
@@ -307,7 +307,7 @@ fun ShortcutsTab(
                 .padding(20.dp)
                 .testTag("add_shortcut_fab")
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Thêm phím tắt mới")
+            Icon(Icons.Rounded.Add, contentDescription = "Thêm gõ tắt")
         }
     }
 
@@ -424,7 +424,7 @@ private fun ShortcutCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Chạm để sửa · Nhấn giữ để xóa",
+                        text = "Chạm để sửa, nhấn giữ để xóa",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -435,7 +435,7 @@ private fun ShortcutCard(
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                text = { Text("Chỉnh sửa gõ tắt") },
+                text = { Text("Sửa gõ tắt") },
                 onClick = {
                     showMenu = false
                     onEdit()
@@ -472,7 +472,7 @@ private fun ShortcutEditorDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(text = if (initial == null) "Thêm phím tắt mới" else "Chỉnh sửa phím tắt")
+            Text(text = if (initial == null) "Thêm gõ tắt" else "Sửa gõ tắt")
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -489,7 +489,7 @@ private fun ShortcutEditorDialog(
                 OutlinedTextField(
                     value = expansion,
                     onValueChange = { if (it.length <= 300) expansion = it },
-                    label = { Text("Nội dung mở rộng") },
+                    label = { Text("Nội dung đầy đủ") },
                     placeholder = { Text("Ví dụ: được, không, Trân trọng,") },
                     minLines = 2,
                     maxLines = 4,

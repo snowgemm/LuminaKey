@@ -625,7 +625,7 @@ class LuminaInputMethodService :
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
-                                            text = "  Thả để gắn lại bàn phím vào cạnh dưới",
+                                            text = "  Thả tay để gắn bàn phím lại cạnh dưới",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary
@@ -1559,7 +1559,7 @@ class LuminaInputMethodService :
         if (!accepted) {
             Toast.makeText(
                 this,
-                "Ô nhập này chưa hỗ trợ dán hình ảnh/GIF trực tiếp.",
+                "Ứng dụng này không cho dán ảnh hoặc GIF ở đây.",
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -1587,10 +1587,10 @@ class LuminaInputMethodService :
             }
             val ok = InputConnectionCompat.commitContent(ic, editorInfo, info, flags, null)
             if (!ok) {
-                Toast.makeText(this, "Ứng dụng này từ chối tệp media.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Ứng dụng này không nhận loại tệp này.", Toast.LENGTH_SHORT).show()
             }
         } catch (_: Exception) {
-            Toast.makeText(this, "Không thể gửi hình ảnh vào ứng dụng này.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Ứng dụng này không hỗ trợ gửi ảnh từ bàn phím.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -2770,7 +2770,7 @@ class LuminaInputMethodService :
         } else {
             Toast.makeText(
                 this,
-                "Mở Cài đặt LuminaKey để cấp quyền Micro cho nhập giọng nói.",
+                "Cấp quyền micro trong Cài đặt để nhập bằng giọng nói nhé.",
                 Toast.LENGTH_SHORT
             ).show()
             runCatching {
@@ -2827,9 +2827,9 @@ class LuminaInputMethodService :
 
     private fun privacyBlockReason(): String? {
         return when {
-            isSensitiveField -> "Đang ở ô nhập nhạy cảm (Mật khẩu / OTP) nên AI tự động tạm khóa để bảo mật."
-            settings.offlinePrivacyMode -> "Đang bật Chế độ Ngoại tuyến. Tắt Ngoại tuyến trong Cài đặt để dùng AI."
-            settings.incognitoMode -> "Đang bật Chế độ Ẩn danh. Tắt Ẩn danh trên thanh công cụ để dùng AI."
+            isSensitiveField -> "Ô mật khẩu hoặc OTP nên tự tắt AI để giữ an toàn."
+            settings.offlinePrivacyMode -> "Đang bật Không dùng mạng. Tắt trong Cài đặt để dùng AI nhé."
+            settings.incognitoMode -> "Đang ẩn danh. Tắt trên thanh công cụ để dùng AI nhé."
             else -> null
         }
     }
@@ -2869,7 +2869,7 @@ class LuminaInputMethodService :
             } catch (e: Exception) {
                 inlineTranslateState = inlineTranslateState.copy(
                     isTranslating = false,
-                    error = e.message?.take(220) ?: "Không thể dịch lúc này. Kiểm tra kết nối mạng."
+                    error = e.message?.take(220) ?: "Mất mạng nên chưa dịch được. Thử lại nhé."
                 )
             }
         }
@@ -2974,7 +2974,7 @@ class LuminaInputMethodService :
             } catch (e: Exception) {
                 aiAssistState = AiAssistUiState.Error(
                     action,
-                    e.message?.take(260) ?: "Trợ lý AI tạm bận hoặc mất kết nối. Thử lại sau."
+                    e.message?.take(260) ?: "Dịch vụ AI đang bận hoặc mất mạng. Thử lại sau nhé."
                 )
             }
         }
@@ -3032,7 +3032,7 @@ class LuminaInputMethodService :
             } catch (e: Exception) {
                 aiAssistState = AiAssistUiState.Error(
                     AiAssistAction.CUSTOM_EDIT,
-                    e.message?.take(260) ?: "Không thể chạy lệnh AI lúc này."
+                    e.message?.take(260) ?: "Dịch vụ AI đang bận hoặc mất mạng. Thử lại sau nhé."
                 )
             }
         }
@@ -3046,7 +3046,7 @@ class LuminaInputMethodService :
             cm?.setPrimaryClip(ClipData.newPlainText("LuminaKey AI", clean))
         }
         clipboardItems = mirror.addClipboardItem(text = clean, pinned = false)
-        Toast.makeText(this, "Đã sao chép kết quả AI", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Đã chép kết quả vào bảng nhớ", Toast.LENGTH_SHORT).show()
     }
 
     private fun handleRegenerateAi() {
@@ -3130,12 +3130,12 @@ class LuminaInputMethodService :
                     ic?.commitText("$text ", 1)
                     handwritingStatus = "Đã chèn: $text"
                 } else {
-                    handwritingStatus = "Chưa nhận ra chữ, thử viết rõ hơn."
+                    handwritingStatus = "Chưa đọc ra chữ. Bạn thử viết rõ hơn nhé."
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                handwritingStatus = e.message?.take(180) ?: "Cần kết nối mạng để đọc chữ viết tay AI."
+                handwritingStatus = e.message?.take(180) ?: "Cần có mạng mới đọc được chữ viết tay. Kiểm tra kết nối nhé."
             } finally {
                 bitmap.recycle()
                 isRecognizingHandwriting = false
@@ -3167,23 +3167,23 @@ class LuminaInputMethodService :
                 val before = getTextBeforeCursorCompat(ic, 2)
                 if (before.endsWith(" ")) {
                     ic.deleteSurroundingText(1, 0)
-                    handwritingStatus = "Cử chỉ | : Đã nối từ"
+                    handwritingStatus = "Đã nối từ"
                 } else {
                     handleSpace()
-                    handwritingStatus = "Cử chỉ | : Đã tách bằng khoảng trắng"
+                    handwritingStatus = "Đã tách từ"
                 }
             }
             StylusInkGesture.NEWLINE -> {
                 handleEnter()
-                handwritingStatus = "Cử chỉ ↵ : Đã xuống dòng"
+                handwritingStatus = "Đã xuống dòng"
             }
             StylusInkGesture.INSERT_CARET -> {
                 handleSpace()
-                handwritingStatus = "Cử chỉ ^ : Sẵn sàng chèn chữ tại con trỏ"
+                handwritingStatus = "Sẵn sàng chèn chữ tại con trỏ"
             }
             StylusInkGesture.STRIKE_DELETE -> {
                 handleDeleteWords(1)
-                handwritingStatus = "Cử chỉ gạch ngang: Đã xóa từ"
+                handwritingStatus = "Đã xóa từ"
             }
         }
     }
@@ -3197,7 +3197,7 @@ class LuminaInputMethodService :
         }
         isProcessingCamera = true
         cameraStatusMessage = if (mode == InImeCameraMode.OCR_SCAN) {
-            "Đang quét chữ từ khung ảnh (chỉ xử lý trong RAM)..."
+            "Đang quét chữ (không lưu ảnh vào máy)..."
         } else {
             "Đang dịch ngôn ngữ ký hiệu ASL..."
         }
@@ -3226,18 +3226,18 @@ class LuminaInputMethodService :
                 if (lines.isNotEmpty()) {
                     cameraExtractedBlocks = lines.take(8)
                     cameraStatusMessage = if (mode == InImeCameraMode.OCR_SCAN) {
-                        "Chạm vào đoạn chữ để chèn (không lưu ảnh vào máy)"
+                        "Chạm vào dòng chữ để chèn"
                     } else {
                         "Đã dịch cử chỉ ASL — chạm để chèn"
                     }
                 } else {
                     cameraExtractedBlocks = emptyList()
-                    cameraStatusMessage = "Chưa nhận diện được nội dung, hãy giữ chắc camera và thử lại."
+                    cameraStatusMessage = "Chưa thấy chữ. Bạn giữ chắc máy rồi thử lại nhé."
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                cameraStatusMessage = e.message?.take(180) ?: "Không thể xử lý khung hình lúc này."
+                cameraStatusMessage = e.message?.take(180) ?: "Chưa quét được lúc này. Bạn thử lại nhé."
             } finally {
                 if (!bitmap.isRecycled) bitmap.recycle()
                 isProcessingCamera = false

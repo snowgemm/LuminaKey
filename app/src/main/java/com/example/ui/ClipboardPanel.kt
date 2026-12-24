@@ -123,7 +123,7 @@ internal fun ClipboardKeyboardDrawer(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Thoát chế độ chọn nhiều",
+                            contentDescription = "Thoát chọn nhiều",
                             tint = colors.onSurface,
                             modifier = Modifier.size(20.dp)
                         )
@@ -199,14 +199,14 @@ internal fun ClipboardKeyboardDrawer(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Clipboard",
+                            text = "Bảng nhớ",
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Nhấn giữ thẻ để ghim hoặc xóa • Tự xóa sau 1 giờ",
+                            text = "Nhấn giữ để ghim hoặc xóa, tự xóa sau 1 giờ",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -279,7 +279,7 @@ internal fun ClipboardKeyboardDrawer(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Clipboard đang tắt. Bật công tắc phía trên để tự lưu văn bản và ảnh vừa sao chép.",
+                    text = "Bảng nhớ đang tắt. Bật nút phía trên để tự lưu chữ và ảnh vừa chép.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
@@ -292,7 +292,7 @@ internal fun ClipboardKeyboardDrawer(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Chưa có mục nào. Sao chép văn bản/ảnh chụp màn hình hoặc ghim ảnh QR trong Cài đặt LuminaKey.",
+                    text = "Chưa có mục nào. Chép chữ, chụp màn hình hoặc ghim mã QR trong Cài đặt.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
@@ -455,7 +455,7 @@ internal fun ClipboardGridCard(
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
-                                text = "ẢNH",
+                                text = "Ảnh",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -586,7 +586,7 @@ internal fun ClipboardGridCard(
                         modifier = Modifier.size(18.dp)
                     )
                 },
-                text = { Text("Xóa khỏi Clipboard", color = colors.error) },
+                text = { Text("Xóa khỏi bảng nhớ", color = colors.error) },
                 onClick = {
                     showCardMenu = false
                     onDelete()

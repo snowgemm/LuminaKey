@@ -57,7 +57,7 @@ object AppUpdateDownloader {
         val appContext = context.applicationContext
         val downloadManager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
         if (downloadManager == null) {
-            _state.value = ApkDownloadState.Failed("Không thể truy cập Trình tải xuống hệ thống.")
+            _state.value = ApkDownloadState.Failed("Không mở được trình tải xuống của máy. Bạn thử tải qua trình duyệt nhé.")
             return
         }
 
@@ -87,7 +87,7 @@ object AppUpdateDownloader {
             startPollingProgress(downloadManager, downloadId, sanitizedFileName)
         }.onFailure { error ->
             _state.value = ApkDownloadState.Failed(
-                error.message ?: "Không thể bắt đầu tải xuống APK."
+                error.message ?: "Chưa tải được tệp cài đặt. Thử lại hoặc mở trang GitHub nhé."
             )
         }
     }
@@ -156,7 +156,7 @@ object AppUpdateDownloader {
                             DownloadManager.STATUS_FAILED -> {
                                 val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1
                                 _state.value = ApkDownloadState.Failed(
-                                    "Tải xuống thất bại (mã $reason). Hãy thử mở trang GitHub Release."
+                                    "Tải thất bại (mã $reason). Bạn thử mở trang GitHub để tải thủ công nhé."
                                 )
                                 true
                             }

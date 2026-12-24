@@ -30,9 +30,9 @@ enum class LanguageMode(val shortLabel: String, val displayLabel: String) {
 }
 
 enum class ThemeMode(val displayLabel: String) {
-    SYSTEM_DYNAMIC("Material You hệ thống"),
-    PRESET("Chủ đề kính lỏng"),
-    CUSTOM("Phối màu chuyên sâu");
+    SYSTEM_DYNAMIC("Material You theo máy"),
+    PRESET("Chủ đề có sẵn"),
+    CUSTOM("Tự phối màu");
 
     companion object {
         fun fromRaw(raw: String?): ThemeMode =
@@ -64,7 +64,7 @@ enum class ShortcutCategory(val displayLabel: String) {
 }
 
 enum class CommunityThemeCategory(val displayLabel: String) {
-    LIQUID_GLASS("Liquid Glass"),
+    LIQUID_GLASS("Trong mờ"),
     AMOLED("AMOLED"),
     PASTEL("Pastel"),
     MINIMAL("Tối giản"),
@@ -90,30 +90,30 @@ object BuiltInWallpapers {
         BuiltInWallpaperPreset(
             id = "",
             name = "Không ảnh nền",
-            subtitle = "Nền kính lỏng thuần khiết",
+            subtitle = "Nền trơn",
             drawableRes = null,
             isDark = false,
             accentHex = "#0E7490"
         ),
         BuiltInWallpaperPreset(
             id = "aurora_glass",
-            name = "Cực Quang Kính Lỏng",
-            subtitle = "Lụa ánh sáng lam-tím sâu",
+            name = "Đêm lam tím",
+            subtitle = "Dải màu xanh tím trầm dịu mắt",
             drawableRes = R.drawable.img_bg_aurora_glass_1797939628900,
             isDark = true,
             accentHex = "#38BDF8"
         ),
         BuiltInWallpaperPreset(
             id = "sakura_mist",
-            name = "Sương Mai Anh Đào",
-            subtitle = "Hồng ngọc trai khúc xạ sáng",
+            name = "Sương mai anh đào",
+            subtitle = "Tông hồng nhạt trong sáng",
             drawableRes = R.drawable.img_bg_sakura_mist_1797939627259,
             isDark = false,
             accentHex = "#DB2777"
         ),
         BuiltInWallpaperPreset(
             id = "emerald_dusk",
-            name = "Hoàng Hôn Ngọc Bích",
+            name = "Hoàng hôn ngọc bích",
             subtitle = "Núi sương chiều êm dịu",
             drawableRes = R.drawable.img_bg_emerald_dusk_1797939628906,
             isDark = true,
@@ -121,16 +121,16 @@ object BuiltInWallpapers {
         ),
         BuiltInWallpaperPreset(
             id = "obsidian_wave",
-            name = "Sóng Hắc Diện",
-            subtitle = "Kính tối chiều sâu sang trọng",
+            name = "Đêm đen bóng",
+            subtitle = "Nền tối sâu, dễ nhìn ban đêm",
             drawableRes = R.drawable.img_glass_dark_backdrop_1797846484574,
             isDark = true,
             accentHex = "#6366F1"
         ),
         BuiltInWallpaperPreset(
             id = "arctic_prism",
-            name = "Lăng Kính Băng",
-            subtitle = "Pha lê sáng thanh thoát",
+            name = "Sắc băng trong",
+            subtitle = "Tông sáng trong, nhẹ mắt",
             drawableRes = R.drawable.img_glass_hero_backdrop_1797846486248,
             isDark = false,
             accentHex = "#0EA5E9"
@@ -220,9 +220,9 @@ object CuratedCommunityThemes {
         CommunityTheme(
             id = "featured_aurora_liquid",
             authorUid = "luminakey_studio",
-            authorName = "LuminaKey Studio",
-            name = "Cực Quang Liquid Glass",
-            description = "Hiệu ứng Liquid Glass trong suốt trên nền cực quang xanh-tím sâu thẳm",
+            authorName = "LuminaKey",
+            name = "Đêm lam tím trong suốt",
+            description = "Phím trong mờ trên nền xanh tím dịu mắt",
             category = CommunityThemeCategory.LIQUID_GLASS.name,
             accentHex = "#38BDF8",
             tintHex = "#0B1220",
@@ -242,8 +242,8 @@ object CuratedCommunityThemes {
             id = "featured_sakura_crystal",
             authorUid = "luminakey_studio",
             authorName = "Minh Anh",
-            name = "Pha Lê Sương Anh Đào",
-            description = "Kính pha lê sáng thanh thoát, nút viên thuốc pastel dịu mắt",
+            name = "Sương mai anh đào",
+            description = "Nền sáng nhẹ, phím bo tròn màu pastel dịu mắt",
             category = CommunityThemeCategory.PASTEL.name,
             accentHex = "#DB2777",
             tintHex = "#FFF1F7",
@@ -263,8 +263,8 @@ object CuratedCommunityThemes {
             id = "featured_emerald_dusk",
             authorUid = "luminakey_studio",
             authorName = "Đức Huy",
-            name = "Hoàng Hôn Ngọc Bích",
-            description = "Phong cảnh núi sương êm dịu với nút kính lỏng ánh ngọc",
+            name = "Hoàng hôn ngọc bích",
+            description = "Nền núi sương chiều, phím trong mờ ánh xanh ngọc",
             category = CommunityThemeCategory.ARTISTIC.name,
             accentHex = "#34D399",
             tintHex = "#091B17",
@@ -285,7 +285,7 @@ object CuratedCommunityThemes {
             authorUid = "luminakey_studio",
             authorName = "Tuấn Kiệt",
             name = "AMOLED Viền Sáng Neon",
-            description = "Đen tuyệt đối tiết kiệm pin kèm viền phản quang công nghệ",
+            description = "Nền đen than tiết kiệm pin, viền phím sáng nhẹ",
             category = CommunityThemeCategory.AMOLED.name,
             accentHex = "#22D3EE",
             tintHex = "#000000",
@@ -305,8 +305,8 @@ object CuratedCommunityThemes {
             id = "featured_minimal_paper",
             authorUid = "luminakey_studio",
             authorName = "Thảo Vy",
-            name = "Tối Giản Không Viền",
-            description = "Siêu thoáng sạch chuẩn Bắc Âu, chữ đậm sắc nét gõ siêu êm",
+            name = "Tối giản không viền",
+            description = "Bố cục thoáng sạch, chữ đậm dễ nhìn",
             category = CommunityThemeCategory.MINIMAL.name,
             accentHex = "#2563EB",
             tintHex = "#F4F7FB",
@@ -326,8 +326,8 @@ object CuratedCommunityThemes {
             id = "featured_dev_mono",
             authorUid = "luminakey_studio",
             authorName = "Khánh Dev",
-            name = "Studio Lập Trình 3D",
-            description = "Phím nổi 3D cơ học cùng font JetBrains Mono chuẩn lập trình viên",
+            name = "Phím lập trình 3D",
+            description = "Phím 3D kiểu cơ kèm font JetBrains Mono cho dân code",
             category = CommunityThemeCategory.AMOLED.name,
             accentHex = "#A78BFA",
             tintHex = "#0F101A",
@@ -388,8 +388,8 @@ object CuratedPresets {
     val all: List<CuratedGlassPreset> = listOf(
         CuratedGlassPreset(
             id = "arctic_crystal",
-            name = "Pha lê băng",
-            subtitle = "Sáng trong, phản chiếu xanh ngọc",
+            name = "Băng trong",
+            subtitle = "Nền sáng trong, ánh xanh ngọc",
             accentHex = "#0E7490",
             tintHex = "#E0F2FE",
             glassOpacity = 0.68,
@@ -398,7 +398,7 @@ object CuratedPresets {
         ),
         CuratedGlassPreset(
             id = "obsidian_liquid",
-            name = "Hắc diện thạch",
+            name = "Đêm đen",
             subtitle = "Nền tối sâu, viền ánh lam dịu",
             accentHex = "#38BDF8",
             tintHex = "#0F172A",
@@ -408,8 +408,8 @@ object CuratedPresets {
         ),
         CuratedGlassPreset(
             id = "aurora_prism",
-            name = "Cực quang lăng kính",
-            subtitle = "Chuyển sắc chàm ngọc thanh thoát",
+            name = "Ánh chàm ngọc",
+            subtitle = "Chuyển màu chàm sang xanh ngọc",
             accentHex = "#6366F1",
             tintHex = "#EEF2FF",
             glassOpacity = 0.66,
@@ -419,7 +419,7 @@ object CuratedPresets {
         CuratedGlassPreset(
             id = "jade_mist",
             name = "Sương ngọc bích",
-            subtitle = "Sắc xanh dịu mắt tối ưu ban ngày",
+            subtitle = "Tông xanh dịu mắt, dễ nhìn ban ngày",
             accentHex = "#059669",
             tintHex = "#ECFDF5",
             glassOpacity = 0.70,
@@ -429,7 +429,7 @@ object CuratedPresets {
         CuratedGlassPreset(
             id = "amber_glass",
             name = "Hổ phách đêm",
-            subtitle = "Ánh vàng ấm trên kính tối sang trọng",
+            subtitle = "Ánh vàng ấm trên nền tối dịu mắt",
             accentHex = "#F59E0B",
             tintHex = "#1C1917",
             glassOpacity = 0.65,
@@ -438,8 +438,8 @@ object CuratedPresets {
         ),
         CuratedGlassPreset(
             id = "tet_blossom",
-            name = "Tết Hoa Đào",
-            subtitle = "Sắc đỏ son & mai vàng rực rỡ bản sắc Việt",
+            name = "Tết hoa đào",
+            subtitle = "Sắc đỏ son và mai vàng ngày Tết",
             accentHex = "#E11D48",
             tintHex = "#FFF1F2",
             glassOpacity = 0.72,
@@ -448,8 +448,8 @@ object CuratedPresets {
         ),
         CuratedGlassPreset(
             id = "lotus_pink",
-            name = "Sen Hồng Tây Hồ",
-            subtitle = "Hồng sen dịu mắt, thanh nhã chuẩn Laban",
+            name = "Sen hồng Tây Hồ",
+            subtitle = "Tông hồng sen nhẹ nhàng, dịu mắt",
             accentHex = "#DB2777",
             tintHex = "#FDF2F8",
             glassOpacity = 0.70,
@@ -458,7 +458,7 @@ object CuratedPresets {
         ),
         CuratedGlassPreset(
             id = "hoian_lantern",
-            name = "Đèn Lồng Hội An",
+            name = "Đèn lồng Hội An",
             subtitle = "Đêm phố cổ ấm áp với ánh vàng đèn lồng",
             accentHex = "#FBBF24",
             tintHex = "#1E1612",
@@ -468,8 +468,8 @@ object CuratedPresets {
         ),
         CuratedGlassPreset(
             id = "matcha_highland",
-            name = "Trà Xanh Bảo Lộc",
-            subtitle = "Xanh lục cao nguyên dịu nhẹ khi gõ lâu",
+            name = "Trà xanh Bảo Lộc",
+            subtitle = "Xanh lá nhẹ, gõ lâu đỡ mỏi mắt",
             accentHex = "#15803D",
             tintHex = "#F0FDF4",
             glassOpacity = 0.72,

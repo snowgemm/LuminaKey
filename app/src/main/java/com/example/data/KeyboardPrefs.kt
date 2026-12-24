@@ -1,16 +1,16 @@
 package com.example.data
 
 enum class GboardToolId(val label: String) {
-    CLIPBOARD("Clipboard"),
+    CLIPBOARD("Bảng nhớ"),
     TRANSLATE("Dịch nhanh"),
-    AI_ASSIST("Trợ lý AI"),
+    AI_ASSIST("Viết lại"),
     TEXT_EDIT("Con trỏ"),
-    OCR_SCAN("Quét OCR"),
+    OCR_SCAN("Quét chữ"),
     ASL_SIGN("Ký hiệu tay"),
     UNDO("Hoàn tác"),
     REDO("Làm lại"),
     ONE_HANDED("Một tay"),
-    FLOATING("Nổi (Floating)"),
+    FLOATING("Phím nổi"),
     SPLIT("Tách đôi"),
     RESIZE("Cỡ phím"),
     NUMPAD("Bàn phím số"),
@@ -21,11 +21,11 @@ enum class GboardToolId(val label: String) {
 }
 
 enum class KeyboardVisualStyle(val label: String, val subtitle: String) {
-    LIQUID_GLASS("Liquid Glass", "Hiệu ứng kính mờ nhiều lớp & viền phản quang sắc nét"),
-    GBOARD_MATERIAL("Material You", "Tối giản chuẩn Gboard, mượt nhẹ tối đa"),
-    OLED_DARK("AMOLED Đen Tuyền", "Nền đen tuyệt đối tiết kiệm pin màn hình AMOLED"),
-    HIGH_CONTRAST("Tương phản cao", "Chữ sắc nét cực rõ chuẩn trợ năng"),
-    CUSTOM_WALLPAPER("Ảnh nền cá nhân", "Dùng ảnh từ thư viện hoặc bộ ảnh mẫu kèm lớp phủ kính")
+    LIQUID_GLASS("Trong mờ", "Nền trong mờ, viền phím sáng nhẹ"),
+    GBOARD_MATERIAL("Material You", "Đổi màu theo hình nền máy"),
+    OLED_DARK("Đen than", "Nền đen sâu, giúp tiết kiệm pin cho màn hình"),
+    HIGH_CONTRAST("Tương phản cao", "Chữ to, độ tương phản cao, dễ nhìn"),
+    CUSTOM_WALLPAPER("Ảnh nền của bạn", "Chọn ảnh từ máy hoặc bộ ảnh có sẵn làm nền phím")
 }
 
 /** Cách xếp phím khi xoay ngang máy. Dùng bởi AdaptiveKeyboardMetrics. */
@@ -41,20 +41,20 @@ enum class LandscapeLayoutMode {
 }
 
 enum class LatinKeyboardLayout(val label: String, val subtitle: String) {
-    QWERTY("QWERTY", "Chuẩn quốc tế phổ biến nhất"),
+    QWERTY("QWERTY", "Bố cục phổ biến nhất"),
     QWERTZ("QWERTZ", "Chuẩn Trung Âu"),
     AZERTY("AZERTY", "Chuẩn Pháp"),
-    PC("PC (Hàng số trên)", "Kiểu bàn phím máy tính đầy đủ"),
-    DVORAK("Dvorak", "Tối ưu giảm mỏi ngón tay khi gõ dài"),
-    COLEMAK("Colemak", "Hiện đại, giữ phím tắt Z/X/C/V"),
-    MORSE("Mã Morse", "Trợ năng 2 nút Chấm (•) và Gạch (—)")
+    PC("Kiểu máy tính", "Có sẵn hàng số trên cùng như bàn phím máy tính"),
+    DVORAK("Dvorak", "Bố trí phím giúp đỡ mỏi tay khi gõ nhiều"),
+    COLEMAK("Colemak", "Dễ làm quen, vẫn giữ cụm phím Z, X, C, V"),
+    MORSE("Mã Morse", "Chỉ có 2 nút Chấm và Gạch cho mã Morse")
 }
 
 enum class KeyShapeStyle(val label: String) {
-    SQUIRCLE("Squircle chuẩn"),
-    ROUNDED("Bo tròn M3"),
+    SQUIRCLE("Bo góc mềm"),
+    ROUNDED("Bo tròn vừa"),
     PILL("Viên thuốc"),
-    FLAT("Phẳng tối giản"),
+    FLAT("Phẳng gọn"),
     CIRCLE("Tròn nổi");
 
     companion object {
@@ -64,11 +64,11 @@ enum class KeyShapeStyle(val label: String) {
 }
 
 enum class KeyMaterialStyle(val label: String) {
-    LIQUID_GLASS("Liquid Glass"),
-    FROSTED_CRYSTAL("Pha lê mờ"),
+    LIQUID_GLASS("Trong mờ"),
+    FROSTED_CRYSTAL("Trong mờ"),
     SOFT_3D("Phím nổi 3D"),
     BORDERLESS("Không viền"),
-    LUMINOUS_OUTLINE("Viền phát sáng");
+    LUMINOUS_OUTLINE("Viền sáng");
 
     companion object {
         fun fromRaw(raw: String?): KeyMaterialStyle =
@@ -77,7 +77,7 @@ enum class KeyMaterialStyle(val label: String) {
 }
 
 enum class FontCategory(val label: String) {
-    SANS("Chuẩn Gboard"),
+    SANS("Cơ bản"),
     ROUNDED("Bo tròn"),
     GEOMETRIC("Cá tính"),
     SERIF("Cổ điển"),
@@ -113,10 +113,10 @@ enum class KeyFontStyle(
 }
 
 enum class PerformanceTier(val label: String, val subtitle: String) {
-    AUTO("Tự động", "Tự nhận diện theo RAM, CPU & phiên bản Android"),
-    LITE("Siêu nhẹ (Máy yếu)", "Tắt blur GPU, nén ảnh RGB_565, mượt 60 FPS"),
-    BALANCED("Cân bằng", "Hiệu ứng gọn nhẹ, tiết kiệm RAM & pin"),
-    ULTRA("Đầy đủ", "Hiển thị trọn vẹn Liquid Glass & bóng phím");
+    AUTO("Tự động", "Tự chỉnh theo cấu hình máy của bạn"),
+    LITE("Nhẹ cho máy yếu", "Tắt hiệu ứng mờ, nén ảnh nền cho đỡ giật"),
+    BALANCED("Cân bằng", "Giữ hiệu ứng vừa phải, đỡ tốn RAM và pin"),
+    ULTRA("Đầy đủ", "Bật đủ hiệu ứng và bóng phím");
 
     companion object {
         fun fromRaw(raw: String?): PerformanceTier =
@@ -125,7 +125,7 @@ enum class PerformanceTier(val label: String, val subtitle: String) {
 }
 
 enum class KeyPressFxStyle(val label: String) {
-    GLASS_GLOW("Tỏa sáng kính"),
+    GLASS_GLOW("Sáng nhẹ"),
     SCALE("Lún nhẹ"),
     RIPPLE("Sóng gợn"),
     NEON_RIM("Viền sáng Neon"),
@@ -150,15 +150,15 @@ enum class TopStripStyle(val label: String) {
 
 enum class KeySoundProfile(val label: String) {
     SYSTEM("Hệ thống"),
-    MECHANICAL("Cơ học mềm"),
+    MECHANICAL("Phím cơ êm"),
     WOOD("Gõ mộc"),
     BUBBLE("Giọt nước")
 }
 
 enum class AiProviderMode(val label: String, val subtitle: String) {
-    AUTO_HYBRID("Tự động (Gemini → OpenRouter Free)", "Dùng Firebase AI trước, tự chuyển OpenRouter Free nếu gặp lỗi"),
-    OPENROUTER_FIRST("Ưu tiên OpenRouter Free", "Gọi thẳng openrouter/free (phù hợp APK tải từ GitHub)"),
-    FIREBASE_ONLY("Chỉ Firebase AI Logic", "Chỉ dùng Gemini qua Firebase App Check")
+    AUTO_HYBRID("Tự động", "Dùng Firebase trước, lỗi thì tự chuyển sang OpenRouter"),
+    OPENROUTER_FIRST("Ưu tiên OpenRouter", "Gọi thẳng OpenRouter miễn phí (hợp với bản APK tải từ GitHub)"),
+    FIREBASE_ONLY("Chỉ dùng Firebase", "Chỉ kết nối qua Firebase")
 }
 
 enum class KeyboardFieldType {

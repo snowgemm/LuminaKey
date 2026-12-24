@@ -106,11 +106,11 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {}
 ) {
     val activity = context.findActivity() ?: run {
-        onAuthError("Không tìm thấy ngữ cảnh Activity để đăng nhập Google.")
+        onAuthError("Chưa mở được màn hình đăng nhập Google. Bạn thử lại nhé.")
         return
     }
     val clientId = resolveDefaultWebClientId(context) ?: run {
-        onAuthError("Thiếu cấu hình đăng nhập Google (google-services.json chưa có default_web_client_id).")
+        onAuthError("Bản cài này chưa bật đăng nhập Google. Hãy cập nhật bản mới hơn.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -127,7 +127,7 @@ fun onGoogleSignInClicked(
                 ).await()
                 onAuthSuccess()
             } else {
-                onAuthError("Loại thông tin đăng nhập không hợp lệ.")
+                onAuthError("Thông tin đăng nhập không hợp lệ. Bạn thử đăng nhập lại nhé.")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
@@ -136,7 +136,7 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Đăng nhập Google thất bại.")
+            onAuthError(e.localizedMessage ?: "Chưa đăng nhập được Google. Kiểm tra mạng rồi thử lại nhé.")
         }
     }
 }

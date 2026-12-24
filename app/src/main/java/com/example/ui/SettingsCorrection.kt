@@ -81,20 +81,20 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.Spellcheck, "Sửa văn bản & Gợi ý chuẩn Gboard")
+                    SectionHeader(Icons.Rounded.Spellcheck, "Sửa chữ và gợi ý")
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
-                        title = "Thanh gợi ý chính tả & máy tính nhanh",
-                        subtitle = "Hiển thị từ gợi ý và phép tính (125*4= → 500) trên thanh đề xuất để bạn chạm khi cần — không tự đổi chữ nếu Tự sửa lỗi đang Tắt",
+                        title = "Thanh gợi ý và tính nhanh",
+                        subtitle = "Hiện từ gợi ý và tính nhẩm (125*4= → 500) để bạn chạm khi cần. Không tự đổi chữ khi tắt Tự sửa lỗi",
                         checked = settings.autoSpellCheck,
                         onCheckedChange = { checked -> viewModel.updateSettings { it.copy(autoSpellCheck = checked) } }
                     )
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Keyboard,
-                        title = "Hoàn tác tự sửa khi nhấn Xóa (Backspace)",
-                        subtitle = "Nhấn Xóa ngay sau khi bàn phím tự sửa từ để trả lại từ gốc bạn gõ",
+                        title = "Nhấn Xóa để trả lại từ gốc",
+                        subtitle = "Bấm Xóa ngay sau khi máy tự sửa để lấy lại từ gốc",
                         checked = featurePrefs.undoAutoCorrectOnBackspace,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(undoAutoCorrectOnBackspace = checked) }
@@ -103,8 +103,8 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Tune,
-                        title = "Tự động viết hoa đầu câu",
-                        subtitle = "Tự bật Shift sau dấu chấm, chấm hỏi, chấm than hoặc xuống dòng",
+                        title = "Tự viết hoa đầu câu",
+                        subtitle = "Tự bật viết hoa sau dấu chấm, hỏi, than hoặc xuống dòng",
                         checked = featurePrefs.autoCapitalization,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(autoCapitalization = checked) }
@@ -113,8 +113,8 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Keyboard,
-                        title = "Nhấn 2 lần phím Cách thành dấu chấm (. )",
-                        subtitle = "Kết thúc câu cực nhanh như Gboard gốc",
+                        title = "Chạm 2 lần phím Cách để thêm dấu chấm",
+                        subtitle = "Chạm đúp phím Cách để chấm câu nhanh",
                         checked = featurePrefs.doubleSpacePeriod,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(doubleSpacePeriod = checked) }
@@ -123,8 +123,8 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
-                        title = "Khoảng trắng dấu câu thông minh",
-                        subtitle = "Tự bỏ khoảng trắng thừa trước dấu phẩy, dấu chấm và tự thêm khoảng trắng sau dấu",
+                        title = "Tự căn khoảng trắng dấu câu",
+                        subtitle = "Tự bỏ dấu cách thừa trước dấu phẩy, chấm và tự cách sau dấu",
                         checked = featurePrefs.smartPunctuationSpacing,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(smartPunctuationSpacing = checked) }
@@ -133,8 +133,8 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Shield,
-                        title = "Chặn từ ngữ nhạy cảm trên thanh gợi ý",
-                        subtitle = "Ẩn từ tục tĩu khỏi thanh dự đoán từ",
+                        title = "Ẩn từ nhạy cảm",
+                        subtitle = "Không hiện từ thô tục trên thanh gợi ý",
                         checked = featurePrefs.blockOffensiveWords,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(blockOffensiveWords = checked) }
@@ -143,8 +143,8 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.AutoAwesome,
-                        title = "Sửa ngược theo ngữ cảnh từ phía sau (Post-Correction)",
-                        subtitle = "Tự sửa lại từ đứng trước khi từ tiếp theo làm rõ ngữ cảnh (vd: 'im going' → 'I'm going')",
+                        title = "Sửa lại từ trước theo ngữ cảnh",
+                        subtitle = "Sửa từ đứng trước khi từ sau làm rõ nghĩa (vd: 'im going' → 'I'm going')",
                         checked = featurePrefs.postCorrectionEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(postCorrectionEnabled = checked) }
@@ -153,8 +153,8 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
-                        title = "Tự tách từ dính thiếu dấu cách (Missing-Space Split)",
-                        subtitle = "Tự gợi ý tách camonban → cảm ơn bạn, helloworld → hello world",
+                        title = "Tự tách từ bị dính",
+                        subtitle = "Gợi ý tách từ gõ liền, vd: camonban → cảm ơn bạn",
                         checked = featurePrefs.splitMissingSpaceEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(splitMissingSpaceEnabled = checked) }
@@ -162,11 +162,11 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Mức độ Tự sửa lỗi (Autocorrect)", style = MaterialTheme.typography.bodyMedium)
+                        Text("Mức độ tự sửa lỗi", style = MaterialTheme.typography.bodyMedium)
                         @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
-                                0 to "Tắt (Khuyên dùng)",
+                                0 to "Tắt (khuyên dùng)",
                                 1 to "Chỉ gợi ý",
                                 2 to "Sửa lỗi rõ ràng",
                                 3 to "Tự thêm dấu"
@@ -181,10 +181,10 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                         }
                         Text(
                             text = when (featurePrefs.autocorrectLevel) {
-                                0 -> "Gõ gì ra nấy — bàn phím không bao giờ tự thay chữ khi nhấn Cách hay dấu câu."
-                                1 -> "Chỉ hiện gợi ý sửa trên thanh đề xuất để bạn chủ động chạm."
+                                0 -> "Gõ gì ra nấy, bàn phím không tự đổi chữ khi nhấn Cách hay dấu câu."
+                                1 -> "Chỉ hiện gợi ý trên thanh trên để bạn tự chọn."
                                 2 -> "Chỉ tự sửa lỗi gõ nhầm rõ ràng (vd: khpng → không, dupc → được), không đụng từ có dấu hay viết tắt."
-                                else -> "Tự phục hồi dấu tiếng Việt và sửa lỗi chính tả khi nhấn Cách."
+                                else -> "Tự thêm dấu tiếng Việt và sửa chính tả khi nhấn Cách."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -198,7 +198,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đặt lại nhóm Sửa văn bản")
+                        Text("Đặt lại mục sửa chữ")
                     }
                 }
             }
@@ -208,11 +208,11 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.EmojiEmotions, "Emoji, Sticker, GIF & Trợ lý AI")
+                    SectionHeader(Icons.Rounded.EmojiEmotions, "Emoji, sticker, GIF và Viết lại")
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.EmojiEmotions,
-                        title = "Gợi ý Emoji trên thanh dự đoán",
+                        title = "Gợi ý emoji khi gõ",
                         subtitle = "Tự gợi ý 😂 ❤️ 🍜 ☕ khi gõ từ liên quan",
                         checked = featurePrefs.emojiSuggestionsEnabled,
                         onCheckedChange = { checked ->
@@ -222,8 +222,8 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.EmojiEmotions,
-                        title = "Thanh truy cập nhanh Emoji (Fast-Access Bar)",
-                        subtitle = "Hiển thị hàng 10 Emoji gần đây ngay trên bàn phím chữ",
+                        title = "Hàng emoji dùng gần đây",
+                        subtitle = "Hiện 10 emoji vừa dùng ngay phía trên bàn phím",
                         checked = featurePrefs.emojiFastAccessBar,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(emojiFastAccessBar = checked) }
@@ -236,7 +236,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "Dịch trực tiếp, Trợ lý AI & Đọc chữ viết tay AI đã được kích hoạt ngay trên bàn phím hệ thống (tự ngắt ở ô mật khẩu/OTP).",
+                            text = "Dịch nhanh, Viết lại và đọc chữ viết tay đã sẵn sàng trên bàn phím (tự tắt ở ô mật khẩu và OTP).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -254,15 +254,15 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.AutoAwesome, "Trợ lý AI Kép (Firebase + OpenRouter Free)")
+                    SectionHeader(Icons.Rounded.AutoAwesome, "Nguồn AI: Firebase và OpenRouter")
                     Text(
-                        text = "Tích hợp sẵn OpenRouter Free (openrouter/free) miễn phí dùng chung, tự động dự phòng khi Firebase bận hoặc chạy trên bản APK cài ngoài — không cần nhập khóa.",
+                        text = "Dùng sẵn OpenRouter miễn phí làm dự phòng khi Firebase bận hoặc cài bản APK ngoài, không cần nhập khóa.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Text(
-                        text = "Chế độ định tuyến AI",
+                        text = "Cách chọn dịch vụ AI",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -291,7 +291,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
                     Text(
-                        text = "Mô hình OpenRouter Free ưu tiên",
+                        text = "Mẫu AI OpenRouter ưu tiên",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -338,9 +338,9 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = if (hasOpenRouterKey) {
-                                        "Trạng thái: Đã đồng bộ OpenRouter Free từ Firebase — hoạt động miễn phí, không cần nhập khóa."
+                                        "Đã nhận khóa OpenRouter từ Firebase, dùng miễn phí và không cần nhập gì thêm."
                                     } else {
-                                        "Trạng thái: Đang dùng Firebase AI mặc định (chưa có khóa OpenRouter dùng chung trên Firebase)."
+                                        "Đang dùng Firebase mặc định (chưa có khóa OpenRouter dùng chung)."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -364,19 +364,19 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         Text(
-                            text = "Quản trị chủ app — Đẩy khóa OpenRouter lên Firebase",
+                            text = "Chủ app: lưu khóa OpenRouter lên Firebase",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Chỉ tài khoản chủ app mới thấy mục này và có quyền ghi lên Firebase (/appConfig/openrouter). Người dùng khác sẽ tự nhận khóa mà không thấy ô nhập.",
+                            text = "Chỉ chủ app mới thấy mục này để lưu khóa lên Firebase (/appConfig/openrouter). Máy khác sẽ tự nhận khóa.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
                             value = ownerKeyDraft,
                             onValueChange = { ownerKeyDraft = it },
-                            label = { Text("Khóa OpenRouter Free dùng chung (Firebase)") },
+                            label = { Text("Khóa OpenRouter dùng chung") },
                             placeholder = { Text("sk-or-v1-...") },
                             singleLine = true,
                             visualTransformation = if (showOwnerKey) VisualTransformation.None else PasswordVisualTransformation(),
@@ -449,7 +449,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                         } else {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Kiểm tra kết nối OpenRouter Free")
+                            Text("Kiểm tra kết nối OpenRouter")
                         }
                     }
 

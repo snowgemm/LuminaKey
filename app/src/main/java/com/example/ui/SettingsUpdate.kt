@@ -105,7 +105,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Mã bản dựng: ${BuildConfig.VERSION_CODE} • Kho: ${featurePrefs.updateRepoSlug}",
+                                text = "Bản dựng ${BuildConfig.VERSION_CODE}, nguồn ${featurePrefs.updateRepoSlug}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -115,7 +115,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                     when (val res = updateState) {
                         UpdateCheckResult.Idle -> {
                             Text(
-                                text = "Nhấn nút bên dưới để kiểm tra phiên bản mới nhất của LuminaKey trên GitHub Releases.",
+                                text = "Bấm nút bên dưới để kiểm tra bản cập nhật mới của LuminaKey.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -127,7 +127,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Text(
-                                    text = "Đang kiểm tra bản phát hành mới...",
+                                    text = "Đang kiểm tra bản mới...",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -233,7 +233,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                             onClick = { showChangelogDialog = true },
                                             modifier = Modifier.testTag("view_full_changelog_button")
                                         ) {
-                                            Text("Xem chi tiết thay đổi (Changelog)")
+                                            Text("Xem có gì mới")
                                         }
                                     }
 
@@ -258,7 +258,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
                                                     Text(
-                                                        text = res.releaseNotes.ifBlank { "Cải thiện hiệu năng và sửa lỗi." },
+                                                        text = res.releaseNotes.ifBlank { "Sửa lỗi và giúp bàn phím chạy ổn định hơn." },
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurface
                                                     )
@@ -272,7 +272,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                                             viewModel.startApkDownload(context)
                                                         }
                                                     ) {
-                                                        Text("Tải cập nhật ngay")
+                                                        Text("Tải bản mới")
                                                     }
                                                 }
                                             },
@@ -336,7 +336,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                                         .fillMaxWidth()
                                                         .testTag("cancel_apk_download_button")
                                                 ) {
-                                                    Text("Hủy tải xuống")
+                                                    Text("Hủy tải")
                                                 }
                                             }
                                         }
@@ -352,7 +352,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Text(
-                                                        text = "Đã tải xong ${dl.fileName} vào thư mục Tải xuống (Downloads).",
+                                                        text = "Đã tải xong ${dl.fileName} vào thư mục Tải xuống.",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurface
                                                     )
@@ -365,7 +365,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                                     ) {
                                                         Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                                         Spacer(modifier = Modifier.width(8.dp))
-                                                        Text("Mở thư mục Tải xuống để cài đặt")
+                                                        Text("Mở thư mục Tải xuống để cài")
                                                     }
                                                 }
                                             }
@@ -418,7 +418,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                     ) {
                                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Mở trang GitHub Release")
+                                        Text("Mở trang tải trên GitHub")
                                     }
                                 }
                             }
@@ -455,7 +455,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Kiểm tra cập nhật ngay")
+                        Text("Kiểm tra cập nhật")
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -467,12 +467,12 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Tự động kiểm tra khi mở ứng dụng",
+                                text = "Tự kiểm tra khi mở app",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Hiển thị thẻ thông báo khi có bản phát hành mới",
+                                text = "Báo ngay khi có bản cập nhật mới",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -492,12 +492,12 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Bao gồm bản thử nghiệm (Pre-release / Beta)",
+                                text = "Nhận cả bản thử nghiệm",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Nhận sớm các bản cập nhật thử nghiệm từ GitHub Releases",
+                                text = "Dùng thử sớm các tính năng mới trước khi ra chính thức",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -514,7 +514,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                     OutlinedTextField(
                         value = repoDraft,
                         onValueChange = { repoDraft = it },
-                        label = { Text("Kho GitHub Releases (owner/repo)") },
+                        label = { Text("Kho GitHub") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

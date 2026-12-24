@@ -171,13 +171,13 @@ fun CommunityThemesTab(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column {
                         Text(
-                            text = "Kho Chủ đề Cộng đồng",
+                            text = "Kho chủ đề cộng đồng",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Chạm thẻ để xem thử, áp dụng 1 chạm hoặc sửa tiếp trong Studio",
+                            text = "Chạm để xem thử, dùng ngay hoặc sửa tiếp trong Giao diện",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -280,7 +280,7 @@ fun CommunityThemesTab(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Hãy đổi bộ lọc hoặc chia sẻ chủ đề bạn vừa thiết kế lên cộng đồng.",
+                                text = "Thử đổi bộ lọc hoặc đăng chủ đề bạn tự làm lên nhé.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -527,7 +527,7 @@ private fun CommunityThemeCard(
         ) {
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
-                text = { Text("Sửa tiếp trong Studio") },
+                text = { Text("Sửa trong Giao diện") },
                 onClick = {
                     showCardMenu = false
                     onRemix()
@@ -706,7 +706,7 @@ private fun CommunityThemePreviewDialog(
     onRemixToStudio: () -> Unit,
     onApply: () -> Unit
 ) {
-    var previewInput by remember { mutableStateOf("Xin chào LuminaKey! ") }
+    var previewInput by remember { mutableStateOf("Xin chào LuminaKey ") }
     var previewShifted by remember { mutableStateOf(false) }
     var previewSymbols by remember { mutableStateOf(false) }
 
@@ -769,7 +769,7 @@ private fun CommunityThemePreviewDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${theme.authorName} · ${CommunityThemeCategory.fromRaw(theme.category).displayLabel} · ${theme.downloadsCount} lượt dùng",
+                            text = "${theme.authorName}, ${CommunityThemeCategory.fromRaw(theme.category).displayLabel}, ${theme.downloadsCount} lượt dùng",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -860,7 +860,7 @@ private fun CommunityThemePreviewDialog(
                     ) {
                         Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Sửa trong Studio", maxLines = 1)
+                        Text("Sửa trong Giao diện", maxLines = 1)
                     }
                     Button(
                         onClick = onApply,
@@ -894,7 +894,7 @@ fun PublishCommunityThemeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Đăng chủ đề lên Cộng đồng") },
+        title = { Text("Đăng chủ đề lên cộng đồng") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MiniKeyboardArtworkPreview(
@@ -919,7 +919,7 @@ fun PublishCommunityThemeDialog(
                     value = title,
                     onValueChange = { if (it.length <= 40) title = it },
                     label = { Text("Tên chủ đề *") },
-                    placeholder = { Text("Ví dụ: Cực Quang Liquid Glass") },
+                    placeholder = { Text("Ví dụ: Đêm lam tím") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -953,7 +953,7 @@ fun PublishCommunityThemeDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val cleanTitle = title.trim().ifEmpty { "Chủ đề Liquid Glass" }
+                    val cleanTitle = title.trim().ifEmpty { "Chủ đề trong mờ" }
                     onPublish(cleanTitle, description.trim(), category)
                 },
                 modifier = Modifier.testTag("confirm_publish_community_theme")

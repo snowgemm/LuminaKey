@@ -111,13 +111,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "Clipboard Hình ảnh & Văn bản (${clipboardItems.size})",
+                            text = "Bảng nhớ (${clipboardItems.size} mục)",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = "Ghim sẵn mã QR ngân hàng, số tài khoản hoặc câu mẫu để dán 1 chạm. Nhấn giữ thẻ để xóa.",
+                        text = "Ghim sẵn mã QR, số tài khoản hay câu mẫu để dán nhanh. Nhấn giữ để xóa.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -130,7 +130,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                         OutlinedTextField(
                             value = newPinText,
                             onValueChange = { newPinText = it },
-                            placeholder = { Text("Nhập văn bản cần ghim...") },
+                            placeholder = { Text("Nhập nội dung cần ghim...") },
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -168,7 +168,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                         ) {
                             Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ghim ảnh / QR")
+                            Text("Ghim ảnh hoặc QR")
                         }
                         if (clipboardItems.any { !it.isPinned }) {
                             OutlinedButton(
@@ -176,7 +176,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.testTag("clear_unpinned_clipboard_button")
                             ) {
-                                Text("Xóa chưa ghim")
+                                Text("Xóa mục chưa ghim")
                             }
                         }
                     }
@@ -326,13 +326,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "Quét chữ từ ảnh (OCR)",
+                            text = "Quét chữ từ ảnh",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = "Chọn ảnh chụp tài liệu, hóa đơn hoặc tin nhắn để trích xuất chữ tiếng Việt có dấu và tự lưu vào Clipboard.",
+                        text = "Chọn ảnh giấy tờ, hóa đơn hay tin nhắn để lấy chữ và tự lưu vào bảng nhớ.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -351,11 +351,11 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                         if (isScanningOcr) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Đang trích xuất chữ...")
+                            Text("Đang đọc chữ...")
                         } else {
                             Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Chọn ảnh để quét văn bản")
+                            Text("Chọn ảnh để quét chữ")
                         }
                     }
                     if (ocrResult.isNotBlank()) {
@@ -385,13 +385,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.GifBox, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "Hình dán & GIF tùy chỉnh (${customStickers.size + customGifs.size})",
+                            text = "Sticker và GIF của bạn (${customStickers.size + customGifs.size})",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = "Ngoài bộ Sticker Việt Nam & GIF động có sẵn, bạn có thể nhập thêm ảnh cá nhân hoặc tệp GIF yêu thích vào ngăn biểu cảm.",
+                        text = "Ngoài bộ sticker và GIF có sẵn, bạn có thể thêm ảnh hoặc GIF riêng của mình.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -408,7 +408,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Thêm Hình dán")
+                            Text("Thêm sticker")
                         }
                         OutlinedButton(
                             onClick = {
@@ -419,7 +419,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Nhập tệp GIF")
+                            Text("Thêm GIF")
                         }
                     }
                 }

@@ -797,7 +797,7 @@ fun LiquidGlassKeyboard(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Bàn phím vật lý • ${activeLanguage.spaceLabel} (${InputMethodMode.fromRaw(settings.inputMethod).label})",
+                                    text = "Bàn phím rời: ${activeLanguage.spaceLabel} (${InputMethodMode.fromRaw(settings.inputMethod).label})",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant,
                                     maxLines = 1,
@@ -1379,7 +1379,7 @@ fun LiquidGlassKeyboard(
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Rounded.Language,
-                                                        contentDescription = "Đổi ngôn ngữ / Đổi bàn phím",
+                                                        contentDescription = "Đổi ngôn ngữ hoặc bàn phím",
                                                         tint = glass.keyActionContent,
                                                         modifier = Modifier.size(20.dp)
                                                     )
@@ -1431,7 +1431,7 @@ fun LiquidGlassKeyboard(
                                                 when (activeLanguage) {
                                                     KeyboardLanguage.VI -> {
                                                         val method = InputMethodMode.fromRaw(settings.inputMethod).label
-                                                        "Tiếng Việt • $method"
+                                                        "Tiếng Việt $method"
                                                     }
                                                     KeyboardLanguage.JA -> {
                                                         if (featurePrefs.katakanaMode) "日本語 • カタカナ" else "日本語 • ひらがな"
@@ -1517,7 +1517,7 @@ fun LiquidGlassKeyboard(
                                                         )
                                                     }
                                                     DropdownMenuItem(
-                                                        text = { Text("Chọn bàn phím hệ thống khác...") },
+                                                        text = { Text("Chọn bàn phím khác...") },
                                                         onClick = {
                                                             showLanguageMenu = false
                                                             onSwitchInputMethodPicker()
@@ -1606,7 +1606,7 @@ fun LiquidGlassKeyboard(
                                                         leadingIcon = {
                                                             Icon(Icons.Rounded.StayCurrentPortrait, contentDescription = null, modifier = Modifier.size(18.dp))
                                                         },
-                                                        text = { Text(if (oneHanded == OneHandedMode.NONE) "Chế độ Một tay" else "Tắt chế độ Một tay") },
+                                                        text = { Text(if (oneHanded == OneHandedMode.NONE) "Chế độ một tay" else "Tắt chế độ một tay") },
                                                         onClick = {
                                                             showEnterMenu = false
                                                             onSetOneHanded(if (oneHanded == OneHandedMode.NONE) OneHandedMode.RIGHT else OneHandedMode.NONE)
@@ -1616,7 +1616,7 @@ fun LiquidGlassKeyboard(
                                                         leadingIcon = {
                                                             Icon(Icons.Rounded.EmojiEmotions, contentDescription = null, modifier = Modifier.size(18.dp))
                                                         },
-                                                        text = { Text("Mở ngăn Emoji") },
+                                                        text = { Text("Mở bảng emoji") },
                                                         onClick = {
                                                             showEnterMenu = false
                                                             onSelectPanel(KeyboardPanelMode.EMOJI)
@@ -1784,7 +1784,7 @@ fun LiquidGlassKeyboard(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.UnfoldMore,
-                                contentDescription = "Kéo để đổi chiều rộng bàn phím nổi",
+                                contentDescription = "Kéo để đổi độ rộng phím nổi",
                                 tint = colors.onSurfaceVariant,
                                 modifier = Modifier
                                     .size(16.dp)
@@ -1836,7 +1836,7 @@ internal fun KeyRowWithOptionalSplit(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CloseFullscreen,
-                            contentDescription = "Gộp lại bàn phím chuẩn",
+                            contentDescription = "Gộp lại bàn phím thường",
                             tint = glass.keyActionContent.copy(alpha = 0.78f),
                             modifier = Modifier.size(16.dp)
                         )

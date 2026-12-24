@@ -50,7 +50,7 @@ class KeyboardRepository(
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("Vui lòng đăng nhập bằng Google trước khi đồng bộ đám mây.")
+            ?: throw IllegalStateException("Hãy đăng nhập Google trước khi đồng bộ.")
     }
 
     fun loadLocalSettingsFallback(): KeyboardSettings = localMirror.loadSettings()
@@ -513,8 +513,8 @@ class KeyboardRepository(
             val uid = requireUserId()
             val cleanTrigger = trigger.trim()
             val cleanExpansion = expansion.trim()
-            require(cleanTrigger.length in 1..24) { "Từ gõ tắt phải dài từ 1 đến 24 ký tự." }
-            require(cleanExpansion.length in 1..300) { "Nội dung thay thế phải dài từ 1 đến 300 ký tự." }
+            require(cleanTrigger.length in 1..24) { "Từ viết tắt cần dài từ 1 đến 24 ký tự." }
+            require(cleanExpansion.length in 1..300) { "Nội dung đầy đủ cần dài từ 1 đến 300 ký tự." }
 
             val docRef = db.collection("users").document(uid).collection("shortcuts").document()
             docPath = docRef.path
@@ -550,9 +550,9 @@ class KeyboardRepository(
             val uid = requireUserId()
             val cleanTrigger = trigger.trim()
             val cleanExpansion = expansion.trim()
-            require(shortcutId.isNotBlank()) { "Thiếu mã phím tắt." }
-            require(cleanTrigger.length in 1..24) { "Từ gõ tắt phải dài từ 1 đến 24 ký tự." }
-            require(cleanExpansion.length in 1..300) { "Nội dung thay thế phải dài từ 1 đến 300 ký tự." }
+            require(shortcutId.isNotBlank()) { "Không tìm thấy mẫu gõ tắt này. Bạn thử lại nhé." }
+            require(cleanTrigger.length in 1..24) { "Từ viết tắt cần dài từ 1 đến 24 ký tự." }
+            require(cleanExpansion.length in 1..300) { "Nội dung đầy đủ cần dài từ 1 đến 300 ký tự." }
 
             val docRef = db.collection("users").document(uid)
                 .collection("shortcuts").document(shortcutId)
@@ -579,7 +579,7 @@ class KeyboardRepository(
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts/$shortcutId"
         return try {
             val uid = requireUserId()
-            require(shortcutId.isNotBlank()) { "Thiếu mã phím tắt." }
+            require(shortcutId.isNotBlank()) { "Không tìm thấy mẫu gõ tắt này. Bạn thử lại nhé." }
             val docRef = db.collection("users").document(uid)
                 .collection("shortcuts").document(shortcutId)
             docPath = docRef.path
@@ -602,7 +602,7 @@ class KeyboardRepository(
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts/$shortcutId"
         return try {
             val uid = requireUserId()
-            require(shortcutId.isNotBlank()) { "Thiếu mã phím tắt." }
+            require(shortcutId.isNotBlank()) { "Không tìm thấy mẫu gõ tắt này. Bạn thử lại nhé." }
             val docRef = db.collection("users").document(uid)
                 .collection("shortcuts").document(shortcutId)
             docPath = docRef.path
@@ -632,9 +632,9 @@ class KeyboardRepository(
         return try {
             val uid = requireUserId()
             val cleanName = name.trim()
-            require(cleanName.length in 1..40) { "Tên chủ đề phải dài từ 1 đến 40 ký tự." }
-            require(HEX_COLOR_REGEX.matches(accentHex)) { "Mã màu nhấn không hợp lệ (#RRGGBB)." }
-            require(HEX_COLOR_REGEX.matches(tintHex)) { "Mã màu kính không hợp lệ (#RRGGBB)." }
+            require(cleanName.length in 1..40) { "Tên chủ đề cần dài từ 1 đến 40 ký tự." }
+            require(HEX_COLOR_REGEX.matches(accentHex)) { "Mã màu nhấn chưa đúng định dạng (#RRGGBB)." }
+            require(HEX_COLOR_REGEX.matches(tintHex)) { "Mã màu nền chưa đúng định dạng (#RRGGBB)." }
 
             val clampedOpacity = glassOpacity.coerceIn(0.15, 0.95)
             val normalizedSettings = normalizeSettings(
@@ -703,7 +703,7 @@ class KeyboardRepository(
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/themes/$themeId"
         return try {
             val uid = requireUserId()
-            require(themeId.isNotBlank()) { "Thiếu mã chủ đề." }
+            require(themeId.isNotBlank()) { "Không tìm thấy chủ đề này. Bạn thử lại nhé." }
             val docRef = db.collection("users").document(uid)
                 .collection("themes").document(themeId)
             docPath = docRef.path
@@ -912,13 +912,13 @@ class KeyboardRepository(
     ): Result<CommunityTheme> {
         var docPath = "communityThemes"
         return try {
-            val user = auth.currentUser ?: throw IllegalStateException("Vui lòng đăng nhập Google để đăng chủ đề.")
+            val user = auth.currentUser ?: throw IllegalStateException("Hãy đăng nhập Google để đăng chủ đề.")
             val uid = user.uid
             val authorName = (user.displayName?.trim()?.takeIf { it.isNotBlank() }
                 ?: user.email?.substringBefore("@")
                 ?: "Thành viên LuminaKey").take(48)
             val cleanName = name.trim().take(48)
-            require(cleanName.isNotEmpty()) { "Vui lòng nhập tên chủ đề." }
+            require(cleanName.isNotEmpty()) { "Bạn chưa nhập tên chủ đề." }
             val cleanDesc = description.trim().take(160)
 
             val accentHex = if (HEX_COLOR_REGEX.matches(settings.customAccentHex)) settings.customAccentHex else "#38BDF8"

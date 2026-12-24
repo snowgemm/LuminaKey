@@ -74,20 +74,20 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("Bố cục & Phản hồi chuẩn Gboard", style = MaterialTheme.typography.titleMedium)
+                    Text("Bố cục và phản hồi", style = MaterialTheme.typography.titleMedium)
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Keyboard,
-                        title = "Hàng phím số riêng (1–0)",
-                        subtitle = "Nhấn giữ số vẫn có phân số & ký hiệu toán học (½, ², °, ∞)",
+                        title = "Hàng phím số riêng",
+                        subtitle = "Hiện hàng số 1–0 trên cùng. Nhấn giữ số vẫn có ½, ², °, ∞",
                         checked = settings.showNumberRow,
                         onCheckedChange = { checked -> viewModel.updateSettings { it.copy(showNumberRow = checked) } }
                     )
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Tune,
-                        title = "Ký tự phụ trên phím & Bong bóng xem trước",
-                        subtitle = "Hiển thị gợi ý ký hiệu góc phím và phóng to chữ khi chạm",
+                        title = "Ký tự phụ và phóng to phím",
+                        subtitle = "Hiện ký hiệu nhỏ ở góc phím và phóng to phím khi chạm",
                         checked = featurePrefs.showKeyPopupPreview,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs {
@@ -98,15 +98,15 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Vibration,
-                        title = "Phản hồi rung khi gõ (Haptic)",
-                        subtitle = "Rung nhẹ phản hồi phím, trượt phím Cách và nhấn giữ",
+                        title = "Rung khi gõ",
+                        subtitle = "Rung nhẹ khi chạm phím, trượt phím Cách hay nhấn giữ",
                         checked = settings.hapticFeedback,
                         onCheckedChange = { checked -> viewModel.updateSettings { it.copy(hapticFeedback = checked) } }
                     )
 
                     SettingSwitchRow(
                         icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        title = "Âm thanh gõ phím hệ thống",
+                        title = "Âm thanh khi gõ",
                         subtitle = "Phát tiếng tách nhẹ khi chạm phím",
                         checked = featurePrefs.keypressSoundEnabled,
                         onCheckedChange = { checked ->
@@ -116,8 +116,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Mic,
-                        title = "Nút Micro nhập giọng nói trên thanh trên",
-                        subtitle = "Hỗ trợ đọc dấu câu & lệnh giọng nói ('dấu chấm', 'xuống dòng', 'xóa')",
+                        title = "Nút micro trên thanh công cụ",
+                        subtitle = "Hỗ trợ đọc dấu câu và lệnh như 'dấu chấm', 'xuống dòng', 'xóa'",
                         checked = featurePrefs.voiceButtonEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(voiceButtonEnabled = checked) }
@@ -126,8 +126,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.PictureInPictureAlt,
-                        title = "Bàn phím nổi tự do (True Floating)",
-                        subtitle = "Nổi trong suốt trên mọi app, không đẩy màn hình lên, kéo tự do và thả đáy để ghim lại",
+                        title = "Phím nổi",
+                        subtitle = "Kéo phím đi khắp màn hình, không đẩy chữ lên. Thả xuống đáy để gắn lại",
                         checked = featurePrefs.floatingKeyboardMode,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(floatingKeyboardMode = checked) }
@@ -136,8 +136,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.VerticalSplit,
-                        title = "Chế độ Tách đôi bàn phím (Split)",
-                        subtitle = "Tách bàn phím sang hai bên ngón cái, thuận tiện cho máy màn hình lớn & màn hình gập",
+                        title = "Tách đôi bàn phím",
+                        subtitle = "Chia phím sang hai bên cho dễ gõ trên màn hình lớn hoặc máy gập",
                         checked = featurePrefs.splitKeyboardMode,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(splitKeyboardMode = checked) }
@@ -146,8 +146,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Gesture,
-                        title = "Gõ lướt (Glide Typing) & Vuốt xóa nhiều từ",
-                        subtitle = "Lướt chữ ghép từ, vuốt phím Cách di chuyển con trỏ, vuốt trái phím Xóa để xóa nhiều từ",
+                        title = "Gõ lướt và vuốt xóa",
+                        subtitle = "Lướt chữ để gõ, vuốt phím Cách dời con trỏ, vuốt trái phím Xóa để xóa nhiều từ",
                         checked = featurePrefs.glideTypingEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs {
@@ -162,8 +162,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Keyboard,
-                        title = "Tự hiện hàng số ở ô Mật khẩu (Password)",
-                        subtitle = "Tự động bật hàng số 1–0 khi bạn nhập mật khẩu dù đang tắt hàng số mặc định",
+                        title = "Tự hiện hàng số ở ô mật khẩu",
+                        subtitle = "Tự hiện hàng số 1–0 ở ô mật khẩu kể cả khi bạn đang tắt hàng số",
                         checked = featurePrefs.dynamicPasswordNumberRow,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(dynamicPasswordNumberRow = checked) }
@@ -172,8 +172,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Gesture,
-                        title = "Vuốt xuống nhanh nhập ký hiệu (Flick Keys)",
-                        subtitle = "Vuốt nhẹ phím chữ xuống dưới để gõ ngay số hoặc ký tự phụ góc phím",
+                        title = "Vuốt xuống để gõ ký hiệu",
+                        subtitle = "Vuốt nhẹ phím chữ xuống để gõ nhanh số hoặc ký hiệu góc phím",
                         checked = featurePrefs.flickKeysEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(flickKeysEnabled = checked) }
@@ -182,8 +182,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Tune,
-                        title = "Ẩn dấu phẩy (,) & dấu chấm (.) cạnh phím Cách",
-                        subtitle = "Mở rộng phím Cách tối đa theo phong cách Gboard 2025 để giảm gõ nhầm",
+                        title = "Ẩn dấu phẩy, chấm cạnh phím Cách",
+                        subtitle = "Làm phím Cách dài hơn để đỡ bấm nhầm",
                         checked = featurePrefs.hideCommaPeriod,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(hideCommaPeriod = checked) }
@@ -192,8 +192,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Language,
-                        title = "Hiển thị phím Quả cầu (🌐) chuyển ngôn ngữ",
-                        subtitle = "Chạm 1 lần để đổi ngôn ngữ nhanh cạnh phím Cách",
+                        title = "Hiện phím quả cầu đổi ngôn ngữ",
+                        subtitle = "Chạm để đổi nhanh ngôn ngữ ngay cạnh phím Cách",
                         checked = featurePrefs.showGlobeKey,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(showGlobeKey = checked) }
@@ -202,8 +202,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.EmojiEmotions,
-                        title = "Hàng Emoji nhanh trong bảng ký hiệu (?123)",
-                        subtitle = "Hiển thị dải Emoji gần đây ngay đầu bảng số & ký hiệu",
+                        title = "Hàng emoji trong bảng ký hiệu",
+                        subtitle = "Hiện hàng emoji vừa dùng ở đầu bảng số và ký hiệu",
                         checked = featurePrefs.showEmojisInSymbols,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(showEmojisInSymbols = checked) }
@@ -224,7 +224,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Cỡ chữ nhãn phím", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Cỡ chữ trên phím", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             Text("${(featurePrefs.keyFontScale * 100).roundToInt()}%", color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
@@ -236,7 +236,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Nâng đệm đáy bàn phím (Bottom Lift)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Nâng đáy bàn phím", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             Text("${featurePrefs.bottomLiftDp} dp", color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
@@ -248,7 +248,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Độ trễ nhấn giữ mở bảng ký hiệu", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Thời gian nhấn giữ phím", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             Text("${featurePrefs.longPressDelayMs} ms", color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
@@ -263,7 +263,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     if (settings.hapticFeedback) {
                         Column {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Cường độ rung phản hồi", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Độ mạnh khi rung", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                 Text("${(featurePrefs.vibrationStrength * 100).roundToInt()}%", color = MaterialTheme.colorScheme.primary)
                             }
                             Slider(
@@ -307,7 +307,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     val currentShape = KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Hình dạng phím (Material 3 Expressive)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Hình dạng phím", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                         @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             KeyShapeStyle.entries.forEach { shape ->
@@ -338,12 +338,12 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Text("Cảm giác gõ 2 ngón & Tối ưu Trải nghiệm Chuyên sâu", style = MaterialTheme.typography.titleSmall)
+                    Text("Gõ nhanh và nâng cao", style = MaterialTheme.typography.titleSmall)
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Speed,
                         title = "Chống kẹt phím khi gõ nhanh 2 ngón (Key Rollover)",
-                        subtitle = "Tự chốt phím ngón 1 ngay khi ngón 2 chạm xuống, không bao giờ nuốt chữ",
+                        subtitle = "Chốt ngay phím ngón đầu khi ngón sau chạm xuống, đỡ mất chữ",
                         checked = featurePrefs.keyRolloverEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(keyRolloverEnabled = checked) }
@@ -362,8 +362,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Keyboard,
-                        title = "Tăng tốc giữ phím Xóa (Progressive Backspace)",
-                        subtitle = "Giữ nút Xóa ban đầu xóa từng chữ, sau 1.15s tự chuyển sang xóa nhanh từng từ",
+                        title = "Giữ phím Xóa để xóa nhanh",
+                        subtitle = "Giữ phím Xóa để xóa từng chữ, giữ lâu hơn sẽ tự xóa từng từ",
                         checked = featurePrefs.progressiveBackspaceEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(progressiveBackspaceEnabled = checked) }
@@ -372,8 +372,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.PictureInPictureAlt,
-                        title = "Tự chuyển bàn phím nổi khi xoay ngang màn hình",
-                        subtitle = "Tự mở chế độ Nổi khi xoay ngang để không che khuất nội dung chat/tài liệu",
+                        title = "Tự bật phím nổi khi xoay ngang",
+                        subtitle = "Tự bật phím nổi lúc xoay ngang để khỏi che tin nhắn hay tài liệu",
                         checked = featurePrefs.autoFloatOnLandscape,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(autoFloatOnLandscape = checked) }
@@ -382,8 +382,8 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Keyboard,
-                        title = "Hàng phím Lập trình viên tự động (Termux / IDE / SSH)",
-                        subtitle = "Tự hiện thanh Tab, Esc, mũi tên và ngoặc {} [] | ~ khi mở ứng dụng terminal hoặc code",
+                        title = "Hàng phím cho lập trình viên",
+                        subtitle = "Tự hiện phím Tab, Esc, mũi tên và ngoặc {} [] | ~ khi mở app code hay terminal",
                         checked = featurePrefs.perAppProgrammerRowEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(perAppProgrammerRowEnabled = checked) }
@@ -406,7 +406,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Độ nhạy trượt con trỏ trên phím Cách", style = MaterialTheme.typography.bodyMedium)
+                            Text("Độ nhạy khi vuốt phím Cách", style = MaterialTheme.typography.bodyMedium)
                             Text("${(featurePrefs.spacebarSensitivity * 100).roundToInt()}%", color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
@@ -421,7 +421,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     if (settings.hapticFeedback) {
                         Column {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Độ dài xung rung (Haptic Duration)", style = MaterialTheme.typography.bodyMedium)
+                                Text("Độ dài nhịp rung", style = MaterialTheme.typography.bodyMedium)
                                 Text("${featurePrefs.vibrationDurationMs} ms", color = MaterialTheme.colorScheme.primary)
                             }
                             Slider(
@@ -436,7 +436,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
 
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Khoảng hở giữa khi Tách đôi (Split Gap)", style = MaterialTheme.typography.bodyMedium)
+                            Text("Khoảng cách khi tách đôi", style = MaterialTheme.typography.bodyMedium)
                             Text("${featurePrefs.splitGapDp} dp", color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
@@ -468,7 +468,7 @@ internal fun PreferencesDetailSection(viewModel: LuminaViewModel) {
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đặt lại nhóm Cử chỉ & Phản hồi")
+                        Text("Đặt lại mục bố cục và phản hồi")
                     }
                 }
             }

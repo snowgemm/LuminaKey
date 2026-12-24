@@ -89,9 +89,9 @@ enum class KeyboardPanelMode {
 }
 
 enum class QuickSettingsProfile(val label: String, val subtitle: String) {
-    BALANCED("Cân bằng", "Gõ mượt, Liquid Glass chuẩn, tiết kiệm pin"),
-    SPEED_PRO("Siêu tốc 2 ngón", "Rollover nhanh, chording, phản hồi tức thì"),
-    MINIMAL_BATTERY("Tối giản & Pin", "Nhẹ mượt, giảm hiệu ứng, không rung thừa")
+    BALANCED("Cân bằng", "Gõ nhẹ, đỡ hao pin"),
+    SPEED_PRO("Gõ nhanh 2 ngón", "Rollover nhanh, chording, phản hồi tức thì"),
+    MINIMAL_BATTERY("Gọn nhẹ và tiết kiệm pin", "Bớt hiệu ứng và rung, nhẹ máy, đỡ hao pin")
 }
 
 enum class SettingsSectionId {
@@ -207,7 +207,7 @@ class LuminaViewModel(
                 .firstOrNull()
             if (firestoreError == null && error is CancellationException) throw error
             val root = firestoreError ?: error
-            emit(DataUiState.Error(root.message ?: "Không thể đồng bộ cấu hình bàn phím."))
+            emit(DataUiState.Error(root.message ?: "Chưa đồng bộ được cài đặt. Kiểm tra mạng rồi thử lại nhé."))
         }
         .stateIn(
             scope = viewModelScope,
@@ -228,7 +228,7 @@ class LuminaViewModel(
                 .firstOrNull()
             if (firestoreError == null && error is CancellationException) throw error
             val root = firestoreError ?: error
-            emit(DataUiState.Error(root.message ?: "Không thể tải phím tắt đang bật."))
+            emit(DataUiState.Error(root.message ?: "Chưa tải được mẫu gõ tắt. Thử lại sau nhé."))
         }
         .stateIn(
             scope = viewModelScope,
@@ -277,7 +277,7 @@ class LuminaViewModel(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val root = firestoreError ?: error
-                    emit(DataUiState.Error(root.message ?: "Không thể tải danh sách gõ tắt."))
+                    emit(DataUiState.Error(root.message ?: "Chưa tải được danh sách gõ tắt. Thử lại sau nhé."))
                 }
         },
         _extraShortcutPages
@@ -337,7 +337,7 @@ class LuminaViewModel(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val root = firestoreError ?: error
-                emit(DataUiState.Error(root.message ?: "Không thể tải danh sách chủ đề cá nhân."))
+                emit(DataUiState.Error(root.message ?: "Chưa tải được chủ đề của bạn. Thử lại sau nhé."))
             },
         _extraThemePages
     ) { firstPageState, extraItems ->
@@ -459,7 +459,7 @@ class LuminaViewModel(
                             repository.saveGboardFeaturePrefs(updated)
                         }
                         _cloudAiConfigStatus.value = if (effectiveKey.isNotBlank()) {
-                            "Đã đồng bộ OpenRouter Free từ Firebase"
+                            "Đã đồng bộ khóa OpenRouter từ Firebase"
                         } else {
                             "Firebase đã kết nối (chưa có khóa OpenRouter)"
                         }
@@ -538,7 +538,7 @@ class LuminaViewModel(
                         _shortcutsExtraHasMore.value = page.hasMore
                     }
                 }.onFailure { err ->
-                    _snackbarMessage.value = err.localizedMessage ?: "Không thể tải thêm phím tắt."
+                    _snackbarMessage.value = err.localizedMessage ?: "Chưa tải thêm được gõ tắt. Thử lại nhé."
                 }
             } finally {
                 _isLoadingMoreShortcuts.value = false
@@ -564,7 +564,7 @@ class LuminaViewModel(
                     }
                     _themesExtraHasMore.value = page.hasMore
                 }.onFailure { err ->
-                    _snackbarMessage.value = err.localizedMessage ?: "Không thể tải thêm chủ đề."
+                    _snackbarMessage.value = err.localizedMessage ?: "Chưa tải thêm được chủ đề. Thử lại nhé."
                 }
             } finally {
                 _isLoadingMoreThemes.value = false
@@ -606,7 +606,7 @@ class LuminaViewModel(
             delay(280L)
             val result = repository.saveSettings(updated)
             result.onFailure { err ->
-                _snackbarMessage.value = err.localizedMessage ?: "Lỗi đồng bộ cấu hình."
+                _snackbarMessage.value = err.localizedMessage ?: "Chưa đồng bộ được cài đặt. Thử lại sau nhé."
             }
         }
     }
@@ -728,7 +728,7 @@ class LuminaViewModel(
     fun clearUnpinnedClipboardItems() {
         _clipboardItems.value = repository.clearUnpinnedClipboardItems()
         _freshClipboardChip.value = null
-        _snackbarMessage.value = "Đã xóa các mục Clipboard chưa ghim."
+        _snackbarMessage.value = "Đã xóa các mục chưa ghim trong bảng nhớ."
     }
 
     fun pasteClipboardText(text: String) {
@@ -1125,7 +1125,7 @@ class LuminaViewModel(
                 val copied = extractSelectedOrFullText(state)
                 if (copied.isNotEmpty()) {
                     writeToSystemClipboard(context, copied)
-                    _snackbarMessage.value = "Đã sao chép vào bảng nhớ tạm."
+                    _snackbarMessage.value = "Đã chép vào bảng nhớ."
                 }
             }
             TextEditAction.CUT -> {
@@ -1134,11 +1134,11 @@ class LuminaViewModel(
                     val cut = state.committedText.substring(range.first, range.last + 1)
                     writeToSystemClipboard(context, cut)
                     _playground.value = deleteSelectionIfAny(state)
-                    _snackbarMessage.value = "Đã cắt văn bản."
+                    _snackbarMessage.value = "Đã cắt chữ."
                 } else if (state.fullDisplayText.isNotEmpty()) {
                     writeToSystemClipboard(context, state.fullDisplayText)
                     clearPlaygroundText()
-                    _snackbarMessage.value = "Đã cắt toàn bộ văn bản."
+                    _snackbarMessage.value = "Đã cắt hết chữ."
                 }
             }
             TextEditAction.PASTE -> {
@@ -1268,7 +1268,7 @@ class LuminaViewModel(
             _inlineTranslateState.update {
                 it.copy(
                     isTranslating = false,
-                    error = "Lá chắn Bảo mật đang bật — Dịch trực tuyến tạm dừng."
+                    error = "Đang ẩn danh nên không dịch được"
                 )
             }
             return
@@ -1300,7 +1300,7 @@ class LuminaViewModel(
                 throw e
             } catch (e: Exception) {
                 _inlineTranslateState.update {
-                    it.copy(isTranslating = false, error = "Chưa thể dịch lúc này, thử lại sau.")
+                    it.copy(isTranslating = false, error = "Chưa dịch được lúc này. Kiểm tra mạng rồi thử lại nhé.")
                 }
             }
         }
@@ -1501,7 +1501,7 @@ class LuminaViewModel(
         if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
             _aiAssistState.value = AiAssistUiState.Error(
                 action = action,
-                message = "Lá chắn Bảo mật đang bật — Trợ lý AI đám mây tạm dừng để bảo vệ dữ liệu của bạn."
+                message = "Đang bật bảo mật nên tạm tắt tính năng Viết lại."
             )
             return
         }
@@ -1509,7 +1509,7 @@ class LuminaViewModel(
         if (sourceText.isEmpty()) {
             _aiAssistState.value = AiAssistUiState.Error(
                 action = action,
-                message = "Hãy nhập nội dung vào khung gõ thử trước khi dùng Trợ lý AI."
+                message = "Gõ vài chữ vào khung thử trước khi dùng Viết lại nhé."
             )
             return
         }
@@ -1534,14 +1534,14 @@ class LuminaViewModel(
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(VM_TAG, "Deep AI assist timed out", e)
-                _aiAssistState.value = AiAssistUiState.Error(action, "Hết thời gian phản hồi từ AI. Vui lòng thử lại.")
+                _aiAssistState.value = AiAssistUiState.Error(action, "Dịch vụ AI phản hồi chậm quá. Bạn thử lại nhé.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(VM_TAG, "Deep AI assist failed", e)
                 _aiAssistState.value = AiAssistUiState.Error(
                     action = action,
-                    message = e.localizedMessage ?: "Không thể kết nối Trợ lý AI. Vui lòng thử lại."
+                    message = e.localizedMessage ?: "Không kết nối được dịch vụ AI. Kiểm tra mạng rồi thử lại nhé."
                 )
             }
         }
@@ -1557,7 +1557,7 @@ class LuminaViewModel(
         if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
             _aiAssistState.value = AiAssistUiState.Error(
                 action = AiAssistAction.CUSTOM_EDIT,
-                message = "Lá chắn Bảo mật đang bật — Trợ lý AI đám mây tạm dừng."
+                message = "Đang bật bảo mật nên tạm tắt Viết lại."
             )
             return
         }
@@ -1565,7 +1565,7 @@ class LuminaViewModel(
         if (sourceText.isEmpty()) {
             _aiAssistState.value = AiAssistUiState.Error(
                 action = AiAssistAction.CUSTOM_EDIT,
-                message = "Hãy nhập nội dung trước khi chạy lệnh AI."
+                message = "Bạn gõ nội dung trước rồi mới nhờ AI nhé."
             )
             return
         }
@@ -1592,7 +1592,7 @@ class LuminaViewModel(
             } catch (e: Exception) {
                 _aiAssistState.value = AiAssistUiState.Error(
                     action = AiAssistAction.CUSTOM_EDIT,
-                    message = e.localizedMessage ?: "Không thể chạy lệnh AI lúc này."
+                    message = e.localizedMessage ?: "Dịch vụ AI đang bận hoặc mất mạng. Thử lại sau nhé."
                 )
             }
         }
@@ -1625,7 +1625,7 @@ class LuminaViewModel(
         }
         _aiAssistState.value = AiAssistUiState.Idle
         refreshLocalSuggestions()
-        _snackbarMessage.value = "Đã áp dụng kết quả từ Trợ lý AI."
+        _snackbarMessage.value = "Đã chèn nội dung từ Viết lại."
     }
 
     fun dismissAiAssistResult() {
@@ -1638,8 +1638,8 @@ class LuminaViewModel(
     fun addShortcut(trigger: String, expansion: String, category: ShortcutCategory) {
         viewModelScope.launch {
             repository.addShortcut(trigger, expansion, category)
-                .onSuccess { _snackbarMessage.value = "Đã lưu phím tắt \"$trigger\" lên đám mây." }
-                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể thêm phím tắt." }
+                .onSuccess { _snackbarMessage.value = "Đã lưu mẫu gõ tắt \"$trigger\"." }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Chưa thêm được mẫu gõ tắt. Bạn thử lại nhé." }
         }
     }
 
@@ -1667,9 +1667,9 @@ class LuminaViewModel(
                             }
                         }
                     }
-                    _snackbarMessage.value = "Đã cập nhật phím tắt \"$trigger\"."
+                    _snackbarMessage.value = "Đã cập nhật mẫu gõ tắt \"$trigger\"."
                 }
-                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể cập nhật phím tắt." }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Chưa cập nhật được mẫu gõ tắt. Thử lại nhé." }
         }
     }
 
@@ -1683,7 +1683,7 @@ class LuminaViewModel(
                         }
                     }
                 }
-                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể thay đổi trạng thái." }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Chưa đổi được trạng thái. Bạn thử lại nhé." }
         }
     }
 
@@ -1692,9 +1692,9 @@ class LuminaViewModel(
             repository.deleteShortcut(id)
                 .onSuccess {
                     _extraShortcutPages.update { list -> list.filterNot { it.id == id } }
-                    _snackbarMessage.value = "Đã xóa phím tắt."
+                    _snackbarMessage.value = "Đã xóa mẫu gõ tắt."
                 }
-                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể xóa phím tắt." }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Chưa xóa được mẫu gõ tắt. Thử lại nhé." }
         }
     }
 
@@ -1725,9 +1725,9 @@ class LuminaViewModel(
             )
                 .onSuccess { savedSettings ->
                     _localSettings.value = savedSettings
-                    _snackbarMessage.value = "Đã lưu & kích hoạt chủ đề kính lỏng \"$name\"."
+                    _snackbarMessage.value = "Đã lưu và áp dụng chủ đề \"$name\"."
                 }
-                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể lưu chủ đề." }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Chưa lưu được chủ đề. Bạn thử lại nhé." }
         }
     }
 
@@ -1738,7 +1738,7 @@ class LuminaViewModel(
                     _extraThemePages.update { list -> list.filterNot { it.id == id } }
                     _snackbarMessage.value = "Đã xóa chủ đề."
                 }
-                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Không thể xóa chủ đề." }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Chưa xóa được chủ đề. Bạn thử lại nhé." }
         }
     }
 
@@ -1749,7 +1749,7 @@ class LuminaViewModel(
         _learnedWords.value = emptyMap()
         _freshClipboardChip.value = null
         clearPlaygroundText()
-        _snackbarMessage.value = "Đã xóa sạch bộ nhớ đệm & bảng nhớ tạm cục bộ."
+        _snackbarMessage.value = "Đã xóa ảnh tạm và bảng nhớ."
     }
 
     // --- In-App Update Center, Image Clipboard, Wallpaper, Stickers/GIFs, Personal Dict & OCR ---
@@ -1791,11 +1791,11 @@ class LuminaViewModel(
             )
             result.onSuccess { message ->
                 _openRouterTestState.value = message
-                _snackbarMessage.value = "Kết nối OpenRouter Free thành công!"
+                _snackbarMessage.value = "Đã kết nối được OpenRouter."
             }.onFailure { err ->
-                val detail = err.localizedMessage ?: "Không thể kết nối OpenRouter Free."
+                val detail = err.localizedMessage ?: "Không kết nối được OpenRouter. Kiểm tra lại khóa và mạng nhé."
                 _openRouterTestState.value = "Lỗi: $detail"
-                _snackbarMessage.value = "Kiểm tra OpenRouter thất bại."
+                _snackbarMessage.value = "Không kiểm tra được OpenRouter. Bạn thử lại nhé."
             }
             _isTestingOpenRouter.value = false
         }
@@ -1816,12 +1816,12 @@ class LuminaViewModel(
 
     fun cancelApkDownload(context: Context) {
         AppUpdateDownloader.cancelDownload(context)
-        _snackbarMessage.value = "Đã hủy tải xuống bản cập nhật."
+        _snackbarMessage.value = "Đã hủy tải bản cập nhật."
     }
 
     fun openDownloadsFolder(context: Context) {
         if (!AppUpdateDownloader.openDownloadsFolder(context)) {
-            _snackbarMessage.value = "Mở ứng dụng Tệp → Thư mục Tải xuống (Downloads) để cài đặt APK."
+            _snackbarMessage.value = "Mở ứng dụng Tệp → Tải xuống để cài đặt."
         }
     }
 
@@ -1842,9 +1842,9 @@ class LuminaViewModel(
             if (!silentIfUpToDate) {
                 when (result) {
                     is UpdateCheckResult.UpdateAvailable ->
-                        _snackbarMessage.value = "Đã có phiên bản mới ${result.latestVersion}!"
+                        _snackbarMessage.value = "Đã có bản mới ${result.latestVersion}."
                     is UpdateCheckResult.UpToDate ->
-                        _snackbarMessage.value = "LuminaKey đang ở phiên bản mới nhất ($currentVersion)."
+                        _snackbarMessage.value = "Bạn đang dùng bản mới nhất ($currentVersion)."
                     is UpdateCheckResult.Error ->
                         _snackbarMessage.value = result.message
                     else -> {}
@@ -1875,7 +1875,7 @@ class LuminaViewModel(
 
     fun removeLearnedWord(word: String) {
         _learnedWords.value = repository.removeLearnedWord(word)
-        _snackbarMessage.value = "Đã quên từ \"$word\" khỏi từ điển cá nhân."
+        _snackbarMessage.value = "Đã xóa từ \"$word\" khỏi từ đã học."
     }
 
     fun pinImageToClipboard(context: Context, uri: Uri, label: String = "Ảnh đã ghim") {
@@ -1890,9 +1890,9 @@ class LuminaViewModel(
                     label = label,
                     pinned = true
                 )
-                _snackbarMessage.value = "Đã ghim ảnh vào bảng nhớ tạm bàn phím."
+                _snackbarMessage.value = "Đã ghim ảnh vào bảng nhớ."
             } else {
-                _snackbarMessage.value = "Không thể lưu hình ảnh đã chọn."
+                _snackbarMessage.value = "Không lưu được ảnh này. Bạn thử chọn ảnh khác nhé."
             }
         }
     }
@@ -1909,9 +1909,9 @@ class LuminaViewModel(
                         wallpaperImagePath = savedPath
                     )
                 }
-                _snackbarMessage.value = "Đã đặt ảnh nền bàn phím thành công!"
+                _snackbarMessage.value = "Đã đổi ảnh nền bàn phím."
             } else {
-                _snackbarMessage.value = "Không thể tải ảnh nền đã chọn."
+                _snackbarMessage.value = "Không mở được ảnh này. Bạn thử ảnh khác nhé."
             }
         }
     }
@@ -1923,7 +1923,7 @@ class LuminaViewModel(
                 wallpaperImagePath = ""
             )
         }
-        _snackbarMessage.value = "Đã khôi phục nền chuẩn Gboard Material You."
+        _snackbarMessage.value = "Đã về lại giao diện Material You mặc định."
     }
 
     fun importCustomSticker(context: Context, uri: Uri) {
@@ -1933,9 +1933,9 @@ class LuminaViewModel(
             }
             if (path != null) {
                 _customStickers.value = repository.addCustomSticker(path)
-                _snackbarMessage.value = "Đã thêm hình dán tùy chỉnh vào ngăn Hình dán."
+                _snackbarMessage.value = "Đã thêm sticker vào bảng sticker."
             } else {
-                _snackbarMessage.value = "Không thể thêm hình dán từ ảnh này."
+                _snackbarMessage.value = "Không tạo được sticker từ ảnh này. Bạn thử ảnh khác nhé."
             }
         }
     }
@@ -1951,9 +1951,9 @@ class LuminaViewModel(
             }
             if (path != null) {
                 _customGifs.value = repository.addCustomGif(path)
-                _snackbarMessage.value = "Đã thêm ảnh GIF tùy chỉnh vào ngăn GIF."
+                _snackbarMessage.value = "Đã thêm GIF vào bảng GIF."
             } else {
-                _snackbarMessage.value = "Không thể nhập tệp GIF (tối đa 12MB)."
+                _snackbarMessage.value = "Không thêm được GIF (tối đa 12 MB). Bạn chọn tệp nhẹ hơn nhé."
             }
         }
     }
@@ -1965,7 +1965,7 @@ class LuminaViewModel(
     fun scanTextFromImageUri(context: Context, uri: Uri) {
         val settings = _localSettings.value
         if (settings.offlinePrivacyMode || settings.incognitoMode) {
-            _snackbarMessage.value = "Tắt chế độ Ngoại tuyến/Ẩn danh để dùng Quét chữ AI (OCR)."
+            _snackbarMessage.value = "Tắt Ẩn danh hoặc Không dùng mạng để dùng Quét chữ nhé."
             return
         }
         viewModelScope.launch {
@@ -1975,7 +1975,7 @@ class LuminaViewModel(
                     ClipboardImageStore.decodeForOcr(context, uri)
                 }
                 if (bmp == null) {
-                    _snackbarMessage.value = "Không thể đọc ảnh đã chọn."
+                    _snackbarMessage.value = "Không đọc được ảnh này. Bạn thử chọn ảnh khác nhé."
                     return@launch
                 }
                 val fPrefs = _gboardFeaturePrefs.value
@@ -1994,15 +1994,15 @@ class LuminaViewModel(
                     _ocrResultText.value = text
                     _clipboardItems.value = repository.addClipboardItem(text = text, pinned = false)
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("LuminaKey OCR", text))
-                    _snackbarMessage.value = "Đã trích xuất chữ & sao chép vào bảng nhớ tạm!"
+                    cm?.setPrimaryClip(ClipData.newPlainText("Quét chữ LuminaKey", text))
+                    _snackbarMessage.value = "Đã quét chữ và chép vào bảng nhớ."
                 } else {
-                    _snackbarMessage.value = "Không tìm thấy văn bản rõ ràng trong ảnh."
+                    _snackbarMessage.value = "Không thấy chữ rõ trong ảnh. Bạn thử chụp nét hơn nhé."
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _snackbarMessage.value = e.message?.take(200) ?: "Không thể quét chữ lúc này. Kiểm tra kết nối mạng."
+                _snackbarMessage.value = e.message?.take(200) ?: "Mất mạng nên chưa quét chữ được. Thử lại nhé."
             } finally {
                 _isScanningOcr.value = false
             }
@@ -2033,19 +2033,19 @@ class LuminaViewModel(
                     aiProviderMode = _gboardFeaturePrefs.value.aiProviderMode
                 ).onSuccess {
                     _cloudAiConfigStatus.value = if (cleanKey.isNotBlank()) {
-                        "Đã lưu & tự đồng bộ khóa OpenRouter lên Firebase"
+                        "Đã lưu và đồng bộ khóa OpenRouter lên Firebase"
                     } else {
                         "Đã xóa khóa OpenRouter trên Firebase"
                     }
-                    _snackbarMessage.value = "Đã đồng bộ khóa OpenRouter lên tài khoản Firebase!"
+                    _snackbarMessage.value = "Đã đồng bộ khóa OpenRouter lên Firebase."
                 }.onFailure { err ->
-                    _cloudAiConfigStatus.value = "Đã lưu cục bộ (chưa đồng bộ Firebase)"
-                    _snackbarMessage.value = err.localizedMessage ?: "Đã lưu trên máy; đăng nhập Google để đồng bộ Firebase."
+                    _cloudAiConfigStatus.value = "Đã lưu trên máy (chưa đồng bộ Firebase)"
+                    _snackbarMessage.value = err.localizedMessage ?: "Đã lưu trên máy. Đăng nhập Google để đồng bộ lên Firebase."
                 }
             }
         } else {
-            _cloudAiConfigStatus.value = "Chỉ lưu cục bộ trên máy"
-            _snackbarMessage.value = "Đã lưu khóa OpenRouter cục bộ."
+            _cloudAiConfigStatus.value = "Chỉ lưu trên máy"
+            _snackbarMessage.value = "Đã lưu khóa OpenRouter trên máy."
         }
     }
 
@@ -2068,13 +2068,13 @@ class LuminaViewModel(
                     "Đã xóa khóa OpenRouter trên Firebase"
                 }
                 _snackbarMessage.value = if (cleanKey.isNotEmpty()) {
-                    "Đã đẩy khóa OpenRouter lên Firebase — mọi thiết bị đăng nhập sẽ tự nhận!"
+                    "Đã lưu khóa OpenRouter lên Firebase, máy khác đăng nhập sẽ tự nhận."
                 } else {
                     "Đã xóa khóa OpenRouter khỏi Firebase."
                 }
             }.onFailure { err ->
                 _snackbarMessage.value = err.localizedMessage
-                    ?: "Không thể lưu lên Firebase (chỉ chủ ứng dụng mới có quyền ghi)."
+                    ?: "Không lưu được lên Firebase vì chỉ chủ app mới có quyền."
             }
         }
     }
@@ -2099,9 +2099,9 @@ class LuminaViewModel(
                         customFontDisplayName = entry.displayName
                     )
                 }
-                _snackbarMessage.value = "Đã thêm và áp dụng font \"${entry.displayName}\"!"
+                _snackbarMessage.value = "Đã thêm và dùng font \"${entry.displayName}\"."
             }.onFailure { err ->
-                _snackbarMessage.value = err.message ?: "Không thể nạp tệp font này."
+                _snackbarMessage.value = err.message ?: "Không dùng được tệp font này. Bạn thử tệp khác nhé."
             }
         }
     }
@@ -2129,7 +2129,7 @@ class LuminaViewModel(
                 )
             }
         }
-        _snackbarMessage.value = "Đã xóa font tùy chỉnh."
+        _snackbarMessage.value = "Đã xóa font."
     }
 
     // --- Pro Theme Studio JSON Export / Import ---
@@ -2137,8 +2137,8 @@ class LuminaViewModel(
     fun exportStudioThemeJson(context: Context): String {
         val json = ThemeJsonCodec.encode(_localSettings.value, _gboardFeaturePrefs.value)
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("LuminaKey Studio Theme", json))
-        _snackbarMessage.value = "Đã sao chép mã JSON giao diện vào Clipboard!"
+        cm?.setPrimaryClip(ClipData.newPlainText("Giao diện LuminaKey", json))
+        _snackbarMessage.value = "Đã chép mã giao diện vào bảng nhớ."
         return json
     }
 
@@ -2147,7 +2147,7 @@ class LuminaViewModel(
             ?: return false
         updateSettings { decoded.first }
         updateGboardFeaturePrefs { decoded.second }
-        _snackbarMessage.value = "Đã áp dụng giao diện từ mã JSON!"
+        _snackbarMessage.value = "Đã áp dụng giao diện từ mã sao lưu."
         return true
     }
 
@@ -2193,9 +2193,9 @@ class LuminaViewModel(
             }
         }
         _snackbarMessage.value = if (openForRemix) {
-            "Đã nạp \"${theme.name}\" vào Studio để tùy chỉnh tiếp!"
+            "Đã mở \"${theme.name}\" trong Giao diện để bạn sửa tiếp."
         } else {
-            "Đã áp dụng chủ đề \"${theme.name}\"!"
+            "Đã áp dụng chủ đề \"${theme.name}\"."
         }
     }
 
@@ -2215,10 +2215,10 @@ class LuminaViewModel(
                 featurePrefs = prefs
             )
                 .onSuccess {
-                    _snackbarMessage.value = "Đã đăng chủ đề \"$title\" lên Kho Cộng đồng!"
+                    _snackbarMessage.value = "Đã đăng chủ đề \"$title\" lên cộng đồng."
                 }
                 .onFailure { err ->
-                    _snackbarMessage.value = err.localizedMessage ?: "Không thể đăng chủ đề. Hãy đăng nhập Google trước."
+                    _snackbarMessage.value = err.localizedMessage ?: "Chưa đăng được chủ đề. Bạn đăng nhập Google trước nhé."
                 }
         }
     }
@@ -2246,9 +2246,9 @@ class LuminaViewModel(
                     if (_gboardFeaturePrefs.value.activeCommunityThemeId == themeId) {
                         updateGboardFeaturePrefs { it.copy(activeCommunityThemeId = "") }
                     }
-                    _snackbarMessage.value = "Đã xóa chủ đề khỏi Kho Cộng đồng."
+                    _snackbarMessage.value = "Đã xóa chủ đề khỏi cộng đồng."
                 }
-                .onFailure { err -> _snackbarMessage.value = err.localizedMessage ?: "Không thể xóa chủ đề." }
+                .onFailure { err -> _snackbarMessage.value = err.localizedMessage ?: "Chưa xóa được chủ đề. Bạn thử lại nhé." }
         }
     }
 
@@ -2336,7 +2336,7 @@ class LuminaViewModel(
                 }
             }
         }
-        _snackbarMessage.value = "Đã áp dụng cấu hình \"${profile.label}\"!"
+        _snackbarMessage.value = "Đã áp dụng cấu hình \"${profile.label}\"."
     }
 
     fun resetSettingsSection(section: SettingsSectionId) {
@@ -2453,13 +2453,13 @@ class LuminaViewModel(
                 }
             }
         }
-        _snackbarMessage.value = "Đã đặt lại nhóm cài đặt về mặc định."
+        _snackbarMessage.value = "Đã đặt lại về mặc định."
     }
 
     fun clearAllLearnedData() {
         repository.clearAllLearnedData()
         _learnedWords.value = emptyMap()
-        _snackbarMessage.value = "Đã xóa sạch từ điển cá nhân, lịch sử gõ và tọa độ chạm đã học."
+        _snackbarMessage.value = "Đã xóa hết từ riêng và thói quen gõ đã học."
     }
 
     fun exportBackupJson(): String = repository.exportBackupJson()
@@ -2470,9 +2470,9 @@ class LuminaViewModel(
             _localSettings.value = repository.loadLocalSettingsFallback()
             _gboardFeaturePrefs.value = repository.loadGboardFeaturePrefs()
             _learnedWords.value = repository.loadLearnedWords()
-            _snackbarMessage.value = "Đã khôi phục cấu hình LuminaKey thành công!"
+            _snackbarMessage.value = "Đã khôi phục cài đặt."
         } else {
-            _snackbarMessage.value = "Dữ liệu sao lưu JSON không hợp lệ."
+            _snackbarMessage.value = "Mã sao lưu không hợp lệ. Kiểm tra xem bạn đã chép đủ chưa nhé."
         }
         return ok
     }

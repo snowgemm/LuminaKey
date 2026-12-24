@@ -144,7 +144,7 @@ internal fun InlineTranslateBar(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SwapHoriz,
-                            contentDescription = "Đảo chiều ngôn ngữ",
+                            contentDescription = "Đổi chiều dịch",
                             tint = colors.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -233,7 +233,7 @@ internal fun InlineTranslateBar(
 
             if (privacyBlocked) {
                 Text(
-                    text = "Lá chắn Bảo mật / Ngoại tuyến đang bật — Dịch trực tuyến tạm dừng.",
+                    text = "Đang bật Ẩn danh hoặc Không dùng mạng nên chưa dịch được",
                     style = MaterialTheme.typography.bodySmall,
                     color = ShieldEmerald
                 )
@@ -348,7 +348,7 @@ internal fun InlineTranslateBar(
                             }
                             else -> {
                                 Text(
-                                    text = "Bản dịch sẽ hiển thị tức thì tại đây",
+                                    text = "Bản dịch sẽ hiện ở đây",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant
                                 )

@@ -230,7 +230,7 @@ internal fun GboardTopStrip(
         ) {
             Icon(
                 imageVector = if (isPanelOpen) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.GridView,
-                contentDescription = if (isPanelOpen) "Quay lại bàn phím" else "Bảng công cụ Gboard",
+                contentDescription = if (isPanelOpen) "Quay lại bàn phím" else "Bảng công cụ",
                 tint = if (isPanelOpen) colors.primary else colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
@@ -441,7 +441,7 @@ internal fun GboardTopStrip(
                                 ) {
                                     Icon(
                                         imageVector = if (freshClipboardIsImage) Icons.Rounded.Image else Icons.Rounded.ContentPaste,
-                                        contentDescription = "Dán từ Clipboard (nhấn giữ để ẩn)",
+                                        contentDescription = "Dán từ bảng nhớ (nhấn giữ để ẩn)",
                                         tint = colors.onSecondaryContainer,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -473,7 +473,7 @@ internal fun GboardTopStrip(
                                     },
                                     text = {
                                         Text(
-                                            text = "Ẩn gợi ý Clipboard",
+                                            text = "Ẩn gợi ý bảng nhớ",
                                             color = colors.error
                                         )
                                     },

@@ -61,7 +61,7 @@ object CustomFontStore {
                         add(
                             CustomFontEntry(
                                 id = obj.optString("id"),
-                                displayName = obj.optString("displayName", "Font tùy chỉnh"),
+                                displayName = obj.optString("displayName", "Font của bạn"),
                                 filePath = path,
                                 addedAtMillis = obj.optLong("addedAtMillis", 0L)
                             )
@@ -121,13 +121,13 @@ object CustomFontStore {
             val destFile = File(fontsDir(context), "$id.$safeExt")
 
             val input = context.contentResolver.openInputStream(uri)
-                ?: throw IllegalArgumentException("Không thể đọc tệp font đã chọn.")
+                ?: throw IllegalArgumentException("Không đọc được tệp font này. Bạn thử chọn tệp khác nhé.")
 
             input.use { stream ->
                 val header = ByteArray(4)
                 val readHeader = stream.read(header)
                 if (readHeader < 4 || !isValidFontHeader(header)) {
-                    throw IllegalArgumentException("Tệp không phải định dạng font .ttf hoặc .otf hợp lệ.")
+                    throw IllegalArgumentException("Tệp này không phải font .ttf hay .otf. Hãy chọn đúng định dạng nhé.")
                 }
                 var totalBytes = readHeader.toLong()
                 destFile.outputStream().use { out ->
@@ -139,7 +139,7 @@ object CustomFontStore {
                         totalBytes += n
                         if (totalBytes > MAX_FONT_BYTES) {
                             destFile.delete()
-                            throw IllegalArgumentException("Tệp font quá lớn (tối đa 12 MB).")
+                            throw IllegalArgumentException("Tệp font nặng quá (tối đa 12 MB). Bạn chọn tệp nhẹ hơn nhé.")
                         }
                         out.write(buffer, 0, n)
                     }
@@ -150,7 +150,7 @@ object CustomFontStore {
             val loaded = runCatching { Typeface.createFromFile(destFile) }.getOrNull()
             if (loaded == null || loaded == Typeface.DEFAULT) {
                 destFile.delete()
-                throw IllegalArgumentException("Tệp font bị lỗi hoặc không được Android hỗ trợ.")
+                throw IllegalArgumentException("Tệp font bị lỗi hoặc máy không hỗ trợ. Bạn thử font khác nhé.")
             }
             fontCache.put(destFile.absolutePath, FontFamily(loaded))
 

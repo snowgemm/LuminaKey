@@ -49,7 +49,7 @@ class VoiceInputController(
     fun startListening(languageMode: LanguageMode, localeTagOverride: String? = null) {
         cancelErrorAutoDismiss()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            emitError("Thiết bị chưa có dịch vụ nhận diện giọng nói Google.")
+            emitError("Máy chưa có nhận diện giọng nói của Google. Hãy cài hoặc bật ứng dụng Google.")
             return
         }
 
@@ -58,7 +58,7 @@ class VoiceInputController(
         val sr = try {
             SpeechRecognizer.createSpeechRecognizer(context)
         } catch (_: Exception) {
-            emitError("Không thể khởi tạo micro giọng nói.")
+            emitError("Không bật được micro. Bạn thử lại nhé.")
             return
         }
         recognizer = sr
@@ -88,13 +88,13 @@ class VoiceInputController(
 
                 override fun onError(error: Int) {
                     val msg = when (error) {
-                        SpeechRecognizer.ERROR_AUDIO -> "Lỗi thu âm từ micro."
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Chưa được cấp quyền Micro."
+                        SpeechRecognizer.ERROR_AUDIO -> "Micro không thu được tiếng. Kiểm tra lại rồi thử nhé."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Chưa có quyền micro. Vào Cài đặt để bật cho bàn phím nhé."
                         SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Cần kết nối mạng hoặc gói giọng nói ngoại tuyến."
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Mất mạng nên chưa nghe được. Bật mạng hoặc tải gói giọng nói tiếng Việt nhé."
                         SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Không nghe rõ giọng nói, hãy thử lại."
-                        else -> "Tạm gián đoạn nhận diện giọng nói."
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Không nghe rõ. Bạn nói lại nhé."
+                        else -> "Nhận diện giọng nói bị gián đoạn. Bạn thử nói lại nhé."
                     }
                     destroyRecognizer()
                     emitError(msg)
@@ -142,7 +142,7 @@ class VoiceInputController(
             sr.startListening(intent)
         } catch (_: Exception) {
             destroyRecognizer()
-            emitError("Không thể bật micro lúc này.")
+            emitError("Chưa bật được micro lúc này. Bạn thử lại sau nhé.")
         }
     }
 

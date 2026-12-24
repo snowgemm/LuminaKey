@@ -195,7 +195,7 @@ internal fun MorseAccessibilityKeyboard(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text("•", fontSize = 44.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Text("Chấm (Dot)", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    Text("Chấm", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
             }
             Surface(
@@ -214,7 +214,7 @@ internal fun MorseAccessibilityKeyboard(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text("—", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Text("Gạch (Dash)", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    Text("Gạch", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
             }
         }
@@ -244,7 +244,7 @@ internal fun MorseAccessibilityKeyboard(
                     .testTag("morse_space_button")
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("Xác nhận ký tự / Cách", style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
+                    Text("Xác nhận hoặc cách", style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
                 }
             }
             Surface(
@@ -355,7 +355,7 @@ internal fun OneHandedSideGutter(
         IconButton(onClick = onFlip) {
             Icon(
                 imageVector = if (alignRight) Icons.Rounded.KeyboardDoubleArrowLeft else Icons.Rounded.KeyboardDoubleArrowRight,
-                contentDescription = "Chuyển bên bàn phím một tay",
+                contentDescription = "Đổi bên bàn phím một tay",
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
