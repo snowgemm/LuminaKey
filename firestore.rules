@@ -152,7 +152,19 @@ service cloud.firestore {
 
     // Validation Helper: Community Theme Gallery item
     function isValidCommunityTheme(data, uid) {
-      return data.authorUid is string && data.authorUid == uid &&
+      return data.keys().hasAll([
+               'authorUid', 'authorName', 'name', 'category', 'accentHex', 'tintHex',
+               'keyFillHex', 'keyTextHex', 'glassOpacity', 'glassBlurDp', 'darkSurface',
+               'keyShapeStyle', 'keyMaterialStyle', 'keyFontStyle', 'wallpaperPresetId',
+               'likesCount', 'downloadsCount', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'authorUid', 'authorName', 'name', 'description', 'category', 'accentHex', 'tintHex',
+               'keyFillHex', 'keyTextHex', 'glassOpacity', 'glassBlurDp', 'darkSurface',
+               'keyShapeStyle', 'keyMaterialStyle', 'keyFontStyle', 'wallpaperPresetId',
+               'likesCount', 'downloadsCount', 'createdAt', 'updatedAt'
+             ]) &&
+             data.authorUid is string && data.authorUid == uid &&
              isNonBlankString(data.authorName, 1, 48) &&
              isNonBlankString(data.name, 1, 48) &&
              (!('description' in data) || (data.description is string && data.description.size() <= 160)) &&
@@ -287,150 +299,39 @@ service cloud.firestore {
       }
     }
 
-    // --- Community ---
-    function themePath(themeId) {
-      return /databases/$(database)/documents/communityThemes/$(themeId);
-    }
-
-    // Optional fields added with whole-look sharing. Looks published by older apps have none of them.
-    function isValidSharedExtras(data) {
-      return (!('look' in data) || (data.look is string && data.look.size() <= 16000)) &&
-             (!('photoBytes' in data) || (data.photoBytes is int && data.photoBytes >= 0 && data.photoBytes <= 614400)) &&
-             (!('photoParts' in data) || (data.photoParts is int && data.photoParts >= 0 && data.photoParts <= 6)) &&
-             (!('sizeBytes' in data) || (data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 700000)) &&
-             (!('reportsCount' in data) || (data.reportsCount is int && data.reportsCount >= 0));
-    }
-
-    function isValidSharedLook(data, uid) {
-      return data.keys().hasAll([
-               'authorUid', 'authorName', 'name', 'category', 'accentHex', 'tintHex',
-               'keyFillHex', 'keyTextHex', 'glassOpacity', 'glassBlurDp', 'darkSurface',
-               'keyShapeStyle', 'keyMaterialStyle', 'keyFontStyle', 'wallpaperPresetId',
-               'likesCount', 'downloadsCount', 'createdAt', 'updatedAt'
-             ]) &&
-             data.keys().hasOnly([
-               'authorUid', 'authorName', 'name', 'description', 'category', 'accentHex', 'tintHex',
-               'keyFillHex', 'keyTextHex', 'glassOpacity', 'glassBlurDp', 'darkSurface',
-               'keyShapeStyle', 'keyMaterialStyle', 'keyFontStyle', 'wallpaperPresetId',
-               'likesCount', 'downloadsCount', 'createdAt', 'updatedAt',
-               'look', 'photoBytes', 'photoParts', 'sizeBytes', 'reportsCount'
-             ]) &&
-             isValidCommunityTheme(data, uid) &&
-             isValidSharedExtras(data);
-    }
-
-    // One counter moves by exactly one, together with the caller's own marker document.
-    function onlyChanges(field) {
-      return incoming().diff(existing()).affectedKeys().hasOnly([field]) &&
-             incoming()[field] is int &&
-             incoming()[field] >= 0;
-    }
-
-    function marker(themeId, kind) {
-      return /databases/$(database)/documents/communityThemes/$(themeId)/$(kind)/$(request.auth.uid);
-    }
-
-    function counts(themeId, field, kind) {
-      return onlyChanges(field) &&
-             incoming()[field] == existing().get(field, 0) + 1 &&
-             !exists(marker(themeId, kind)) &&
-             existsAfter(marker(themeId, kind));
-    }
-
-    function uncounts(themeId) {
-      return onlyChanges('likesCount') &&
-             incoming().likesCount == existing().likesCount - 1 &&
-             exists(marker(themeId, 'likes')) &&
-             !existsAfter(marker(themeId, 'likes'));
-    }
-
-    // The marker may only appear together with its counter going up by one.
-    function markerCounted(themeId, field) {
-      return incoming().keys().hasOnly(['at']) &&
-             incoming().at == request.time &&
-             getAfter(themePath(themeId)).data[field] == get(themePath(themeId)).data.get(field, 0) + 1;
-    }
-
+    // Community Theme Gallery: signed-in users browse/publish/like; only author can edit/delete
     match /communityThemes/{themeId} {
       allow get: if isSignedIn() && isValidId(themeId);
-      // Count and sum queries carry no limit; everything here is public to signed-in users anyway.
-      allow list: if isSignedIn();
+      allow list: if isSignedIn() && isBoundedQuery(50);
 
       allow create: if isSignedIn() &&
                        isValidId(themeId) &&
-                       isValidSharedLook(incoming(), request.auth.uid) &&
+                       isValidCommunityTheme(incoming(), request.auth.uid) &&
                        incoming().likesCount == 0 &&
-                       incoming().downloadsCount == 0 &&
-                       incoming().get('reportsCount', 0) == 0;
+                       incoming().downloadsCount == 0;
 
       allow update: if isSignedIn() && isValidId(themeId) && (
-        // Author editing the words or the look, never the numbers or the photo.
+        // Author updating their own theme metadata
         (existing().authorUid == request.auth.uid &&
-         isValidSharedLook(incoming(), request.auth.uid) &&
-         !incoming().diff(existing()).affectedKeys().hasAny([
-           'authorUid', 'createdAt', 'likesCount', 'downloadsCount', 'reportsCount', 'photoBytes', 'photoParts'
-         ])) ||
-        counts(themeId, 'likesCount', 'likes') ||
-        counts(themeId, 'downloadsCount', 'downloads') ||
-        counts(themeId, 'reportsCount', 'reports') ||
-        uncounts(themeId) ||
-        // The owner clears reports after checking.
-        (isAppAdmin() && onlyChanges('reportsCount'))
+         isValidCommunityTheme(incoming(), request.auth.uid) &&
+         incoming().authorUid == existing().authorUid &&
+         incoming().createdAt == existing().createdAt)
+        ||
+        // Any signed-in user incrementing like or download count by +1/-1
+        (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'downloadsCount', 'updatedAt']) &&
+         incoming().likesCount is int &&
+         incoming().downloadsCount is int &&
+         incoming().likesCount >= 0 &&
+         incoming().downloadsCount >= existing().downloadsCount &&
+         incoming().downloadsCount <= existing().downloadsCount + 1 &&
+         incoming().likesCount >= existing().likesCount - 1 &&
+         incoming().likesCount <= existing().likesCount + 1 &&
+         isValidTimestamp(incoming().updatedAt))
       );
 
-      allow delete: if isSignedIn() && isValidId(themeId) &&
-                       (existing().authorUid == request.auth.uid || isAppAdmin());
-
-      match /likes/{uid} {
-        allow get: if isOwner(uid);
-        allow create: if isOwner(uid) && markerCounted(themeId, 'likesCount');
-        allow delete: if isOwner(uid) &&
-                         (!existsAfter(themePath(themeId)) ||
-                          getAfter(themePath(themeId)).data.likesCount == get(themePath(themeId)).data.likesCount - 1);
-      }
-
-      match /downloads/{uid} {
-        allow get: if isOwner(uid);
-        allow create: if isOwner(uid) && markerCounted(themeId, 'downloadsCount');
-      }
-
-      match /reports/{uid} {
-        allow get: if isOwner(uid);
-        allow create: if isOwner(uid) && markerCounted(themeId, 'reportsCount');
-      }
-    }
-
-    // Photos live apart so the list stays light. 6 parts of 100 KB at most.
-    match /communityPhotos/{themeId}/parts/{index} {
-      allow get: if isSignedIn() && (
-        get(themePath(themeId)).data.get('reportsCount', 0) < 3 ||
-        get(themePath(themeId)).data.authorUid == request.auth.uid ||
-        isAppAdmin()
-      );
-      allow create: if isSignedIn() &&
-                       index in ['0', '1', '2', '3', '4', '5'] &&
-                       !exists(themePath(themeId)) &&
-                       getAfter(themePath(themeId)).data.authorUid == request.auth.uid &&
-                       int(index) < getAfter(themePath(themeId)).data.photoParts &&
-                       incoming().keys().hasOnly(['data']) &&
-                       incoming().data is bytes &&
-                       incoming().data.size() <= 102400;
       allow delete: if isSignedIn() &&
-                       (get(themePath(themeId)).data.authorUid == request.auth.uid || isAppAdmin());
-    }
-
-    // Who uses the community: only two times, for "total" and "active in 24 hours".
-    match /communityUsers/{userId} {
-      allow get: if isOwner(userId);
-      allow list: if isSignedIn();
-      allow create: if isOwner(userId) &&
-                       incoming().keys().hasOnly(['joinedAt', 'lastActive']) &&
-                       incoming().joinedAt == request.time &&
-                       incoming().lastActive == request.time;
-      allow update: if isOwner(userId) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['lastActive']) &&
-                       incoming().lastActive == request.time &&
-                       request.time > existing().lastActive + duration.value(20, 'h');
+                       isValidId(themeId) &&
+                       existing().authorUid == request.auth.uid;
     }
   }
 }
