@@ -1,10 +1,16 @@
 package com.example
 
 import android.media.AudioManager
+import com.example.ai.AiOutputSanitizer
+import com.example.ai.TranslateLanguage
 import com.example.data.ClipboardSmartChipType
 import com.example.data.ClipboardSmartExtractor
+import com.example.data.CustomFontStore
+import com.example.data.DevicePerformanceInspector
 import com.example.data.InputMethodMode
+import com.example.data.KeyFontStyle
 import com.example.data.LanguageMode
+import com.example.data.PerformanceTier
 import com.example.engine.ComposingBufferRecovery
 import com.example.engine.CursorSyncGuard
 import com.example.engine.HapticThrottleGuard
@@ -12,6 +18,7 @@ import com.example.engine.InputConnectionQuirks
 import com.example.engine.InternalBufferEditor
 import com.example.engine.InternalBufferState
 import com.example.engine.KeyRolloverTracker
+import com.example.engine.MinimalDeltaCommit
 import com.example.engine.OnDeviceDecoderEngine
 import com.example.engine.PersonalizedSpatialModel
 import com.example.engine.PhantomSpaceController
@@ -19,6 +26,8 @@ import com.example.engine.ProgressiveBackspacePolicy
 import com.example.engine.ShiftState
 import com.example.engine.ShiftStateMachine
 import com.example.engine.SpacebarCursorController
+import com.example.engine.VietnameseCompositionState
+import com.example.engine.VietnameseInputEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -290,4 +299,178 @@ class TypingTesterTest {
         assertTrue("Should extract DATE_TIME", ClipboardSmartChipType.DATE_TIME in types)
         assertEquals("839201", chips.first { it.type == ClipboardSmartChipType.OTP }.pastePayload)
     }
+
+    private fun typeTelexSequence(keys: String, autoRestoreEnglish: Boolean = true): String {
+        var state = VietnameseCompositionState()
+        for (ch in keys) {
+            state = VietnameseInputEngine.processKey(
+                state = state,
+                typedChar = ch,
+                mode = InputMethodMode.TELEX,
+                languageMode = LanguageMode.VI_EN,
+                modernTonePlacement = true,
+                autoRestoreEnglish = autoRestoreEnglish
+            )
+        }
+        return state.displayText
+    }
+
+    @Test
+    fun `vietnamese d-shorthands stay intact while ddd undo and english double-d still work`() {
+        assertEquals("đc", typeTelexSequence("ddc"))
+        assertEquals("đk", typeTelexSequence("ddk"))
+        assertEquals("đt", typeTelexSequence("ddt"))
+        assertEquals("đg", typeTelexSequence("ddg"))
+        assertEquals("đh", typeTelexSequence("ddh"))
+        assertEquals("sđt", typeTelexSequence("sddt"))
+        assertEquals("gđ", typeTelexSequence("gdd"))
+
+        // Explicit triple-d undo still yields "dd"
+        assertEquals("dd", typeTelexSequence("ddd"))
+
+        // Real English double-d words stay intact without mangling
+        assertEquals("add", typeTelexSequence("add"))
+        assertEquals("odd", typeTelexSequence("odd"))
+        assertEquals("reddit", typeTelexSequence("reddit"))
+        assertEquals("address", typeTelexSequence("address"))
+        assertEquals("middle", typeTelexSequence("middle"))
+    }
+
+    @Test
+    fun `minimal delta commit and position-aware cursor sync prevent sticky underline and duplication`() {
+        val deltaDiacritic = MinimalDeltaCommit.computeDelta("toi", "tôi")
+        assertEquals(2, deltaDiacritic.deleteBeforeCursor)
+        assertEquals("ôi", deltaDiacritic.insertText)
+
+        val deltaAppend = MinimalDeltaCommit.computeDelta("đ", "đc")
+        assertEquals(0, deltaAppend.deleteBeforeCursor)
+        assertEquals("c", deltaAppend.insertText)
+
+        val guard = CursorSyncGuard()
+        guard.onBeforeImeEdit(nextComposing = "tiếng", expectedCursorEnd = 12, nowMs = 1000L)
+        guard.onAfterImeEdit(nowMs = 1005L)
+
+        // Zalo Send clears input back to 0 -> must NEVER be ignored
+        assertFalse(
+            guard.shouldIgnoreStaleSelectionUpdate(
+                composingWord = "tiếng",
+                candidatesStart = -1,
+                candidatesEnd = -1,
+                newSelStart = 0,
+                newSelEnd = 0,
+                nowMs = 1030L
+            )
+        )
+
+        // Re-arm and verify genuine cursor jump (> 2 chars away) is NOT ignored
+        guard.onBeforeImeEdit(nextComposing = "tiếng", expectedCursorEnd = 12, nowMs = 2000L)
+        guard.onAfterImeEdit(nowMs = 2005L)
+        assertFalse(
+            guard.shouldIgnoreStaleSelectionUpdate(
+                composingWord = "tiếng",
+                candidatesStart = -1,
+                candidatesEnd = -1,
+                newSelStart = 3,
+                newSelEnd = 3,
+                nowMs = 2030L
+            )
+        )
+    }
+
+    @Test
+    fun `device performance inspector classifies budget, midrange, and flagship hardware accurately`() {
+        assertEquals(
+            PerformanceTier.LITE,
+            DevicePerformanceInspector.classifyHardware(totalRamMb = 3072L, cpuCores = 8, isLowRamFlag = false, sdkInt = 31)
+        )
+        assertEquals(
+            PerformanceTier.LITE,
+            DevicePerformanceInspector.classifyHardware(totalRamMb = 4096L, cpuCores = 8, isLowRamFlag = false, sdkInt = 33)
+        )
+        assertEquals(
+            PerformanceTier.LITE,
+            DevicePerformanceInspector.classifyHardware(totalRamMb = 8192L, cpuCores = 8, isLowRamFlag = true, sdkInt = 34)
+        )
+        assertEquals(
+            PerformanceTier.BALANCED,
+            DevicePerformanceInspector.classifyHardware(totalRamMb = 6144L, cpuCores = 8, isLowRamFlag = false, sdkInt = 33)
+        )
+        assertEquals(
+            PerformanceTier.ULTRA,
+            DevicePerformanceInspector.classifyHardware(totalRamMb = 8192L, cpuCores = 8, isLowRamFlag = false, sdkInt = 34)
+        )
+    }
+
+    @Test
+    fun `custom font header validator and 24-plus bundled font catalog stay schema safe`() {
+        // TrueType (00 01 00 00), OpenType ('OTTO'), TrueType collection ('ttcf')
+        assertTrue(CustomFontStore.isValidFontHeader(byteArrayOf(0x00, 0x01, 0x00, 0x00)))
+        assertTrue(CustomFontStore.isValidFontHeader("OTTO".toByteArray()))
+        assertTrue(CustomFontStore.isValidFontHeader("ttcf".toByteArray()))
+
+        // Invalid / truncated headers rejected
+        assertFalse(CustomFontStore.isValidFontHeader(byteArrayOf(0x00, 0x01)))
+        assertFalse(CustomFontStore.isValidFontHeader("PNG!".toByteArray()))
+
+        // 24+ bundled fonts + CUSTOM_UPLOADED, all enum names <= 32 chars for Firestore rules
+        assertTrue("Expected at least 25 font styles (24 bundled + custom)", KeyFontStyle.entries.size >= 25)
+        assertTrue(KeyFontStyle.entries.all { it.name.length <= 32 })
+    }
+
+    @Test
+    fun `ai output sanitizer strips preambles, fences, outer quotes and normalizes punctuation`() {
+        assertEquals(
+            "Mình sẽ fix bug API trước deadline hôm nay.",
+            AiOutputSanitizer.clean("Bản dịch: \"Mình sẽ fix bug API trước deadline hôm nay .\"")
+        )
+        assertEquals(
+            "Hello, how are you?",
+            AiOutputSanitizer.clean("```text\nHere is the translation: “Hello ,  how are you ?”\n```")
+        )
+        assertEquals(
+            "Xem chi tiết tại https://lumina.app/docs nhé!",
+            AiOutputSanitizer.clean("Văn bản đã sửa: Xem chi tiết tại https://lumina.app/docs nhé!")
+        )
+        // AUTO is allowed as source but excluded from target languages
+        assertFalse(TranslateLanguage.AUTO in TranslateLanguage.targetLanguages)
+        assertTrue(TranslateLanguage.VI in TranslateLanguage.targetLanguages)
+        assertTrue(TranslateLanguage.EN in TranslateLanguage.targetLanguages)
+    }
+
+    @Test
+    fun `autocorrect never mangles valid Vietnamese words, diacritics, unaccented words, or slang`() {
+        val protectedWords = listOf(
+            "tôi", "còn", "nữa", "cái", "phần", "đang", "khiến", "khó", "chịu",
+            "tui", "cx", "ko", "dc", "khong", "duoc", "nguoi", "xem", "bài", "nên"
+        )
+        protectedWords.forEach { word ->
+            assertNull(
+                "DynamicHitboxDecoder must never overwrite '$word'",
+                com.example.engine.DynamicHitboxDecoder.correctAdjacentKeySlip(word, LanguageMode.VI_EN)
+            )
+            assertNull(
+                "DynamicHitboxDecoder must never overwrite '$word' in VI mode",
+                com.example.engine.DynamicHitboxDecoder.correctAdjacentKeySlip(word, LanguageMode.VI)
+            )
+        }
+
+        // Unmistakable impossible typos are still detected when level >= 2, and disabled at level 0/1
+        assertEquals(
+            "không",
+            com.example.engine.DynamicHitboxDecoder.correctAdjacentKeySlip("khpng", LanguageMode.VI_EN)
+        )
+        val level0 = OnDeviceDecoderEngine.decode("khpng", null, LanguageMode.VI_EN, autocorrectLevel = 0)
+        assertTrue(level0.none { it.isAutocorrect })
+        val level1 = OnDeviceDecoderEngine.decode("khpng", null, LanguageMode.VI_EN, autocorrectLevel = 1)
+        assertTrue(level1.none { it.isAutocorrect })
+        val level2 = OnDeviceDecoderEngine.decode("khpng", null, LanguageMode.VI_EN, autocorrectLevel = 2)
+        assertTrue(level2.any { it.word == "không" && it.isAutocorrect })
+
+        // Default GboardFeaturePrefs has autocorrectLevel = 0 (Off) & postCorrectionEnabled = false
+        val defaults = com.example.data.GboardFeaturePrefs()
+        assertEquals(0, defaults.autocorrectLevel)
+        assertFalse(defaults.postCorrectionEnabled)
+        assertFalse(defaults.splitMissingSpaceEnabled)
+    }
 }
+

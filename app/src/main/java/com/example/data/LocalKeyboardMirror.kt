@@ -945,9 +945,21 @@ class LocalKeyboardMirror(context: Context) {
             emojiSizeScale = prefs.getFloat(KEY_EMOJI_SIZE_SCALE, 1.0f).coerceIn(0.8f, 1.4f),
             // Deep UX Settings & Production IME
             recomposeOnCursorReturn = prefs.getBoolean(KEY_RECOMPOSE_ON_CURSOR, true),
-            autocorrectLevel = prefs.getInt(KEY_AUTOCORRECT_LEVEL, 2).coerceIn(0, 3),
-            postCorrectionEnabled = prefs.getBoolean(KEY_POST_CORRECTION, true),
-            splitMissingSpaceEnabled = prefs.getBoolean(KEY_SPLIT_MISSING_SPACE, true),
+            autocorrectLevel = run {
+                if (!prefs.getBoolean(KEY_AUTOCORRECT_MIGRATED_V2, false)) {
+                    prefs.edit()
+                        .putBoolean(KEY_AUTOCORRECT_MIGRATED_V2, true)
+                        .putInt(KEY_AUTOCORRECT_LEVEL, 0)
+                        .putBoolean(KEY_POST_CORRECTION, false)
+                        .putBoolean(KEY_SPLIT_MISSING_SPACE, false)
+                        .apply()
+                    0
+                } else {
+                    prefs.getInt(KEY_AUTOCORRECT_LEVEL, 0).coerceIn(0, 3)
+                }
+            },
+            postCorrectionEnabled = prefs.getBoolean(KEY_POST_CORRECTION, false),
+            splitMissingSpaceEnabled = prefs.getBoolean(KEY_SPLIT_MISSING_SPACE, false),
             keyRolloverEnabled = prefs.getBoolean(KEY_KEY_ROLLOVER, true),
             edgePalmRejectionDp = prefs.getInt(KEY_EDGE_PALM_REJECTION_DP, 10).coerceIn(0, 24),
             chordingEnabled = prefs.getBoolean(KEY_CHORDING_ENABLED, true),
@@ -968,7 +980,39 @@ class LocalKeyboardMirror(context: Context) {
             smartVoiceRamblerEnabled = prefs.getBoolean(KEY_SMART_VOICE_RAMBLER, true),
             openRouterCloudSyncEnabled = prefs.getBoolean(KEY_OPENROUTER_CLOUD_SYNC, true),
             nextWordPredictionEnabled = prefs.getBoolean(KEY_NEXT_WORD_PRED, true),
-            autoIncognitoPrivateBrowser = prefs.getBoolean(KEY_AUTO_INCOGNITO_PRIVATE, true)
+            autoIncognitoPrivateBrowser = prefs.getBoolean(KEY_AUTO_INCOGNITO_PRIVATE, true),
+            // Pro Studio, Typography, Low-End Tier & Minimal-Delta Commit
+            customFontPath = prefs.getString(KEY_CUSTOM_FONT_PATH, "") ?: "",
+            syncFontToCompanionApp = prefs.getBoolean(KEY_SYNC_FONT_APP, true),
+            useComposingUnderline = prefs.getBoolean(KEY_USE_COMPOSING_UNDERLINE, false),
+            performanceTier = prefs.getString(KEY_PERFORMANCE_TIER, PerformanceTier.AUTO.name)
+                ?: PerformanceTier.AUTO.name,
+            keyShadowElevationDp = prefs.getFloat(KEY_SHADOW_ELEVATION_DP, 1.5f).coerceIn(0f, 6f),
+            keyVerticalGapDp = prefs.getFloat(KEY_VERTICAL_GAP_DP, 5.5f).coerceIn(2f, 10f),
+            actionKeyCornerRadiusDp = prefs.getFloat(KEY_ACTION_CORNER_RADIUS_DP, 24f).coerceIn(4f, 28f),
+            secondaryHintScale = prefs.getFloat(KEY_SECONDARY_HINT_SCALE, 1.0f).coerceIn(0.75f, 1.35f),
+            secondaryHintAlpha = prefs.getFloat(KEY_SECONDARY_HINT_ALPHA, 0.48f).coerceIn(0.20f, 0.85f),
+            keyLetterSpacingSp = prefs.getFloat(KEY_LETTER_SPACING_SP, 0f).coerceIn(-0.5f, 1.5f),
+            gradientEnabled = prefs.getBoolean(KEY_GRADIENT_ENABLED, false),
+            gradientStartHex = prefs.getString(KEY_GRADIENT_START_HEX, "") ?: "",
+            gradientEndHex = prefs.getString(KEY_GRADIENT_END_HEX, "") ?: "",
+            gradientAngleDeg = prefs.getFloat(KEY_GRADIENT_ANGLE_DEG, 135f).coerceIn(0f, 360f),
+            wallpaperOffsetX = prefs.getFloat(KEY_WALLPAPER_OFFSET_X, 0f).coerceIn(-0.45f, 0.45f),
+            wallpaperSaturation = prefs.getFloat(KEY_WALLPAPER_SATURATION, 1.0f).coerceIn(0f, 1.8f),
+            wallpaperTintAlpha = prefs.getFloat(KEY_WALLPAPER_TINT_ALPHA, 0.25f).coerceIn(0f, 0.85f),
+            wallpaperTopFade = prefs.getBoolean(KEY_WALLPAPER_TOP_FADE, true),
+            customKeyBorderHex = prefs.getString(KEY_CUSTOM_KEY_BORDER_HEX, "") ?: "",
+            customKeyBorderWidthDp = prefs.getFloat(KEY_CUSTOM_KEY_BORDER_WIDTH_DP, 0.8f).coerceIn(0f, 2.5f),
+            customToolbarHex = prefs.getString(KEY_CUSTOM_TOOLBAR_HEX, "") ?: "",
+            customSecondaryTextHex = prefs.getString(KEY_CUSTOM_SECONDARY_TEXT_HEX, "") ?: "",
+            keyPressFxStyle = prefs.getString(KEY_PRESS_FX_STYLE, KeyPressFxStyle.GLASS_GLOW.name)
+                ?: KeyPressFxStyle.GLASS_GLOW.name,
+            topStripStyle = prefs.getString(KEY_TOP_STRIP_STYLE, TopStripStyle.CLEAN.name)
+                ?: TopStripStyle.CLEAN.name,
+            glideTrailThicknessDp = prefs.getFloat(KEY_GLIDE_THICKNESS_DP, 4.5f).coerceIn(2f, 10f),
+            glideTrailRainbow = prefs.getBoolean(KEY_GLIDE_RAINBOW, false),
+            activeCommunityThemeId = prefs.getString(KEY_ACTIVE_COMMUNITY_THEME_ID, "") ?: "",
+            customFontDisplayName = prefs.getString(KEY_CUSTOM_FONT_DISPLAY_NAME, "") ?: ""
         )
     }
 
@@ -1076,6 +1120,35 @@ class LocalKeyboardMirror(context: Context) {
             .putBoolean(KEY_OPENROUTER_CLOUD_SYNC, featurePrefs.openRouterCloudSyncEnabled)
             .putBoolean(KEY_NEXT_WORD_PRED, featurePrefs.nextWordPredictionEnabled)
             .putBoolean(KEY_AUTO_INCOGNITO_PRIVATE, featurePrefs.autoIncognitoPrivateBrowser)
+            // Pro Studio, Typography, Low-End Tier & Minimal-Delta Commit
+            .putString(KEY_CUSTOM_FONT_PATH, featurePrefs.customFontPath)
+            .putBoolean(KEY_SYNC_FONT_APP, featurePrefs.syncFontToCompanionApp)
+            .putBoolean(KEY_USE_COMPOSING_UNDERLINE, featurePrefs.useComposingUnderline)
+            .putString(KEY_PERFORMANCE_TIER, featurePrefs.performanceTier)
+            .putFloat(KEY_SHADOW_ELEVATION_DP, featurePrefs.keyShadowElevationDp)
+            .putFloat(KEY_VERTICAL_GAP_DP, featurePrefs.keyVerticalGapDp)
+            .putFloat(KEY_ACTION_CORNER_RADIUS_DP, featurePrefs.actionKeyCornerRadiusDp)
+            .putFloat(KEY_SECONDARY_HINT_SCALE, featurePrefs.secondaryHintScale)
+            .putFloat(KEY_SECONDARY_HINT_ALPHA, featurePrefs.secondaryHintAlpha)
+            .putFloat(KEY_LETTER_SPACING_SP, featurePrefs.keyLetterSpacingSp)
+            .putBoolean(KEY_GRADIENT_ENABLED, featurePrefs.gradientEnabled)
+            .putString(KEY_GRADIENT_START_HEX, featurePrefs.gradientStartHex)
+            .putString(KEY_GRADIENT_END_HEX, featurePrefs.gradientEndHex)
+            .putFloat(KEY_GRADIENT_ANGLE_DEG, featurePrefs.gradientAngleDeg)
+            .putFloat(KEY_WALLPAPER_OFFSET_X, featurePrefs.wallpaperOffsetX)
+            .putFloat(KEY_WALLPAPER_SATURATION, featurePrefs.wallpaperSaturation)
+            .putFloat(KEY_WALLPAPER_TINT_ALPHA, featurePrefs.wallpaperTintAlpha)
+            .putBoolean(KEY_WALLPAPER_TOP_FADE, featurePrefs.wallpaperTopFade)
+            .putString(KEY_CUSTOM_KEY_BORDER_HEX, featurePrefs.customKeyBorderHex)
+            .putFloat(KEY_CUSTOM_KEY_BORDER_WIDTH_DP, featurePrefs.customKeyBorderWidthDp)
+            .putString(KEY_CUSTOM_TOOLBAR_HEX, featurePrefs.customToolbarHex)
+            .putString(KEY_CUSTOM_SECONDARY_TEXT_HEX, featurePrefs.customSecondaryTextHex)
+            .putString(KEY_PRESS_FX_STYLE, featurePrefs.keyPressFxStyle)
+            .putString(KEY_TOP_STRIP_STYLE, featurePrefs.topStripStyle)
+            .putFloat(KEY_GLIDE_THICKNESS_DP, featurePrefs.glideTrailThicknessDp)
+            .putBoolean(KEY_GLIDE_RAINBOW, featurePrefs.glideTrailRainbow)
+            .putString(KEY_ACTIVE_COMMUNITY_THEME_ID, featurePrefs.activeCommunityThemeId)
+            .putString(KEY_CUSTOM_FONT_DISPLAY_NAME, featurePrefs.customFontDisplayName)
             .apply()
     }
 
@@ -1209,6 +1282,7 @@ class LocalKeyboardMirror(context: Context) {
         // Deep UX Settings & Production IME keys
         private const val KEY_RECOMPOSE_ON_CURSOR = "ime_recompose_on_cursor"
         private const val KEY_AUTOCORRECT_LEVEL = "ime_autocorrect_level"
+        private const val KEY_AUTOCORRECT_MIGRATED_V2 = "ime_autocorrect_migrated_v2"
         private const val KEY_POST_CORRECTION = "ime_post_correction"
         private const val KEY_SPLIT_MISSING_SPACE = "ime_split_missing_space"
         private const val KEY_KEY_ROLLOVER = "ime_key_rollover"
@@ -1233,6 +1307,36 @@ class LocalKeyboardMirror(context: Context) {
         private const val KEY_NEXT_WORD_PRED = "ime_next_word_prediction"
         private const val KEY_AUTO_INCOGNITO_PRIVATE = "ime_auto_incognito_private"
 
+        // Pro Studio, Typography, Low-End Tier & Minimal-Delta keys
+        private const val KEY_CUSTOM_FONT_PATH = "studio_custom_font_path"
+        private const val KEY_SYNC_FONT_APP = "studio_sync_font_app"
+        private const val KEY_USE_COMPOSING_UNDERLINE = "ime_use_composing_underline"
+        private const val KEY_PERFORMANCE_TIER = "perf_hardware_tier"
+        private const val KEY_SHADOW_ELEVATION_DP = "studio_key_shadow_dp"
+        private const val KEY_VERTICAL_GAP_DP = "studio_key_vgap_dp"
+        private const val KEY_ACTION_CORNER_RADIUS_DP = "studio_action_radius_dp"
+        private const val KEY_SECONDARY_HINT_SCALE = "studio_hint_scale"
+        private const val KEY_SECONDARY_HINT_ALPHA = "studio_hint_alpha"
+        private const val KEY_LETTER_SPACING_SP = "studio_letter_spacing_sp"
+        private const val KEY_GRADIENT_ENABLED = "studio_gradient_enabled"
+        private const val KEY_GRADIENT_START_HEX = "studio_gradient_start_hex"
+        private const val KEY_GRADIENT_END_HEX = "studio_gradient_end_hex"
+        private const val KEY_GRADIENT_ANGLE_DEG = "studio_gradient_angle_deg"
+        private const val KEY_WALLPAPER_OFFSET_X = "studio_wallpaper_offset_x"
+        private const val KEY_WALLPAPER_SATURATION = "studio_wallpaper_saturation"
+        private const val KEY_WALLPAPER_TINT_ALPHA = "studio_wallpaper_tint_alpha"
+        private const val KEY_WALLPAPER_TOP_FADE = "studio_wallpaper_top_fade"
+        private const val KEY_CUSTOM_KEY_BORDER_HEX = "studio_custom_key_border"
+        private const val KEY_CUSTOM_KEY_BORDER_WIDTH_DP = "studio_custom_key_border_width_dp"
+        private const val KEY_CUSTOM_TOOLBAR_HEX = "studio_custom_toolbar_hex"
+        private const val KEY_CUSTOM_SECONDARY_TEXT_HEX = "studio_custom_secondary_text"
+        private const val KEY_PRESS_FX_STYLE = "studio_key_press_fx"
+        private const val KEY_TOP_STRIP_STYLE = "studio_top_strip_style"
+        private const val KEY_GLIDE_THICKNESS_DP = "studio_glide_thickness_dp"
+        private const val KEY_GLIDE_RAINBOW = "studio_glide_rainbow"
+        private const val KEY_ACTIVE_COMMUNITY_THEME_ID = "community_active_theme_id"
+        private const val KEY_CUSTOM_FONT_DISPLAY_NAME = "studio_custom_font_display_name"
+
         val DEFAULT_PINNED_TOOLS = listOf(
             GboardToolId.CLIPBOARD.name,
             GboardToolId.TRANSLATE.name,
@@ -1253,19 +1357,19 @@ class LocalKeyboardMirror(context: Context) {
 }
 
 enum class GboardToolId(val label: String) {
-    CLIPBOARD("Bảng nhớ"),
+    CLIPBOARD("Clipboard"),
     TRANSLATE("Dịch nhanh"),
     AI_ASSIST("Trợ lý AI"),
-    TEXT_EDIT("Sửa chữ"),
-    OCR_SCAN("Quét chữ"),
-    ASL_SIGN("Ký hiệu ASL"),
+    TEXT_EDIT("Con trỏ"),
+    OCR_SCAN("Quét OCR"),
+    ASL_SIGN("Ký hiệu tay"),
     UNDO("Hoàn tác"),
     REDO("Làm lại"),
     ONE_HANDED("Một tay"),
-    FLOATING("Nổi tự do"),
+    FLOATING("Nổi (Floating)"),
     SPLIT("Tách đôi"),
     RESIZE("Cỡ phím"),
-    NUMPAD("Bàn số"),
+    NUMPAD("Bàn phím số"),
     HANDWRITING("Viết tay"),
     QUICK_SHORTCUTS("Gõ tắt"),
     INCOGNITO("Ẩn danh"),
@@ -1273,11 +1377,11 @@ enum class GboardToolId(val label: String) {
 }
 
 enum class KeyboardVisualStyle(val label: String, val subtitle: String) {
-    LIQUID_GLASS("Liquid Glass 5 Lớp", "Kính mờ khúc xạ chuẩn quang học & viền phản quang 45°"),
-    GBOARD_MATERIAL("Material You Gọn", "Chuẩn Gboard hiện đại, mượt nhẹ tối đa"),
-    OLED_DARK("OLED Đen Tuyệt Đối", "Tiết kiệm pin màn hình AMOLED"),
-    HIGH_CONTRAST("Tương phản cao", "Chữ sắc nét cực rõ chuẩn trợ năng WCAG"),
-    CUSTOM_WALLPAPER("Ảnh nền tùy chọn", "Dùng ảnh cá nhân hoặc nền nghệ thuật có làm mờ kính")
+    LIQUID_GLASS("Liquid Glass", "Hiệu ứng kính mờ nhiều lớp & viền phản quang sắc nét"),
+    GBOARD_MATERIAL("Material You", "Tối giản chuẩn Gboard, mượt nhẹ tối đa"),
+    OLED_DARK("AMOLED Đen Tuyền", "Nền đen tuyệt đối tiết kiệm pin màn hình AMOLED"),
+    HIGH_CONTRAST("Tương phản cao", "Chữ sắc nét cực rõ chuẩn trợ năng"),
+    CUSTOM_WALLPAPER("Ảnh nền cá nhân", "Dùng ảnh từ thư viện hoặc bộ ảnh mẫu kèm lớp phủ kính")
 }
 
 enum class LatinKeyboardLayout(val label: String, val subtitle: String) {
@@ -1291,10 +1395,10 @@ enum class LatinKeyboardLayout(val label: String, val subtitle: String) {
 }
 
 enum class KeyShapeStyle(val label: String) {
+    SQUIRCLE("Squircle chuẩn"),
     ROUNDED("Bo tròn M3"),
-    SQUIRCLE("Squircle iOS"),
     PILL("Viên thuốc"),
-    FLAT("Phẳng gọn"),
+    FLAT("Phẳng tối giản"),
     CIRCLE("Tròn nổi");
 
     companion object {
@@ -1304,11 +1408,11 @@ enum class KeyShapeStyle(val label: String) {
 }
 
 enum class KeyMaterialStyle(val label: String) {
-    LIQUID_GLASS("Kính lỏng chuẩn"),
+    LIQUID_GLASS("Liquid Glass"),
     FROSTED_CRYSTAL("Pha lê mờ"),
     SOFT_3D("Phím nổi 3D"),
     BORDERLESS("Không viền"),
-    LUMINOUS_OUTLINE("Viền ánh sáng");
+    LUMINOUS_OUTLINE("Viền phát sáng");
 
     companion object {
         fun fromRaw(raw: String?): KeyMaterialStyle =
@@ -1316,24 +1420,101 @@ enum class KeyMaterialStyle(val label: String) {
     }
 }
 
-enum class KeyFontStyle(val label: String, val previewSample: String) {
-    BE_VIETNAM("Be Vietnam Pro", "Tiếng Việt sắc nét"),
-    PLUS_JAKARTA("Plus Jakarta", "Hiện đại thanh lịch"),
-    OUTFIT("Outfit", "Tròn mềm tinh tế"),
-    SPACE_GROTESK("Space Grotesk", "Công nghệ sắc sảo"),
-    PLAYFAIR("Playfair Display", "Có chân cổ điển"),
-    JETBRAINS_MONO("JetBrains Mono", "Lập trình chuẩn xác");
+enum class FontCategory(val label: String) {
+    SANS("Chuẩn Gboard"),
+    ROUNDED("Bo tròn"),
+    GEOMETRIC("Cá tính"),
+    SERIF("Cổ điển"),
+    MONO("Lập trình"),
+    CUSTOM("Tải lên")
+}
+
+enum class KeyFontStyle(
+    val label: String,
+    val previewSample: String,
+    val category: FontCategory
+) {
+    // Chuẩn Gboard & Hiện đại (Sans)
+    BE_VIETNAM("Be Vietnam Pro", "Tiếng Việt sắc nét, cân đối", FontCategory.SANS),
+    ROBOTO("Roboto", "Chuẩn Gboard quen thuộc", FontCategory.SANS),
+    INTER("Inter", "Tối giản, rõ từng dấu thanh", FontCategory.SANS),
+    PLUS_JAKARTA("Plus Jakarta Sans", "Hiện đại, thanh lịch", FontCategory.SANS),
+    NOTO_SANS("Noto Sans", "Chuẩn đa ngôn ngữ Google", FontCategory.SANS),
+    OPEN_SANS("Open Sans", "Mở nét thoáng, dễ đọc", FontCategory.SANS),
+    SOURCE_SANS_3("Source Sans 3", "Sạch gọn, chuyên nghiệp", FontCategory.SANS),
+    IBM_PLEX_SANS("IBM Plex Sans", "Sắc sảo, hiện đại", FontCategory.SANS),
+
+    // Bo tròn & Thân thiện (Rounded)
+    NUNITO("Nunito", "Bo tròn mềm mại, dịu mắt", FontCategory.ROUNDED),
+    QUICKSAND("Quicksand", "Thanh thoát, trẻ trung", FontCategory.ROUNDED),
+    OUTFIT("Outfit", "Tròn hiện đại, tinh tế", FontCategory.ROUNDED),
+    LEXEND("Lexend", "Dễ đọc, giảm mỏi mắt", FontCategory.ROUNDED),
+    BALOO_2("Baloo 2", "Vui tươi, bầu bĩnh đáng yêu", FontCategory.ROUNDED),
+    FREDOKA("Fredoka", "Bo tròn nổi bật, năng động", FontCategory.ROUNDED),
+
+    // Cá tính & Hình học (Geometric)
+    MANROPE("Manrope", "Hình học gọn gàng, sang trọng", FontCategory.GEOMETRIC),
+    MONTSERRAT("Montserrat", "Cân đối, nổi bật ấn tượng", FontCategory.GEOMETRIC),
+    SPACE_GROTESK("Space Grotesk", "Phong cách công nghệ sắc nét", FontCategory.GEOMETRIC),
+    JOSEFIN_SANS("Josefin Sans", "Thanh mảnh, nghệ thuật", FontCategory.GEOMETRIC),
+    COMFORTAA("Comfortaa", "Đường cong hiện đại độc đáo", FontCategory.GEOMETRIC),
+
+    // Cổ điển & Trang nhã (Serif)
+    PLAYFAIR("Playfair Display", "Có chân cổ điển, sang trọng", FontCategory.SERIF),
+    MERRIWEATHER("Merriweather", "Báo chí dễ đọc, trang nhã", FontCategory.SERIF),
+    LORA("Lora", "Văn chương mềm mại, tinh tế", FontCategory.SERIF),
+
+    // Lập trình (Mono)
+    JETBRAINS_MONO("JetBrains Mono", "Lập trình chuẩn xác, đều nét", FontCategory.MONO),
+    FIRA_CODE("Fira Code", "Đơn cách hiện đại cho dev", FontCategory.MONO),
+
+    // Font tải lên từ máy (.ttf / .otf)
+    CUSTOM_UPLOADED("Font tùy chỉnh", "Tệp .ttf / .otf tải lên từ máy", FontCategory.CUSTOM);
 
     companion object {
         fun fromRaw(raw: String?): KeyFontStyle = when (raw) {
             "SANS", "BE_VIETNAM" -> BE_VIETNAM
-            "PLUS_JAKARTA" -> PLUS_JAKARTA
             "ROUNDED", "OUTFIT" -> OUTFIT
-            "SPACE_GROTESK" -> SPACE_GROTESK
             "SERIF", "PLAYFAIR" -> PLAYFAIR
             "MONO", "JETBRAINS_MONO" -> JETBRAINS_MONO
-            else -> BE_VIETNAM
+            else -> entries.firstOrNull { it.name == raw } ?: BE_VIETNAM
         }
+    }
+}
+
+enum class PerformanceTier(val label: String, val subtitle: String) {
+    AUTO("Tự động", "Tự nhận diện theo RAM, CPU & phiên bản Android"),
+    LITE("Siêu nhẹ (Máy yếu)", "Tắt blur GPU, nén ảnh RGB_565, mượt 60 FPS"),
+    BALANCED("Cân bằng", "Hiệu ứng gọn nhẹ, tiết kiệm RAM & pin"),
+    ULTRA("Đầy đủ", "Hiển thị trọn vẹn Liquid Glass & bóng phím");
+
+    companion object {
+        fun fromRaw(raw: String?): PerformanceTier =
+            entries.firstOrNull { it.name == raw } ?: AUTO
+    }
+}
+
+enum class KeyPressFxStyle(val label: String) {
+    GLASS_GLOW("Tỏa sáng kính"),
+    SCALE("Lún nhẹ"),
+    RIPPLE("Sóng gợn"),
+    NEON_RIM("Viền sáng Neon"),
+    MINIMAL("Tối giản");
+
+    companion object {
+        fun fromRaw(raw: String?): KeyPressFxStyle =
+            entries.firstOrNull { it.name == raw } ?: GLASS_GLOW
+    }
+}
+
+enum class TopStripStyle(val label: String) {
+    CLEAN("Gọn nhẹ"),
+    PILL("Viên thuốc"),
+    GLASS("Kính liền");
+
+    companion object {
+        fun fromRaw(raw: String?): TopStripStyle =
+            entries.firstOrNull { it.name == raw } ?: CLEAN
     }
 }
 
@@ -1456,9 +1637,9 @@ data class GboardFeaturePrefs(
     val emojiSizeScale: Float = 1.0f,
     // Deep UX Settings & Production IME
     val recomposeOnCursorReturn: Boolean = true,
-    val autocorrectLevel: Int = 2,
-    val postCorrectionEnabled: Boolean = true,
-    val splitMissingSpaceEnabled: Boolean = true,
+    val autocorrectLevel: Int = 0,
+    val postCorrectionEnabled: Boolean = false,
+    val splitMissingSpaceEnabled: Boolean = false,
     val keyRolloverEnabled: Boolean = true,
     val edgePalmRejectionDp: Int = 10,
     val chordingEnabled: Boolean = true,
@@ -1479,5 +1660,34 @@ data class GboardFeaturePrefs(
     val smartVoiceRamblerEnabled: Boolean = true,
     val openRouterCloudSyncEnabled: Boolean = true,
     val nextWordPredictionEnabled: Boolean = true,
-    val autoIncognitoPrivateBrowser: Boolean = true
+    val autoIncognitoPrivateBrowser: Boolean = true,
+    // Pro Studio, Typography, Low-End Tier & Minimal-Delta Commit
+    val customFontPath: String = "",
+    val syncFontToCompanionApp: Boolean = true,
+    val useComposingUnderline: Boolean = false,
+    val performanceTier: String = PerformanceTier.AUTO.name,
+    val keyShadowElevationDp: Float = 1.5f,
+    val keyVerticalGapDp: Float = 5.5f,
+    val actionKeyCornerRadiusDp: Float = 24f,
+    val secondaryHintScale: Float = 1.0f,
+    val secondaryHintAlpha: Float = 0.48f,
+    val keyLetterSpacingSp: Float = 0f,
+    val gradientEnabled: Boolean = false,
+    val gradientStartHex: String = "",
+    val gradientEndHex: String = "",
+    val gradientAngleDeg: Float = 135f,
+    val wallpaperOffsetX: Float = 0f,
+    val wallpaperSaturation: Float = 1.0f,
+    val wallpaperTintAlpha: Float = 0.25f,
+    val wallpaperTopFade: Boolean = true,
+    val customKeyBorderHex: String = "",
+    val customKeyBorderWidthDp: Float = 0.8f,
+    val customToolbarHex: String = "",
+    val customSecondaryTextHex: String = "",
+    val keyPressFxStyle: String = KeyPressFxStyle.GLASS_GLOW.name,
+    val topStripStyle: String = TopStripStyle.CLEAN.name,
+    val glideTrailThicknessDp: Float = 4.5f,
+    val glideTrailRainbow: Boolean = false,
+    val activeCommunityThemeId: String = "",
+    val customFontDisplayName: String = ""
 )

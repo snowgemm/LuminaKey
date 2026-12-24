@@ -795,6 +795,84 @@ class KeyboardRepository(
         }
     }
 
+    // --- Shared App-Wide OpenRouter Free Config (/appConfig/openrouter) ---
+
+    fun observeSharedOpenRouterConfig(): Flow<SharedOpenRouterConfig?> = flow {
+        val uid = requireUserId()
+        val path = "appConfig/openrouter"
+        emitAll(
+            db.collection("appConfig").document("openrouter")
+                .snapshots()
+                .map { snapshot ->
+                    if (!snapshot.exists()) return@map null
+                    val cfg = snapshot.toObject(
+                        SharedOpenRouterConfig::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                    if (cfg != null) {
+                        val current = localMirror.loadGboardFeaturePrefs()
+                        val effectiveKey = if (cfg.enabled) cfg.openRouterApiKey.trim() else ""
+                        val effectiveModel = cfg.defaultModel.trim().ifBlank { current.openRouterModel }
+                        val updated = current.copy(
+                            openRouterApiKey = effectiveKey,
+                            openRouterModel = current.openRouterModel.ifBlank { effectiveModel }
+                        )
+                        if (updated != current) {
+                            localMirror.saveGboardFeaturePrefs(updated)
+                        }
+                    }
+                    cfg
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    }
+                    emit(null)
+                }
+        )
+    }
+
+    suspend fun saveSharedOpenRouterConfig(
+        openRouterApiKey: String,
+        defaultModel: String,
+        enabled: Boolean = true
+    ): Result<Unit> {
+        val docPath = "appConfig/openrouter"
+        return try {
+            val uid = requireUserId()
+            val cleanKey = openRouterApiKey.trim().take(256)
+            val cleanModel = defaultModel.trim().ifBlank { LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL }.take(128)
+            db.collection("appConfig").document("openrouter")
+                .set(
+                    mapOf(
+                        "openRouterApiKey" to cleanKey,
+                        "defaultModel" to cleanModel,
+                        "enabled" to enabled,
+                        "updatedByUid" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            val current = localMirror.loadGboardFeaturePrefs()
+            val updated = current.copy(
+                openRouterApiKey = if (enabled) cleanKey else "",
+                openRouterModel = cleanModel
+            )
+            localMirror.saveGboardFeaturePrefs(updated)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
     // --- Community Theme Gallery (/communityThemes/{themeId}) ---
 
     fun observeCommunityThemes(limit: Long = 40L): Flow<List<CommunityTheme>> = flow {

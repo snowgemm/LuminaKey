@@ -113,13 +113,22 @@ class OpenRouterClientTest {
     @Test
     fun dualEngineErrorFormatterExplainsAppCheckForSideloadedApk() {
         val service = LuminaAiService()
-        val msg = service.formatDualEngineError(
+        val msgNoFallback = service.formatDualEngineError(
             firebaseError = IllegalStateException("HTTP 403 App Check token is invalid"),
             openRouterError = null,
             hasOpenRouter = false,
             providerMode = AiProviderMode.AUTO_HYBRID
         )
-        assertTrue(msg.contains("openrouter.ai/keys"))
-        assertTrue(msg.contains("Cài đặt"))
+        assertFalse(msgNoFallback.contains("openrouter.ai/keys"))
+        assertTrue(msgNoFallback.contains("Trợ lý AI"))
+
+        val msgWithFallback = service.formatDualEngineError(
+            firebaseError = IllegalStateException("HTTP 403 App Check token is invalid"),
+            openRouterError = null,
+            hasOpenRouter = true,
+            providerMode = AiProviderMode.AUTO_HYBRID
+        )
+        assertTrue(msgWithFallback.contains("Ưu tiên OpenRouter Free"))
+        assertTrue(msgWithFallback.contains("Cài đặt"))
     }
 }

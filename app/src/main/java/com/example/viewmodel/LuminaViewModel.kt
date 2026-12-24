@@ -14,6 +14,7 @@ import com.example.ai.AiAssistAction
 import com.example.ai.AiStreamEvent
 import com.example.ai.LuminaAiService
 import com.example.ai.TranslateLanguage
+import com.example.ai.TranslateTone
 import com.example.data.AiProviderMode
 import com.example.data.ApkDownloadState
 import com.example.data.AppUpdateDownloader
@@ -22,6 +23,8 @@ import com.example.data.ClipboardItem
 import com.example.data.CommunityTheme
 import com.example.data.CommunityThemeCategory
 import com.example.data.CuratedCommunityThemes
+import com.example.data.CustomFontEntry
+import com.example.data.CustomFontStore
 import com.example.data.CustomThemePreset
 import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
@@ -33,13 +36,17 @@ import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
 import com.example.data.LanguageMode
 import com.example.data.LatinKeyboardLayout
+import com.example.data.LocalKeyboardMirror
 import com.example.data.OneHandedMode
+import com.example.data.PerformanceTier
 import com.example.data.ShortcutCategory
 import com.example.data.TextShortcut
 import com.example.data.ThemeMode
 import com.example.data.UpdateCheckResult
 import com.example.data.UpdateChecker
 import com.example.data.UserAiConfig
+import com.example.ui.ThemeJsonCodec
+import com.example.engine.OnDeviceDecoderEngine
 import com.example.engine.VietnameseInputEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -126,8 +133,9 @@ sealed interface AiAssistUiState {
 }
 
 data class InlineTranslateState(
-    val sourceLang: TranslateLanguage = TranslateLanguage.VI,
+    val sourceLang: TranslateLanguage = TranslateLanguage.AUTO,
     val targetLang: TranslateLanguage = TranslateLanguage.EN,
+    val tone: TranslateTone = TranslateTone.NATURAL,
     val inputText: String = "",
     val composingWord: String = "",
     val translatedText: String = "",
@@ -375,6 +383,9 @@ class LuminaViewModel(
     private val _emojiKitchenFavorites = MutableStateFlow(repository.loadEmojiKitchenFavorites())
     val emojiKitchenFavorites: StateFlow<List<String>> = _emojiKitchenFavorites.asStateFlow()
 
+    private val _customFonts = MutableStateFlow<List<CustomFontEntry>>(emptyList())
+    val customFonts: StateFlow<List<CustomFontEntry>> = _customFonts.asStateFlow()
+
     private val _likedCommunityThemeIds = MutableStateFlow<Set<String>>(emptySet())
     val likedCommunityThemeIds: StateFlow<Set<String>> = _likedCommunityThemeIds.asStateFlow()
 
@@ -429,28 +440,31 @@ class LuminaViewModel(
         viewModelScope.launch {
             repository.seedDefaultShortcutsIfEmpty()
         }
-        // Automatically sync owner's encrypted-at-rest Firestore OpenRouter key to local mirror on sign-in
+        // Automatically sync shared app-wide OpenRouter Free config from Firebase (/appConfig/openrouter)
         viewModelScope.launch {
-            repository.observeUserAiConfig()
-                .catch { e -> Log.w(VM_TAG, "Cloud AI config observer skipped: ${e.message}") }
+            repository.observeSharedOpenRouterConfig()
+                .catch { e -> Log.w(VM_TAG, "Shared OpenRouter config observer skipped: ${e.message}") }
                 .collect { remoteCfg ->
-                    if (remoteCfg != null && _gboardFeaturePrefs.value.openRouterCloudSyncEnabled) {
+                    if (remoteCfg != null) {
+                        val effectiveKey = if (remoteCfg.enabled) remoteCfg.openRouterApiKey.trim() else ""
                         val current = _gboardFeaturePrefs.value
-                        val mergedKey = remoteCfg.openRouterApiKey.ifBlank { current.openRouterApiKey }
-                        val mergedModel = remoteCfg.openRouterModel.ifBlank { current.openRouterModel }
-                        if (mergedKey != current.openRouterApiKey || mergedModel != current.openRouterModel) {
-                            val updated = current.copy(
-                                openRouterApiKey = mergedKey,
-                                openRouterModel = mergedModel
-                            )
+                        val updated = current.copy(
+                            openRouterApiKey = effectiveKey,
+                            openRouterModel = current.openRouterModel.ifBlank {
+                                remoteCfg.defaultModel.ifBlank { LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL }
+                            }
+                        )
+                        if (updated != current) {
                             _gboardFeaturePrefs.value = updated
                             repository.saveGboardFeaturePrefs(updated)
                         }
-                        _cloudAiConfigStatus.value = if (mergedKey.isNotBlank()) {
-                            "Đã tự đồng bộ khóa OpenRouter từ Firebase"
+                        _cloudAiConfigStatus.value = if (effectiveKey.isNotBlank()) {
+                            "Đã đồng bộ OpenRouter Free từ Firebase"
                         } else {
-                            "Đã kết nối Firebase (chưa lưu khóa OpenRouter)"
+                            "Firebase đã kết nối (chưa có khóa OpenRouter)"
                         }
+                    } else {
+                        _cloudAiConfigStatus.value = "Chưa có khóa OpenRouter trên Firebase"
                     }
                 }
         }
@@ -714,7 +728,7 @@ class LuminaViewModel(
     fun clearUnpinnedClipboardItems() {
         _clipboardItems.value = repository.clearUnpinnedClipboardItems()
         _freshClipboardChip.value = null
-        _snackbarMessage.value = "Đã xóa các mục bảng nhớ tạm chưa ghim."
+        _snackbarMessage.value = "Đã xóa các mục Clipboard chưa ghim."
     }
 
     fun pasteClipboardText(text: String) {
@@ -798,10 +812,24 @@ class LuminaViewModel(
         var wordToCommit = cleanedState.composingWord
         if (wordToCommit.isNotEmpty() && !cleanedState.isSensitivePreviewMode) {
             val shortcut = VietnameseInputEngine.findMatchingShortcut(wordToCommit, shortcuts)
+            val acLevel = _gboardFeaturePrefs.value.autocorrectLevel
             if (shortcut != null) {
                 wordToCommit = shortcut.expansion
-            } else if (settings.autoSpellCheck) {
-                VietnameseInputEngine.suggestAutoCorrection(wordToCommit, lang)?.let { wordToCommit = it }
+            } else if (settings.autoSpellCheck && acLevel >= 2) {
+                val decoded = OnDeviceDecoderEngine.decode(
+                    typedWord = wordToCommit,
+                    previousWord = null,
+                    languageMode = lang,
+                    autocorrectLevel = acLevel,
+                    splitMissingSpace = _gboardFeaturePrefs.value.splitMissingSpaceEnabled,
+                    isStartOfSentence = cleanedState.isShifted,
+                    learnedWords = _learnedWords.value
+                )
+                val autoCandidate = decoded.firstOrNull { it.isAutocorrect }?.word
+                    ?: if (acLevel >= 3) VietnameseInputEngine.suggestAutoCorrection(wordToCommit, lang) else null
+                if (autoCandidate != null) {
+                    wordToCommit = autoCandidate
+                }
             }
         }
 
@@ -1187,15 +1215,26 @@ class LuminaViewModel(
     }
 
     fun setTranslateTargetLang(lang: TranslateLanguage) {
-        _inlineTranslateState.update { it.copy(targetLang = lang) }
+        val safeTarget = if (lang == TranslateLanguage.AUTO) TranslateLanguage.VI else lang
+        _inlineTranslateState.update { it.copy(targetLang = safeTarget) }
+        scheduleInlineTranslate(immediate = true)
+    }
+
+    fun setTranslateTone(tone: TranslateTone) {
+        _inlineTranslateState.update { it.copy(tone = tone) }
         scheduleInlineTranslate(immediate = true)
     }
 
     fun swapTranslateLanguages() {
         _inlineTranslateState.update { t ->
+            val nextTarget = if (t.sourceLang == TranslateLanguage.AUTO) {
+                if (t.targetLang == TranslateLanguage.VI) TranslateLanguage.EN else TranslateLanguage.VI
+            } else {
+                t.sourceLang
+            }
             t.copy(
                 sourceLang = t.targetLang,
-                targetLang = t.sourceLang,
+                targetLang = nextTarget,
                 inputText = t.translatedText,
                 composingWord = "",
                 translatedText = t.fullSourceText
@@ -1249,6 +1288,7 @@ class LuminaViewModel(
                     sourceText = sourceText,
                     sourceLang = tState.sourceLang,
                     targetLang = tState.targetLang,
+                    tone = tState.tone,
                     providerMode = currentAiProviderMode(),
                     openRouterApiKey = fPrefs.openRouterApiKey,
                     openRouterModel = fPrefs.openRouterModel
@@ -2009,9 +2049,111 @@ class LuminaViewModel(
         }
     }
 
+    fun saveSharedOpenRouterConfigToFirebase(
+        apiKey: String,
+        model: String
+    ) {
+        val cleanKey = apiKey.trim()
+        val cleanModel = model.trim().ifBlank { LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL }
+        viewModelScope.launch {
+            repository.saveSharedOpenRouterConfig(
+                openRouterApiKey = cleanKey,
+                defaultModel = cleanModel,
+                enabled = cleanKey.isNotEmpty()
+            ).onSuccess {
+                _gboardFeaturePrefs.value = repository.loadGboardFeaturePrefs()
+                _cloudAiConfigStatus.value = if (cleanKey.isNotEmpty()) {
+                    "Đã lưu khóa OpenRouter dùng chung lên Firebase"
+                } else {
+                    "Đã xóa khóa OpenRouter trên Firebase"
+                }
+                _snackbarMessage.value = if (cleanKey.isNotEmpty()) {
+                    "Đã đẩy khóa OpenRouter lên Firebase — mọi thiết bị đăng nhập sẽ tự nhận!"
+                } else {
+                    "Đã xóa khóa OpenRouter khỏi Firebase."
+                }
+            }.onFailure { err ->
+                _snackbarMessage.value = err.localizedMessage
+                    ?: "Không thể lưu lên Firebase (chỉ chủ ứng dụng mới có quyền ghi)."
+            }
+        }
+    }
+
+    // --- Custom Uploaded Fonts (.ttf / .otf via zero-permission SAF) ---
+
+    fun refreshCustomFonts(context: Context) {
+        _customFonts.value = CustomFontStore.listFonts(context)
+    }
+
+    fun importCustomFont(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                CustomFontStore.importFont(context, uri)
+            }
+            result.onSuccess { entry ->
+                _customFonts.value = CustomFontStore.listFonts(context)
+                updateGboardFeaturePrefs {
+                    it.copy(
+                        keyFontStyle = KeyFontStyle.CUSTOM_UPLOADED.name,
+                        customFontPath = entry.filePath,
+                        customFontDisplayName = entry.displayName
+                    )
+                }
+                _snackbarMessage.value = "Đã thêm và áp dụng font \"${entry.displayName}\"!"
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "Không thể nạp tệp font này."
+            }
+        }
+    }
+
+    fun renameCustomFont(context: Context, fontId: String, newName: String) {
+        val updatedList = CustomFontStore.renameFont(context, fontId, newName)
+        _customFonts.value = updatedList
+        val active = updatedList.firstOrNull { it.filePath == _gboardFeaturePrefs.value.customFontPath }
+        if (active != null) {
+            updateGboardFeaturePrefs { it.copy(customFontDisplayName = active.displayName) }
+        }
+        _snackbarMessage.value = "Đã đổi tên font thành \"${newName.trim()}\"."
+    }
+
+    fun deleteCustomFont(context: Context, fontId: String) {
+        val removed = _customFonts.value.firstOrNull { it.id == fontId }
+        val updatedList = CustomFontStore.deleteFont(context, fontId)
+        _customFonts.value = updatedList
+        if (removed != null && _gboardFeaturePrefs.value.customFontPath == removed.filePath) {
+            updateGboardFeaturePrefs {
+                it.copy(
+                    keyFontStyle = KeyFontStyle.BE_VIETNAM.name,
+                    customFontPath = "",
+                    customFontDisplayName = ""
+                )
+            }
+        }
+        _snackbarMessage.value = "Đã xóa font tùy chỉnh."
+    }
+
+    // --- Pro Theme Studio JSON Export / Import ---
+
+    fun exportStudioThemeJson(context: Context): String {
+        val json = ThemeJsonCodec.encode(_localSettings.value, _gboardFeaturePrefs.value)
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("LuminaKey Studio Theme", json))
+        _snackbarMessage.value = "Đã sao chép mã JSON giao diện vào Clipboard!"
+        return json
+    }
+
+    fun importStudioThemeJson(rawJson: String): Boolean {
+        val decoded = ThemeJsonCodec.decode(rawJson, _localSettings.value, _gboardFeaturePrefs.value)
+            ?: return false
+        updateSettings { decoded.first }
+        updateGboardFeaturePrefs { decoded.second }
+        _snackbarMessage.value = "Đã áp dụng giao diện từ mã JSON!"
+        return true
+    }
+
     // --- Community Theme Gallery Actions ---
 
-    fun applyCommunityTheme(theme: CommunityTheme) {
+    fun applyCommunityTheme(theme: CommunityTheme, openForRemix: Boolean = false) {
         updateSettings {
             it.copy(
                 themeMode = ThemeMode.CUSTOM.name,
@@ -2034,8 +2176,11 @@ class LuminaViewModel(
                 keyShapeStyle = KeyShapeStyle.fromRaw(theme.keyShapeStyle).name,
                 keyMaterialStyle = KeyMaterialStyle.fromRaw(theme.keyMaterialStyle).name,
                 keyFontStyle = KeyFontStyle.fromRaw(theme.keyFontStyle).name,
+                customFontPath = "",
                 customKeyFillHex = theme.keyFillHex,
-                customKeyTextHex = theme.keyTextHex
+                customKeyTextHex = theme.keyTextHex,
+                gradientEnabled = false,
+                activeCommunityThemeId = theme.id
             )
         }
         if (!theme.id.startsWith("featured_")) {
@@ -2047,7 +2192,11 @@ class LuminaViewModel(
                 )
             }
         }
-        _snackbarMessage.value = "Đã áp dụng chủ đề \"${theme.name}\"!"
+        _snackbarMessage.value = if (openForRemix) {
+            "Đã nạp \"${theme.name}\" vào Studio để tùy chỉnh tiếp!"
+        } else {
+            "Đã áp dụng chủ đề \"${theme.name}\"!"
+        }
     }
 
     fun publishCurrentThemeToCommunity(
@@ -2093,7 +2242,12 @@ class LuminaViewModel(
     fun deleteCommunityTheme(themeId: String) {
         viewModelScope.launch {
             repository.deleteCommunityTheme(themeId)
-                .onSuccess { _snackbarMessage.value = "Đã xóa chủ đề khỏi Kho Cộng đồng." }
+                .onSuccess {
+                    if (_gboardFeaturePrefs.value.activeCommunityThemeId == themeId) {
+                        updateGboardFeaturePrefs { it.copy(activeCommunityThemeId = "") }
+                    }
+                    _snackbarMessage.value = "Đã xóa chủ đề khỏi Kho Cộng đồng."
+                }
                 .onFailure { err -> _snackbarMessage.value = err.localizedMessage ?: "Không thể xóa chủ đề." }
         }
     }
@@ -2118,6 +2272,7 @@ class LuminaViewModel(
                 }
                 updateGboardFeaturePrefs {
                     it.copy(
+                        performanceTier = PerformanceTier.BALANCED.name,
                         litePerformanceMode = false,
                         glassBlurDp = 14f,
                         specularRimIntensity = 0.85f,
@@ -2142,6 +2297,7 @@ class LuminaViewModel(
                 }
                 updateGboardFeaturePrefs {
                     it.copy(
+                        performanceTier = PerformanceTier.AUTO.name,
                         litePerformanceMode = false,
                         glideTypingEnabled = true,
                         keyRolloverEnabled = true,
@@ -2151,7 +2307,7 @@ class LuminaViewModel(
                         doubleSpacePeriod = true,
                         showKeyPopupPreview = false,
                         keypressSoundEnabled = false,
-                        longPressDelayMs = 200,
+                        longPressDelayMs = 190,
                         vibrationStrength = 0.50f,
                         vibrationDurationMs = 10,
                         spacebarSensitivity = 1.35f,
@@ -2168,6 +2324,7 @@ class LuminaViewModel(
                 }
                 updateGboardFeaturePrefs {
                     it.copy(
+                        performanceTier = PerformanceTier.LITE.name,
                         litePerformanceMode = true,
                         glassBlurDp = 0f,
                         specularRimIntensity = 0.35f,

@@ -386,3 +386,76 @@ test("Cross-user isolation: Bob cannot read, list, create, update, delete, or ba
       .set(validShortcutPayload(ALICE_UID))
   );
 });
+
+test("Shared /appConfig/openrouter enforces verified admin writes, signed-in singleton reads, and blocks spoofing", async () => {
+  const ADMIN_UID = "owner_admin_001";
+  const nowPast = new Date(Date.now() - 2000);
+  const validConfig = (uid) => ({
+    openRouterApiKey: "sk-or-v1-test-shared-free-key",
+    defaultModel: "openrouter/free",
+    enabled: true,
+    updatedByUid: uid,
+    updatedAt: nowPast,
+  });
+
+  // 1. Unauthenticated user cannot read or write /appConfig/openrouter
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("appConfig").doc("openrouter").get());
+  await assertFails(unauthDb.collection("appConfig").doc("openrouter").set(validConfig(ADMIN_UID)));
+
+  // 2. Spoofed admin email with email_verified: false MUST be denied write
+  const spoofedAdminDb = testEnv
+    .authenticatedContext("spoof_uid", {
+      email: "sn2429490@gmail.com",
+      email_verified: false,
+    })
+    .firestore();
+  await assertFails(
+    spoofedAdminDb.collection("appConfig").doc("openrouter").set(validConfig("spoof_uid"))
+  );
+
+  // 3. Regular signed-in user CANNOT write /appConfig/openrouter or /admins/{uid}
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+  await assertFails(aliceDb.collection("appConfig").doc("openrouter").set(validConfig(ALICE_UID)));
+  await assertFails(aliceDb.collection("admins").doc(ALICE_UID).set({ grantedAt: nowPast }));
+
+  // 4. Verified app owner CAN write valid config; invalid / shadow / future payloads are rejected
+  const ownerDb = testEnv
+    .authenticatedContext(ADMIN_UID, {
+      email: "sn2429490@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+  await assertSucceeds(
+    ownerDb.collection("appConfig").doc("openrouter").set(validConfig(ADMIN_UID))
+  );
+  // Shadow field injection rejected
+  await assertFails(
+    ownerDb
+      .collection("appConfig")
+      .doc("openrouter")
+      .set({ ...validConfig(ADMIN_UID), extraHack: true })
+  );
+  // Wrong doc ID rejected
+  await assertFails(
+    ownerDb.collection("appConfig").doc("other_doc").set(validConfig(ADMIN_UID))
+  );
+  // Future timestamp rejected
+  await assertFails(
+    ownerDb
+      .collection("appConfig")
+      .doc("openrouter")
+      .set({ ...validConfig(ADMIN_UID), updatedAt: new Date(Date.now() + 60000) })
+  );
+
+  // 5. Regular signed-in user CAN get singleton /appConfig/openrouter, CANNOT list /appConfig or update/delete
+  await assertSucceeds(aliceDb.collection("appConfig").doc("openrouter").get());
+  await assertFails(aliceDb.collection("appConfig").get());
+  await assertFails(
+    aliceDb.collection("appConfig").doc("openrouter").update({ enabled: false })
+  );
+  await assertFails(aliceDb.collection("appConfig").doc("openrouter").delete());
+});
+

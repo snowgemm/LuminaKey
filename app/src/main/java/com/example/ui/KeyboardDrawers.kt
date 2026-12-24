@@ -53,26 +53,38 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import com.example.ai.AiAssistAction
 import com.example.data.TextShortcut
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalLiquidGlass
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.AiAssistUiState
 
-private val CUSTOM_AI_PRESETS = listOf(
-    "Ngắn hơn 1 câu",
-    "Đổi sang giọng sếp",
-    "Viết lại lịch sự hơn",
-    "Gạch đầu dòng rõ ràng"
+private val FREEFORM_AND_EDIT_PRESETS: List<Pair<String, String>> = listOf(
+    "Soạn tin nhắn" to "Viết một tin nhắn ngắn gọn, tự nhiên và lịch sự",
+    "Từ chối khéo" to "Viết một câu từ chối khéo léo, lịch sự và giữ thiện cảm",
+    "Viết lời chúc" to "Viết một lời chúc ngắn gọn, ấm áp và tự nhiên",
+    "Ngắn hơn 1 câu" to "Ngắn hơn 1 câu",
+    "Đổi giọng lịch sự" to "Viết lại lịch sự và chuyên nghiệp hơn"
 )
 
 /**
- * Zero-BasicTextField AI Writing Tools Drawer.
+ * Zero-BasicTextField AI Assistant Drawer (Freeform Chat/Compose + Writing Tools).
+ * Users can chat freely with AI or ask AI to draft messages even when the host input box is empty!
  * Custom prompt input uses LuminaKey's internal IME input router (`ActiveInputTarget.AI_CUSTOM_PROMPT`)
- * so typing Vietnamese Telex/VNI directly into the AI prompt NEVER loses focus or leaks to the host app!
+ * so typing Vietnamese Telex/VNI directly into the AI prompt NEVER loses focus or leaks to the host app.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AiKeyboardDrawer(
     privacyBlocked: Boolean,
@@ -86,12 +98,14 @@ internal fun AiKeyboardDrawer(
     onRunCustomEdit: (String) -> Unit = {},
     onRegenerate: (() -> Unit)? = null,
     onInsertSmartReply: ((String) -> Unit)? = null,
+    onCopyResult: (String) -> Unit = {},
     onApply: () -> Unit,
     onDismiss: () -> Unit,
     onOpenAiSettings: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
+    var showPromptClearMenu by remember { mutableStateOf(false) }
 
     val cursorBlink = if (isAiPromptActive) {
         val transition = rememberInfiniteTransition(label = "ai_cursor")
@@ -134,8 +148,9 @@ internal fun AiKeyboardDrawer(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Trợ lý AI • Writing Tools",
+                        text = "Trợ lý AI",
                         style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface
                     )
                 }
@@ -210,7 +225,7 @@ internal fun AiKeyboardDrawer(
                 }
             }
 
-            // Quick Custom Edit Presets + Internal IME Prompt Box (Zero BasicTextField!)
+            // Quick Freeform & Rewrite Starter Chips + Internal IME Prompt Box (Zero BasicTextField, Zero X clutter!)
             if (!privacyBlocked) {
                 Row(
                     modifier = Modifier
@@ -218,19 +233,19 @@ internal fun AiKeyboardDrawer(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    CUSTOM_AI_PRESETS.forEach { preset ->
+                    FREEFORM_AND_EDIT_PRESETS.forEach { (label, prompt) ->
                         Surface(
-                            onClick = { onRunCustomEdit(preset) },
+                            onClick = { onRunCustomEdit(prompt) },
                             shape = RoundedCornerShape(12.dp),
                             color = glass.keySurface,
                             border = BorderStroke(1.dp, glass.specularBorderTop),
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Text(
-                                text = "✦ $preset",
+                                text = "✦ $label",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -241,56 +256,69 @@ internal fun AiKeyboardDrawer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        onClick = onActivateAiPrompt,
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isAiPromptActive) colors.primaryContainer.copy(alpha = 0.35f) else glass.keySurface,
-                        border = BorderStroke(
-                            width = if (isAiPromptActive) 1.5.dp else 1.dp,
-                            color = if (isAiPromptActive) colors.primary else glass.specularBorderTop
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                            .testTag("ai_custom_edit_input")
-                    ) {
-                        Row(
+                    Box(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isAiPromptActive) colors.primaryContainer.copy(alpha = 0.35f) else glass.keySurface,
+                            border = BorderStroke(
+                                width = if (isAiPromptActive) 1.5.dp else 1.dp,
+                                color = if (isAiPromptActive) colors.primary else glass.specularBorderTop
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .combinedClickable(
+                                    onClick = onActivateAiPrompt,
+                                    onLongClick = {
+                                        if (aiPromptText.isNotEmpty()) {
+                                            showPromptClearMenu = true
+                                        }
+                                    }
+                                )
+                                .testTag("ai_custom_edit_input")
                         ) {
-                            val displayText = when {
-                                aiPromptText.isNotEmpty() -> if (cursorBlink) "$aiPromptText│" else aiPromptText
-                                isAiPromptActive -> if (cursorBlink) "│ Gõ lệnh AI bằng bàn phím bên dưới..." else "  Gõ lệnh AI bằng bàn phím bên dưới..."
-                                else -> "Chạm để nhập lệnh AI (vd: viết trang trọng hơn)..."
-                            }
-                            Text(
-                                text = displayText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (aiPromptText.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (aiPromptText.isNotEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .clickable(onClick = onClearAiPrompt),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Xóa lệnh AI",
-                                        tint = colors.onSurfaceVariant,
-                                        modifier = Modifier.size(15.dp)
-                                    )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val displayText = when {
+                                    aiPromptText.isNotEmpty() -> if (cursorBlink) "$aiPromptText│" else aiPromptText
+                                    isAiPromptActive -> if (cursorBlink) "│ Hỏi AI hoặc nhờ soạn tin ngay..." else "  Hỏi AI hoặc nhờ soạn tin ngay..."
+                                    else -> "Chạm để hỏi AI hoặc nhờ soạn tin tự do..."
                                 }
+                                Text(
+                                    text = displayText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (aiPromptText.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
+                        }
+
+                        DropdownMenu(
+                            expanded = showPromptClearMenu,
+                            onDismissRequest = { showPromptClearMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = colors.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                text = { Text("Xóa nội dung đã nhập", color = colors.error) },
+                                onClick = {
+                                    showPromptClearMenu = false
+                                    onClearAiPrompt()
+                                }
+                            )
                         }
                     }
 
@@ -301,7 +329,7 @@ internal fun AiKeyboardDrawer(
                             }
                         },
                         enabled = aiPromptText.isNotBlank(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = if (aiPromptText.isNotBlank()) colors.primary else glass.keyActionSurface,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -309,12 +337,12 @@ internal fun AiKeyboardDrawer(
                             .testTag("ai_custom_edit_send")
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier.padding(horizontal = 13.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "Chạy yêu cầu AI",
+                                contentDescription = "Gửi yêu cầu AI",
                                 tint = if (aiPromptText.isNotBlank()) colors.onPrimary else glass.keyActionContent,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -326,7 +354,7 @@ internal fun AiKeyboardDrawer(
             when (aiState) {
                 AiAssistUiState.Idle -> {
                     Text(
-                        text = "Hỗ trợ Hybrid AI (Firebase AI Logic + OpenRouter Free). Mọi thay đổi đều có thể Hoàn tác 1 chạm.",
+                        text = "Nhắn hỏi hoặc nhờ AI soạn tin ngay kể cả khi ô nhập trống. Nhấn giữ ô lệnh để xóa nhanh.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )
@@ -374,22 +402,35 @@ internal fun AiKeyboardDrawer(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = colors.primaryContainer.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 120.dp)
                         ) {
                             Text(
                                 text = aiState.resultText,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurface,
-                                modifier = Modifier.padding(10.dp)
+                                modifier = Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(10.dp)
                             )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextButton(onClick = onDismiss) {
-                                Text("Đóng")
+                            TextButton(
+                                onClick = { onCopyResult(aiState.resultText) },
+                                modifier = Modifier.testTag("ai_copy_result_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Sao chép")
                             }
                             if (onRegenerate != null) {
                                 TextButton(
@@ -405,11 +446,10 @@ internal fun AiKeyboardDrawer(
                                     Text("Tạo lại")
                                 }
                             }
-                            Spacer(modifier = Modifier.width(4.dp))
                             Button(
                                 onClick = onApply,
                                 shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.primary,
                                     contentColor = colors.onPrimary
@@ -421,8 +461,8 @@ internal fun AiKeyboardDrawer(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Áp dụng")
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("Chèn ngay")
                             }
                         }
                     }
@@ -438,31 +478,19 @@ internal fun AiKeyboardDrawer(
                             modifier = Modifier.padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Text(
+                                text = aiState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onErrorContainer
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                Text(
-                                    text = aiState.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onErrorContainer,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(onClick = onDismiss) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Đóng lỗi",
-                                        tint = colors.onErrorContainer,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                TextButton(onClick = onDismiss) {
+                                    Text("Đóng")
                                 }
-                            }
-                            if (onOpenAiSettings != null) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
+                                if (onOpenAiSettings != null) {
                                     TextButton(onClick = onOpenAiSettings) {
                                         Text("Mở Cài đặt AI")
                                     }
@@ -559,9 +587,8 @@ internal fun QuickShortcutsDrawer(
                         ) {
                             Text(
                                 text = item.trigger,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = colors.primary,
                                 maxLines = 1
                             )

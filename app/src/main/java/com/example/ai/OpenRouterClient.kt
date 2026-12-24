@@ -2,7 +2,6 @@ package com.example.ai
 
 import android.graphics.Bitmap
 import android.util.Base64
-import com.example.BuildConfig
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
@@ -57,11 +56,13 @@ object OpenRouterClient {
         "openrouter/free"
     )
 
-    fun resolveApiKey(localOverrideKey: String): String {
-        val local = sanitizeApiKey(localOverrideKey)
-        if (local.isNotEmpty() && local != PLACEHOLDER_KEY) return local
-        val baked = runCatching { sanitizeApiKey(BuildConfig.OPENROUTER_API_KEY) }.getOrDefault("")
-        if (baked.isNotEmpty() && baked != PLACEHOLDER_KEY) return baked
+    /**
+     * Resolves the shared OpenRouter Free API key synced at runtime from Firebase Firestore
+     * (`/appConfig/openrouter`). Zero API keys are hardcoded or baked into the APK.
+     */
+    fun resolveApiKey(syncedFirebaseKey: String = ""): String {
+        val cleaned = sanitizeApiKey(syncedFirebaseKey)
+        if (cleaned.isNotEmpty() && cleaned != PLACEHOLDER_KEY) return cleaned
         return ""
     }
 
@@ -135,7 +136,7 @@ object OpenRouterClient {
     ): Flow<String> = flow {
         val resolvedKey = resolveApiKey(apiKey)
         if (resolvedKey.isEmpty()) {
-            throw IllegalStateException("Chưa cấu hình OpenRouter API Key.")
+            throw IllegalStateException("Chưa có khóa OpenRouter Free trên Firebase (/appConfig/openrouter).")
         }
 
         val models = buildCandidateModelOrder(preferredModel, forVision = false)
@@ -148,7 +149,7 @@ object OpenRouterClient {
                     put("model", model)
                     put("stream", true)
                     put("max_tokens", maxTokens)
-                    put("temperature", 0.45)
+                    put("temperature", 0.30)
                     put("messages", buildTextMessages(model, systemPrompt, userPrompt))
                 }
 
@@ -247,7 +248,7 @@ object OpenRouterClient {
     ): Result<String> = withContext(Dispatchers.IO) {
         val resolvedKey = resolveApiKey(apiKey)
         if (resolvedKey.isEmpty()) {
-            return@withContext Result.failure(IllegalStateException("Chưa cấu hình OpenRouter API Key."))
+            return@withContext Result.failure(IllegalStateException("Chưa có khóa OpenRouter Free trên Firebase (/appConfig/openrouter)."))
         }
 
         val models = buildCandidateModelOrder(preferredModel, forVision = false)
@@ -259,7 +260,7 @@ object OpenRouterClient {
                     put("model", model)
                     put("stream", false)
                     put("max_tokens", maxTokens)
-                    put("temperature", 0.3)
+                    put("temperature", 0.22)
                     put("messages", buildTextMessages(model, systemPrompt, userPrompt))
                 }
                 val result = executeJsonRequest(resolvedKey, payload, model)
@@ -285,9 +286,9 @@ object OpenRouterClient {
         preferredModel: String = DEFAULT_FREE_MODEL
     ): List<String> {
         val systemPrompt = """
-            You are a lightning-fast predictive keyboard assistant.
-            Return ONLY a JSON object with a single key "suggestions" containing an array of 3 concise next-word or short phrase continuations (1 to 3 words each) matching the user's language ($languageHint).
-            No markdown fences, no commentary.
+            You are a lightning-fast Vietnamese & bilingual predictive keyboard assistant.
+            Return ONLY a JSON object with a single key "suggestions" containing an array of 3 concise, grammatically natural next-word or short phrase continuations (1 to 3 words each) matching the user's language ($languageHint).
+            Use proper Vietnamese diacritics (modern tone placement) and preserve common English technical/work terms naturally. No markdown fences, no commentary.
         """.trimIndent()
         val res = completeText(
             systemPrompt = systemPrompt,
@@ -307,7 +308,7 @@ object OpenRouterClient {
     ): Result<String> = withContext(Dispatchers.IO) {
         val resolvedKey = resolveApiKey(apiKey)
         if (resolvedKey.isEmpty()) {
-            return@withContext Result.failure(IllegalStateException("Chưa cấu hình OpenRouter API Key."))
+            return@withContext Result.failure(IllegalStateException("Chưa có khóa OpenRouter Free trên Firebase (/appConfig/openrouter)."))
         }
 
         val jpegBytes = ByteArrayOutputStream().use { out ->
@@ -521,7 +522,7 @@ object OpenRouterClient {
         }.getOrNull() ?: rawBody.take(140)
 
         return when (httpCode) {
-            401 -> "OpenRouter API Key không hợp lệ hoặc đã bị thu hồi (HTTP 401). Hãy kiểm tra lại khóa tại openrouter.ai/keys."
+            401 -> "Khóa kết nối OpenRouter Free dùng chung tạm thời bị từ chối (HTTP 401). Vui lòng thử lại sau."
             402 -> "Tài khoản OpenRouter đã hết hạn mức miễn phí (HTTP 402). Hãy thử lại sau hoặc đổi sang openrouter/free."
             403 -> "OpenRouter từ chối quyền truy cập (HTTP 403): $extracted"
             429 -> "Mô hình miễn phí trên OpenRouter đang quá tải lượt gọi (HTTP 429). Vui lòng thử lại sau vài giây."

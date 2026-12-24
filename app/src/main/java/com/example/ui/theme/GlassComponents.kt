@@ -1,6 +1,5 @@
 package com.example.ui.theme
 
-import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -29,6 +28,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -41,7 +42,12 @@ import com.example.data.BuiltInWallpapers
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyMaterialStyle
 import com.example.data.KeyShapeStyle
+import com.example.data.PerformanceTier
+import com.example.data.WallpaperBitmapCache
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Resolves the user's chosen KeyShapeStyle into a Compose Shape.
@@ -56,10 +62,10 @@ fun resolveKeycapShape(shapeStyle: KeyShapeStyle, cornerRadiusDp: Float): Shape 
 
 /**
  * True 5-Layer Liquid Glass optical modifier for cards, toolbars, and keycaps:
- * - Translucent refractive gradient fill
- * - Diagonal 45° specular rim highlight (top-left bright → bottom-right subtle accent)
- * - Top inner caustic light reflection band
- * - Optional Soft 3D elevation shadow or Luminous Neon border
+ * - Translucent refractive gradient fill (or flat solid fill on LITE devices for 0 GPU overhead)
+ * - Diagonal 45° specular rim highlight (or custom Pro Studio border color)
+ * - Top inner caustic light reflection band (skipped on LITE devices)
+ * - Configurable subtle occlusion shadow (skipped on LITE devices)
  */
 fun Modifier.liquidGlassSurface(
     shape: Shape,
@@ -69,6 +75,7 @@ fun Modifier.liquidGlassSurface(
     isActionKey: Boolean = false
 ): Modifier {
     val material = tokens.keyMaterialStyle
+    val isLite = tokens.litePerformanceMode || tokens.effectiveTier == PerformanceTier.LITE
     if (material == KeyMaterialStyle.BORDERLESS && !isActionKey && !isPressed) {
         return this.clip(shape)
     }
@@ -79,7 +86,14 @@ fun Modifier.liquidGlassSurface(
         else -> 1.0.dp
     }
 
+    val customBorder = tokens.customKeyBorderColor
     val borderBrush = when {
+        customBorder != null -> Brush.linearGradient(
+            colors = listOf(
+                customBorder.copy(alpha = if (isPressed) 0.98f else 0.80f),
+                customBorder.copy(alpha = if (isPressed) 0.85f else 0.45f)
+            )
+        )
         material == KeyMaterialStyle.LUMINOUS_OUTLINE -> Brush.linearGradient(
             colors = listOf(
                 tokens.accentGlow.copy(alpha = if (isPressed) 0.95f else 0.72f),
@@ -102,50 +116,56 @@ fun Modifier.liquidGlassSurface(
         )
     }
 
-    val topFill = if (tokens.isDark) {
-        fillColor.copy(alpha = (fillColor.alpha + 0.08f).coerceAtMost(0.98f))
-    } else {
-        fillColor.copy(alpha = (fillColor.alpha + 0.10f).coerceAtMost(0.98f))
-    }
+    val topFill = fillColor.copy(alpha = (fillColor.alpha + if (tokens.isDark) 0.08f else 0.10f).coerceAtMost(0.98f))
     val bottomFill = fillColor
 
+    val baseShadowDp = tokens.keyShadowElevationDp.coerceIn(0f, 6f)
     val softShadow = when {
-        tokens.litePerformanceMode -> Modifier
+        isLite -> Modifier
         material == KeyMaterialStyle.SOFT_3D -> Modifier.shadow(
-            elevation = if (isPressed) 1.dp else 4.dp,
+            elevation = if (isPressed) 1.dp else (baseShadowDp + 2.5f).coerceAtLeast(3.5f).dp,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = if (tokens.isDark) 0.55f else 0.25f),
-            spotColor = Color.Black.copy(alpha = if (tokens.isDark) 0.65f else 0.28f)
+            ambientColor = Color.Black.copy(alpha = if (tokens.isDark) 0.50f else 0.22f),
+            spotColor = Color.Black.copy(alpha = if (tokens.isDark) 0.60f else 0.25f)
         )
-        !tokens.isGboardMaterialStyle -> Modifier.shadow(
-            elevation = if (isPressed) 0.dp else 2.dp,
+        baseShadowDp > 0.2f -> Modifier.shadow(
+            elevation = if (isPressed) 0.dp else baseShadowDp.dp,
             shape = shape,
-            ambientColor = tokens.accentGlow.copy(alpha = 0.14f),
-            spotColor = Color.Black.copy(alpha = if (tokens.isDark) 0.40f else 0.16f)
+            ambientColor = tokens.accentGlow.copy(alpha = 0.12f),
+            spotColor = Color.Black.copy(alpha = if (tokens.isDark) 0.36f else 0.14f)
         )
         else -> Modifier
     }
 
-    return this
-        .then(softShadow)
-        .clip(shape)
-        .background(
-            brush = Brush.verticalGradient(
-                colors = listOf(topFill, bottomFill)
+    val backgroundMod = if (isLite) {
+        Modifier.background(if (isPressed) topFill else fillColor)
+    } else {
+        Modifier.background(
+            brush = Brush.verticalGradient(colors = listOf(topFill, bottomFill))
+        )
+    }
+
+    val borderMod = if (tokens.showKeyBorders || customBorder != null || material == KeyMaterialStyle.LUMINOUS_OUTLINE || !tokens.isGboardMaterialStyle) {
+        if (isLite) {
+            Modifier.border(
+                BorderStroke(rimWidth, customBorder ?: tokens.specularBorderTop.copy(alpha = 0.55f)),
+                shape
             )
-        )
-        .then(
-            if (tokens.showKeyBorders || material == KeyMaterialStyle.LUMINOUS_OUTLINE || !tokens.isGboardMaterialStyle) {
-                Modifier.border(BorderStroke(rimWidth, borderBrush), shape)
-            } else {
-                Modifier
-            }
-        )
-        .drawWithContent {
+        } else {
+            Modifier.border(BorderStroke(rimWidth, borderBrush), shape)
+        }
+    } else {
+        Modifier
+    }
+
+    val sheenMod = if (isLite) {
+        Modifier
+    } else {
+        Modifier.drawWithContent {
             drawContent()
             // Layer 3: Top inner caustic light reflection band (authentic refractive glass)
-            if (!tokens.litePerformanceMode && !tokens.isGboardMaterialStyle && tokens.topCausticSheen.alpha > 0.01f) {
-                val sheenHeight = (size.height * 0.38f).coerceAtLeast(6f)
+            if (!tokens.isGboardMaterialStyle && tokens.topCausticSheen.alpha > 0.01f) {
+                val sheenHeight = (size.height * 0.36f).coerceAtLeast(6f)
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
@@ -174,13 +194,21 @@ fun Modifier.liquidGlassSurface(
                 )
             }
         }
+    }
+
+    return this
+        .then(softShadow)
+        .clip(shape)
+        .then(backgroundMod)
+        .then(borderMod)
+        .then(sheenMod)
 }
 
 /**
  * Layer 1 Optical Backdrop for Keyboard Surface:
- * Renders user photo OR curated artistic backdrop OR ambient Liquid Glass aurora mesh
- * with REAL Modifier.blur (API 31+, smooth frosted fallback on API 24-30), zoom/focus offset,
- * adaptive contrast scrim, and optional tint overlay.
+ * - Zero live GPU Modifier.blur on LITE devices (uses pre-baked RGB_565 downsampled bitmap + frosted veil)
+ * - Supports user photo, built-in art, or Pro Studio custom multi-stop gradient
+ * - Supports X/Y focus offset, zoom, saturation, adaptive dim scrim, tint color + alpha, and smooth top fade
  */
 @Composable
 fun KeyboardOpticalBackdrop(
@@ -189,30 +217,47 @@ fun KeyboardOpticalBackdrop(
 ) {
     val glass = LocalLiquidGlass.current
     val colors = MaterialTheme.colorScheme
+    val isLite = glass.litePerformanceMode || glass.effectiveTier == PerformanceTier.LITE
+
     val photoPath = featurePrefs.wallpaperImagePath.takeIf { it.isNotBlank() && File(it).exists() }
     val builtInPreset = BuiltInWallpapers.findById(featurePrefs.wallpaperPresetId)
         ?.takeIf { it.drawableRes != null }
-
-    val userBitmap = remember(photoPath) {
-        if (photoPath == null) null
-        else runCatching {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-            BitmapFactory.decodeFile(photoPath, opts)?.asImageBitmap()
-        }.getOrNull()
-    }
 
     val effectiveBlur = if (photoPath != null || builtInPreset != null) {
         featurePrefs.wallpaperBlurDp.coerceIn(0f, 24f)
     } else {
         glass.glassBlurDp.coerceIn(0f, 24f)
     }
+
+    // On LITE devices: pre-bake CPU downscale blur & cap to 480px RGB_565 (cuts RAM ~75% & GPU 0ms)
+    val userBitmap = remember(photoPath, isLite, if (isLite) effectiveBlur.toInt() else 0) {
+        if (photoPath == null) null
+        else WallpaperBitmapCache.getOrDecodeFile(
+            path = photoPath,
+            maxDimensionPx = if (isLite) 480 else 720,
+            preBlurRadius = if (isLite) effectiveBlur.toInt() else 0
+        )
+    }
+
     val zoom = featurePrefs.wallpaperZoom.coerceIn(1.0f, 2.2f)
+    val offsetX = featurePrefs.wallpaperOffsetX.coerceIn(-0.45f, 0.45f)
     val offsetY = featurePrefs.wallpaperOffsetY.coerceIn(-0.45f, 0.45f)
+    val saturation = featurePrefs.wallpaperSaturation.coerceIn(0f, 1.8f)
+    val saturationFilter = remember(saturation) {
+        if (kotlin.math.abs(saturation - 1.0f) < 0.03f) {
+            null
+        } else {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
+        }
+    }
+
     val tintColor = featurePrefs.wallpaperTintHex.takeIf { it.isNotBlank() }?.let {
         parseHexColor(it, Color.Transparent)
     }
+    val tintAlpha = featurePrefs.wallpaperTintAlpha.coerceIn(0f, 0.65f)
 
-    val blurModifier = if (!glass.litePerformanceMode && effectiveBlur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    // Only use live RenderEffect GPU blur on BALANCED/ULTRA Android 12+ devices
+    val blurModifier = if (!isLite && effectiveBlur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier.blur(effectiveBlur.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
     } else {
         Modifier
@@ -225,11 +270,13 @@ fun KeyboardOpticalBackdrop(
                     bitmap = userBitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    colorFilter = saturationFilter,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             scaleX = zoom
                             scaleY = zoom
+                            translationX = size.width * offsetX
                             translationY = size.height * offsetY
                         }
                         .then(blurModifier)
@@ -240,17 +287,37 @@ fun KeyboardOpticalBackdrop(
                     painter = painterResource(id = builtInPreset.drawableRes),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    colorFilter = saturationFilter,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             scaleX = zoom
                             scaleY = zoom
+                            translationX = size.width * offsetX
                             translationY = size.height * offsetY
                         }
                         .then(blurModifier)
                 )
             }
-            !glass.isGboardMaterialStyle && !glass.litePerformanceMode -> {
+            featurePrefs.gradientEnabled -> {
+                val startColor = parseHexColor(featurePrefs.gradientStartHex, colors.primaryContainer)
+                val endColor = parseHexColor(featurePrefs.gradientEndHex, colors.tertiaryContainer)
+                val angleRad = (featurePrefs.gradientAngleDeg.coerceIn(0f, 360f) * PI / 180.0).toFloat()
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val cx = size.width * 0.5f
+                    val cy = size.height * 0.5f
+                    val dx = cos(angleRad) * size.maxDimension * 0.6f
+                    val dy = sin(angleRad) * size.maxDimension * 0.6f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(startColor, endColor),
+                            start = Offset(cx - dx, cy - dy),
+                            end = Offset(cx + dx, cy + dy)
+                        )
+                    )
+                }
+            }
+            !glass.isGboardMaterialStyle && !isLite -> {
                 // Authentic ambient liquid mesh underneath frosted glass when no wallpaper is chosen
                 Box(
                     modifier = Modifier
@@ -325,8 +392,8 @@ fun KeyboardOpticalBackdrop(
                         }
                     )
             )
-            // Frosted veil fallback on Android 8-11 where RenderEffect blur isn't native
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && effectiveBlur > 1f) {
+            // Frosted veil fallback on Android 8-11 or LITE mode
+            if ((Build.VERSION.SDK_INT < Build.VERSION_CODES.S || isLite) && effectiveBlur > 1f) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -335,7 +402,7 @@ fun KeyboardOpticalBackdrop(
                         )
                 )
             }
-        } else if (!glass.isGboardMaterialStyle) {
+        } else if (!glass.isGboardMaterialStyle && !featurePrefs.gradientEnabled) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -344,11 +411,27 @@ fun KeyboardOpticalBackdrop(
         }
 
         // Optional user tint overlay
-        if (tintColor != null && tintColor != Color.Transparent) {
+        if (tintColor != null && tintColor != Color.Transparent && tintAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(tintColor.copy(alpha = 0.22f))
+                    .background(tintColor.copy(alpha = tintAlpha))
+            )
+        }
+
+        // Optional smooth top fade so keyboard blends gracefully into host app
+        val topFade = if (featurePrefs.wallpaperTopFade) 0.28f else 0f
+        if (topFade > 0.02f) {
+            val fadeColor = if (glass.isDark) Color(0xFF0B111C) else Color(0xFFF5F8FD)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to fadeColor.copy(alpha = topFade),
+                            0.28f to Color.Transparent
+                        )
+                    )
             )
         }
     }
@@ -361,13 +444,14 @@ fun LiquidGlassBackdrop(
 ) {
     val glass = LocalLiquidGlass.current
     val colors = MaterialTheme.colorScheme
+    val isLite = glass.litePerformanceMode || glass.effectiveTier == PerformanceTier.LITE
     CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .background(colors.background)
         ) {
-            if (!glass.litePerformanceMode && !glass.ecoBatteryMode) {
+            if (!isLite && !glass.ecoBatteryMode) {
                 Image(
                     painter = painterResource(
                         id = if (glass.isDark) {
@@ -431,6 +515,7 @@ fun LiquidGlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val glass = LocalLiquidGlass.current
+    val isLite = glass.litePerformanceMode || glass.effectiveTier == PerformanceTier.LITE
     val fillColor = tintOverride ?: if (elevated) glass.glassElevatedSurface else glass.glassSurface
     val borderBrush = Brush.linearGradient(
         colors = listOf(
@@ -444,7 +529,7 @@ fun LiquidGlassCard(
             modifier = modifier
                 .clip(shape)
                 .then(
-                    if (glass.litePerformanceMode) {
+                    if (isLite) {
                         Modifier.background(fillColor)
                     } else {
                         Modifier

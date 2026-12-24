@@ -111,8 +111,10 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.ai.OpenRouterClient
+import com.example.data.APP_OWNER_EMAIL
 import com.example.data.AiProviderMode
 import com.example.data.CuratedPresets
+import com.example.data.DevicePerformanceInspector
 import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
 import com.example.data.KeyFontStyle
@@ -123,6 +125,7 @@ import com.example.data.KeyboardVisualStyle
 import com.example.data.LanguageMode
 import com.example.data.LatinKeyboardLayout
 import com.example.data.OneHandedMode
+import com.example.data.PerformanceTier
 import com.example.data.ThemeMode
 import com.example.data.UpdateCheckResult
 import com.example.data.signOutUser
@@ -145,12 +148,12 @@ enum class GboardSettingCategory(
     val testTag: String
 ) {
     LANGUAGES("Ngôn ngữ & Bộ gõ (10 ngôn ngữ)", Icons.Rounded.Language, "gboard_cat_languages"),
-    THEME("Giao diện, Ảnh nền & Chủ đề", Icons.Rounded.Palette, "gboard_cat_theme"),
-    PREFERENCES("Tùy chọn, Cử chỉ & Bố cục", Icons.Rounded.Tune, "gboard_cat_preferences"),
-    TEXT_CORRECTION("Sửa văn bản, Emoji & AI", Icons.Rounded.Spellcheck, "gboard_cat_correction"),
-    CLIPBOARD_MEDIA("Bảng nhớ ảnh, Sticker & OCR", Icons.Rounded.ContentPaste, "gboard_cat_clipboard"),
+    THEME("Giao diện, Font & Liquid Glass", Icons.Rounded.Palette, "gboard_cat_theme"),
+    PREFERENCES("Tùy chọn, Cử chỉ & Layout", Icons.Rounded.Tune, "gboard_cat_preferences"),
+    TEXT_CORRECTION("Autocorrect, Emoji & Trợ lý AI", Icons.Rounded.Spellcheck, "gboard_cat_correction"),
+    CLIPBOARD_MEDIA("Clipboard, Sticker & OCR", Icons.Rounded.ContentPaste, "gboard_cat_clipboard"),
     DICTIONARY("Từ điển cá nhân & Gõ tắt", Icons.AutoMirrored.Rounded.Shortcut, "gboard_cat_dictionary"),
-    PRIVACY_PERFORMANCE("Hiệu suất Máy Yếu & Bảo mật", Icons.Rounded.Speed, "gboard_cat_privacy"),
+    PRIVACY_PERFORMANCE("Hiệu năng Máy yếu & Bảo mật", Icons.Rounded.Speed, "gboard_cat_privacy"),
     UPDATE_CENTER("Cập nhật trong ứng dụng", Icons.Rounded.SystemUpdate, "gboard_cat_update")
 }
 
@@ -266,12 +269,12 @@ private fun GboardSettingsCategoryList(
         .getOrDefault(KeyboardVisualStyle.GBOARD_MATERIAL)
     val themeSummary = when (visualStyle) {
         KeyboardVisualStyle.CUSTOM_WALLPAPER -> "Ảnh nền tùy chọn"
-        KeyboardVisualStyle.OLED_DARK -> "OLED Đen Tuyệt Đối"
+        KeyboardVisualStyle.OLED_DARK -> "AMOLED Đen thuần"
         KeyboardVisualStyle.HIGH_CONTRAST -> "Tương phản cao"
         KeyboardVisualStyle.GBOARD_MATERIAL -> "Gboard Material You"
         KeyboardVisualStyle.LIQUID_GLASS -> {
             val preset = CuratedPresets.all.firstOrNull { it.id == settings.selectedPresetId }
-            preset?.name ?: "Kính lỏng"
+            preset?.name ?: "Liquid Glass"
         }
     }
 
@@ -588,7 +591,9 @@ private fun GboardSettingsCategoryList(
                     Triple(
                         GboardSettingCategory.PRIVACY_PERFORMANCE,
                         buildString {
-                            append(if (featurePrefs.litePerformanceMode) "Chế độ Siêu Nhẹ bật" else "Hiệu năng tiêu chuẩn")
+                            val tier = runCatching { PerformanceTier.valueOf(featurePrefs.performanceTier) }
+                                .getOrDefault(PerformanceTier.AUTO)
+                            append("Hiệu năng: ${tier.label}")
                             if (settings.incognitoMode) append(" · Ẩn danh")
                         },
                         ShieldEmerald
@@ -801,10 +806,20 @@ private fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
                         title = "Cho phép sửa lại dấu khi quay lại từ đã gõ",
-                        subtitle = "Khi chạm hoặc bấm Xóa quay lại cuối một từ Tiếng Việt đã gõ xong, tự gắn lại vùng soạn để thêm/đổi dấu mượt mà",
+                        subtitle = "Khi chạm hoặc bấm Xóa quay lại cuối từ Tiếng Việt vừa gõ, tự nối lại để thêm/đổi dấu mượt mà",
                         checked = featurePrefs.recomposeOnCursorReturn,
                         onCheckedChange = { checked ->
                             viewModel.updateGboardFeaturePrefs { it.copy(recomposeOnCursorReturn = checked) }
+                        }
+                    )
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Keyboard,
+                        title = "Hiện gạch chân từ đang gõ (Composing Underline)",
+                        subtitle = "Tắt mặc định để không bao giờ bị dính gạch trắng hay lặp chữ khi nhắn Zalo / Messenger",
+                        checked = featurePrefs.useComposingUnderline,
+                        onCheckedChange = { checked ->
+                            viewModel.updateGboardFeaturePrefs { it.copy(useComposingUnderline = checked) }
                         }
                     )
 
@@ -1444,8 +1459,8 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
 
                     SettingSwitchRow(
                         icon = Icons.Rounded.Spellcheck,
-                        title = "Tự động sửa chính tả & phục hồi dấu",
-                        subtitle = "Gợi ý 3 cột thông minh kèm máy tính nhanh (ví dụ: 125*4= → 500)",
+                        title = "Thanh gợi ý chính tả & máy tính nhanh",
+                        subtitle = "Hiển thị từ gợi ý và phép tính (125*4= → 500) trên thanh đề xuất để bạn chạm khi cần — không tự đổi chữ nếu Tự sửa lỗi đang Tắt",
                         checked = settings.autoSpellCheck,
                         onCheckedChange = { checked -> viewModel.updateSettings { it.copy(autoSpellCheck = checked) } }
                     )
@@ -1521,17 +1536,33 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Mức độ Tự sửa lỗi (Autocorrect Level)", style = MaterialTheme.typography.bodyMedium)
+                        Text("Mức độ Tự sửa lỗi (Autocorrect)", style = MaterialTheme.typography.bodyMedium)
                         @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Tắt", 1 to "Nhẹ", 2 to "Chuẩn", 3 to "Mạnh").forEach { (lvl, lbl) ->
+                            listOf(
+                                0 to "Tắt (Khuyên dùng)",
+                                1 to "Chỉ gợi ý",
+                                2 to "Sửa lỗi rõ ràng",
+                                3 to "Tự thêm dấu"
+                            ).forEach { (lvl, lbl) ->
                                 FilterChip(
                                     selected = featurePrefs.autocorrectLevel == lvl,
                                     onClick = { viewModel.updateGboardFeaturePrefs { it.copy(autocorrectLevel = lvl) } },
-                                    label = { Text(lbl) }
+                                    label = { Text(lbl) },
+                                    modifier = Modifier.testTag("autocorrect_level_$lvl")
                                 )
                             }
                         }
+                        Text(
+                            text = when (featurePrefs.autocorrectLevel) {
+                                0 -> "Gõ gì ra nấy — bàn phím không bao giờ tự thay chữ khi nhấn Cách hay dấu câu."
+                                1 -> "Chỉ hiện gợi ý sửa trên thanh đề xuất để bạn chủ động chạm."
+                                2 -> "Chỉ tự sửa lỗi gõ nhầm rõ ràng (vd: khpng → không, dupc → được), không đụng từ có dấu hay viết tắt."
+                                else -> "Tự phục hồi dấu tiếng Việt và sửa lỗi chính tả khi nhấn Cách."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     OutlinedButton(
@@ -1586,13 +1617,11 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     }
                 }
             }
-            // Hybrid AI Engine Card: Firebase AI Logic + OpenRouter Free
+            // Hybrid AI Engine Card: Firebase AI Logic + OpenRouter Free (built-in shared key)
             val openRouterTestState by viewModel.openRouterTestState.collectAsStateWithLifecycle()
             val isTestingOpenRouter by viewModel.isTestingOpenRouter.collectAsStateWithLifecycle()
             val currentAiMode = runCatching { AiProviderMode.valueOf(featurePrefs.aiProviderMode) }
                 .getOrDefault(AiProviderMode.AUTO_HYBRID)
-            var apiKeyDraft by remember(featurePrefs.openRouterApiKey) { mutableStateOf(featurePrefs.openRouterApiKey) }
-            var showApiKey by remember { mutableStateOf(false) }
 
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -1601,7 +1630,7 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                 ) {
                     SectionHeader(Icons.Rounded.AutoAwesome, "Trợ lý AI Kép (Firebase + OpenRouter Free)")
                     Text(
-                        text = "Tự động chuyển sang OpenRouter Free (openrouter/free) khi gọi AI trên bản APK độc lập hoặc khi Firebase quá tải — giúp AI hoạt động ổn định trong mọi app.",
+                        text = "Tích hợp sẵn OpenRouter Free (openrouter/free) miễn phí dùng chung, tự động dự phòng khi Firebase bận hoặc chạy trên bản APK cài ngoài — không cần nhập khóa.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1656,6 +1685,8 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                         }
                     }
 
+                    val currentUser = remember { Firebase.auth.currentUser }
+                    val isAppOwner = currentUser?.email?.equals(APP_OWNER_EMAIL, ignoreCase = true) == true
                     val cloudAiStatus by viewModel.cloudAiConfigStatus.collectAsStateWithLifecycle()
                     val hasOpenRouterKey = OpenRouterClient.hasConfiguredKey(featurePrefs.openRouterApiKey)
                     Surface(
@@ -1667,24 +1698,27 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = if (hasOpenRouterKey) {
-                                    "Trạng thái: Đã sẵn sàng khóa OpenRouter Free — AI hoạt động ổn định cả trên bản APK cài ngoài."
-                                } else {
-                                    "Trạng thái: Chưa có khóa OpenRouter. Đăng nhập Google để tự nạp từ Firebase hoặc lưu 1 lần duy nhất bên dưới."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                            Icon(
+                                imageVector = if (hasOpenRouterKey) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
+                                contentDescription = null,
+                                tint = if (hasOpenRouterKey) ShieldEmerald else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (hasOpenRouterKey) {
+                                        "Trạng thái: Đã đồng bộ OpenRouter Free từ Firebase — hoạt động miễn phí, không cần nhập khóa."
+                                    } else {
+                                        "Trạng thái: Đang dùng Firebase AI mặc định (chưa có khóa OpenRouter dùng chung trên Firebase)."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                                 Text(
                                     text = cloudAiStatus,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1694,74 +1728,79 @@ private fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                         }
                     }
 
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.CloudDone,
-                        title = "Tự đồng bộ khóa OpenRouter qua Firebase riêng tư",
-                        subtitle = "Chỉ chủ tài khoản mới đọc/ghi được; đăng nhập lại trên máy mới tự nhận key, không cần nhập tay lại",
-                        checked = featurePrefs.openRouterCloudSyncEnabled,
-                        onCheckedChange = { checked ->
-                            viewModel.updateGboardFeaturePrefs { it.copy(openRouterCloudSyncEnabled = checked) }
+                    // Owner-only admin control: ONLY visible when signed in as the app owner email.
+                    // Writes to /appConfig/openrouter (strictly enforced server-side by firestore.rules).
+                    if (isAppOwner) {
+                        var ownerKeyDraft by remember(featurePrefs.openRouterApiKey) {
+                            mutableStateOf(featurePrefs.openRouterApiKey)
                         }
-                    )
+                        var showOwnerKey by remember { mutableStateOf(false) }
 
-                    OutlinedTextField(
-                        value = apiKeyDraft,
-                        onValueChange = { value ->
-                            apiKeyDraft = value
-                        },
-                        label = { Text("OpenRouter API Key cá nhân") },
-                        placeholder = { Text("sk-or-v1-...") },
-                        singleLine = true,
-                        visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showApiKey = !showApiKey }) {
-                                Icon(
-                                    imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (showApiKey) "Ẩn API Key" else "Hiện API Key"
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("openrouter_api_key_input")
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                val clean = OpenRouterClient.sanitizeApiKey(apiKeyDraft)
-                                apiKeyDraft = clean
-                                viewModel.saveOpenRouterConfig(
-                                    apiKey = clean,
-                                    model = featurePrefs.openRouterModel,
-                                    syncToCloud = featurePrefs.openRouterCloudSyncEnabled
-                                )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Text(
+                            text = "Quản trị chủ app — Đẩy khóa OpenRouter lên Firebase",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Chỉ tài khoản chủ app mới thấy mục này và có quyền ghi lên Firebase (/appConfig/openrouter). Người dùng khác sẽ tự nhận khóa mà không thấy ô nhập.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = ownerKeyDraft,
+                            onValueChange = { ownerKeyDraft = it },
+                            label = { Text("Khóa OpenRouter Free dùng chung (Firebase)") },
+                            placeholder = { Text("sk-or-v1-...") },
+                            singleLine = true,
+                            visualTransformation = if (showOwnerKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showOwnerKey = !showOwnerKey }) {
+                                    Icon(
+                                        imageVector = if (showOwnerKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showOwnerKey) "Ẩn khóa" else "Hiện khóa"
+                                    )
+                                }
                             },
-                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("save_sync_openrouter_key_button")
+                                .fillMaxWidth()
+                                .testTag("owner_firebase_openrouter_key_input")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (featurePrefs.openRouterCloudSyncEnabled) "Lưu & Đồng bộ Firebase" else "Lưu cục bộ")
-                        }
-                        if (apiKeyDraft.isNotEmpty()) {
-                            OutlinedButton(
+                            Button(
                                 onClick = {
-                                    apiKeyDraft = ""
-                                    viewModel.saveOpenRouterConfig(
-                                        apiKey = "",
-                                        model = featurePrefs.openRouterModel,
-                                        syncToCloud = featurePrefs.openRouterCloudSyncEnabled
+                                    val clean = OpenRouterClient.sanitizeApiKey(ownerKeyDraft)
+                                    ownerKeyDraft = clean
+                                    viewModel.saveSharedOpenRouterConfigToFirebase(
+                                        apiKey = clean,
+                                        model = featurePrefs.openRouterModel
                                     )
                                 },
-                                shape = RoundedCornerShape(14.dp)
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("owner_push_openrouter_firebase_button")
                             ) {
-                                Text("Xóa key")
+                                Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Lưu lên Firebase")
+                            }
+                            if (ownerKeyDraft.isNotEmpty() || hasOpenRouterKey) {
+                                OutlinedButton(
+                                    onClick = {
+                                        ownerKeyDraft = ""
+                                        viewModel.saveSharedOpenRouterConfigToFirebase(
+                                            apiKey = "",
+                                            model = featurePrefs.openRouterModel
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text("Gỡ khóa")
+                                }
                             }
                         }
                     }
@@ -1877,7 +1916,15 @@ private fun PrivacyPerformanceDetailSection(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Low-RAM / Weak Phone Performance Card
+            // Low-RAM / Weak Phone Performance Card (3-Tier Hardware Engine)
+            val currentPerfTier = remember(featurePrefs.performanceTier) {
+                runCatching { PerformanceTier.valueOf(featurePrefs.performanceTier) }
+                    .getOrDefault(PerformanceTier.AUTO)
+            }
+            val hardwareSummary = remember(context) {
+                DevicePerformanceInspector.describeDeviceSummary(context)
+            }
+
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1885,21 +1932,69 @@ private fun PrivacyPerformanceDetailSection(
                 ) {
                     SectionHeader(
                         icon = Icons.Rounded.Speed,
-                        title = "Tối ưu cho Máy Yếu (RAM 2–4GB)",
+                        title = "Hiệu năng & Tối ưu Máy yếu (RAM 2–4 GB)",
                         tint = EcoAmber
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = hardwareSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                    Text(
+                        text = "Mức đồ họa & độ mượt bàn phím",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PerformanceTier.entries.forEach { tier ->
+                            FilterChip(
+                                selected = currentPerfTier == tier,
+                                onClick = {
+                                    viewModel.updateGboardFeaturePrefs {
+                                        it.copy(
+                                            performanceTier = tier.name,
+                                            litePerformanceMode = tier == PerformanceTier.LITE
+                                        )
+                                    }
+                                },
+                                label = { Text(tier.label) },
+                                modifier = Modifier.testTag("perf_tier_${tier.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = currentPerfTier.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.Speed,
-                        title = "Chế độ Siêu Nhẹ (Lite Performance Mode)",
-                        subtitle = "Vẽ phím phẳng không đổ bóng, tắt vệt lướt & hiệu ứng nặng, giới hạn bộ nhớ ảnh để phản hồi <4ms trên máy cấu hình thấp",
-                        checked = featurePrefs.litePerformanceMode,
+                        title = "Bật nhanh Chế độ Siêu Nhẹ (Lite)",
+                        subtitle = "Tắt GPU Blur thời gian thực, nén ảnh nền RGB_565, giảm 70% RAM cho máy cấu hình thấp",
+                        checked = featurePrefs.litePerformanceMode || currentPerfTier == PerformanceTier.LITE,
                         onCheckedChange = { checked ->
-                            viewModel.updateGboardFeaturePrefs { it.copy(litePerformanceMode = checked) }
+                            viewModel.updateGboardFeaturePrefs {
+                                it.copy(
+                                    litePerformanceMode = checked,
+                                    performanceTier = if (checked) PerformanceTier.LITE.name else PerformanceTier.AUTO.name
+                                )
+                            }
                         }
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.BatterySaver,
-                        title = "Chế độ Tiết kiệm Pin (Eco Battery)",
+                        title = "Tiết kiệm Pin (Eco Battery)",
                         subtitle = "Giảm tần suất xử lý nền giúp kéo dài thời lượng pin",
                         checked = settings.ecoBatteryMode,
                         onCheckedChange = { checked ->
@@ -1917,12 +2012,12 @@ private fun PrivacyPerformanceDetailSection(
                 ) {
                     SectionHeader(
                         icon = Icons.Rounded.Shield,
-                        title = "Bảo mật, Bảng nhớ, Ảnh chụp màn hình & Quyền",
+                        title = "Bảo mật, Clipboard, Ảnh chụp màn hình & Quyền",
                         tint = ShieldEmerald
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.ContentPaste,
-                        title = "Lịch sử Bảng nhớ tạm (Văn bản & Hình ảnh)",
+                        title = "Lịch sử Clipboard (Văn bản & Hình ảnh)",
                         subtitle = "Chỉ lưu cục bộ trên máy, tự tách OTP/URL/Địa chỉ (${clipboardItems.size} mục)",
                         checked = featurePrefs.clipboardHistoryEnabled,
                         onCheckedChange = { checked ->
@@ -1932,7 +2027,7 @@ private fun PrivacyPerformanceDetailSection(
 
                     if (featurePrefs.clipboardHistoryEnabled) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Tự xóa mục Bảng nhớ chưa ghim sau", style = MaterialTheme.typography.bodySmall)
+                            Text("Tự xóa mục Clipboard chưa ghim sau", style = MaterialTheme.typography.bodySmall)
                             @OptIn(ExperimentalLayoutApi::class)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(15 to "15 phút", 30 to "30 phút", 60 to "1 giờ", 180 to "3 giờ").forEach { (mins, lbl) ->
@@ -1947,11 +2042,11 @@ private fun PrivacyPerformanceDetailSection(
 
                         SettingSwitchRow(
                             icon = Icons.Rounded.Screenshot,
-                            title = "Hiện Ảnh chụp màn hình gần đây trong Bảng nhớ",
+                            title = "Hiện Ảnh chụp màn hình gần đây trong Clipboard",
                             subtitle = if (featurePrefs.screenshotsTreeUri.isNotBlank()) {
                                 "Đã cấp quyền chọn thư mục Screenshots (an toàn theo chuẩn Google Play)"
                             } else {
-                                "Bật & chọn thư mục Pictures/Screenshots để tự hiện ảnh vừa chụp trong bảng nhớ"
+                                "Bật & chọn thư mục Pictures/Screenshots để tự hiện ảnh vừa chụp trong Clipboard"
                             },
                             checked = featurePrefs.recentScreenshotsInClipboard,
                             onCheckedChange = { checked ->
@@ -2089,7 +2184,7 @@ private fun PrivacyPerformanceDetailSection(
                                 onClick = { clipboardManager.setText(AnnotatedString(backupJsonDraft)) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Sao chép JSON vào Bảng nhớ")
+                                Text("Sao chép JSON vào Clipboard")
                             }
                         }
                     },

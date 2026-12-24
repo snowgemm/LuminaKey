@@ -87,7 +87,7 @@ private val DEFAULT_RECENT_EMOJIS = listOf(
 private enum class GboardExpressionTab(val label: String) {
     EMOJI("Emoji"),
     GIF("GIF"),
-    STICKERS("Hình dán"),
+    STICKERS("Sticker"),
     KAOMOJI("Kaomoji"),
     SYMBOLS("Ký hiệu")
 }
@@ -223,10 +223,11 @@ internal fun GboardExpressionDrawer(
                         color = colors.errorContainer
                     ) {
                         Text(
-                            text = "✕ Bỏ lọc",
+                            text = "Bỏ lọc",
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
                             color = colors.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }

@@ -70,6 +70,7 @@ fun LuminaAppShell(
 
     LaunchedEffect(Unit) {
         viewModel.refreshImeStatus(context)
+        viewModel.refreshCustomFonts(context)
         if (featurePrefs.autoCheckUpdates) {
             viewModel.checkForAppUpdates(
                 currentVersion = BuildConfig.VERSION_NAME,
@@ -154,6 +155,9 @@ fun LuminaAppShell(
                             )
                             LuminaDestination.COMMUNITY -> CommunityThemesTab(
                                 viewModel = viewModel,
+                                onNavigateToStudio = {
+                                    selectedTabIndex = LuminaDestination.STUDIO.ordinal
+                                },
                                 modifier = Modifier.fillMaxSize()
                             )
                             LuminaDestination.SHORTCUTS -> ShortcutsTab(

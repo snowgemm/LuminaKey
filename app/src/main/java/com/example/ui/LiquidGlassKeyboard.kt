@@ -73,12 +73,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -98,11 +100,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.AiAssistAction
 import com.example.ai.TranslateLanguage
+import com.example.ai.TranslateTone
 import com.example.data.ClipboardItem
 import com.example.data.ClipboardSmartChip
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.InputMethodMode
+import com.example.data.KeyPressFxStyle
 import com.example.data.KeyShapeStyle
 import com.example.data.KeyboardFieldType
 import com.example.data.KeyboardImeAction
@@ -216,6 +220,7 @@ fun LiquidGlassKeyboard(
     isNearBottomDock: Boolean = false,
     isPhysicalKeyboardAttached: Boolean = false,
     showProgrammerRow: Boolean = false,
+    safeBottomInsetDp: Dp = 0.dp,
     onCharKey: (Char) -> Unit,
     onPunctuationKey: (String) -> Unit,
     onDirectAccent: (Char) -> Unit = {},
@@ -273,6 +278,7 @@ fun LiquidGlassKeyboard(
     onTextEditAction: (TextEditAction) -> Unit = {},
     onTranslateSelectSource: (TranslateLanguage) -> Unit = {},
     onTranslateSelectTarget: (TranslateLanguage) -> Unit = {},
+    onTranslateSelectTone: (TranslateTone) -> Unit = {},
     onTranslateSwap: () -> Unit = {},
     onTranslateInsert: () -> Unit = {},
     onTranslateClear: () -> Unit = {},
@@ -289,6 +295,7 @@ fun LiquidGlassKeyboard(
     onInsertSmartReply: ((String) -> Unit)? = null,
     onQuickAiFix: () -> Unit = {},
     onApplyAiResult: () -> Unit,
+    onCopyAiResult: (String) -> Unit = {},
     onDismissAi: () -> Unit,
     onProgrammerKey: (String) -> Unit = { onPunctuationKey(it) },
     onPlayKeySound: () -> Unit = {},
@@ -307,13 +314,17 @@ fun LiquidGlassKeyboard(
     val keyHeight = (46f * scale).dp
 
     val shapeStyle = KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle)
-    val keyFontFamily: FontFamily = remember(featurePrefs.keyFontStyle) {
-        resolveKeyFontFamily(featurePrefs.keyFontStyle)
+    val keyFontFamily: FontFamily = remember(featurePrefs.keyFontStyle, featurePrefs.customFontPath) {
+        resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
     }
     val keyFontWeight: FontWeight = remember(featurePrefs.keyFontWeightLevel) {
         resolveKeyFontWeight(featurePrefs.keyFontWeightLevel)
     }
     val keyFontScale = featurePrefs.keyFontScale.coerceIn(0.85f, 1.30f)
+    val keyLetterSpacingSp = featurePrefs.keyLetterSpacingSp.coerceIn(-0.5f, 2.0f)
+    val hintScale = featurePrefs.secondaryHintScale.coerceIn(0.75f, 1.30f)
+    val hintAlpha = featurePrefs.secondaryHintAlpha.coerceIn(0.25f, 0.85f)
+    val pressFxStyle = KeyPressFxStyle.fromRaw(featurePrefs.keyPressFxStyle)
 
     val cornerRadius = when (shapeStyle) {
         KeyShapeStyle.PILL -> 22.dp
@@ -325,9 +336,13 @@ fun LiquidGlassKeyboard(
     val keycapShape: Shape = remember(shapeStyle, settings.keyCornerRadiusDp) {
         resolveKeycapShape(shapeStyle, settings.keyCornerRadiusDp.toFloat())
     }
+    val actionKeyShape: Shape = remember(featurePrefs.actionKeyCornerRadiusDp) {
+        val r = featurePrefs.actionKeyCornerRadiusDp.coerceIn(6f, 28f)
+        if (r >= 24f) RoundedCornerShape(50) else RoundedCornerShape(r.dp)
+    }
     val keyHorizPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 0.45f).dp
-    val keyVertPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 0.62f).dp
-    val effectiveShowPopup = featurePrefs.showKeyPopupPreview && !isSensitiveField
+    val keyVertPad = (featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 0.48f).dp
+    val effectiveShowPopup = featurePrefs.showKeyPopupPreview && !isSensitiveField && !glass.litePerformanceMode
     val customTextColor = remember(featurePrefs.customKeyTextHex) {
         featurePrefs.customKeyTextHex.takeIf { it.isNotBlank() }?.let { parseHexColor(it, Color.Unspecified) }
             ?.takeIf { it != Color.Unspecified }
@@ -351,8 +366,9 @@ fun LiquidGlassKeyboard(
     var containerWidthPx by remember { mutableFloatStateOf(1080f) }
     var containerHeightPx by remember { mutableFloatStateOf(640f) }
 
-    // Glide typing & Chording tracking
-    val keyBoundsMap = remember { mutableStateMapOf<Char, Rect>() }
+    // Non-observable HashMap for zero-recomposition layout bounds + 2-thumb <16ms Rollover Controller
+    val keyBoundsMap = remember { HashMap<Char, Rect>(40) }
+    val rolloverController = remember { KeyRolloverController() }
     val glidePoints = remember { mutableStateListOf<Offset>() }
     val glideLetters = remember { mutableStateListOf<Char>() }
     var isGliding by remember { mutableStateOf(false) }
@@ -434,7 +450,7 @@ fun LiquidGlassKeyboard(
     } else {
         RoundedCornerShape(topStart = containerCornerDp, topEnd = containerCornerDp)
     }
-    val bottomLift = if (isFloating) 4.dp else (4 + featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
+    val bottomLift = if (isFloating) 4.dp else safeBottomInsetDp + (4 + featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
 
     // Outer Box is UNCLIPPED so Row 1 / Number Row KeyPopupOverlay floats cleanly ABOVE the keyboard!
     Box(
@@ -561,6 +577,7 @@ fun LiquidGlassKeyboard(
                             privacyBlocked = isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode,
                             onSelectSource = onTranslateSelectSource,
                             onSelectTarget = onTranslateSelectTarget,
+                            onSelectTone = onTranslateSelectTone,
                             onSwapLanguages = onTranslateSwap,
                             onInsertResult = onTranslateInsert,
                             onClear = onTranslateClear,
@@ -581,6 +598,7 @@ fun LiquidGlassKeyboard(
                             onRegenerate = onRegenerateAi,
                             onInsertSmartReply = onInsertSmartReply,
                             onApply = onApplyAiResult,
+                            onCopyResult = onCopyAiResult,
                             onDismiss = onDismissAi,
                             onOpenAiSettings = { onInvokeTool(GboardToolId.SETTINGS) }
                         )
@@ -714,6 +732,11 @@ fun LiquidGlassKeyboard(
                         NumpadKeyboardPanel(
                             keyHeight = keyHeight,
                             cornerRadius = cornerRadius,
+                            actionCornerRadius = featurePrefs.actionKeyCornerRadiusDp.coerceIn(6f, 28f).dp,
+                            fontFamily = keyFontFamily,
+                            fontWeight = keyFontWeight,
+                            fontScale = keyFontScale,
+                            customTextColor = customTextColor,
                             onSymbol = {
                                 fireKeyFeedback()
                                 onPunctuationKey(it)
@@ -1001,6 +1024,11 @@ fun LiquidGlassKeyboard(
                                                     fontFamily = keyFontFamily,
                                                     fontWeight = keyFontWeight,
                                                     fontScale = keyFontScale,
+                                                    letterSpacingSp = keyLetterSpacingSp,
+                                                    hintScale = hintScale,
+                                                    hintAlpha = hintAlpha,
+                                                    pressFxStyle = pressFxStyle,
+                                                    rolloverController = rolloverController,
                                                     customTextColor = customTextColor,
                                                     flickEnabled = false,
                                                     showPopup = effectiveShowPopup,
@@ -1055,6 +1083,11 @@ fun LiquidGlassKeyboard(
                                                 fontFamily = keyFontFamily,
                                                 fontWeight = keyFontWeight,
                                                 fontScale = keyFontScale,
+                                                letterSpacingSp = keyLetterSpacingSp,
+                                                hintScale = hintScale,
+                                                hintAlpha = hintAlpha,
+                                                pressFxStyle = pressFxStyle,
+                                                rolloverController = rolloverController,
                                                 customTextColor = customTextColor,
                                                 flickEnabled = featurePrefs.flickKeysEnabled,
                                                 showPopup = effectiveShowPopup,
@@ -1104,6 +1137,11 @@ fun LiquidGlassKeyboard(
                                                     fontFamily = keyFontFamily,
                                                     fontWeight = keyFontWeight,
                                                     fontScale = keyFontScale,
+                                                    letterSpacingSp = keyLetterSpacingSp,
+                                                    hintScale = hintScale,
+                                                    hintAlpha = hintAlpha,
+                                                    pressFxStyle = pressFxStyle,
+                                                    rolloverController = rolloverController,
                                                     customTextColor = customTextColor,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
                                                     showPopup = effectiveShowPopup,
@@ -1170,12 +1208,13 @@ fun LiquidGlassKeyboard(
                                                     }
                                                 },
                                                 modifier = Modifier
-                                                    .weight(1.42f)
+                                                    .weight(1.45f)
                                                     .testTag("key_shift")
                                             ) {
                                                 if (isSymbolsLayer) {
                                                     Text(
                                                         text = if (symbolSubPage == 0) "=\\<" else "?123",
+                                                        fontFamily = keyFontFamily,
                                                         style = MaterialTheme.typography.labelLarge,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = glass.keyActionContent
@@ -1215,6 +1254,11 @@ fun LiquidGlassKeyboard(
                                                     fontFamily = keyFontFamily,
                                                     fontWeight = keyFontWeight,
                                                     fontScale = keyFontScale,
+                                                    letterSpacingSp = keyLetterSpacingSp,
+                                                    hintScale = hintScale,
+                                                    hintAlpha = hintAlpha,
+                                                    pressFxStyle = pressFxStyle,
+                                                    rolloverController = rolloverController,
                                                     customTextColor = customTextColor,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
                                                     showPopup = effectiveShowPopup,
@@ -1269,11 +1313,11 @@ fun LiquidGlassKeyboard(
                                                         onDeleteWords(count)
                                                     }
                                                 },
-                                                modifier = Modifier.weight(1.42f)
+                                                modifier = Modifier.weight(1.45f)
                                             )
                                         }
 
-                                        // Row 4: Adaptive Gboard Bottom Row
+                                        // Row 4: Adaptive Gboard Bottom Row (Symmetric Capsule Anchors)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -1282,7 +1326,7 @@ fun LiquidGlassKeyboard(
                                             // ?123 / ABC pill (Supports Chording: hold ?123, slide to symbol, release → auto-return ABC!)
                                             GboardFastActionKey(
                                                 slotHeight = slotHeight,
-                                                keyShape = RoundedCornerShape(50),
+                                                keyShape = actionKeyShape,
                                                 horizPad = keyHorizPad,
                                                 vertPad = keyVertPad,
                                                 background = glass.keyActionSurface,
@@ -1304,11 +1348,12 @@ fun LiquidGlassKeyboard(
                                                 onPressFeedback = { fireKeyFeedback() },
                                                 onClick = { onToggleSymbols() },
                                                 modifier = Modifier
-                                                    .weight(1.42f)
+                                                    .weight(1.45f)
                                                     .testTag("key_symbols_toggle")
                                             ) {
                                                 Text(
                                                     text = if (isSymbolsLayer) "ABC" else "?123",
+                                                    fontFamily = keyFontFamily,
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = glass.keyActionContent
@@ -1431,9 +1476,10 @@ fun LiquidGlassKeyboard(
                                                 GboardSpacebarKey(
                                                     label = spaceLabel,
                                                     slotHeight = slotHeight,
-                                                    keyShape = keycapShape,
+                                                    keyShape = actionKeyShape,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
+                                                    fontFamily = keyFontFamily,
                                                     cursorTrackpadEnabled = featurePrefs.spacebarCursorEnabled,
                                                     sensitivity = featurePrefs.spacebarSensitivity,
                                                     onPressFeedback = { fireKeyFeedback() },
@@ -1542,10 +1588,10 @@ fun LiquidGlassKeyboard(
                                                 KeyboardImeAction.DONE -> Icons.Rounded.Check
                                                 KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Rounded.KeyboardReturn
                                             }
-                                            Box(modifier = Modifier.weight(1.42f)) {
+                                            Box(modifier = Modifier.weight(1.45f)) {
                                                 GboardFastActionKey(
                                                     slotHeight = slotHeight,
-                                                    keyShape = RoundedCornerShape(50),
+                                                    keyShape = actionKeyShape,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
                                                     background = colors.primary,
@@ -1610,7 +1656,9 @@ fun LiquidGlassKeyboard(
                                     GlideTrailOverlay(
                                         visible = isGliding && featurePrefs.showGlideTrail && !glass.litePerformanceMode,
                                         pointsProvider = { glidePoints },
-                                        trailColor = glideTrailColor.copy(alpha = 0.78f),
+                                        trailColor = glideTrailColor.copy(alpha = 0.80f),
+                                        strokeWidthDp = featurePrefs.glideTrailThicknessDp.coerceIn(2f, 10f),
+                                        rainbow = featurePrefs.glideTrailRainbow,
                                         modifier = Modifier.matchParentSize()
                                     )
                                 }
@@ -1804,6 +1852,8 @@ private fun GlideTrailOverlay(
     visible: Boolean,
     pointsProvider: () -> List<Offset>,
     trailColor: Color,
+    strokeWidthDp: Float = 5.0f,
+    rainbow: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (!visible) return
@@ -1816,11 +1866,27 @@ private fun GlideTrailOverlay(
                 lineTo(points[i].x, points[i].y)
             }
         }
-        drawPath(
-            path = path,
-            color = trailColor,
-            style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
+        val strokePx = strokeWidthDp.dp.toPx()
+        if (rainbow) {
+            drawPath(
+                path = path,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF38BDF8),
+                        Color(0xFFA855F7),
+                        Color(0xFFEC4899),
+                        Color(0xFFF59E0B)
+                    )
+                ),
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        } else {
+            drawPath(
+                path = path,
+                color = trailColor,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
     }
 }
 
@@ -2232,6 +2298,37 @@ private fun GboardFastActionKey(
     }
 }
 
+/**
+ * Ultra-fast 2-thumb N-Key Rollover tracker:
+ * When Finger 2 presses a new key while Finger 1 is still held down (and not in long-press tray),
+ * immediately commits Finger 1 on Finger 2's ACTION_DOWN for <16ms typing cadence!
+ */
+private class KeyRolloverController {
+    private var activeToken: Long = 0L
+    private var pendingCommit: (() -> Unit)? = null
+    var lastKeyDownMs: Long = 0L
+        private set
+
+    fun onKeyDown(commitPreviousCandidate: () -> Unit): Pair<Long, Boolean> {
+        val now = android.os.SystemClock.uptimeMillis()
+        val isRapidBurst = (now - lastKeyDownMs) in 1L..165L
+        lastKeyDownMs = now
+        val prevCommit = pendingCommit
+        pendingCommit = null
+        prevCommit?.invoke()
+        val token = activeToken + 1L
+        activeToken = token
+        pendingCommit = commitPreviousCandidate
+        return token to isRapidBurst
+    }
+
+    fun clearPending(token: Long) {
+        if (activeToken == token) {
+            pendingCommit = null
+        }
+    }
+}
+
 @Composable
 private fun GboardKeyButton(
     label: String,
@@ -2243,6 +2340,11 @@ private fun GboardKeyButton(
     fontFamily: FontFamily = FontFamily.SansSerif,
     fontWeight: FontWeight = FontWeight.Normal,
     fontScale: Float = 1.0f,
+    letterSpacingSp: Float = 0f,
+    hintScale: Float = 1.0f,
+    hintAlpha: Float = 0.48f,
+    pressFxStyle: KeyPressFxStyle = KeyPressFxStyle.GLASS_GLOW,
+    rolloverController: KeyRolloverController? = null,
     customTextColor: Color? = null,
     isActionTint: Boolean = false,
     flickEnabled: Boolean = true,
@@ -2280,11 +2382,13 @@ private fun GboardKeyButton(
     var keyRect by remember { mutableStateOf(Rect.Zero) }
 
     val bgColor = when {
-        isPressed -> colors.primaryContainer.copy(alpha = 0.85f)
+        isPressed && (pressFxStyle == KeyPressFxStyle.GLASS_GLOW || pressFxStyle == KeyPressFxStyle.NEON_RIM) -> colors.primary.copy(alpha = 0.34f)
+        isPressed && pressFxStyle != KeyPressFxStyle.MINIMAL -> colors.primaryContainer.copy(alpha = 0.86f)
         isActionTint -> glass.keyActionSurface
         else -> glass.keySurface
     }
     val flickThresholdPx = with(density) { 26.dp.toPx() }
+    val scaleFactor = if (isPressed && (pressFxStyle == KeyPressFxStyle.SCALE || pressFxStyle == KeyPressFxStyle.GLASS_GLOW) && !glass.litePerformanceMode) 0.94f else 1f
 
     Box(
         modifier = modifier
@@ -2304,8 +2408,20 @@ private fun GboardKeyButton(
                     var selectedIdx = 0
                     var trayMetrics: PopupTrayMetrics? = null
                     var flickCommitted = false
+                    var committedByRollover = false
 
-                    if (currentShowPopup) {
+                    val rolloverPair = rolloverController?.onKeyDown {
+                        if (!committedByRollover && !trayOpen && !flickCommitted) {
+                            committedByRollover = true
+                            onPopupChange(null)
+                            currentClick()
+                        }
+                    }
+                    val rolloverToken = rolloverPair?.first ?: 0L
+                    val isRapidBurst = rolloverPair?.second == true
+
+                    // Suppress floating popup bubble during ultra-fast bursts (>6 keys/sec) for zero UI jank
+                    if (currentShowPopup && !isRapidBurst) {
                         onPopupChange(
                             KeyPopupOverlayState(
                                 primaryLabel = currentLabel,
@@ -2319,7 +2435,8 @@ private fun GboardKeyButton(
 
                     val longPressJob = scope.launch {
                         delay(longPressDelayMs)
-                        if (isPressed && !flickCommitted && currentTrayOptions.isNotEmpty()) {
+                        if (isPressed && !flickCommitted && !committedByRollover && currentTrayOptions.isNotEmpty()) {
+                            rolloverController?.clearPending(rolloverToken)
                             val metrics = computePopupTrayMetrics(
                                 options = currentTrayOptions,
                                 centerXInRoot = keyRect.center.x,
@@ -2385,13 +2502,15 @@ private fun GboardKeyButton(
                                 }
                             } else if (change.isConsumed) {
                                 cancelled = true
+                                rolloverController?.clearPending(rolloverToken)
                                 break
-                            } else if (currentFlickEnabled && !currentHint.isNullOrBlank()) {
+                            } else if (currentFlickEnabled && !currentHint.isNullOrBlank() && !committedByRollover) {
                                 // Gboard Flick-Down Quick Symbol: rapid downward drag commits secondaryHint!
                                 val dy = change.position.y - startPos.y
                                 val dx = abs(change.position.x - startPos.x)
                                 if (dy > flickThresholdPx && dy > dx * 1.4f) {
                                     change.consume()
+                                    rolloverController?.clearPending(rolloverToken)
                                     flickCommitted = true
                                     break
                                 }
@@ -2399,11 +2518,12 @@ private fun GboardKeyButton(
                         }
                     } finally {
                         longPressJob.cancel()
+                        rolloverController?.clearPending(rolloverToken)
                         isPressed = false
                         onPopupChange(null)
                     }
 
-                    if (!cancelled) {
+                    if (!cancelled && !committedByRollover) {
                         when {
                             flickCommitted && !currentHint.isNullOrBlank() -> {
                                 currentTrayTick()
@@ -2420,6 +2540,10 @@ private fun GboardKeyButton(
                 }
             }
             .padding(horizontal = horizPad, vertical = vertPad)
+            .graphicsLayer {
+                scaleX = scaleFactor
+                scaleY = scaleFactor
+            }
             .liquidGlassSurface(
                 shape = keyShape,
                 tokens = glass,
@@ -2429,13 +2553,15 @@ private fun GboardKeyButton(
             )
     ) {
         if (!secondaryHint.isNullOrBlank()) {
+            val hintTint = glass.secondaryHintColor ?: customTextColor ?: colors.onSurfaceVariant
             Text(
                 text = secondaryHint,
-                fontSize = (9f * fontScale.coerceAtMost(1.15f)).sp,
-                color = (customTextColor ?: colors.onSurfaceVariant).copy(alpha = 0.68f),
+                fontFamily = fontFamily,
+                fontSize = (8.5f * hintScale * fontScale.coerceAtMost(1.12f)).sp,
+                color = hintTint.copy(alpha = hintAlpha),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 1.dp, end = 4.dp)
+                    .padding(top = 3.dp, end = 6.dp)
             )
         }
         val baseSp = if (label.length > 2) 13f else 20f
@@ -2443,6 +2569,7 @@ private fun GboardKeyButton(
             text = label,
             fontFamily = fontFamily,
             fontSize = (baseSp * fontScale).sp,
+            letterSpacing = letterSpacingSp.sp,
             fontWeight = fontWeight,
             color = customTextColor ?: if (isActionTint) glass.keyActionContent else colors.onSurface,
             maxLines = 1,
@@ -2600,6 +2727,7 @@ private fun GboardSpacebarKey(
     keyShape: Shape,
     horizPad: Dp = 2.dp,
     vertPad: Dp = 3.dp,
+    fontFamily: FontFamily = FontFamily.SansSerif,
     cursorTrackpadEnabled: Boolean,
     sensitivity: Float = 1.0f,
     onPressFeedback: () -> Unit,
@@ -2694,6 +2822,7 @@ private fun GboardSpacebarKey(
     ) {
         Text(
             text = if (isTrackingCursor) "◀  Con trỏ  ▶" else label,
+            fontFamily = fontFamily,
             style = MaterialTheme.typography.labelMedium,
             color = if (isTrackingCursor) colors.primary else colors.onSurfaceVariant,
             fontWeight = if (isTrackingCursor) FontWeight.SemiBold else FontWeight.Normal,

@@ -176,6 +176,19 @@ data class UserAiConfig(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+const val APP_OWNER_EMAIL = "sn2429490@gmail.com"
+
+@Keep
+@IgnoreExtraProperties
+data class SharedOpenRouterConfig(
+    @DocumentId val id: String = "openrouter",
+    val openRouterApiKey: String = "",
+    val defaultModel: String = LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL,
+    val enabled: Boolean = true,
+    val updatedByUid: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 @Keep
 @IgnoreExtraProperties
 data class CommunityTheme(
@@ -208,8 +221,8 @@ object CuratedCommunityThemes {
             id = "featured_aurora_liquid",
             authorUid = "luminakey_studio",
             authorName = "LuminaKey Studio",
-            name = "Cực Quang Kính Lỏng",
-            description = "Kính lỏng khúc xạ 5 lớp trên nền cực quang xanh-tím sâu thẳm",
+            name = "Cực Quang Liquid Glass",
+            description = "Hiệu ứng Liquid Glass trong suốt trên nền cực quang xanh-tím sâu thẳm",
             category = CommunityThemeCategory.LIQUID_GLASS.name,
             accentHex = "#38BDF8",
             tintHex = "#0B1220",

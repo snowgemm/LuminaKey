@@ -12,16 +12,20 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import com.example.data.CuratedPresets
+import com.example.data.DevicePerformanceInspector
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyMaterialStyle
 import com.example.data.KeyShapeStyle
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
+import com.example.data.PerformanceTier
 import com.example.data.ThemeMode
 
 private val DarkFallbackScheme = darkColorScheme(
@@ -154,7 +158,12 @@ data class LiquidGlassTokens(
     val showKeyBorders: Boolean = true,
     val isGboardMaterialStyle: Boolean = false,
     val keyMaterialStyle: KeyMaterialStyle = KeyMaterialStyle.LIQUID_GLASS,
-    val keyShapeStyle: KeyShapeStyle = KeyShapeStyle.SQUIRCLE
+    val keyShapeStyle: KeyShapeStyle = KeyShapeStyle.SQUIRCLE,
+    val keyShadowElevationDp: Float = 1.5f,
+    val customKeyBorderColor: Color = Color.Unspecified,
+    val customToolbarSurface: Color = Color.Unspecified,
+    val secondaryHintColor: Color = Color.Unspecified,
+    val effectiveTier: PerformanceTier = PerformanceTier.ULTRA
 )
 
 val LocalLiquidGlass = staticCompositionLocalOf {
@@ -202,7 +211,10 @@ fun resolveEffectiveDark(
     }
 }
 
-fun resolveIsLiteMode(featurePrefs: GboardFeaturePrefs): Boolean = featurePrefs.litePerformanceMode
+fun resolveIsLiteMode(featurePrefs: GboardFeaturePrefs): Boolean {
+    val tier = PerformanceTier.fromRaw(featurePrefs.performanceTier)
+    return featurePrefs.litePerformanceMode || tier == PerformanceTier.LITE
+}
 
 fun resolveColorSchemeForTheme(
     settings: KeyboardSettings,
@@ -303,9 +315,21 @@ fun LuminaKeyTheme(
     }
 
     val opacity = settings.glassOpacity.toFloat().coerceIn(0.20f, 0.96f)
-    val blurDp = featurePrefs.glassBlurDp.coerceIn(0f, 24f)
+    val effectiveTier = remember(context, featurePrefs.performanceTier, featurePrefs.litePerformanceMode) {
+        DevicePerformanceInspector.resolveEffectiveTier(
+            context = context,
+            requestedTier = PerformanceTier.fromRaw(featurePrefs.performanceTier),
+            legacyLiteFlag = featurePrefs.litePerformanceMode
+        )
+    }
+    val isLite = effectiveTier == PerformanceTier.LITE
+    val isBalanced = effectiveTier == PerformanceTier.BALANCED
+    val blurDp = when {
+        isLite -> 0f
+        isBalanced -> featurePrefs.glassBlurDp.coerceIn(0f, 10f)
+        else -> featurePrefs.glassBlurDp.coerceIn(0f, 24f)
+    }
     val rimIntensity = featurePrefs.specularRimIntensity.coerceIn(0f, 1f)
-    val isLite = resolveIsLiteMode(featurePrefs)
     val keyMaterial = KeyMaterialStyle.fromRaw(featurePrefs.keyMaterialStyle)
     val keyShape = KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle)
     val isMaterialStyle = visualStyle == KeyboardVisualStyle.GBOARD_MATERIAL ||
@@ -507,18 +531,54 @@ fun LuminaKeyTheme(
         )
     }
 
+    val customBorderColor = featurePrefs.customKeyBorderHex.takeIf { it.isNotBlank() }?.let {
+        parseHexColor(it, Color.Unspecified)
+    } ?: Color.Unspecified
+    val customToolbarColor = featurePrefs.customToolbarHex.takeIf { it.isNotBlank() }?.let {
+        parseHexColor(it, Color.Unspecified)
+    } ?: Color.Unspecified
+    val customSecondaryColor = featurePrefs.customSecondaryTextHex.takeIf { it.isNotBlank() }?.let {
+        parseHexColor(it, Color.Unspecified)
+    } ?: Color.Unspecified
+
+    val effectiveShadow = when {
+        isLite -> 0f
+        isBalanced -> (featurePrefs.keyShadowElevationDp * 0.6f).coerceIn(0f, 2f)
+        else -> featurePrefs.keyShadowElevationDp.coerceIn(0f, 6f)
+    }
+
     val glassTokens = baseTokens.copy(
         keySurface = customKeyFill?.copy(
             alpha = if (keyMaterial == KeyMaterialStyle.BORDERLESS) 0f else opacity.coerceIn(0.32f, 0.96f)
         ) ?: baseTokens.keySurface,
         keyActionSurface = customActionFill?.copy(alpha = opacity.coerceIn(0.45f, 0.96f))
             ?: baseTokens.keyActionSurface,
-        keyLabelContent = customKeyText ?: baseTokens.keyLabelContent
+        keyLabelContent = customKeyText ?: baseTokens.keyLabelContent,
+        keyShadowElevationDp = effectiveShadow,
+        customKeyBorderColor = customBorderColor,
+        customToolbarSurface = customToolbarColor,
+        secondaryHintColor = customSecondaryColor,
+        effectiveTier = effectiveTier
     )
+
+    val activeFontFamily: FontFamily = remember(
+        featurePrefs.keyFontStyle,
+        featurePrefs.customFontPath,
+        featurePrefs.syncFontToCompanionApp
+    ) {
+        if (featurePrefs.syncFontToCompanionApp) {
+            resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
+        } else {
+            BeVietnamProFontFamily
+        }
+    }
+    val dynamicTypography = remember(activeFontFamily) {
+        buildLuminaTypography(activeFontFamily)
+    }
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = LuminaTypography
+        typography = dynamicTypography
     ) {
         CompositionLocalProvider(
             LocalLiquidGlass provides glassTokens,

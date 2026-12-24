@@ -7,9 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,9 +47,13 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -102,6 +108,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
     val updateState by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val downloadState by viewModel.apkDownloadState.collectAsStateWithLifecycle()
     var repoDraft by remember(featurePrefs.updateRepoSlug) { mutableStateOf(featurePrefs.updateRepoSlug) }
+    var showChangelogDialog by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -251,10 +258,68 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                     }
 
                                     Text(
-                                        text = res.releaseNotes.take(450),
+                                        text = res.releaseNotes.take(260),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+
+                                    if (res.releaseNotes.length > 120) {
+                                        TextButton(
+                                            onClick = { showChangelogDialog = true },
+                                            modifier = Modifier.testTag("view_full_changelog_button")
+                                        ) {
+                                            Text("Xem chi tiết thay đổi (Changelog)")
+                                        }
+                                    }
+
+                                    if (showChangelogDialog) {
+                                        AlertDialog(
+                                            onDismissRequest = { showChangelogDialog = false },
+                                            title = {
+                                                Text(
+                                                    text = "LuminaKey v${res.latestVersion}",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            },
+                                            text = {
+                                                Column(
+                                                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${res.releaseTitle}${if (res.publishedDate.isNotBlank()) " • ${res.publishedDate}" else ""}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                    Text(
+                                                        text = res.releaseNotes.ifBlank { "Cải thiện hiệu năng và sửa lỗi." },
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            },
+                                            confirmButton = {
+                                                if (res.apkDownloadUrl != null && downloadState !is ApkDownloadState.Downloading) {
+                                                    Button(
+                                                        onClick = {
+                                                            showChangelogDialog = false
+                                                            viewModel.startApkDownload(context)
+                                                        }
+                                                    ) {
+                                                        Text("Tải cập nhật ngay")
+                                                    }
+                                                }
+                                            },
+                                            dismissButton = {
+                                                TextButton(onClick = { showChangelogDialog = false }) {
+                                                    Text("Đóng")
+                                                }
+                                            }
+                                        )
+                                    }
 
                                     // Live APK DownloadManager State UI
                                     when (val dl = downloadState) {
@@ -634,12 +699,12 @@ internal fun KeyboardAppearanceCustomizerCard(viewModel: LuminaViewModel) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Hiển thị viền phím (Key Borders)",
+                        text = "Hiển thị viền phím",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Tắt để có giao diện phím phẳng tối giản như Gboard",
+                        text = "Tắt để dùng giao diện phím phẳng tối giản như Gboard",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -702,13 +767,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "Bảng nhớ tạm Hình ảnh & Văn bản (${clipboardItems.size})",
+                            text = "Clipboard Hình ảnh & Văn bản (${clipboardItems.size})",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = "Ghim sẵn mã QR ngân hàng, số tài khoản, địa chỉ hoặc đoạn mẫu để dán 1 chạm ngay từ ngăn Bảng nhớ trên bàn phím.",
+                        text = "Ghim sẵn mã QR ngân hàng, số tài khoản hoặc câu mẫu để dán 1 chạm. Nhấn giữ thẻ để xóa.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -774,11 +839,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
 
                     val imageClips = remember(clipboardItems) { clipboardItems.filter { it.isImage } }
                     if (imageClips.isNotEmpty()) {
+                        @OptIn(ExperimentalFoundationApi::class)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             imageClips.take(3).forEach { clip ->
+                                var showImgMenu by remember(clip.id) { mutableStateOf(false) }
                                 val bmp by produceState<Bitmap?>(initialValue = null, key1 = clip.imagePath) {
                                     value = withContext(Dispatchers.IO) {
                                         clip.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 200) }
@@ -790,6 +857,10 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                                         .height(82.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .combinedClickable(
+                                            onClick = { viewModel.togglePinClipboardItem(clip.id) },
+                                            onLongClick = { showImgMenu = true }
+                                        )
                                 ) {
                                     val safeBmp = bmp
                                     if (safeBmp != null && !safeBmp.isRecycled) {
@@ -800,14 +871,23 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
-                                    IconButton(
-                                        onClick = { viewModel.deleteClipboardItem(clip.id) },
-                                        modifier = Modifier.align(Alignment.TopEnd)
+                                    DropdownMenu(
+                                        expanded = showImgMenu,
+                                        onDismissRequest = { showImgMenu = false }
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Xóa ảnh",
-                                            tint = MaterialTheme.colorScheme.error
+                                        DropdownMenuItem(
+                                            text = { Text(if (clip.isPinned) "Bỏ ghim ảnh" else "Ghim ảnh") },
+                                            onClick = {
+                                                showImgMenu = false
+                                                viewModel.togglePinClipboardItem(clip.id)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Xóa ảnh", color = MaterialTheme.colorScheme.error) },
+                                            onClick = {
+                                                showImgMenu = false
+                                                viewModel.deleteClipboardItem(clip.id)
+                                            }
                                         )
                                     }
                                 }
@@ -818,52 +898,73 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                     val textClips = remember(clipboardItems) { clipboardItems.filter { !it.isImage } }
                     if (textClips.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        @OptIn(ExperimentalFoundationApi::class)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             textClips.take(8).forEach { clip ->
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (clip.isPinned) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                    },
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
+                                var showClipMenu by remember(clip.id) { mutableStateOf(false) }
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (clip.isPinned) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                        },
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .combinedClickable(
+                                                onClick = { viewModel.togglePinClipboardItem(clip.id) },
+                                                onLongClick = { showClipMenu = true }
+                                            )
                                     ) {
-                                        Text(
-                                            text = clip.text,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = clip.text,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(onClick = { viewModel.togglePinClipboardItem(clip.id) }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.PushPin,
+                                                    contentDescription = if (clip.isPinned) "Bỏ ghim" else "Ghim",
+                                                    tint = if (clip.isPinned) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showClipMenu,
+                                        onDismissRequest = { showClipMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (clip.isPinned) "Bỏ ghim" else "Ghim mục này") },
+                                            onClick = {
+                                                showClipMenu = false
+                                                viewModel.togglePinClipboardItem(clip.id)
+                                            }
                                         )
-                                        IconButton(onClick = { viewModel.togglePinClipboardItem(clip.id) }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PushPin,
-                                                contentDescription = if (clip.isPinned) "Bỏ ghim" else "Ghim",
-                                                tint = if (clip.isPinned) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        IconButton(onClick = { viewModel.deleteClipboardItem(clip.id) }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Xóa mục",
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
+                                        DropdownMenuItem(
+                                            text = { Text("Xóa mục này", color = MaterialTheme.colorScheme.error) },
+                                            onClick = {
+                                                showClipMenu = false
+                                                viewModel.deleteClipboardItem(clip.id)
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -872,7 +973,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                 }
             }
 
-            // 2. Scan Text OCR (chuẩn Gboard)
+            // 2. Quét chữ từ ảnh (OCR)
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -881,13 +982,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "Quét chữ từ ảnh (Scan Text OCR)",
+                            text = "Quét chữ từ ảnh (OCR)",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = "Chọn ảnh chụp tài liệu, hóa đơn, tin nhắn hoặc ảnh chụp màn hình để trích xuất chữ tiếng Việt có dấu và tự sao chép vào Bảng nhớ tạm.",
+                        text = "Chọn ảnh chụp tài liệu, hóa đơn hoặc tin nhắn để trích xuất chữ tiếng Việt có dấu và tự lưu vào Clipboard.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1031,35 +1132,50 @@ internal fun PersonalLearnedWordsCard(viewModel: LuminaViewModel) {
                 )
             }
             if (expanded) {
+                Text(
+                    text = "Nhấn giữ một từ để quên khỏi từ điển cá nhân.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                @OptIn(ExperimentalFoundationApi::class)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     sorted.forEach { (word, count) ->
-                        Surface(
-                            onClick = { viewModel.removeLearnedWord(word) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        var showForget by remember(word) { mutableStateOf(false) }
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = { showForget = true }
+                                    )
                             ) {
                                 Text(
                                     text = "$word ($count)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Quên từ $word",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
+                            }
+                            DropdownMenu(
+                                expanded = showForget,
+                                onDismissRequest = { showForget = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Quên từ \"$word\"", color = MaterialTheme.colorScheme.error) },
+                                    onClick = {
+                                        showForget = false
+                                        viewModel.removeLearnedWord(word)
+                                    }
                                 )
                             }
                         }

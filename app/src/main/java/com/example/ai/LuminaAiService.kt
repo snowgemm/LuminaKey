@@ -44,16 +44,16 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 )
 
 enum class AiAssistAction(val label: String, val badge: String) {
-    SPELL_GRAMMAR_CHECK("Sửa ngay (Chính tả & Ngữ pháp)", "Sửa ngay"),
+    SPELL_GRAMMAR_CHECK("Sửa chính tả & Ngữ pháp", "Sửa ngữ pháp"),
     REWRITE_POLITE("Viết lại lịch sự", "Lịch sự"),
     REWRITE_PROFESSIONAL("Phong cách chuyên nghiệp", "Chuyên nghiệp"),
     REWRITE_FRIENDLY("Thân thiện tự nhiên", "Thân thiện"),
     REWRITE_CONCISE("Rút gọn súc tích", "Ngắn gọn"),
     ELABORATE("Mở rộng & chi tiết hóa", "Mở rộng"),
     EMOJIFY("Thêm biểu cảm Emoji", "Emoji"),
-    TRANSLATE_BILINGUAL("Dịch Việt ↔ Anh", "Dịch"),
+    TRANSLATE_BILINGUAL("Dịch Việt ↔ Anh chuẩn", "Dịch Việt–Anh"),
     SMART_CONTINUE("Hoàn thiện ý tiếp theo", "Viết tiếp"),
-    VOICE_POLISH("Chuốt câu giọng nói (Rambler)", "Chuốt giọng"),
+    VOICE_POLISH("Chuốt câu giọng nói", "Chuốt giọng"),
     CUSTOM_EDIT("Chỉnh sửa theo lệnh riêng", "Tùy chỉnh")
 }
 
@@ -69,12 +69,98 @@ sealed interface AiStreamEvent {
 }
 
 enum class TranslateLanguage(val code: String, val displayLabel: String) {
+    AUTO("auto", "Tự nhận diện"),
     VI("vi", "Tiếng Việt"),
     EN("en", "Tiếng Anh"),
     JA("ja", "Tiếng Nhật"),
     KO("ko", "Tiếng Hàn"),
     ZH("zh", "Tiếng Trung"),
-    FR("fr", "Tiếng Pháp")
+    FR("fr", "Tiếng Pháp");
+
+    companion object {
+        val targetLanguages: List<TranslateLanguage> = entries.filter { it != AUTO }
+    }
+}
+
+enum class TranslateTone(val label: String, val promptGuidance: String) {
+    NATURAL(
+        label = "Tự nhiên",
+        promptGuidance = "Giọng điệu tự nhiên, mượt mà, đúng cách diễn đạt bản xứ trong giao tiếp hàng ngày."
+    ),
+    FORMAL(
+        label = "Chuyên nghiệp",
+        promptGuidance = "Giọng điệu trang trọng, lịch sự, chuẩn mực cho email, báo cáo và công việc (tiếng Nhật dùng thể lịch sự です/ます, tiếng Hàn dùng 해요체/하십시오체)."
+    ),
+    CASUAL(
+        label = "Thân mật",
+        promptGuidance = "Giọng điệu gần gũi, tự nhiên, ngắn gọn như trò chuyện với bạn bè."
+    )
+}
+
+/**
+ * Pure output sanitizer ensuring both Gemini and OpenRouter Free responses
+ * are clean, punctuation-standardized, and ready to commit directly into any chat/editor.
+ */
+object AiOutputSanitizer {
+    private val PREAMBLE_REGEX = Regex(
+        pattern = "^(?:(?:dưới đây là|đây là)\\s+)?(?:bản dịch(?:\\s+sang\\s+[^:\\n]+)?|văn bản đã sửa|văn bản hoàn chỉnh|câu đã sửa|kết quả|gợi ý|translation|translated text|corrected text|revised text|here is the (?:translation|corrected text|revised text))\\s*[:\\-]\\s*",
+        options = setOf(RegexOption.IGNORE_CASE)
+    )
+    private val SPACE_BEFORE_PUNCT_REGEX = Regex("(?<=\\S)[ \\t]+([,.;!?])")
+    private val MULTI_HORIZONTAL_SPACE_REGEX = Regex("[ \\t]{2,}")
+
+    fun clean(rawText: String, preserveLineBreaks: Boolean = true): String {
+        var text = rawText.trim()
+        if (text.isEmpty()) return ""
+
+        // Strip enclosing markdown code fences (```text ... ```)
+        if (text.startsWith("```") && text.endsWith("```") && text.length >= 6) {
+            text = text
+                .removePrefix("```")
+                .let { body ->
+                    val firstNewline = body.indexOf('\n')
+                    if (firstNewline in 0..20 && body.substring(0, firstNewline).trim().all { it.isLetterOrDigit() || it == '-' }) {
+                        body.substring(firstNewline + 1)
+                    } else {
+                        body
+                    }
+                }
+                .removeSuffix("```")
+                .trim()
+        }
+
+        // Strip common LLM preamble lines ("Bản dịch:", "Corrected text:", etc.)
+        text = PREAMBLE_REGEX.replaceFirst(text, "").trim()
+
+        // Strip wrapping quotation marks if they enclose the entire response
+        val quotePairs = listOf('"' to '"', '“' to '”', '«' to '»')
+        for ((openQ, closeQ) in quotePairs) {
+            if (text.length >= 2 && text.first() == openQ && text.last() == closeQ) {
+                val inner = text.substring(1, text.length - 1).trim()
+                if (inner.isNotEmpty() && !inner.contains(openQ) && !inner.contains(closeQ)) {
+                    text = inner
+                }
+            }
+        }
+
+        // Normalize punctuation spacing per line without touching URLs or intentional line breaks
+        val lines = text.split("\n").map { line ->
+            val trimmedLine = line.trimEnd()
+            if (trimmedLine.contains("http://") || trimmedLine.contains("https://")) {
+                trimmedLine
+            } else {
+                trimmedLine
+                    .replace(SPACE_BEFORE_PUNCT_REGEX, "$1")
+                    .replace(MULTI_HORIZONTAL_SPACE_REGEX, " ")
+            }
+        }
+
+        return if (preserveLineBreaks) {
+            lines.joinToString("\n").trim()
+        } else {
+            lines.joinToString(" ").replace(MULTI_HORIZONTAL_SPACE_REGEX, " ").trim()
+        }
+    }
 }
 
 class LuminaAiService {
@@ -94,11 +180,18 @@ class LuminaAiService {
     )
 
     private val writingSystemText = """
-        Bạn là trợ lý ngôn ngữ tiếng Việt và song ngữ Anh–Việt tích hợp trong bàn phím thông minh LuminaKey.
-        Quy tắc bắt buộc:
-        - Trả về trực tiếp văn bản kết quả sẵn sàng chèn vào khung nhập liệu, không thêm lời chào, không bọc dấu ngoặc kép thừa, không dùng khung markdown.
-        - Giữ đúng dấu thanh tiếng Việt chuẩn mực, ngữ điệu tự nhiên và sát nghĩa gốc.
-        - Bảo toàn tên riêng, con số và định dạng xuống dòng hợp lý.
+        Bạn là chuyên gia ngôn ngữ Tiếng Việt và dịch thuật đa ngữ tích hợp trực tiếp trong bàn phím thông minh LuminaKey.
+        Tiêu chuẩn bắt buộc về ngữ pháp, chính tả và dịch thuật:
+        1. Đầu ra sạch tuyệt đối: Trả về DUY NHẤT văn bản kết quả sẵn sàng chèn ngay vào khung chat/soạn thảo. KHÔNG thêm lời chào, KHÔNG mở đầu kiểu "Bản dịch:" hay "Văn bản đã sửa:", KHÔNG giải thích, KHÔNG bọc dấu ngoặc kép thừa, KHÔNG dùng khung markdown.
+        2. Chuẩn chính tả & ngữ pháp Tiếng Việt:
+           - Đặt dấu thanh chuẩn quy tắc mới (hoà, uý, thuỷ, quý, khoẻ, duyên, truyền, được, người...).
+           - Soát kỹ lỗi hay sai: s/x, tr/ch, r/d/gi, l/n, c/k/q, i/y và dấu hỏi/ngã (chia sẻ, sửa chữa, trải nghiệm, chỉn chu, bảo đảm, dành cho vs giành giật, cọ xát, tham quan, xán lạn).
+           - Chuẩn dấu câu: không đặt khoảng trắng trước dấu (, . ! ? : ;), có đúng 1 khoảng trắng sau dấu câu, viết hoa đúng đầu câu và tên riêng.
+           - Bảo toàn ngôi xưng hô (mình/bạn, em/anh/chị, tôi/quý khách) và ý định gốc của người viết.
+        3. Chuẩn dịch thuật tự nhiên & nửa Anh – nửa Việt thông minh:
+           - Tuyệt đối KHÔNG dịch máy từng từ (word-by-word); luôn dịch thoát ý, tự nhiên như người bản xứ, chuẩn thì (tense), giới từ và cụm từ (collocations).
+           - Khi đầu ra là Tiếng Việt, GIỮ NGUYÊN tự nhiên các thuật ngữ chuyên ngành tiếng Anh quen dùng trong công nghệ, thiết kế, công việc, game và mạng xã hội (ví dụ: API, UI/UX, Bug, Fix, Deploy, Build, Server, Client, Cache, Latency, Prompt, AI, Model, Framework, Database, Cloud, Sync, Backup, Clipboard, Font, Layout, Theme, Blur, Floating, Split, Autocorrect, Deadline, Meeting, Review, Feedback, Report, KPI, Marketing, Content, OTP, QR, Link, File, Screenshot, RAM, CPU, GPU, FPS, Ping, Lag, Meta, Rank) thay vì dịch cứng nhắc.
+        4. Bảo toàn chính xác tên riêng, con số, ngày giờ, URL, email, @mention, #hashtag, emoji và xuống dòng hợp lý.
     """.trimIndent()
 
     private val writingSystemInstruction = content {
@@ -211,12 +304,12 @@ class LuminaAiService {
         var firebaseError: Throwable? = null
         val firebaseResult = try {
             val prompt = """
-                Keyboard prediction task ($langHint).
+                Keyboard prediction & spelling task ($langHint).
                 Current sentence: "$trimmedContext"
                 Current partial word: "$currentWord"
-                Return JSON with:
-                - suggestions: 3 to 4 concise next words or completions (each 1-2 words max)
-                - correctedLastWord: corrected spelling with Vietnamese accents for the partial/last word only if it has a typo, else empty string.
+                Rules:
+                - suggestions: 3 to 4 concise, grammatically natural next words or completions (1-2 words max) with proper Vietnamese diacritics; preserve common English tech/work terms naturally if used in Vietnamese sentences.
+                - correctedLastWord: corrected spelling with proper Vietnamese diacritics for the partial/last word ONLY if it has a real typo (never alter valid Vietnamese shorthands like đc, đk, đt, sđt or valid English tech terms), else empty string.
             """.trimIndent()
 
             val jsonString = withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
@@ -277,23 +370,39 @@ class LuminaAiService {
     }
 
     /**
-     * Ultra-fast Gboard-style inline keyboard translation with dual-engine failover.
+     * Standardized Gboard-style inline keyboard translation with AUTO source detection,
+     * tone control, flagship Gemini + Flash-Lite failover, OpenRouter Free failover,
+     * and clean punctuation/preamble sanitization.
      */
     suspend fun translateInlineText(
         sourceText: String,
         sourceLang: TranslateLanguage,
         targetLang: TranslateLanguage,
+        tone: TranslateTone = TranslateTone.NATURAL,
         providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
         openRouterApiKey: String = "",
         openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
     ): String {
         val clean = sourceText.trim()
         if (clean.isEmpty()) return ""
-        if (sourceLang == targetLang) return clean
+        val effectiveTarget = if (targetLang == TranslateLanguage.AUTO) TranslateLanguage.VI else targetLang
+        if (sourceLang == effectiveTarget) return clean
 
+        val sourceInstruction = if (sourceLang == TranslateLanguage.AUTO) {
+            "Tự động nhận diện ngôn ngữ gốc của văn bản rồi dịch sang ${effectiveTarget.displayLabel}. Nếu văn bản gốc đã hoàn toàn là ${effectiveTarget.displayLabel}, hãy sửa chuẩn chính tả và ngữ pháp tự nhiên."
+        } else {
+            "Dịch chính xác, mượt mà và đúng ngữ pháp từ ${sourceLang.displayLabel} sang ${effectiveTarget.displayLabel}."
+        }
+        val domainRule = if (effectiveTarget == TranslateLanguage.VI) {
+            "Dịch thoát ý theo cách nói tự nhiên của người Việt; GIỮ NGUYÊN các thuật ngữ chuyên ngành tiếng Anh quen dùng (API, UI/UX, Bug, Deploy, Deadline, Prompt, Server, Cache, Latency, Clipboard, Font, Layout, Feedback, OTP, Link, FPS...) thay vì dịch máy cứng nhắc."
+        } else {
+            "Translate idiomatically into native, grammatically accurate ${effectiveTarget.displayLabel} with natural collocations and proper verb tense."
+        }
         val prompt = """
-            Dịch chính xác và tự nhiên đoạn văn sau từ ${sourceLang.displayLabel} sang ${targetLang.displayLabel}.
-            Chỉ trả về duy nhất văn bản đã dịch, không giải thích, không thêm dấu ngoặc kép thừa.
+            $sourceInstruction
+            Phong cách: ${tone.promptGuidance}
+            $domainRule
+            Bảo toàn tên riêng, số liệu, URL, @mention và emoji. Chỉ trả về duy nhất bản dịch hoàn chỉnh, không giải thích, không bọc ngoặc kép thừa.
             Văn bản:
             $clean
         """.trimIndent()
@@ -310,18 +419,45 @@ class LuminaAiService {
                 preferredModel = openRouterModel,
                 maxTokens = 1024
             )
-            if (orRes.isSuccess) return orRes.getOrThrow().trim()
+            if (orRes.isSuccess) return AiOutputSanitizer.clean(orRes.getOrThrow())
             openRouterError = orRes.exceptionOrNull()
         }
 
         var firebaseError: Throwable? = null
         val fbText = try {
-            withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
-                val buffer = StringBuilder()
-                deepFallbackModel.generateContentStream(prompt).collect { chunk ->
-                    buffer.append(chunk.text.orEmpty())
+            try {
+                withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
+                    val buffer = StringBuilder()
+                    deepThinkingModel.generateContentStream(prompt).collect { chunk ->
+                        buffer.append(chunk.text.orEmpty())
+                    }
+                    AiOutputSanitizer.clean(buffer.toString())
                 }
-                buffer.toString().trim()
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(AI_TAG, "Primary translate model timed out; falling back to flash-lite", e)
+                withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
+                    val buffer = StringBuilder()
+                    deepFallbackModel.generateContentStream(prompt).collect { chunk ->
+                        buffer.append(chunk.text.orEmpty())
+                    }
+                    AiOutputSanitizer.clean(buffer.toString())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isTransientAiFailure(e)) {
+                    Log.w(AI_TAG, "Primary translate model hit transient error; falling back to flash-lite", e)
+                    withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
+                        val buffer = StringBuilder()
+                        deepFallbackModel.generateContentStream(prompt).collect { chunk ->
+                            buffer.append(chunk.text.orEmpty())
+                        }
+                        AiOutputSanitizer.clean(buffer.toString())
+                    }
+                } else {
+                    throw e
+                }
             }
         } catch (e: CancellationException) {
             if (e !is TimeoutCancellationException) throw e
@@ -343,7 +479,7 @@ class LuminaAiService {
                 preferredModel = openRouterModel,
                 maxTokens = 1024
             )
-            if (orFallback.isSuccess) return orFallback.getOrThrow().trim()
+            if (orFallback.isSuccess) return AiOutputSanitizer.clean(orFallback.getOrThrow())
             openRouterError = orFallback.exceptionOrNull()
         }
 
@@ -525,7 +661,7 @@ class LuminaAiService {
             }
         }
         return raw.lines()
-            .map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' ') }
+            .map { AiOutputSanitizer.clean(it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' '), preserveLineBreaks = false) }
             .filter { it.isNotBlank() && it.length <= 48 }
             .distinct()
             .take(3)
@@ -549,6 +685,37 @@ class LuminaAiService {
             $langNote
             Hãy thực hiện chính xác yêu cầu trên cho văn bản dưới đây và CHỈ trả về văn bản kết quả hoàn chỉnh:
             ${inputText.trim()}
+        """.trimIndent()
+        return streamWithDualEngine(
+            prompt = prompt,
+            providerMode = providerMode,
+            openRouterApiKey = openRouterApiKey,
+            openRouterModel = openRouterModel
+        )
+    }
+
+    /**
+     * Freeform AI Chat & Message Compose when the host app input box is empty.
+     * Lets users ask questions or draft messages directly without pre-typing or selecting text.
+     */
+    fun streamFreeformCompose(
+        userPrompt: String,
+        languageMode: LanguageMode,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+    ): Flow<AiStreamEvent> {
+        val langNote = when (languageMode) {
+            LanguageMode.VI -> "Trả lời bằng tiếng Việt tự nhiên, súc tích."
+            LanguageMode.EN -> "Reply concisely in natural English."
+            LanguageMode.VI_EN -> "Trả lời cùng ngôn ngữ với yêu cầu của người dùng (ưu tiên tiếng Việt tự nhiên, giữ nguyên thuật ngữ tiếng Anh chuyên ngành quen thuộc)."
+        }
+        val prompt = """
+            Yêu cầu trực tiếp từ người dùng (không có văn bản nguồn trong ô chat):
+            "${userPrompt.trim()}"
+            $langNote
+            Nếu người dùng nhờ soạn tin nhắn/email/lời chúc, trả về ngay nội dung hoàn chỉnh sẵn sàng chèn để gửi.
+            Nếu người dùng đặt câu hỏi, trả lời ngắn gọn, rõ ràng, đi thẳng vào trọng tâm.
         """.trimIndent()
         return streamWithDualEngine(
             prompt = prompt,
@@ -608,8 +775,9 @@ class LuminaAiService {
                 Log.w(AI_TAG, "OpenRouter primary attempt failed (${t.message})", t)
                 ""
             }
-            if (orText.isNotEmpty()) {
-                emit(AiStreamEvent.Completed(orText))
+            val cleanedOr = AiOutputSanitizer.clean(orText)
+            if (cleanedOr.isNotEmpty()) {
+                emit(AiStreamEvent.Completed(cleanedOr))
                 return@flow
             }
             emit(AiStreamEvent.Thinking)
@@ -658,7 +826,7 @@ class LuminaAiService {
             ""
         }
 
-        val cleanedFirebase = firebaseText.trim()
+        val cleanedFirebase = AiOutputSanitizer.clean(firebaseText)
         if (cleanedFirebase.isNotEmpty()) {
             emit(AiStreamEvent.Completed(cleanedFirebase))
             return@flow
@@ -686,8 +854,9 @@ class LuminaAiService {
                 Log.w(AI_TAG, "OpenRouter failover failed (${t.message})", t)
                 ""
             }
-            if (orFallbackText.isNotEmpty()) {
-                emit(AiStreamEvent.Completed(orFallbackText))
+            val cleanedOrFallback = AiOutputSanitizer.clean(orFallbackText)
+            if (cleanedOrFallback.isNotEmpty()) {
+                emit(AiStreamEvent.Completed(cleanedOrFallback))
                 return@flow
             }
         }
@@ -725,9 +894,9 @@ class LuminaAiService {
 
         if (isAppCheckOrInitIssue) {
             return if (!hasOpenRouter) {
-                "Bản APK cài ngoài chưa xác thực được Firebase AI. Hãy vào Cài đặt → Sửa văn bản, Emoji & AI → dán OpenRouter Free Key miễn phí (openrouter.ai/keys) để dùng AI ổn định."
+                "Trợ lý AI trên bản cài đặt này tạm thời không xác thực được và máy chủ dự phòng chưa sẵn sàng. Vui lòng thử lại sau."
             } else {
-                "Firebase AI từ chối xác thực trên bản APK này. Hãy chọn chế độ 'Ưu tiên OpenRouter Free' trong Cài đặt → Sửa văn bản, Emoji & AI."
+                "Firebase AI từ chối xác thực trên bản cài đặt này. Hãy chọn chế độ 'Ưu tiên OpenRouter Free' trong Cài đặt → Autocorrect, Emoji & Trợ lý AI."
             }
         }
 
@@ -741,7 +910,7 @@ class LuminaAiService {
 
         if (!hasOpenRouter && providerMode != AiProviderMode.FIREBASE_ONLY) {
             val detail = fbMsg.take(90).ifBlank { "lỗi kết nối" }
-            return "Không gọi được AI ($detail). Dán OpenRouter Free Key (openrouter.ai/keys) trong Cài đặt → Sửa văn bản, Emoji & AI để dùng ổn định 100%."
+            return "Không kết nối được máy chủ AI ($detail). Vui lòng kiểm tra mạng và thử lại sau."
         }
 
         return fbMsg.take(180).ifBlank { "Trợ lý AI không phản hồi. Vui lòng thử lại sau." }
@@ -769,81 +938,88 @@ class LuminaAiService {
         languageMode: LanguageMode
     ): String {
         val langNote = when (languageMode) {
-            LanguageMode.VI -> "Ngôn ngữ ưu tiên: Tiếng Việt."
-            LanguageMode.EN -> "Preferred language: English."
-            LanguageMode.VI_EN -> "Hỗ trợ tự nhiên cả Tiếng Việt và Tiếng Anh."
+            LanguageMode.VI -> "Ngôn ngữ ưu tiên: Tiếng Việt chuẩn (giữ nguyên các thuật ngữ chuyên ngành tiếng Anh quen dùng)."
+            LanguageMode.EN -> "Target language: Natural, grammatically accurate native English."
+            LanguageMode.VI_EN -> "Giữ đúng ngôn ngữ gốc của đoạn văn (Tiếng Việt, Tiếng Anh hoặc song ngữ Anh–Việt tự nhiên)."
         }
         return when (action) {
             AiAssistAction.SPELL_GRAMMAR_CHECK -> """
-                Hãy soát lỗi chính tả, bổ sung dấu thanh tiếng Việt còn thiếu, sửa lỗi đánh máy và tối ưu ngữ pháp tự nhiên cho đoạn văn sau. Chỉ trả về văn bản đã sửa hoàn chỉnh.
+                Chuẩn hóa chính tả, dấu thanh và ngữ pháp cho đoạn văn sau:
+                - Sửa triệt để lỗi chính tả, thiếu dấu/sai dấu thanh tiếng Việt (quy tắc mới), lỗi phụ âm đầu/vần (s/x, tr/ch, r/d/gi, l/n, hỏi/ngã), viết hoa đầu câu và dấu câu chuẩn.
+                - Nếu có câu tiếng Anh hoặc song ngữ: sửa đúng ngữ pháp tiếng Anh (thì động từ, hòa hợp chủ–vị, mạo từ, giới từ) nhưng GIỮ NGUYÊN thuật ngữ chuyên ngành tiếng Anh trong câu tiếng Việt.
+                - Không dịch sang ngôn ngữ khác, không thêm bớt ý và giữ nguyên ngôi xưng hô, giọng điệu ban đầu.
+                - Chỉ trả về văn bản đã chuẩn hóa hoàn chỉnh.
                 $langNote
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.REWRITE_POLITE -> """
-                Hãy viết lại đoạn văn sau theo giọng điệu lịch sự, tôn trọng và tinh tế hơn nhưng giữ nguyên ý chính. Chỉ trả về kết quả.
+                Viết lại đoạn văn sau theo giọng điệu lịch sự, tôn trọng và tinh tế nhưng vẫn tự nhiên, chuẩn ngữ pháp và giữ trọn ý chính. Giữ nguyên thuật ngữ chuyên ngành tiếng Anh quen dùng nếu có. Chỉ trả về văn bản kết quả.
                 $langNote
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.REWRITE_PROFESSIONAL -> """
-                Hãy viết lại đoạn văn sau theo phong cách chuyên nghiệp, rõ ràng, phù hợp trao đổi công việc và email. Chỉ trả về kết quả.
+                Viết lại đoạn văn sau theo văn phong chuyên nghiệp, mạch lạc, chuẩn ngữ pháp và súc tích để gửi email hoặc trao đổi công việc. Giữ nguyên thuật ngữ chuyên ngành tiếng Anh quen dùng. Chỉ trả về văn bản kết quả.
                 $langNote
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.REWRITE_FRIENDLY -> """
-                Hãy viết lại đoạn văn sau theo giọng điệu thân thiện, ấm áp và gần gũi tự nhiên. Chỉ trả về kết quả.
+                Viết lại đoạn văn sau theo giọng điệu thân thiện, ấm áp, tự nhiên như người bản xứ và đúng chính tả/ngữ pháp. Chỉ trả về văn bản kết quả.
                 $langNote
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.REWRITE_CONCISE -> """
-                Hãy rút gọn đoạn văn sau thật súc tích, rõ ý, loại bỏ từ thừa nhưng không làm mất thông tin quan trọng. Chỉ trả về kết quả.
+                Rút gọn đoạn văn sau thật súc tích, rõ ý, đúng ngữ pháp, bỏ từ thừa nhưng không làm mất thông tin quan trọng hay thuật ngữ chuyên ngành. Chỉ trả về văn bản kết quả.
                 $langNote
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.ELABORATE -> """
-                Hãy mở rộng và diễn đạt chi tiết, mạch lạc, giàu ý hơn cho đoạn văn ngắn sau (thêm 1-2 câu tự nhiên, giữ đúng ý chính và văn phong phù hợp). Chỉ trả về văn bản kết quả.
+                Mở rộng và diễn đạt mạch lạc, chi tiết hơn cho đoạn văn ngắn sau (thêm 1–2 câu tự nhiên, chuẩn ngữ pháp, giữ đúng ý chính và văn phong phù hợp). Chỉ trả về văn bản kết quả.
                 $langNote
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.EMOJIFY -> """
-                Hãy giữ nguyên nội dung chính và chèn thêm các Emoji biểu cảm phù hợp, tự nhiên, không lạm dụng quá mức cho đoạn văn sau. Chỉ trả về văn bản kết quả.
+                Giữ nguyên nội dung đã chuẩn hóa chính tả/ngữ pháp và chèn thêm Emoji biểu cảm vừa phải, tự nhiên đúng ngữ cảnh. Chỉ trả về văn bản kết quả.
                 $langNote
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.TRANSLATE_BILINGUAL -> """
-                Nếu văn bản chủ yếu là tiếng Việt, hãy dịch sang tiếng Anh thật tự nhiên; nếu chủ yếu là tiếng Anh, hãy dịch sang tiếng Việt chuẩn xác tự nhiên. Chỉ trả về bản dịch.
+                Dịch thuật chuẩn xác song ngữ Việt ↔ Anh cho đoạn văn sau:
+                - Nếu chủ yếu là Tiếng Việt: dịch sang Tiếng Anh tự nhiên như người bản xứ, chuẩn ngữ pháp, đúng thì và sắc thái của câu gốc.
+                - Nếu chủ yếu là Tiếng Anh: dịch sang Tiếng Việt mượt mà, thoát ý (không dịch máy từng từ), GIỮ NGUYÊN các thuật ngữ chuyên ngành tiếng Anh quen dùng (API, UI/UX, Bug, Deploy, Deadline, Prompt, Server, Cache, Latency, Clipboard, Font, Layout, Feedback...) khi tự nhiên hơn cho người Việt.
+                - Chỉ trả về duy nhất bản dịch hoàn chỉnh.
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.SMART_CONTINUE -> """
-                Hãy viết tiếp đoạn văn sau thêm 1-2 câu hoàn chỉnh, mạch lạc, đúng ngữ cảnh và đúng ngôn ngữ đang dùng. Trả về toàn bộ đoạn văn gồm phần gốc nối liền phần viết tiếp.
+                Viết tiếp đoạn văn sau thêm 1–2 câu hoàn chỉnh, mạch lạc, đúng ngữ pháp, đúng ngữ cảnh và đúng ngôn ngữ đang dùng. Trả về toàn bộ đoạn văn gồm phần gốc nối liền phần viết tiếp.
                 Văn bản:
                 $text
             """.trimIndent()
 
             AiAssistAction.VOICE_POLISH -> """
-                Đoạn văn sau là bản ghi âm giọng nói tự nhiên nên có thể bị lặp từ, từ đệm (à, ừm, kiểu như, thì là) hoặc thiếu dấu câu. Hãy lọc từ thừa, bổ sung dấu chấm phẩy và chuốt lại thành câu hoàn chỉnh, tự nhiên, giữ trọn ý người nói. Chỉ trả về văn bản đã chuốt.
+                Đoạn văn sau được chuyển từ giọng nói nên có thể bị lặp từ, dính từ đệm (à, ừm, ờ, kiểu như, thì là, nói chung là), sai chính tả hoặc thiếu dấu câu. Hãy lọc bỏ từ thừa, chuẩn hóa chính tả/ngữ pháp, bổ sung dấu câu chuẩn và giữ nguyên các thuật ngữ chuyên ngành tiếng Anh cùng trọn ý người nói. Chỉ trả về văn bản đã chuốt.
                 $langNote
                 Bản ghi âm:
                 $text
             """.trimIndent()
 
             AiAssistAction.CUSTOM_EDIT -> """
-                Hãy tối ưu và trau chuốt lại đoạn văn sau sao cho rõ ràng và tự nhiên nhất. Chỉ trả về kết quả.
+                Trau chuốt và chuẩn hóa chính tả, ngữ pháp cho đoạn văn sau sao cho rõ ràng, mạch lạc và tự nhiên nhất. Chỉ trả về văn bản kết quả.
                 $langNote
                 Văn bản:
                 $text

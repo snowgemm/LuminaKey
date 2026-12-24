@@ -83,6 +83,7 @@ import com.example.data.ClipboardSmartChip
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
+import com.example.data.TopStripStyle
 import com.example.engine.MorseCodeEngine
 import com.example.ui.theme.LocalLiquidGlass
 import com.example.ui.theme.ShieldEmerald
@@ -169,8 +170,14 @@ internal fun GboardTopStrip(
     onVoiceToggle: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val glass = LocalLiquidGlass.current
     var pendingBlockSuggestion by remember { mutableStateOf<String?>(null) }
     var showUndoHistoryMenu by remember { mutableStateOf(false) }
+    var showClipboardDismissMenu by remember { mutableStateOf(false) }
+
+    val topStripStyle = remember(featurePrefs.topStripStyle) {
+        TopStripStyle.fromRaw(featurePrefs.topStripStyle)
+    }
 
     val isPanelOpen = panelMode != KeyboardPanelMode.NONE
     val pinnedTools = remember(featurePrefs.pinnedToolbarTools, showAiControls) {
@@ -188,12 +195,26 @@ internal fun GboardTopStrip(
             }
     }
 
+    val stripShape = RoundedCornerShape(22.dp)
+    val stripModifier = Modifier
+        .fillMaxWidth()
+        .height(44.dp)
+        .padding(horizontal = 4.dp)
+        .then(
+            when (topStripStyle) {
+                TopStripStyle.PILL -> Modifier
+                    .clip(stripShape)
+                    .background(glass.keySurface.copy(alpha = 0.62f))
+                TopStripStyle.GLASS -> Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(glass.glassSurface.copy(alpha = 0.45f))
+                TopStripStyle.CLEAN -> Modifier
+            }
+        )
+        .testTag("gboard_top_strip")
+
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .padding(horizontal = 4.dp)
-            .testTag("gboard_top_strip"),
+        modifier = stripModifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -337,30 +358,36 @@ internal fun GboardTopStrip(
 
                 (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&
                     featurePrefs.clipboardHistoryEnabled -> {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        contentAlignment = Alignment.Center
                     ) {
                         if (freshClipboardSmartChips.size > 1 && !freshClipboardIsImage && onPasteSmartClipboardPayload != null) {
                             Row(
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
                                     .horizontalScroll(rememberScrollState()),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 freshClipboardSmartChips.take(4).forEachIndexed { idx, chip ->
                                     Surface(
-                                        onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
                                         shape = RoundedCornerShape(18.dp),
                                         color = colors.secondaryContainer.copy(alpha = 0.88f),
                                         border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.35f)),
                                         modifier = Modifier
                                             .height(32.dp)
                                             .widthIn(max = 176.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .combinedClickable(
+                                                onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
+                                                onLongClick = {
+                                                    if (onDismissFreshClipboard != null) {
+                                                        showClipboardDismissMenu = true
+                                                    }
+                                                }
+                                            )
                                             .testTag("gboard_smart_clip_chip_$idx")
                                     ) {
                                         Box(
@@ -383,20 +410,28 @@ internal fun GboardTopStrip(
                             val label = freshClipboardSmartChips.firstOrNull()?.chipLabel
                                 ?: freshClipboardChip.orEmpty()
                             Surface(
-                                onClick = {
-                                    val smartPayload = freshClipboardSmartChips.firstOrNull()?.pastePayload
-                                    if (!freshClipboardIsImage && smartPayload != null && onPasteSmartClipboardPayload != null) {
-                                        onPasteSmartClipboardPayload(smartPayload)
-                                    } else {
-                                        onPasteFreshClipboard()
-                                    }
-                                },
                                 shape = RoundedCornerShape(18.dp),
                                 color = colors.secondaryContainer.copy(alpha = 0.88f),
                                 border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.35f)),
                                 modifier = Modifier
-                                    .widthIn(min = 120.dp, max = 236.dp)
+                                    .widthIn(min = 128.dp, max = 248.dp)
                                     .height(34.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .combinedClickable(
+                                        onClick = {
+                                            val smartPayload = freshClipboardSmartChips.firstOrNull()?.pastePayload
+                                            if (!freshClipboardIsImage && smartPayload != null && onPasteSmartClipboardPayload != null) {
+                                                onPasteSmartClipboardPayload(smartPayload)
+                                            } else {
+                                                onPasteFreshClipboard()
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (onDismissFreshClipboard != null) {
+                                                showClipboardDismissMenu = true
+                                            }
+                                        }
+                                    )
                                     .testTag("gboard_fresh_clipboard_chip")
                             ) {
                                 Row(
@@ -406,7 +441,7 @@ internal fun GboardTopStrip(
                                 ) {
                                     Icon(
                                         imageVector = if (freshClipboardIsImage) Icons.Rounded.Image else Icons.Rounded.ContentPaste,
-                                        contentDescription = null,
+                                        contentDescription = "Dán từ Clipboard (nhấn giữ để ẩn)",
                                         tint = colors.onSecondaryContainer,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -423,20 +458,29 @@ internal fun GboardTopStrip(
                         }
 
                         if (onDismissFreshClipboard != null) {
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .combinedClickable(onClick = onDismissFreshClipboard)
-                                    .testTag("gboard_fresh_clipboard_dismiss"),
-                                contentAlignment = Alignment.Center
+                            DropdownMenu(
+                                expanded = showClipboardDismissMenu,
+                                onDismissRequest = { showClipboardDismissMenu = false }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Ẩn gợi ý bảng nhớ tạm",
-                                    tint = colors.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = colors.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = "Ẩn gợi ý Clipboard",
+                                            color = colors.error
+                                        )
+                                    },
+                                    onClick = {
+                                        showClipboardDismissMenu = false
+                                        onDismissFreshClipboard()
+                                    }
                                 )
                             }
                         }
@@ -797,71 +841,56 @@ internal fun GboardToolsGridDrawer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(262.dp)
+            .height(266.dp)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("gboard_tools_grid_drawer"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(36.dp),
+                .height(38.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = if (editPinMode) {
-                    "Chọn công cụ ghim lên thanh trên (${featurePrefs.pinnedToolbarTools.size}/4)"
+                    "Ghim lên thanh trên (${featurePrefs.pinnedToolbarTools.size}/4)"
                 } else {
-                    "Công cụ nhanh • Nhấn giữ để ghim (${featurePrefs.pinnedToolbarTools.size}/4)"
+                    "Công cụ nhanh (${featurePrefs.pinnedToolbarTools.size}/4)"
                 },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (editPinMode) colors.primary else colors.onSurfaceVariant,
-                fontWeight = if (editPinMode) FontWeight.SemiBold else FontWeight.Normal,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (editPinMode) colors.primary else colors.onSurface,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 4.dp)
+                modifier = Modifier.weight(1f)
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            Surface(
+                onClick = { editPinMode = !editPinMode },
+                shape = RoundedCornerShape(16.dp),
+                color = if (editPinMode) colors.primary else colors.primaryContainer.copy(alpha = 0.78f),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("tools_grid_edit_toggle")
             ) {
-                Surface(
-                    onClick = { editPinMode = !editPinMode },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (editPinMode) colors.primary else colors.primaryContainer.copy(alpha = 0.72f),
-                    modifier = Modifier.testTag("tools_grid_edit_toggle")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (editPinMode) Icons.Rounded.Check else Icons.Rounded.Edit,
-                            contentDescription = null,
-                            tint = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (editPinMode) "Xong" else "Chỉnh sửa",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.testTag("tools_grid_close_button")
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Đóng bảng công cụ",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        imageVector = if (editPinMode) Icons.Rounded.Check else Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (editPinMode) "Xong" else "Chỉnh sửa",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer
                     )
                 }
             }
@@ -893,7 +922,7 @@ internal fun GboardToolsGridDrawer(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = containerBg,
                     border = if (isPinned && editPinMode) {
                         BorderStroke(1.2.dp, colors.primary)
@@ -902,8 +931,8 @@ internal fun GboardToolsGridDrawer(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .combinedClickable(
                             onClick = {
                                 if (editPinMode) onTogglePinTool(tool) else onInvokeTool(tool)

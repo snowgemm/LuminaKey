@@ -311,7 +311,16 @@ object VietnameseInputEngine {
             ) &&
             rawLower !in VietnameseDictionary.englishWordSet
 
-        if (!isValidVietnameseSyllable(transformed) && !wasTelexRepeatUndo && !isPendingConsonantShorthandPrefix) {
+        val isProtectedVietnameseShorthand = isProtectedVietnameseShorthand(
+            transformed = transformed,
+            rawLower = rawLower
+        )
+
+        if (!isValidVietnameseSyllable(transformed) &&
+            !wasTelexRepeatUndo &&
+            !isPendingConsonantShorthandPrefix &&
+            !isProtectedVietnameseShorthand
+        ) {
             // Only auto-restore when a Telex/VNI transform occurred or non-Vietnamese letters (f,j,w,z) are present.
             val hasForeignLetter = transformed.any { c ->
                 val lc = c.lowercaseChar()
@@ -331,6 +340,24 @@ object VietnameseInputEngine {
             displayText = transformed,
             autoRestored = false
         )
+    }
+
+    /**
+     * Protects common Vietnamese shorthands containing 'đ'/'Đ' (e.g. đc, đk, đt, đg, đh, đb, đn,
+     * sđt, gđ, hđ, vđ, qđ, bđs) from being reverted back to raw ASCII "ddc", "ddk", "sddt".
+     * Real English words with 'dd' (add, odd, reddit, address, middle) contain vowels or exist in
+     * English dictionary so they continue to auto-restore normally.
+     */
+    private fun isProtectedVietnameseShorthand(transformed: String, rawLower: String): Boolean {
+        if (transformed.isEmpty() || rawLower in VietnameseDictionary.englishWordSet) return false
+        val lower = transformed.lowercase(Locale.ROOT)
+        if (!lower.contains('đ')) return false
+        if (lower.length !in 1..5) return false
+        val hasForeign = lower.any { it == 'f' || it == 'j' || it == 'w' || it == 'z' }
+        if (hasForeign) return false
+        // Consonant-only abbreviation with 'đ' (đ, đc, đk, đt, đg, đh, sđt, gđ, hđ, qđ, vđ, bđs...)
+        val allLettersNoVowel = lower.all { it.isLetter() && !isVowel(it) }
+        return allLettersNoVowel
     }
 
     /**
@@ -614,6 +641,30 @@ object VietnameseInputEngine {
         if (word.isEmpty()) return rawChar.toString()
         val first = word[0]
         if (first != 'd' && first != 'D' && first != 'đ' && first != 'Đ') {
+            // Support Vietnamese consonant-only abbreviations containing 'đ' (sđt, gđ, hđ, bđs, qđ, vđ)
+            // without ever affecting English words with vowels before 'dd' (add, odd, reddit, address, middle).
+            val last = word.last()
+            val isConsonantOnlyPrefix = word.length in 2..3 &&
+                (last == 'd' || last == 'D' || last == 'đ' || last == 'Đ') &&
+                word.all { ch ->
+                    val lc = ch.lowercaseChar()
+                    ch.isLetter() && !isVowel(ch) && lc != 'f' && lc != 'j' && lc != 'w' && lc != 'z'
+                }
+            if (isConsonantOnlyPrefix) {
+                val chars = word.toCharArray()
+                val idx = chars.lastIndex
+                return when (last) {
+                    'd', 'D' -> {
+                        chars[idx] = if (last.isUpperCase()) 'Đ' else 'đ'
+                        String(chars)
+                    }
+                    'đ', 'Đ' -> {
+                        chars[idx] = if (last.isUpperCase()) 'D' else 'd'
+                        String(chars) + rawChar
+                    }
+                    else -> word + rawChar
+                }
+            }
             return word + rawChar
         }
         // If typing deferred d on an already-invalid English word (e.g. "download", "dead"), keep raw

@@ -249,9 +249,38 @@
         "keyShapeStyle", "keyMaterialStyle", "keyFontStyle", "wallpaperPresetId",
         "likesCount", "downloadsCount", "createdAt", "updatedAt"
       ]
+    },
+    "SharedOpenRouterConfig": {
+      "title": "SharedOpenRouterConfig",
+      "description": "App-wide shared OpenRouter Free configuration hosted on Firebase Firestore. Readable by signed-in users; writable only by the verified app owner or admins.",
+      "type": "object",
+      "properties": {
+        "openRouterApiKey": { "type": "string", "description": "Shared OpenRouter Free API key managed by the app owner (0-256 chars)" },
+        "defaultModel": { "type": "string", "description": "Default OpenRouter Free model ID (1-128 chars)" },
+        "enabled": { "type": "boolean", "description": "Whether the shared OpenRouter Free fallback is enabled" },
+        "updatedByUid": { "type": "string", "description": "Firebase Auth UID of the admin who last updated this config" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["openRouterApiKey", "defaultModel", "enabled", "updatedByUid", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Console-managed admin marker document granting write access to /appConfig/openrouter.",
+      "type": "object",
+      "properties": {
+        "grantedAt": { "type": "string", "format": "date-time" }
+      }
     }
   },
   "firestore": {
+    "/appConfig/openrouter": {
+      "schema": { "$ref": "#/entities/SharedOpenRouterConfig" },
+      "description": "Singleton shared OpenRouter Free configuration fetched automatically on Google Sign-In; writable only by the verified app owner."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Console-managed admin allowlist; clients cannot write or list."
+    },
     "/users/{userId}/aiConfig/openrouter": {
       "schema": { "$ref": "#/entities/UserAiConfig" },
       "description": "Owner-only OpenRouter API key and model preferences synced securely across devices."

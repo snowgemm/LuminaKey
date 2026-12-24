@@ -118,32 +118,114 @@ class PhantomSpaceController {
 }
 
 /**
- * Protects live composing state from stale asynchronous Android onUpdateSelection() callbacks
- * fired right after setComposingText() / beginBatchEdit() during fast 2-thumb typing.
+ * Minimal-Delta Atomic Commit helper (Laban Key / UniKey Android standard).
+ * Computes the minimal suffix difference between the previous word and next transformed word
+ * so Vietnamese diacritic typing uses atomic delete+commit inside beginBatchEdit/endBatchEdit
+ * without leaving fragile Android ComposingSpan underlines stuck across Zalo/Messenger/WebView.
+ */
+data class DeltaEdit(
+    val deleteBeforeCursor: Int,
+    val insertText: String
+)
+
+object MinimalDeltaCommit {
+    fun computeDelta(previousWord: String, nextWord: String): DeltaEdit {
+        var common = 0
+        val minLen = minOf(previousWord.length, nextWord.length)
+        while (common < minLen && previousWord[common] == nextWord[common]) {
+            common++
+        }
+        return DeltaEdit(
+            deleteBeforeCursor = previousWord.length - common,
+            insertText = nextWord.substring(common)
+        )
+    }
+
+    /**
+     * Applies minimal delta atomically. If [verifyTail] is true and [previousWord] is non-empty,
+     * verifies the actual characters before the cursor still end with [previousWord]; if the host
+     * app silently cleared the input or jumped the cursor (e.g. Zalo Send), returns false so the
+     * caller resets composing state cleanly instead of duplicating text.
+     */
+    fun applyAtomicDelta(
+        ic: InputConnection,
+        previousWord: String,
+        nextWord: String,
+        verifyTail: Boolean = false
+    ): Boolean {
+        val delta = computeDelta(previousWord, nextWord)
+        if (verifyTail && previousWord.isNotEmpty() && delta.deleteBeforeCursor > 0) {
+            val before = runCatching {
+                ic.getTextBeforeCursor(previousWord.length, 0)?.toString()
+            }.getOrNull()
+            if (before != null && !before.endsWith(previousWord)) {
+                return false
+            }
+        }
+        if (delta.deleteBeforeCursor == 0 && delta.insertText.isEmpty()) return true
+        return InputConnectionQuirks.runBatchEdit(ic) {
+            if (delta.deleteBeforeCursor > 0) {
+                val delCodePoints = previousWord
+                    .takeLast(delta.deleteBeforeCursor)
+                    .codePointCount(0, delta.deleteBeforeCursor)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    ic.deleteSurroundingTextInCodePoints(delCodePoints, 0)
+                } else {
+                    ic.deleteSurroundingText(delta.deleteBeforeCursor, 0)
+                }
+            }
+            if (delta.insertText.isNotEmpty()) {
+                ic.commitText(delta.insertText, 1)
+            }
+        }
+    }
+}
+
+/**
+ * Position-aware guard that protects live composing state from stale asynchronous Android
+ * onUpdateSelection() echoes fired right after IME edits, while NEVER swallowing real cursor
+ * jumps, text selections, or chat-app Send resets back to position 0.
  */
 class CursorSyncGuard {
     private var pendingTransactions: Int = 0
     private var lastEditTimestampMs: Long = 0L
     private var expectedComposing: String = ""
+    private var expectedCursorEnd: Int = -1
 
-    fun onBeforeImeEdit(nextComposing: String, nowMs: Long = System.currentTimeMillis()) {
+    fun onBeforeImeEdit(
+        nextComposing: String,
+        expectedCursorEnd: Int = -1,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
         pendingTransactions = (pendingTransactions + 1).coerceAtMost(8)
         lastEditTimestampMs = nowMs
         expectedComposing = nextComposing
+        if (expectedCursorEnd >= 0) {
+            this.expectedCursorEnd = expectedCursorEnd
+        }
     }
 
     fun onAfterImeEdit(nowMs: Long = System.currentTimeMillis()) {
         lastEditTimestampMs = nowMs
     }
 
+    fun syncKnownCursor(cursorPos: Int) {
+        if (cursorPos >= 0) {
+            expectedCursorEnd = cursorPos
+        }
+    }
+
     fun reset() {
         pendingTransactions = 0
         expectedComposing = ""
+        expectedCursorEnd = -1
     }
 
     /**
-     * Returns true if this onUpdateSelection event is a delayed echo of our own recent
-     * composing edit and MUST NOT wipe composingWord mid-word!
+     * Returns true ONLY if this onUpdateSelection event is a genuine delayed echo of our own
+     * recent edit. Returns false immediately for text selections, Send clears to 0, or cursor
+     * jumps away from expectedCursorEnd so the IME resets composing state and calls
+     * finishComposingText() promptly.
      */
     fun shouldIgnoreStaleSelectionUpdate(
         composingWord: String,
@@ -154,16 +236,34 @@ class CursorSyncGuard {
         nowMs: Long = System.currentTimeMillis()
     ): Boolean {
         if (composingWord.isEmpty()) return false
-        val isRecentEdit = (nowMs - lastEditTimestampMs) < 160L
+        // Never swallow active text selections
+        if (newSelStart != newSelEnd) return false
+        // Never swallow chat-app Send clearing the input box back to 0 while a word was buffered
+        if (newSelStart == 0 && composingWord.isNotEmpty()) return false
+
+        val isRecentEdit = (nowMs - lastEditTimestampMs) < 140L
+        if (!isRecentEdit) {
+            pendingTransactions = 0
+            return false
+        }
+
+        // If we know where the cursor should be after our edit, any real jump (> 2 chars away)
+        // means the user tapped another position — do NOT ignore it!
+        if (expectedCursorEnd >= 0 && abs(newSelStart - expectedCursorEnd) > 2) {
+            pendingTransactions = 0
+            return false
+        }
+
         if (pendingTransactions > 0) {
             pendingTransactions = (pendingTransactions - 1).coerceAtLeast(0)
-            // Ignore stale echo if cursor wasn't turned into a multi-char selection
-            if (newSelStart == newSelEnd && isRecentEdit) {
-                return true
-            }
+            return true
         }
-        // Some OEM/WebView editors emit candidatesStart=-1 for 1 frame right after setComposingText
-        if (candidatesStart == -1 && candidatesEnd == -1 && isRecentEdit && newSelStart == newSelEnd && composingWord == expectedComposing) {
+        // Some OEM/WebView editors emit candidatesStart=-1 for 1 frame right after edit
+        if (candidatesStart == -1 &&
+            candidatesEnd == -1 &&
+            composingWord == expectedComposing &&
+            (expectedCursorEnd < 0 || abs(newSelStart - expectedCursorEnd) <= 1)
+        ) {
             return true
         }
         return false
@@ -245,6 +345,18 @@ data class SurroundingSnapshot(
 )
 
 object InputConnectionQuirks {
+
+    fun runBatchEdit(ic: InputConnection, block: () -> Unit): Boolean {
+        return runCatching {
+            ic.beginBatchEdit()
+            try {
+                block()
+            } finally {
+                ic.endBatchEdit()
+            }
+            true
+        }.getOrDefault(false)
+    }
 
     private val terminalAndIdePackages = setOf(
         "com.termux",

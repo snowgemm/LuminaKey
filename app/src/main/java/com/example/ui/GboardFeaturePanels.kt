@@ -7,9 +7,11 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -107,12 +109,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.TranslateLanguage
+import com.example.ai.TranslateTone
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
 import com.example.data.ClipboardSmartExtractor
@@ -261,14 +265,14 @@ internal fun ClipboardKeyboardDrawer(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Bảng nhớ tạm",
+                            text = "Clipboard",
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Tự xóa sau 1 giờ • Mục ghim lưu lâu dài",
+                            text = "Nhấn giữ thẻ để ghim hoặc xóa • Tự xóa sau 1 giờ",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -341,7 +345,7 @@ internal fun ClipboardKeyboardDrawer(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Bảng nhớ tạm đang tắt. Bật công tắc phía trên để tự lưu văn bản và ảnh vừa sao chép.",
+                    text = "Clipboard đang tắt. Bật công tắc phía trên để tự lưu văn bản và ảnh vừa sao chép.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
@@ -461,22 +465,30 @@ private fun ClipboardGridCard(
         if (item.isImage) emptyList() else ClipboardSmartExtractor.extractSmartChips(item.text)
     }
 
-    Surface(
-        onClick = onPaste,
-        shape = RoundedCornerShape(14.dp),
-        color = when {
-            isSelected -> colors.primaryContainer.copy(alpha = 0.72f)
-            item.isPinned -> colors.primaryContainer.copy(alpha = 0.45f)
-            else -> glass.keySurface
-        },
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) colors.primary else glass.specularBorderTop
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(if (item.isImage) 114.dp else if (smartChips.isNotEmpty()) 112.dp else 94.dp)
-    ) {
+    var showCardMenu by remember(item.id) { mutableStateOf(false) }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = when {
+                isSelected -> colors.primaryContainer.copy(alpha = 0.72f)
+                item.isPinned -> colors.primaryContainer.copy(alpha = 0.45f)
+                else -> glass.keySurface
+            },
+            border = BorderStroke(
+                width = if (isSelected) 1.5.dp else 1.dp,
+                color = if (isSelected) colors.primary else glass.specularBorderTop
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (item.isImage) 114.dp else if (smartChips.isNotEmpty()) 112.dp else 94.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .combinedClickable(
+                    onClick = onPaste,
+                    onLongClick = { if (!isEditMode) showCardMenu = true }
+                )
+        ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (item.isImage && thumb != null && !thumb!!.isRecycled) {
                 Box(
@@ -591,56 +603,61 @@ private fun ClipboardGridCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(34.dp)
-                        .padding(horizontal = 4.dp),
+                        .height(28.dp)
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (item.isImage) item.text.ifBlank { "Nhấn để dán ảnh" } else if (item.isPinned) "Đã ghim" else "Gần đây",
+                        text = if (item.isImage) item.text.ifBlank { "Chạm để dán ảnh" } else if (item.isPinned) "Đã ghim" else "Gần đây",
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
-                        color = colors.onSurfaceVariant,
+                        color = if (item.isPinned) colors.primary else colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 6.dp)
+                        modifier = Modifier.weight(1f)
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onTogglePin),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PushPin,
-                                contentDescription = if (item.isPinned) "Bỏ ghim" else "Ghim",
-                                tint = if (item.isPinned) colors.primary else colors.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onDelete),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Xóa",
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                    if (item.isPinned) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = "Đã ghim",
+                            tint = colors.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
                     }
                 }
             }
+        }
+        }
+        DropdownMenu(
+            expanded = showCardMenu,
+            onDismissRequest = { showCardMenu = false }
+        ) {
+            DropdownMenuItem(
+                leadingIcon = {
+                    Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                text = { Text(if (item.isPinned) "Bỏ ghim" else "Ghim mục này") },
+                onClick = {
+                    showCardMenu = false
+                    onTogglePin()
+                }
+            )
+            DropdownMenuItem(
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = colors.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                text = { Text("Xóa khỏi Clipboard", color = colors.error) },
+                onClick = {
+                    showCardMenu = false
+                    onDelete()
+                }
+            )
         }
     }
 }
@@ -648,12 +665,14 @@ private fun ClipboardGridCard(
 /**
  * Gboard-style Inline Live Translate Strip directly above the QWERTY keys.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun InlineTranslateBar(
     state: InlineTranslateState,
     privacyBlocked: Boolean,
     onSelectSource: (TranslateLanguage) -> Unit,
     onSelectTarget: (TranslateLanguage) -> Unit,
+    onSelectTone: (TranslateTone) -> Unit = {},
     onSwapLanguages: () -> Unit,
     onInsertResult: () -> Unit,
     onClear: () -> Unit,
@@ -663,6 +682,7 @@ internal fun InlineTranslateBar(
     val glass = LocalLiquidGlass.current
     var showSourceMenu by remember { mutableStateOf(false) }
     var showTargetMenu by remember { mutableStateOf(false) }
+    var showClearMenu by remember { mutableStateOf(false) }
 
     LiquidGlassCard(
         shape = RoundedCornerShape(16.dp),
@@ -683,6 +703,7 @@ internal fun InlineTranslateBar(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -702,6 +723,8 @@ internal fun InlineTranslateBar(
                                 text = state.sourceLang.displayLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = glass.keyActionContent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             )
                         }
@@ -743,6 +766,8 @@ internal fun InlineTranslateBar(
                                 text = state.targetLang.displayLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             )
                         }
@@ -750,7 +775,7 @@ internal fun InlineTranslateBar(
                             expanded = showTargetMenu,
                             onDismissRequest = { showTargetMenu = false }
                         ) {
-                            TranslateLanguage.entries.forEach { lang ->
+                            TranslateLanguage.targetLanguages.forEach { lang ->
                                 DropdownMenuItem(
                                     text = { Text(lang.displayLabel) },
                                     onClick = {
@@ -763,13 +788,52 @@ internal fun InlineTranslateBar(
                     }
                 }
 
-                IconButton(onClick = onClose) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag("translate_close_button")
+                ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Đóng dịch trực tiếp",
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Quay lại bàn phím",
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+            }
+
+            // Compact translation tone row (Tự nhiên / Chuyên nghiệp / Thân mật)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Giọng dịch:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
+                )
+                TranslateTone.entries.forEach { tone ->
+                    val selected = state.tone == tone
+                    Surface(
+                        onClick = { onSelectTone(tone) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) colors.primaryContainer else glass.keySurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) colors.primary.copy(alpha = 0.55f) else glass.specularBorderTop
+                        ),
+                        modifier = Modifier.testTag("translate_tone_${tone.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = tone.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -788,48 +852,62 @@ internal fun InlineTranslateBar(
                     label = "translate_cursor_alpha"
                 )
                 val showCaret = cursorAlpha > 0.45f
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.primaryContainer.copy(alpha = 0.25f),
-                    border = BorderStroke(1.4.dp, colors.primary.copy(alpha = 0.65f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.primaryContainer.copy(alpha = 0.25f),
+                        border = BorderStroke(1.4.dp, colors.primary.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    if (state.fullSourceText.isNotEmpty()) {
+                                        showClearMenu = true
+                                    }
+                                }
+                            )
                     ) {
-                        Text(
-                            text = if (state.fullSourceText.isEmpty()) {
-                                "${if (showCaret) "│ " else "  "}Gõ bên dưới để dịch trực tiếp sang ${state.targetLang.displayLabel}..."
-                            } else {
-                                "${state.fullSourceText}${if (showCaret) "│" else ""}"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (state.fullSourceText.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (state.fullSourceText.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable(onClick = onClear),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Xóa câu cần dịch",
-                                    tint = colors.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (state.fullSourceText.isEmpty()) {
+                                    "${if (showCaret) "│ " else "  "}Gõ bên dưới để dịch sang ${state.targetLang.displayLabel} (nhấn giữ để xóa)..."
+                                } else {
+                                    "${state.fullSourceText}${if (showCaret) "│" else ""}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.fullSourceText.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
+                    }
+                    DropdownMenu(
+                        expanded = showClearMenu,
+                        onDismissRequest = { showClearMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = colors.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            text = { Text("Xóa câu cần dịch", color = colors.error) },
+                            onClick = {
+                                showClearMenu = false
+                                onClear()
+                            }
+                        )
                     }
                 }
 
@@ -1204,12 +1282,22 @@ private fun EditPanelKey(
 }
 
 /**
- * Authentic Gboard Calculator-Style Numpad Panel.
+ * Symmetric 4-Column Gboard Numpad Panel (OCD Column-Aligned 1f : 1f : 1f : 1f):
+ * Row 1: [ 1 ] [ 2 ] [ 3 ] [ - (+) ]
+ * Row 2: [ 4 ] [ 5 ] [ 6 ] [  ␣   ]
+ * Row 3: [ 7 ] [ 8 ] [ 9 ] [  ⌫   ]
+ * Row 4: [ABC] [ 0 ] [.(,)] [  ↵   ]
+ * Zero (`0`) sits dead-center under `2 - 5 - 8`; font matches active keyboard typography.
  */
 @Composable
 internal fun NumpadKeyboardPanel(
     keyHeight: Dp,
     cornerRadius: Dp,
+    actionCornerRadius: Dp = 24.dp,
+    fontFamily: FontFamily = FontFamily.SansSerif,
+    fontWeight: FontWeight = FontWeight.Medium,
+    fontScale: Float = 1.0f,
+    customTextColor: Color? = null,
     onSymbol: (String) -> Unit,
     onSpace: () -> Unit,
     onBackspace: () -> Unit,
@@ -1218,44 +1306,70 @@ internal fun NumpadKeyboardPanel(
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalLiquidGlass.current
-    val shape = RoundedCornerShape(cornerRadius)
+    val numShape = RoundedCornerShape(cornerRadius)
+    val actionShape = if (actionCornerRadius >= 24.dp) RoundedCornerShape(50) else RoundedCornerShape(actionCornerRadius)
+    val rowHeight = (keyHeight.value * 1.08f).dp
     val scope = rememberCoroutineScope()
     val currentBackspace by rememberUpdatedState(onBackspace)
     var isBackspacePressed by remember { mutableStateOf(false) }
+    var showMathMenu by remember { mutableStateOf(false) }
+    var showPunctMenu by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
             .testTag("gboard_numpad_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            NumpadKey("-", keyHeight, shape, isNumber = false) { onSymbol("-") }
-            NumpadKey("1", keyHeight, shape, isNumber = true) { onSymbol("1") }
-            NumpadKey("2", keyHeight, shape, isNumber = true) { onSymbol("2") }
-            NumpadKey("3", keyHeight, shape, isNumber = true) { onSymbol("3") }
-            NumpadKey("+", keyHeight, shape, isNumber = false) { onSymbol("+") }
+        // Row 1: [ 1 ] [ 2 ] [ 3 ] [ - / + ]
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NumpadKey("1", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("1") }
+            NumpadKey("2", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("2") }
+            NumpadKey("3", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("3") }
+            Box(modifier = Modifier.weight(1f)) {
+                NumpadDualActionKey(
+                    primary = "-",
+                    secondaryHint = "+",
+                    height = rowHeight,
+                    shape = numShape,
+                    fontFamily = fontFamily,
+                    onClick = { onSymbol("-") },
+                    onLongClick = { showMathMenu = true }
+                )
+                DropdownMenu(expanded = showMathMenu, onDismissRequest = { showMathMenu = false }) {
+                    listOf("+" to "Cộng (+)", "-" to "Trừ (-)", "×" to "Nhân (×)", "÷" to "Chia (÷)", "=" to "Bằng (=)", "%" to "Phần trăm (%)").forEach { (sym, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                showMathMenu = false
+                                onSymbol(sym)
+                            }
+                        )
+                    }
+                }
+            }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            NumpadKey("×", keyHeight, shape, isNumber = false) { onSymbol("×") }
-            NumpadKey("4", keyHeight, shape, isNumber = true) { onSymbol("4") }
-            NumpadKey("5", keyHeight, shape, isNumber = true) { onSymbol("5") }
-            NumpadKey("6", keyHeight, shape, isNumber = true) { onSymbol("6") }
-            NumpadKey("÷", keyHeight, shape, isNumber = false) { onSymbol("÷") }
+        // Row 2: [ 4 ] [ 5 ] [ 6 ] [ ␣ ]
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NumpadKey("4", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("4") }
+            NumpadKey("5", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("5") }
+            NumpadKey("6", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("6") }
+            NumpadKey("␣", rowHeight, numShape, isNumber = false, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSpace() }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            NumpadKey("=", keyHeight, shape, isNumber = false) { onSymbol("=") }
-            NumpadKey("7", keyHeight, shape, isNumber = true) { onSymbol("7") }
-            NumpadKey("8", keyHeight, shape, isNumber = true) { onSymbol("8") }
-            NumpadKey("9", keyHeight, shape, isNumber = true) { onSymbol("9") }
+        // Row 3: [ 7 ] [ 8 ] [ 9 ] [ ⌫ ]
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NumpadKey("7", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("7") }
+            NumpadKey("8", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("8") }
+            NumpadKey("9", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("9") }
             Surface(
-                shape = shape,
+                shape = numShape,
                 color = if (isBackspacePressed) colors.primary.copy(alpha = 0.24f) else glass.keyActionSurface,
                 border = BorderStroke(1.dp, glass.specularBorderTop),
                 modifier = Modifier
                     .weight(1f)
-                    .height(keyHeight)
+                    .height(rowHeight)
+                    .testTag("numpad_backspace")
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -1289,29 +1403,97 @@ internal fun NumpadKeyboardPanel(
                 }
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            NumpadKey("ABC", keyHeight, RoundedCornerShape(50), isNumber = false, weight = 1.0f) { onClose() }
-            NumpadKey(",", keyHeight, shape, isNumber = false, weight = 0.72f) { onSymbol(",") }
-            NumpadKey("0", keyHeight, shape, isNumber = true, weight = 1.1f) { onSymbol("0") }
-            NumpadKey(".", keyHeight, shape, isNumber = false, weight = 0.72f) { onSymbol(".") }
-            NumpadKey("␣", keyHeight, shape, isNumber = false, weight = 0.76f) { onSpace() }
+        // Row 4: [ ABC ] [ 0 ] [ . (,) ] [ ↵ ] — 0 dead-center under 8!
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NumpadKey("ABC", rowHeight, actionShape, isNumber = false, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontScale = fontScale) { onClose() }
+            NumpadKey("0", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("0") }
+            Box(modifier = Modifier.weight(1f)) {
+                NumpadDualActionKey(
+                    primary = ".",
+                    secondaryHint = ",",
+                    height = rowHeight,
+                    shape = numShape,
+                    fontFamily = fontFamily,
+                    onClick = { onSymbol(".") },
+                    onLongClick = { showPunctMenu = true }
+                )
+                DropdownMenu(expanded = showPunctMenu, onDismissRequest = { showPunctMenu = false }) {
+                    listOf("," to "Phẩy (,)", "." to "Chấm (.)", ":" to "Hai chấm (:)", "/" to "Gạch chéo (/)", "*" to "Sao (*)", "#" to "Thăng (#)").forEach { (sym, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                showPunctMenu = false
+                                onSymbol(sym)
+                            }
+                        )
+                    }
+                }
+            }
             Surface(
                 onClick = onEnter,
-                shape = RoundedCornerShape(50),
+                shape = actionShape,
                 color = colors.primary,
                 modifier = Modifier
-                    .weight(1.0f)
-                    .height(keyHeight)
+                    .weight(1f)
+                    .height(rowHeight)
+                    .testTag("numpad_enter")
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
-                        contentDescription = "Xuống dòng",
+                        contentDescription = "Xác nhận",
                         tint = colors.onPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NumpadDualActionKey(
+    primary: String,
+    secondaryHint: String,
+    height: Dp,
+    shape: RoundedCornerShape,
+    fontFamily: FontFamily,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val glass = LocalLiquidGlass.current
+    Surface(
+        shape = shape,
+        color = glass.keyActionSurface,
+        border = BorderStroke(1.dp, glass.specularBorderTop),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(shape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = secondaryHint,
+                fontFamily = fontFamily,
+                fontSize = 10.sp,
+                color = glass.keyActionContent.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 8.dp)
+            )
+            Text(
+                text = primary,
+                fontFamily = fontFamily,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = glass.keyActionContent,
+                modifier = Modifier.align(Alignment.Center)
+            )
         }
     }
 }
@@ -1324,6 +1506,10 @@ private fun RowScope.NumpadKey(
     isNumber: Boolean,
     isAccent: Boolean = false,
     weight: Float = 1f,
+    fontFamily: FontFamily = FontFamily.SansSerif,
+    fontWeight: FontWeight = FontWeight.Medium,
+    fontScale: Float = 1.0f,
+    customTextColor: Color? = null,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1344,11 +1530,12 @@ private fun RowScope.NumpadKey(
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
-                fontSize = if (isNumber) 22.sp else if (label.length > 2) 13.sp else 18.sp,
-                fontWeight = if (isNumber) FontWeight.Medium else FontWeight.SemiBold,
+                fontFamily = fontFamily,
+                fontSize = if (isNumber) (22f * fontScale).sp else if (label.length > 2) (13f * fontScale).sp else (18f * fontScale).sp,
+                fontWeight = if (isNumber) fontWeight else FontWeight.SemiBold,
                 color = when {
                     isAccent -> colors.onPrimary
-                    isNumber -> colors.onSurface
+                    isNumber -> customTextColor ?: colors.onSurface
                     else -> glass.keyActionContent
                 }
             )

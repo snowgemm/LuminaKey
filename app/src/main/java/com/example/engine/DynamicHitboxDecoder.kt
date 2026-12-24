@@ -23,30 +23,20 @@ object DynamicHitboxDecoder {
         'b' to (5.2f to 2.0f), 'n' to (6.2f to 2.0f), 'm' to (7.2f to 2.0f)
     )
 
-    // Frequent Vietnamese/English fat-finger slips with spatial proximity guarantee
+    // Only unmistakable impossible-letter fat-finger slips (NEVER valid unaccented Vietnamese words or slang!)
     private val highPrioritySlips: Map<String, String> = mapOf(
         "khpng" to "không",
         "khomg" to "không",
-        "khong" to "không",
         "khpnh" to "không",
         "dupc" to "được",
-        "duoc" to "được",
-        "dươc" to "được",
         "ngupi" to "người",
-        "nguoi" to "người",
         "ngươj" to "người",
         "nhumg" to "nhưng",
-        "nhung" to "nhưng",
         "trpng" to "trong",
         "tromg" to "trong",
-        "phai" to "phải",
-        "cung" to "cũng",
         "chumg" to "chúng",
-        "nhieu" to "nhiều",
         "nhjeu" to "nhiều",
         "thoj" to "thôi",
-        "thoi" to "thôi",
-        "viec" to "việc",
         "vjec" to "việc",
         "helo" to "hello",
         "hellp" to "hello",
@@ -96,9 +86,9 @@ object DynamicHitboxDecoder {
     }
 
     /**
-     * Suggests a spatial adjacent-key correction for [typedWord] if it appears to contain
-     * a 1-character fat-finger slip (substitution or single missing/transposed letter).
-     * Returns null if [typedWord] is already a valid known word or too short.
+     * Suggests a spatial adjacent-key correction ONLY for unmistakable fat-finger slips
+     * (e.g. "khpng" -> "không", "dupc" -> "được", "helo" -> "hello") so normal Vietnamese
+     * words, diacritic words, slang, and short words are NEVER mangled.
      */
     fun correctAdjacentKeySlip(
         typedWord: String,
@@ -111,22 +101,11 @@ object DynamicHitboxDecoder {
         }
 
         val lower = clean.lowercase()
-        val baseLower = lower.map { stripToBaseAscii(it) }.joinToString("")
 
         // Never "correct" a word already learned or already in our exact vocab
         if (learnedWords.containsKey(lower)) return null
 
-        val candidatePool = buildList {
-            if (languageMode != LanguageMode.EN) addAll(coreVocabVi)
-            if (languageMode != LanguageMode.VI) addAll(coreVocabEn)
-            addAll(learnedWords.keys.filter { it.length >= 3 })
-        }.distinct()
-
-        if (candidatePool.any { it.equals(lower, ignoreCase = true) }) {
-            return null
-        }
-
-        // 1. Direct high-priority slip table (respecting language mode)
+        // 1. Direct high-priority slip table (only impossible-letter typos, respecting language mode)
         highPrioritySlips[lower]?.let { mapped ->
             val isViWord = mapped.any { it.code > 127 }
             if (!(languageMode == LanguageMode.EN && isViWord)) {
@@ -134,21 +113,26 @@ object DynamicHitboxDecoder {
             }
         }
 
-        // 2. Spatial substitution / single missing-char / adjacent transposition scoring
+        // 2. Never fuzzy-replace words that already have Vietnamese diacritics (user typed Telex/VNI intentionally!)
+        if (clean.any { it.code > 127 }) return null
+
+        // 3. Never fuzzy-replace in Vietnamese / VI-EN mode against a tiny word list — Vietnamese has
+        // thousands of valid syllables (e.g. "tôi", "còn", "nữa", "tui", "xem") that would false-match!
+        if (languageMode != LanguageMode.EN || clean.length < 5) return null
+
+        val candidatePool = (coreVocabEn + learnedWords.keys.filter { it.length >= 5 && it.all { ch -> ch.code <= 127 } }).distinct()
+        if (candidatePool.any { it.equals(lower, ignoreCase = true) }) {
+            return null
+        }
+
+        val baseLower = lower.map { stripToBaseAscii(it) }.joinToString("")
         var bestWord: String? = null
-        var bestCost = 1.65f
+        var bestCost = 1.15f
 
         for (candidate in candidatePool) {
-            val candBase = candidate.lowercase().map { stripToBaseAscii(it) }.joinToString("")
-            val lenDiff = kotlin.math.abs(candBase.length - baseLower.length)
-            if (lenDiff > 1) continue
-
-            val cost = when {
-                candBase.length == baseLower.length -> spatialSubstitutionCost(baseLower, candBase)
-                candBase.length == baseLower.length + 1 -> missingCharCost(baseLower, candBase)
-                else -> extraCharCost(baseLower, candBase)
-            }
-
+            val candBase = candidate.lowercase()
+            if (candBase.length != baseLower.length) continue
+            val cost = spatialSubstitutionCost(baseLower, candBase)
             if (cost < bestCost) {
                 bestCost = cost
                 bestWord = candidate

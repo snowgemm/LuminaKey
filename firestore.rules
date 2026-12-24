@@ -21,6 +21,14 @@ service cloud.firestore {
       return isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
 
+    function isAppAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'sn2429490@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     function isBoundedQuery(maxLimit) {
       return request.query.limit is int &&
              request.query.limit > 0 &&
@@ -177,6 +185,40 @@ service cloud.firestore {
              data.downloadsCount is int && data.downloadsCount >= 0 &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    // Validation Helper: Shared App-Level OpenRouter Free Config (/appConfig/openrouter)
+    function isValidSharedOpenRouterConfig(data) {
+      return data.keys().hasAll([
+               'openRouterApiKey', 'defaultModel', 'enabled', 'updatedByUid', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'openRouterApiKey', 'defaultModel', 'enabled', 'updatedByUid', 'updatedAt'
+             ]) &&
+             data.openRouterApiKey is string &&
+             data.openRouterApiKey.size() <= 256 &&
+             isNonBlankString(data.defaultModel, 1, 128) &&
+             data.enabled is bool &&
+             data.updatedByUid is string &&
+             data.updatedByUid == request.auth.uid &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Console-managed admin markers (no client write or list)
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid);
+      allow list, create, update, delete: if false;
+    }
+
+    // App-wide shared OpenRouter Free config:
+    // Signed-in users can read the singleton 'openrouter' doc; only verified app admin can write/delete.
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'openrouter';
+      allow list: if false;
+      allow create, update: if isAppAdmin() &&
+                               configId == 'openrouter' &&
+                               isValidSharedOpenRouterConfig(incoming());
+      allow delete: if isAppAdmin() && configId == 'openrouter';
     }
 
     match /users/{userId} {
