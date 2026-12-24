@@ -55,9 +55,11 @@ fun ShortcutsTab(viewModel: LuminaViewModel, modifier: Modifier = Modifier) {
     val hasMore by viewModel.hasMoreShortcuts.collectAsStateWithLifecycle()
     val loadingMore by viewModel.isLoadingMoreShortcuts.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    var editing by remember { mutableStateOf<TextShortcut?>(null) }
-    var starter by remember { mutableStateOf<Starter?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    // Lưu qua lúc xoay máy để không mất chữ đang gõ.
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var starterTrigger by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val starter = STARTERS.firstOrNull { it.trigger == starterTrigger }
     val tokens = LocalLumina.current
     val button = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()
 
@@ -73,7 +75,7 @@ fun ShortcutsTab(viewModel: LuminaViewModel, modifier: Modifier = Modifier) {
             is DataUiState.Error -> NoteText(current.message)
             is DataUiState.Success -> if (current.data.isEmpty() && category == null) {
                 STARTERS.forEach { item ->
-                    SecondaryButton(item.label, { starter = item; adding = true }, button)
+                    SecondaryButton(item.label, { starterTrigger = item.trigger; adding = true }, button)
                 }
             } else {
                 PlainField(
@@ -100,7 +102,7 @@ fun ShortcutsTab(viewModel: LuminaViewModel, modifier: Modifier = Modifier) {
                 }
                 if (shown.isEmpty()) NoteText("Không tìm thấy từ nào")
                 shown.forEach { item ->
-                    SettingRow(item.trigger, item.expansion.take(90), Modifier.clickable { editing = item }) {
+                    SettingRow(item.trigger, item.expansion.take(90), Modifier.clickable { editingId = item.id }) {
                         LuminaSwitch(item.enabled, { viewModel.toggleShortcut(item.id, it) })
                     }
                 }
@@ -114,20 +116,20 @@ fun ShortcutsTab(viewModel: LuminaViewModel, modifier: Modifier = Modifier) {
     }
 
     if (adding) {
-        ShortcutEditor(null, starter, onDismiss = { adding = false; starter = null }) { trigger, expansion, kind ->
+        ShortcutEditor(null, starter, onDismiss = { adding = false; starterTrigger = null }) { trigger, expansion, kind ->
             viewModel.addShortcut(trigger, expansion, kind)
             adding = false
-            starter = null
+            starterTrigger = null
         }
     }
-    editing?.let { existing ->
+    (state as? DataUiState.Success)?.data?.firstOrNull { it.id == editingId }?.let { existing ->
         ShortcutEditor(
             existing, null,
-            onDismiss = { editing = null },
-            onDelete = { viewModel.deleteShortcut(existing.id); editing = null }
+            onDismiss = { editingId = null },
+            onDelete = { viewModel.deleteShortcut(existing.id); editingId = null }
         ) { trigger, expansion, kind ->
             viewModel.updateShortcut(existing.id, trigger, expansion, kind, existing.enabled)
-            editing = null
+            editingId = null
         }
     }
 }

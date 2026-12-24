@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
 import com.example.data.LandscapeLayoutMode
@@ -296,6 +298,8 @@ fun LuminaKeyboard(
     val scale = settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
     val configuration = LocalConfiguration.current
     val cutout = WindowInsets.displayCutout.asPaddingValues()
+    // Xoay ngang: ô Dịch và ô yêu cầu viết thu thành một hàng, đứng thay thanh gợi ý.
+    val compactBar = panelMode == KeyboardPanelMode.TRANSLATE || (panelMode == KeyboardPanelMode.AI && isAiPromptActive)
     val landscape = if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && !isFloating) {
         AdaptiveKeyboardMetricsCalculator.compute(
             widthDp = configuration.screenWidthDp.toFloat(),
@@ -309,7 +313,8 @@ fun LuminaKeyboard(
             cutoutEndDp = cutout.calculateRightPadding(LayoutDirection.Ltr).value,
             bottomPadDp = safeBottomInsetDp.value + 4f,
             mode = LandscapeLayoutMode.fromRaw(featurePrefs.landscapeLayout),
-            splitGapDp = featurePrefs.splitGapDp.toFloat()
+            splitGapDp = featurePrefs.splitGapDp.toFloat(),
+            topBarDp = if (compactBar) 56f else 36f
         )
     } else {
         null
@@ -432,11 +437,15 @@ fun LuminaKeyboard(
     }
 
     val containerShape = if (isFloating) RoundedCornerShape(12.dp) else RectangleShape
-    val bottomLift = if (isFloating) 4.dp else safeBottomInsetDp + (4 + featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
+    val bottomLift = if (isFloating) 4.dp else safeBottomInsetDp + (4 + if (landscape != null) 0 else featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
 
     // Bảng thay chỗ cả thanh gợi ý và hàng phím. Viết lại chỉ thu về thanh nhỏ khi đang gõ yêu cầu.
+    val toolPrefs = if (landscape == null) featurePrefs else featurePrefs.copy(
+        splitKeyboardMode = LandscapeLayoutMode.fromRaw(featurePrefs.landscapeLayout) == LandscapeLayoutMode.SPLIT_THUMB
+    )
     val fullPanel = when (panelMode) {
-        KeyboardPanelMode.NONE, KeyboardPanelMode.TRANSLATE, KeyboardPanelMode.RESIZE -> false
+        KeyboardPanelMode.NONE, KeyboardPanelMode.TRANSLATE -> false
+        KeyboardPanelMode.RESIZE -> landscape != null
         KeyboardPanelMode.AI -> !isAiPromptActive
         else -> true
     }
@@ -505,11 +514,11 @@ fun LuminaKeyboard(
                     .fillMaxWidth()
                     .padding(bottom = bottomLift),
             ) {
-                if (!fullPanel) {
+                if (!fullPanel && !(compactBar && landscape != null)) {
                     TopStrip(
                         panelMode = panelMode,
                         showToolbarTools = mathResultChip == null && (isToolbarPinned || panelMode != KeyboardPanelMode.NONE),
-                        featurePrefs = featurePrefs,
+                        featurePrefs = toolPrefs,
                         oneHandedMode = oneHanded,
                         incognitoMode = settings.incognitoMode,
                         isSensitiveField = isSensitiveField,
@@ -588,13 +597,14 @@ fun LuminaKeyboard(
                             onSwapLanguages = onTranslateSwap,
                             onInsertResult = onTranslateInsert,
                             onClear = onTranslateClear,
-                            onClose = { onSelectPanel(KeyboardPanelMode.NONE) }
+                            onClose = { onSelectPanel(KeyboardPanelMode.NONE) },
+                            compact = landscape != null
                         )
                     }
                     KeyboardPanelMode.AI -> if (!fullPanel) {
                         aiPanel()
                     }
-                    KeyboardPanelMode.RESIZE -> {
+                    KeyboardPanelMode.RESIZE -> if (!fullPanel) {
                         InlineResizeBar(
                             currentScale = scale,
                             bottomLiftDp = featurePrefs.bottomLiftDp,
@@ -612,7 +622,7 @@ fun LuminaKeyboard(
                         .onSizeChanged { if (panelMode == KeyboardPanelMode.NONE) keysHeightPx = it.height }
                 ) {
                 // Per-App Programmer Quick Bar (Termux / IDE / Code Editors)
-                if (showProgrammerRow && featurePrefs.perAppProgrammerRowEnabled && panelMode == KeyboardPanelMode.NONE) {
+                if (landscape == null && showProgrammerRow && featurePrefs.perAppProgrammerRowEnabled && panelMode == KeyboardPanelMode.NONE) {
                     ProgrammerUtilityBar(
                         onKey = { key ->
                             fireKeyFeedback(isLight = true)
@@ -622,8 +632,8 @@ fun LuminaKeyboard(
                 }
 
                 // Optional Emoji Fast-Access Bar (or Quick Emoji Row in Symbols Layer)
-                if ((featurePrefs.emojiFastAccessBar && panelMode == KeyboardPanelMode.NONE) ||
-                    (isSymbolsLayer && featurePrefs.showEmojisInSymbols && panelMode == KeyboardPanelMode.NONE)
+                if (landscape == null && ((featurePrefs.emojiFastAccessBar && panelMode == KeyboardPanelMode.NONE) ||
+                    (isSymbolsLayer && featurePrefs.showEmojisInSymbols && panelMode == KeyboardPanelMode.NONE))
                 ) {
                     EmojiFastAccessBar(
                         recentEmojis = recentEmojis,
@@ -635,7 +645,7 @@ fun LuminaKeyboard(
                 }
 
                 // Laban Key Quick Accent Bar (1-tap Vietnamese tones & modifiers above QWERTY)
-                if (featurePrefs.labanAccentBarEnabled &&
+                if (landscape == null && featurePrefs.labanAccentBarEnabled &&
                     activeLanguage == KeyboardLanguage.VI &&
                     !isSymbolsLayer &&
                     !isSensitiveField &&
@@ -663,10 +673,22 @@ fun LuminaKeyboard(
                     ) {
                         when (panelMode) {
                             KeyboardPanelMode.AI -> aiPanel()
+                            // Xoay ngang không đủ chỗ cho cả thanh chỉnh lẫn hàng phím.
+                            KeyboardPanelMode.RESIZE -> Box(Modifier.verticalScroll(rememberScrollState())) {
+                                InlineResizeBar(
+                                    currentScale = scale,
+                                    bottomLiftDp = featurePrefs.bottomLiftDp,
+                                    onScaleChange = onHeightScaleChange,
+                                    onBottomLiftChange = onBottomLiftChange,
+                                    onDone = { onSelectPanel(KeyboardPanelMode.NONE) },
+                                    // Nâng đáy chỉ có tác dụng khi cầm dọc.
+                                    showBottomLift = false
+                                )
+                            }
 
                     KeyboardPanelMode.TOOLS_GRID -> {
                         ToolsPanel(
-                            featurePrefs = featurePrefs,
+                            featurePrefs = toolPrefs,
                             panelMode = panelMode,
                             oneHandedMode = oneHanded,
                             incognitoMode = settings.incognitoMode,

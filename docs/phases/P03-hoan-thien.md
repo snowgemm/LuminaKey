@@ -1,4 +1,4 @@
-Status: CLAIMED 2026-12-24T08:59Z
+Status: DONE
 Needs: P02
 Touches: app/**, docs/**, README.md
 Model: Sonnet 5.6 · medium — áp mẫu có sẵn và sửa lỗi theo bảng, test chứng minh
@@ -25,13 +25,21 @@ Every remaining screen uses the P02 components, the known layout bugs are fixed,
 **Text.** Check all interface text against copy.md. The big rewrite is already in the code.
 
 ## Done when
-- [ ] `scripts/check.sh` passes, with new tests for landscape geometry (640x360, 850x390, 915x412 with a 40 dp cutout)
-- [ ] `grep -rn "DropdownMenu" app/src/main/java/com/example/ui` finds nothing used inside the keyboard; no `!!` in `ui/` and `ime/`
-- [ ] A test scans interface strings for the banned words in copy.md and finds none
-- [ ] One contact sheet of all panels in light and dark plus landscape, then one `critic` pass that reports only spec gaps, missing edge cases, lost data or crashes, each with proof; fix them
-- [ ] README.md rewritten under 80 lines, matching what the app does now
+- [x] `scripts/check.sh` passes, with new tests for landscape geometry (640x360, 850x390, 915x412 with a 40 dp cutout)
+- [x] `grep -rn "DropdownMenu" app/src/main/java/com/example/ui` finds nothing used inside the keyboard; no `!!` in `ui/` and `ime/`
+- [x] A test scans interface strings for the banned words in copy.md and finds none
+- [x] One contact sheet of all panels in light and dark plus landscape, then one `critic` pass that reports only spec gaps, missing edge cases, lost data or crashes, each with proof; fix them
+- [x] README.md rewritten under 80 lines, matching what the app does now
 
 ## Not now
 - new features. Put ideas in the report
 
 ## Log
+
+Đã làm: xoay ngang cao tối đa nửa màn hình và né lỗ camera; menu nhấn giữ không đóng bàn phím; các bảng cao bằng bàn phím; vẽ lại các nhóm cài đặt và Gõ tắt; theo rung, tiết kiệm pin của máy; đổi tên LiquidGlass/Gboard trong ui/; viết lại README; sửa 6 lỗi critic tìm ra (quét chữ khi đã tắt trợ lý, thanh chỉnh cao / Dịch / Tách đôi khi xoay ngang, Nâng đáy vượt nửa màn, mất chữ Gõ tắt khi xoay máy).
+Đã kiểm tra: scripts/check.sh --force qua (unit test và APK debug); test mới LandscapeGeometryTest, InterfaceTextTest; ảnh chụp Robolectric các bảng sáng, tối, xoay ngang và các nhóm cài đặt.
+Chưa thử được / đã giả định: chưa thử trên máy thật hay LDPlayer (adb không thấy thiết bị), nên lỗ camera, menu nhấn giữ, rung, chế độ im lặng chưa xác nhận tận tay. Khi xoay ngang: bỏ qua Nâng đáy, chiều cao phím không tăng quá mức vừa nửa màn, ẩn hàng emoji / hàng dấu / hàng lập trình, ô Dịch còn một hàng (không có chọn giọng dịch). "Animations off" dựa vào Compose tự theo hệ thống.
+Gotcha: file trong ui/ lớn nhất là LuminaKeyboard.kt, vẫn dài hơn 400 dòng nhiều.
+Cậu cần làm: 1) Cài app/build/outputs/apk/debug/app-debug.apk vào điện thoại. 2) Xoay ngang, thử Dịch và Tách đôi. 3) Nhấn giữ Enter và phím ngôn ngữ, xem bàn phím có còn mở.
+Link: APK ở đường dẫn trên; không có remote.
+Tiếp theo: xem tools/phase.py next.

@@ -117,6 +117,17 @@ class KeyboardShotTest {
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
     fun keyboardLandscape() = shot("keyboard_landscape")
 
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
+    fun panelsLandscape() {
+        var panel by mutableStateOf(KeyboardPanelMode.NONE)
+        draw(panelProvider = { panel })
+        for (mode in listOf(KeyboardPanelMode.NONE, KeyboardPanelMode.TRANSLATE, KeyboardPanelMode.RESIZE)) {
+            panel = mode
+            save("land_${mode.name.lowercase()}")
+        }
+    }
+
     private val panels = listOf(
         KeyboardPanelMode.NONE, KeyboardPanelMode.TOOLS_GRID, KeyboardPanelMode.CLIPBOARD, KeyboardPanelMode.TRANSLATE,
         KeyboardPanelMode.AI, KeyboardPanelMode.TEXT_EDIT, KeyboardPanelMode.NUMPAD, KeyboardPanelMode.HANDWRITING,

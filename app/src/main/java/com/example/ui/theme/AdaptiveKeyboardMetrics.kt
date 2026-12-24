@@ -35,10 +35,12 @@ object AdaptiveKeyboardMetricsCalculator {
         cutoutEndDp: Float,
         bottomPadDp: Float,
         mode: LandscapeLayoutMode,
-        splitGapDp: Float
+        splitGapDp: Float,
+        /** Chiều cao phần nằm trên hàng phím: thanh gợi ý, hoặc ô Dịch và Viết lại thu gọn. */
+        topBarDp: Float = STRIP
     ): AdaptiveKeyboardMetrics {
         val gap = rowGapDp.coerceIn(2.5f, 5f)
-        val room = viewportHeightDp * 0.5f - STRIP - bottomPadDp
+        val room = viewportHeightDp * 0.5f - topBarDp - bottomPadDp
         fun keyFor(numberRow: Boolean): Float {
             val rows = if (numberRow) 4f + NUMBER_ROW_RATIO else 4f
             val gaps = (if (numberRow) 5 else 4) * gap
@@ -62,6 +64,6 @@ object AdaptiveKeyboardMetricsCalculator {
         } else {
             0f
         }
-        return AdaptiveKeyboardMetrics(STRIP, key, gap, numberRow, side, content, split, STRIP + grid + bottomPadDp)
+        return AdaptiveKeyboardMetrics(STRIP, key, gap, numberRow, side, content, split, topBarDp + grid + bottomPadDp)
     }
 }

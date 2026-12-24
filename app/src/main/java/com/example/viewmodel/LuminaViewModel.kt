@@ -1266,7 +1266,7 @@ class LuminaViewModel(
     private fun scheduleInlineTranslate(immediate: Boolean = false) {
         inlineTranslateJob?.cancel()
         val settings = _localSettings.value
-        if (_playground.value.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
+        if (_playground.value.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode || !_gboardFeaturePrefs.value.writingAssistEnabled) {
             _inlineTranslateState.update {
                 it.copy(
                     isTranslating = false,
@@ -1457,7 +1457,7 @@ class LuminaViewModel(
         suggestionJob?.cancel()
         val settings = _localSettings.value
         val state = _playground.value
-        if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
+        if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode || !_gboardFeaturePrefs.value.writingAssistEnabled) {
             return
         }
         val fullText = state.fullDisplayText.trim()
@@ -1500,7 +1500,7 @@ class LuminaViewModel(
         lastAiCustomInstruction = null
         val settings = _localSettings.value
         val state = _playground.value
-        if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
+        if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode || !_gboardFeaturePrefs.value.writingAssistEnabled) {
             _aiAssistState.value = AiAssistUiState.Error(
                 action = action,
                 message = "Đang bật bảo mật nên tạm tắt tính năng Viết lại."
@@ -1556,7 +1556,7 @@ class LuminaViewModel(
         lastAiCustomInstruction = cleanInst
         val settings = _localSettings.value
         val state = _playground.value
-        if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode) {
+        if (state.isSensitivePreviewMode || settings.incognitoMode || settings.offlinePrivacyMode || !_gboardFeaturePrefs.value.writingAssistEnabled) {
             _aiAssistState.value = AiAssistUiState.Error(
                 action = AiAssistAction.CUSTOM_EDIT,
                 message = "Đang bật bảo mật nên tạm tắt Viết lại."
@@ -1974,7 +1974,7 @@ class LuminaViewModel(
 
     fun scanTextFromImageUri(context: Context, uri: Uri) {
         val settings = _localSettings.value
-        if (settings.offlinePrivacyMode || settings.incognitoMode) {
+        if (settings.offlinePrivacyMode || settings.incognitoMode || !_gboardFeaturePrefs.value.writingAssistEnabled) {
             _snackbarMessage.value = "Tắt Ẩn danh hoặc Không dùng mạng để dùng Quét chữ nhé."
             return
         }

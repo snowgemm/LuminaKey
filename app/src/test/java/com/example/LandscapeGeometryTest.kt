@@ -28,6 +28,18 @@ class LandscapeGeometryTest {
     }
 
     @Test
+    fun compactTranslateBarStillFitsInHalfTheScreen() {
+        for ((width, height) in screens) {
+            val metrics = AdaptiveKeyboardMetricsCalculator.compute(
+                widthDp = width, viewportHeightDp = height, wantNumberRow = false, heightScale = 1.3f, rowGapDp = 4f,
+                sideMarginDp = 4f, cutoutStartDp = 40f, cutoutEndDp = 0f, bottomPadDp = 4f,
+                mode = LandscapeLayoutMode.CENTERED_COMPACT, splitGapDp = 80f, topBarDp = 56f
+            )
+            assertTrue("$width x $height: ${metrics.totalHeightDp}", metrics.totalHeightDp <= height * 0.5f)
+        }
+    }
+
+    @Test
     fun cutoutOnEitherSideGivesEqualInsetsThatClearIt() {
         for ((width, height) in screens) {
             val left = compute(width, height, start = 40f)

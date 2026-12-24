@@ -99,6 +99,7 @@ import com.example.ai.AiStreamEvent
 import com.example.ai.LuminaAiService
 import com.example.ai.TranslateLanguage
 import com.example.data.AiProviderMode
+import com.example.data.LandscapeLayoutMode
 import com.example.data.ensureAppCheckConfigured
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
@@ -1367,7 +1368,15 @@ class LuminaInputMethodService :
                 panelMode = KeyboardPanelMode.NONE
             }
             GboardToolId.SPLIT -> {
-                featurePrefs = featurePrefs.copy(splitKeyboardMode = !featurePrefs.splitKeyboardMode)
+                // Xoay ngang có kiểu bố cục riêng ("Khi xoay ngang").
+                val landscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                featurePrefs = if (landscapeNow) {
+                    val split = LandscapeLayoutMode.fromRaw(featurePrefs.landscapeLayout) == LandscapeLayoutMode.SPLIT_THUMB
+                    val next = if (split) LandscapeLayoutMode.CENTERED_COMPACT else LandscapeLayoutMode.SPLIT_THUMB
+                    featurePrefs.copy(landscapeLayout = next.name)
+                } else {
+                    featurePrefs.copy(splitKeyboardMode = !featurePrefs.splitKeyboardMode)
+                }
                 mirror.saveGboardFeaturePrefs(featurePrefs)
                 panelMode = KeyboardPanelMode.NONE
             }

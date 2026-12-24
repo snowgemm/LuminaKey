@@ -22,7 +22,8 @@ internal fun InlineResizeBar(
     bottomLiftDp: Int = 0,
     onScaleChange: (Float) -> Unit,
     onBottomLiftChange: (Int) -> Unit = {},
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    showBottomLift: Boolean = true
 ) {
     val lift = bottomLiftDp.coerceIn(0, 56)
     Column(Modifier.fillMaxWidth().testTag("gboard_inline_resize_bar")) {
@@ -33,13 +34,15 @@ internal fun InlineResizeBar(
             valueLabel = "${(currentScale * 100).roundToInt()}%",
             onValueChange = onScaleChange
         )
-        SliderRow(
-            title = "Nâng đáy",
-            value = lift.toFloat(),
-            range = 0f..56f,
-            valueLabel = "$lift",
-            onValueChange = { onBottomLiftChange(it.roundToInt()) }
-        )
+        if (showBottomLift) {
+            SliderRow(
+                title = "Nâng đáy",
+                value = lift.toFloat(),
+                range = 0f..56f,
+                valueLabel = "$lift",
+                onValueChange = { onBottomLiftChange(it.roundToInt()) }
+            )
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)

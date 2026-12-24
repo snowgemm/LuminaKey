@@ -1,5 +1,8 @@
 package com.example.ui
 
+import com.example.ui.components.SecondaryButton
+import com.example.ui.components.ChoiceChip
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -70,11 +73,17 @@ internal fun InlineTranslateBar(
     onSwapLanguages: () -> Unit,
     onInsertResult: () -> Unit,
     onClear: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    compact: Boolean = false
 ) {
     val menu = LocalImeOverlayMenuController.current
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
+
+    if (compact) {
+        CompactTranslateRow(state, privacyBlocked, onSelectSource, onSelectTarget, onSwapLanguages, onInsertResult, onClose)
+        return
+    }
 
     LuminaCard(
         modifier = Modifier
@@ -314,5 +323,75 @@ internal fun InlineTranslateBar(
                 }
             }
         }
+    }
+}
+
+/** Một hàng cho lúc xoay ngang: chọn tiếng, câu đang gõ hoặc bản dịch, nút Chèn. */
+@Composable
+private fun CompactTranslateRow(
+    state: InlineTranslateState,
+    privacyBlocked: Boolean,
+    onSelectSource: (TranslateLanguage) -> Unit,
+    onSelectTarget: (TranslateLanguage) -> Unit,
+    onSwapLanguages: () -> Unit,
+    onInsertResult: () -> Unit,
+    onClose: () -> Unit
+) {
+    val menu = LocalImeOverlayMenuController.current
+    val tokens = LocalLumina.current
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp).testTag("gboard_inline_translate_bar"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Quay lại", tint = tokens.ink)
+        }
+        ChoiceChip(state.sourceLang.displayLabel, false, {
+            menu?.show(
+                ImeOverlayMenuRequest(
+                    "Dịch từ",
+                    TranslateLanguage.entries.map { lang ->
+                        ImeOverlayMenuItem(lang.displayLabel, selected = lang == state.sourceLang) { onSelectSource(lang) }
+                    }
+                )
+            )
+        })
+        IconButton(onClick = onSwapLanguages, modifier = Modifier.testTag("translate_swap_button")) {
+            Icon(Icons.Outlined.SwapHoriz, contentDescription = "Đổi chiều dịch", tint = tokens.ink)
+        }
+        ChoiceChip(state.targetLang.displayLabel, false, {
+            menu?.show(
+                ImeOverlayMenuRequest(
+                    "Dịch sang",
+                    TranslateLanguage.targetLanguages.map { lang ->
+                        ImeOverlayMenuItem(lang.displayLabel, selected = lang == state.targetLang) { onSelectTarget(lang) }
+                    }
+                )
+            )
+        })
+        Column(Modifier.weight(1f)) {
+            Text(
+                when {
+                    privacyBlocked -> "Đang bật Ẩn danh hoặc Không dùng mạng nên chưa dịch được"
+                    state.fullSourceText.isEmpty() -> "Gõ câu cần dịch"
+                    else -> state.fullSourceText
+                },
+                style = MaterialTheme.typography.bodySmall, color = tokens.ink2,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            val result = when {
+                state.isTranslating -> "Đang dịch…"
+                !state.error.isNullOrBlank() -> state.error
+                else -> state.translatedText
+            }
+            if (result.isNotEmpty()) {
+                Text(result, style = MaterialTheme.typography.bodyMedium, color = tokens.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        SecondaryButton(
+            "Chèn", onInsertResult, Modifier.testTag("translate_insert_button"),
+            enabled = state.translatedText.isNotBlank()
+        )
     }
 }
