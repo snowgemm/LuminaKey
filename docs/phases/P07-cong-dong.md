@@ -1,4 +1,4 @@
-Status: TODO
+Status: CLAIMED 2026-12-24T18:52Z
 Needs: P06
 Touches: app/**, firestore.rules, firestore.test.js, firestore.indexes.json, docs/**
 Model: Sonnet 5.6 · medium — có hợp đồng dữ liệu và luật kiểm bằng trình giả lập
