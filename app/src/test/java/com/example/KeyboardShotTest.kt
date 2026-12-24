@@ -1,5 +1,10 @@
 package com.example
 
+import com.example.viewmodel.KeyboardPanelMode
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -8,7 +13,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
-import com.example.ui.LiquidGlassKeyboard
+import com.example.ui.LuminaKeyboard
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.viewmodel.AiAssistUiState
 import java.io.File
@@ -31,14 +36,25 @@ class KeyboardShotTest {
         settings: KeyboardSettings = KeyboardSettings(),
         prefs: GboardFeaturePrefs = GboardFeaturePrefs(),
         fontScale: Float = 1f,
-        capsLock: Boolean = false
+        capsLock: Boolean = false,
+        panel: KeyboardPanelMode = KeyboardPanelMode.NONE
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
+        draw(settings, prefs, capsLock) { panel }
+        save(name)
+    }
+
+    private fun draw(
+        settings: KeyboardSettings = KeyboardSettings(),
+        prefs: GboardFeaturePrefs = GboardFeaturePrefs(),
+        capsLock: Boolean = false,
+        panelProvider: () -> KeyboardPanelMode
+    ) {
         rule.setContent {
             LuminaKeyTheme(settings = settings, featurePrefs = prefs) {
-                LiquidGlassKeyboard(
+                LuminaKeyboard(
                     settings = settings, featurePrefs = prefs, isShifted = capsLock, isCapsLock = capsLock, isSymbolsLayer = false,
-                    isToolbarPinned = false,
+                    isToolbarPinned = false, panelMode = panelProvider(), safeBottomInsetDp = 16.dp,
                     isSensitiveField = false, suggestions = listOf("trưa", "trường", "trước"),
                     aiSuggestions = emptyList(), spellFix = null, matchingShortcutExpansion = null,
                     isFetchingAiSuggestions = false, aiAssistState = AiAssistUiState.Idle,
@@ -49,6 +65,9 @@ class KeyboardShotTest {
                 )
             }
         }
+    }
+
+    private fun save(name: String) {
         rule.waitForIdle()
         val file = File("build/shots/$name.png").apply { parentFile?.mkdirs() }
         file.outputStream().use {
@@ -97,4 +116,27 @@ class KeyboardShotTest {
     @Test
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
     fun keyboardLandscape() = shot("keyboard_landscape")
+
+    private val panels = listOf(
+        KeyboardPanelMode.NONE, KeyboardPanelMode.TOOLS_GRID, KeyboardPanelMode.CLIPBOARD, KeyboardPanelMode.TRANSLATE,
+        KeyboardPanelMode.AI, KeyboardPanelMode.TEXT_EDIT, KeyboardPanelMode.NUMPAD, KeyboardPanelMode.HANDWRITING,
+        KeyboardPanelMode.OCR_CAMERA, KeyboardPanelMode.EMOJI, KeyboardPanelMode.QUICK_SHORTCUTS, KeyboardPanelMode.RESIZE
+    )
+
+    private fun allPanels(suffix: String) {
+        var panel by mutableStateOf(KeyboardPanelMode.NONE)
+        draw(panelProvider = { panel })
+        for (mode in panels) {
+            panel = mode
+            save("panel_${mode.name.lowercase()}$suffix")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-notnight-xhdpi")
+    fun panelsLight() = allPanels("")
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-night-xhdpi")
+    fun panelsDark() = allPanels("_dark")
 }

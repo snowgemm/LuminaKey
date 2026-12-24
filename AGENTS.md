@@ -9,7 +9,7 @@ Bàn phím tiếng Việt cho Android (Kotlin, Jetpack Compose) kèm app cài đ
 
 ## Map
 - `ime/LuminaInputMethodService.kt` (3.5k lines): the keyboard service. Grep `fun `, read ranges.
-- `ui/LiquidGlassKeyboard.kt` layout, `KeyboardKeys.kt` keys, `KeyboardOverlays.kt`, one file per panel (`ClipboardPanel`, `NumpadPanel`, `TranslateBar`, `HandwritingPanel`, `KeyboardDrawers` = AI).
+- `ui/LuminaKeyboard.kt` layout, `KeyboardKeys.kt` keys, `KeyboardOverlays.kt`, one file per panel (`ClipboardPanel`, `NumpadPanel`, `TranslateBar`, `HandwritingPanel`, `AiPanel`, `ToolsPanel`).
 - `ui/Settings*.kt`: one file per settings group. `ui/theme/`: tokens.
 - `data/KeyboardPrefs.kt`: enums + `GboardFeaturePrefs`; `LocalKeyboardMirror.kt`: storage. `engine/`: pure Kotlin typing logic, tested.
 

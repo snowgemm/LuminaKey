@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.components.PanelHeader
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
@@ -123,16 +124,15 @@ internal fun HandwritingCanvasPanel(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(266.dp)
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .fillMaxSize()
+            .padding(start = 6.dp, end = 6.dp, bottom = 4.dp)
             .testTag("gboard_handwriting_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        PanelHeader("Viết tay", onClose)
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(12.dp),
             color = tokens.key,
-            border = BorderStroke(1.dp, tokens.hairline),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -184,7 +184,7 @@ internal fun HandwritingCanvasPanel(
 
                 if (strokes.isEmpty() && activeStroke.isEmpty()) {
                     Text(
-                        text = "Viết chữ hoặc ký hiệu vào đây...",
+                        text = "Viết chữ vào đây",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.align(Alignment.Center)
@@ -305,7 +305,7 @@ internal fun HandwritingCanvasPanel(
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Đọc chữ AI", style = MaterialTheme.typography.labelMedium)
+                        Text("Đọc chữ", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

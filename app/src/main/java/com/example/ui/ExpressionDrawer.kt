@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -82,7 +83,7 @@ private val DEFAULT_RECENT_EMOJIS = listOf(
     "🥰", "👌", "😊", "👏", "💯", "✨", "🥺", "😎"
 )
 
-private enum class GboardExpressionTab(val label: String) {
+private enum class ExpressionTab(val label: String) {
     EMOJI("Emoji"),
     GIF("GIF"),
     STICKERS("Sticker"),
@@ -91,16 +92,16 @@ private enum class GboardExpressionTab(val label: String) {
 }
 
 /**
- * Full 5-Tab Gboard Expression Drawer:
+ * Full 5-Tab Expression Drawer:
  * - Emoji (1,000+ across 9 categories + Recent + 6 Skin Tones on long-press + Emoji Kitchen mashups)
  * - GIF (Built-in animated GIF89a reactions + user custom GIFs)
  * - Hình dán (Vietnamese reaction PNG stickers + user custom photo stickers)
  * - Kaomoji & Ký hiệu
- * - Authentic Gboard bottom category bar with `ABC` on bottom-left and `Backspace` on bottom-right.
+ * - bottom category bar with `ABC` on bottom-left and `Backspace` on bottom-right.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun GboardExpressionDrawer(
+internal fun ExpressionDrawer(
     recentEmojis: List<String>,
     customStickers: List<String>,
     customGifs: List<String>,
@@ -120,7 +121,7 @@ internal fun GboardExpressionDrawer(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
 
-    var activeTab by remember { mutableStateOf(GboardExpressionTab.EMOJI) }
+    var activeTab by remember { mutableStateOf(ExpressionTab.EMOJI) }
     var selectedCategoryId by remember { mutableStateOf("recent") }
     var selectedKaomojiCat by remember { mutableStateOf(EmojiCatalog.kaomojiCategories.first().id) }
     var selectedSymbolCat by remember { mutableStateOf(EmojiCatalog.specialSymbolCategories.first().id) }
@@ -146,7 +147,7 @@ internal fun GboardExpressionDrawer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(278.dp)
+            .fillMaxHeight()
             .padding(horizontal = 4.dp)
             .testTag("gboard_expression_drawer"),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -166,7 +167,7 @@ internal fun GboardExpressionDrawer(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GboardExpressionTab.entries.forEach { tab ->
+                ExpressionTab.entries.forEach { tab ->
                     val selected = activeTab == tab
                     Surface(
                         onClick = {
@@ -188,7 +189,7 @@ internal fun GboardExpressionDrawer(
                 }
             }
 
-            if (activeTab == GboardExpressionTab.EMOJI || activeTab == GboardExpressionTab.GIF || activeTab == GboardExpressionTab.STICKERS) {
+            if (activeTab == ExpressionTab.EMOJI || activeTab == ExpressionTab.GIF || activeTab == ExpressionTab.STICKERS) {
                 IconButton(
                     onClick = {
                         showQuickSearchChips = !showQuickSearchChips
@@ -294,7 +295,7 @@ internal fun GboardExpressionDrawer(
         }
 
         // Emoji Kitchen Mashup Strip (Favorites + Live Mashups)
-        if (activeTab == GboardExpressionTab.EMOJI && onSendMedia != null &&
+        if (activeTab == ExpressionTab.EMOJI && onSendMedia != null &&
             (kitchenBaseEmoji != null || emojiKitchenFavorites.isNotEmpty())
         ) {
             val base = kitchenBaseEmoji
@@ -457,7 +458,7 @@ internal fun GboardExpressionDrawer(
                 .weight(1f)
         ) {
             when (activeTab) {
-                GboardExpressionTab.EMOJI -> {
+                ExpressionTab.EMOJI -> {
                     if (displayedEmojis.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
@@ -510,7 +511,7 @@ internal fun GboardExpressionDrawer(
                     }
                 }
 
-                GboardExpressionTab.GIF -> {
+                ExpressionTab.GIF -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
@@ -534,9 +535,10 @@ internal fun GboardExpressionDrawer(
                                 modifier = Modifier.height(78.dp)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    if (bmp != null && !bmp!!.isRecycled) {
+                                    val picture = bmp
+                                    if (picture != null && !picture.isRecycled) {
                                         Image(
-                                            bitmap = bmp!!.asImageBitmap(),
+                                            bitmap = picture.asImageBitmap(),
                                             contentDescription = "GIF của bạn",
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
@@ -594,7 +596,7 @@ internal fun GboardExpressionDrawer(
                     }
                 }
 
-                GboardExpressionTab.STICKERS -> {
+                ExpressionTab.STICKERS -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
@@ -617,9 +619,10 @@ internal fun GboardExpressionDrawer(
                                 border = BorderStroke(1.dp, tokens.hairline),
                                 modifier = Modifier.height(74.dp)
                             ) {
-                                if (bmp != null && !bmp!!.isRecycled) {
+                                val picture = bmp
+                                    if (picture != null && !picture.isRecycled) {
                                     Image(
-                                        bitmap = bmp!!.asImageBitmap(),
+                                        bitmap = picture.asImageBitmap(),
                                         contentDescription = "Sticker của bạn",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -700,7 +703,7 @@ internal fun GboardExpressionDrawer(
                     }
                 }
 
-                GboardExpressionTab.KAOMOJI -> {
+                ExpressionTab.KAOMOJI -> {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier
@@ -761,7 +764,7 @@ internal fun GboardExpressionDrawer(
                     }
                 }
 
-                GboardExpressionTab.SYMBOLS -> {
+                ExpressionTab.SYMBOLS -> {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier
@@ -816,7 +819,7 @@ internal fun GboardExpressionDrawer(
             }
         }
 
-        // 3. Authentic Gboard Bottom Navigation Bar: [ABC]  [Category Icons...]  [⌫]
+        // 3. Bottom Navigation Bar: [ABC]  [Category Icons...]  [⌫]
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -845,7 +848,7 @@ internal fun GboardExpressionDrawer(
                 }
             }
 
-            if (activeTab == GboardExpressionTab.EMOJI) {
+            if (activeTab == ExpressionTab.EMOJI) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -874,7 +877,7 @@ internal fun GboardExpressionDrawer(
                 }
             } else {
                 Spacer(modifier = Modifier.weight(1f))
-                if (activeTab == GboardExpressionTab.GIF) {
+                if (activeTab == ExpressionTab.GIF) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -891,7 +894,7 @@ internal fun GboardExpressionDrawer(
                             color = colors.onSurfaceVariant
                         )
                     }
-                } else if (activeTab == GboardExpressionTab.STICKERS) {
+                } else if (activeTab == ExpressionTab.STICKERS) {
                     Text(
                         text = "Chạm để gửi sticker",
                         style = MaterialTheme.typography.labelSmall,

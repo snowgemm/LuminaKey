@@ -126,9 +126,9 @@ internal fun resolveTrayOptionIndex(
 }
 
 /**
- * Gboard-authentic long-press character, Vietnamese vowel, number fraction/math, and domain trays.
+ * long-press character, Vietnamese vowel, number fraction/math, and domain trays.
  */
-internal object GboardPopupTrays {
+internal object PopupTrays {
 
     private val LETTER_TRAYS: Map<String, List<String>> = mapOf(
         "a" to listOf("ă", "â", "á", "à", "ả", "ã", "ạ"),
@@ -206,7 +206,7 @@ internal fun KeyPopupOverlay(
     val tokens = LocalLumina.current
 
     if (!state.isTrayExpanded || state.options.isEmpty()) {
-        // Crisp single-key Gboard press preview pill
+        // Crisp single-key press preview pill
         val pillWidthPx = with(density) { 48.dp.toPx() }
         val pillHeightPx = with(density) { 54.dp.toPx() }
         val localX = (state.centerXInRoot - containerLeftInRoot - pillWidthPx / 2f)

@@ -1,5 +1,8 @@
 package com.example.ui
 
+import com.example.ui.components.PanelHeader
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -55,7 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Authentic Gboard 4-Way Text Editing Panel.
+ * 4-Way Text Editing Panel.
  */
 @Composable
 internal fun TextEditingPanel(
@@ -67,15 +70,12 @@ internal fun TextEditingPanel(
     onClose: () -> Unit
 ) {
     val tileShape = RoundedCornerShape(cornerRadius)
-    val rowH = (keyHeight.value * 1.05f).dp
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp)
-            .testTag("gboard_text_edit_panel"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    Column(Modifier.fillMaxSize().testTag("gboard_text_edit_panel")) {
+        PanelHeader("Con trỏ", onClose)
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+        val rowH = (maxHeight - 12.dp) / 3
+        val sideH = (maxHeight - 18.dp) / 4
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -194,7 +194,7 @@ internal fun TextEditingPanel(
                 EditPanelKey(
                     icon = Icons.Outlined.SelectAll,
                     label = "Chọn hết",
-                    height = (rowH.value * 0.72f).dp,
+                    height = sideH,
                     shape = tileShape,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onAction(TextEditAction.SELECT_ALL) }
@@ -202,7 +202,7 @@ internal fun TextEditingPanel(
                 EditPanelKey(
                     icon = Icons.Outlined.ContentCopy,
                     label = "Sao chép",
-                    height = (rowH.value * 0.72f).dp,
+                    height = sideH,
                     shape = tileShape,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onAction(TextEditAction.COPY) }
@@ -210,7 +210,7 @@ internal fun TextEditingPanel(
                 EditPanelKey(
                     icon = Icons.Outlined.ContentCut,
                     label = "Cắt",
-                    height = (rowH.value * 0.72f).dp,
+                    height = sideH,
                     shape = tileShape,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onAction(TextEditAction.CUT) }
@@ -218,16 +218,16 @@ internal fun TextEditingPanel(
                 EditPanelKey(
                     icon = Icons.Outlined.ContentPaste,
                     label = "Dán",
-                    height = (rowH.value * 0.72f).dp,
+                    height = sideH,
                     shape = tileShape,
-                    highlighted = true,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onAction(TextEditAction.PASTE) }
                 )
             }
         }
     }
-}
+        }
+    }
 
 @Composable
 internal fun EditPanelKey(
@@ -248,13 +248,13 @@ internal fun EditPanelKey(
     var isPressed by remember { mutableStateOf(false) }
 
     val bg = when {
-        isPressed -> colors.primary.copy(alpha = 0.24f)
-        highlighted -> colors.primaryContainer.copy(alpha = 0.92f)
+        isPressed -> tokens.pressed(tokens.fnKey)
+        highlighted -> tokens.ink
         elevated -> tokens.key
         else -> tokens.fnKey
     }
     val fg = when {
-        highlighted -> colors.onPrimaryContainer
+        highlighted -> tokens.bed
         elevated -> colors.onSurface
         else -> tokens.ink
     }
@@ -262,8 +262,7 @@ internal fun EditPanelKey(
         Surface(
             shape = shape,
             color = bg,
-            border = BorderStroke(1.dp, tokens.hairline),
-            modifier = modifier
+                        modifier = modifier
                 .height(height)
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -320,8 +319,7 @@ internal fun EditPanelKey(
             onClick = onClick,
             shape = shape,
             color = bg,
-            border = BorderStroke(1.dp, tokens.hairline),
-            modifier = modifier.height(height)
+                        modifier = modifier.height(height)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp),
@@ -349,107 +347,6 @@ internal fun EditPanelKey(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * Gboard-style Inline Resize Bar directly above the keyboard (Height Scale + Bottom Lift 0..56dp).
- */
-@Composable
-internal fun InlineResizeBar(
-    currentScale: Float,
-    bottomLiftDp: Int = 0,
-    onScaleChange: (Float) -> Unit,
-    onBottomLiftChange: (Int) -> Unit = {},
-    onDone: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    LuminaCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .testTag("gboard_inline_resize_bar")
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Chiều cao (${(currentScale * 100).roundToInt()}%)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurface
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Nhỏ" to 0.85f, "Chuẩn" to 1.0f, "Lớn" to 1.2f).forEach { (title, preset) ->
-                        val active = kotlin.math.abs(currentScale - preset) < 0.04f
-                        Surface(
-                            onClick = { onScaleChange(preset) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) colors.primaryContainer else colors.surfaceVariant.copy(alpha = 0.6f)
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) colors.onPrimaryContainer else colors.onSurface,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = onDone,
-                        shape = RoundedCornerShape(10.dp),
-                        color = colors.primary
-                    ) {
-                        Text(
-                            text = "Xong",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-            Slider(
-                value = currentScale.coerceIn(0.8f, 1.3f),
-                onValueChange = onScaleChange,
-                valueRange = 0.8f..1.3f
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Nâng đáy bàn phím: ${bottomLiftDp.coerceIn(0, 56)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant
-                )
-                if (bottomLiftDp > 0) {
-                    Surface(
-                        onClick = { onBottomLiftChange(0) },
-                        shape = RoundedCornerShape(8.dp),
-                        color = colors.surfaceVariant.copy(alpha = 0.6f)
-                    ) {
-                        Text(
-                            text = "Mặc định",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurface,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-            Slider(
-                value = bottomLiftDp.coerceIn(0, 56).toFloat(),
-                onValueChange = { onBottomLiftChange(it.roundToInt()) },
-                valueRange = 0f..56f
-            )
         }
     }
 }

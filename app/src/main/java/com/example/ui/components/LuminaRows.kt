@@ -129,12 +129,12 @@ private fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
 fun PanelHeader(text: String, onBack: () -> Unit, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     val tokens = LocalLumina.current
     Row(
-        modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BackButton(onBack)
         Text(
-            text, style = MaterialTheme.typography.headlineMedium, color = tokens.ink,
+            text, style = MaterialTheme.typography.titleMedium, color = tokens.ink,
             modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }
         )
         actions()

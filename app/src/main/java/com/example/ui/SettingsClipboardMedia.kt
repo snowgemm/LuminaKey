@@ -1,46 +1,18 @@
 package com.example.ui
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.DocumentScanner
-import androidx.compose.material.icons.outlined.GifBox
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,384 +20,102 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ClipboardImageStore
-import com.example.ui.components.LuminaCard
+import com.example.ui.components.PrimaryButton
+import com.example.ui.components.SecondaryButton
+import com.example.ui.components.SettingRow
+import com.example.ui.components.SwitchRow
+import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.LuminaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Image + Text Clipboard Manager, Custom Photo Stickers/GIFs Importer, and Scan Text OCR (zero storage permission!).
- */
+/** Bảng nhớ tạm: bật, hẹn xóa, mục ghim, ảnh chụp màn hình, sticker riêng, quét chữ từ ảnh. */
 @Composable
 internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
     val context = LocalContext.current
-    val clipboardItems by viewModel.clipboardItems.collectAsStateWithLifecycle()
-    val customStickers by viewModel.customStickers.collectAsStateWithLifecycle()
-    val customGifs by viewModel.customGifs.collectAsStateWithLifecycle()
+    val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+    val items by viewModel.clipboardItems.collectAsStateWithLifecycle()
+    val stickers by viewModel.customStickers.collectAsStateWithLifecycle()
+    val gifs by viewModel.customGifs.collectAsStateWithLifecycle()
     val ocrResult by viewModel.ocrResultText.collectAsStateWithLifecycle()
-    val isScanningOcr by viewModel.isScanningOcr.collectAsStateWithLifecycle()
-    var newPinText by rememberSaveable { mutableStateOf("") }
+    val scanning by viewModel.isScanningOcr.collectAsStateWithLifecycle()
+    var newPin by rememberSaveable { mutableStateOf("") }
+    val image = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+    val pinPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.pinImageToClipboard(context, uri, "Ảnh ghim")
+    }
+    val ocrPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.scanTextFromImageUri(context, uri)
+    }
+    val stickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.importCustomSticker(context, uri)
+    }
+    val gifPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.importCustomGif(context, uri)
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            viewModel.updateGboardFeaturePrefs { it.copy(recentScreenshotsInClipboard = true, screenshotsTreeUri = uri.toString()) }
+        }
+    }
+    val button = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()
 
-    val pinImagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri -> if (uri != null) viewModel.pinImageToClipboard(context, uri, "Ảnh/QR ghim") }
+    ScrollScreen {
+        SwitchRow("Lưu bảng nhớ", "Chữ và ảnh bạn chép được giữ trên máy này", prefs.clipboardHistoryEnabled, { on ->
+            viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = on) }
+        })
+        ChoiceRow(
+            "Tự xóa sau", "Mục đã ghim thì giữ lại",
+            listOf(15 to "15 phút", 30 to "30 phút", 60 to "1 giờ", 180 to "3 giờ"),
+            prefs.clipboardTtlMinutes
+        ) { minutes -> viewModel.updateGboardFeaturePrefs { it.copy(clipboardTtlMinutes = minutes) } }
 
-    val ocrImagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri -> if (uri != null) viewModel.scanTextFromImageUri(context, uri) }
-
-    val stickerPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri -> if (uri != null) viewModel.importCustomSticker(context, uri) }
-
-    val gifPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri -> if (uri != null) viewModel.importCustomGif(context, uri) }
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // 1. Pinned Images & Text Clipboard Manager
-            LuminaCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Outlined.ContentPaste, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = "Bảng nhớ (${clipboardItems.size} mục)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Text(
-                        text = "Ghim sẵn mã QR, số tài khoản hay câu mẫu để dán nhanh. Nhấn giữ để xóa.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = newPinText,
-                            onValueChange = { newPinText = it },
-                            placeholder = { Text("Nhập nội dung cần ghim...") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("clipboard_manual_pin_input")
-                        )
-                        Button(
-                            onClick = {
-                                if (newPinText.isNotBlank()) {
-                                    viewModel.addManualClipboardItem(newPinText.trim(), pinned = true)
-                                    newPinText = ""
-                                }
-                            },
-                            enabled = newPinText.isNotBlank(),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("clipboard_manual_pin_button")
-                        ) {
-                            Text("Ghim")
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                pinImagePicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("pin_clipboard_image_button")
-                        ) {
-                            Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ghim ảnh hoặc QR")
-                        }
-                        if (clipboardItems.any { !it.isPinned }) {
-                            OutlinedButton(
-                                onClick = { viewModel.clearUnpinnedClipboardItems() },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.testTag("clear_unpinned_clipboard_button")
-                            ) {
-                                Text("Xóa mục chưa ghim")
-                            }
-                        }
-                    }
-
-                    val imageClips = remember(clipboardItems) { clipboardItems.filter { it.isImage } }
-                    if (imageClips.isNotEmpty()) {
-                        @OptIn(ExperimentalFoundationApi::class)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            imageClips.take(3).forEach { clip ->
-                                var showImgMenu by remember(clip.id) { mutableStateOf(false) }
-                                val bmp by produceState<Bitmap?>(initialValue = null, key1 = clip.imagePath) {
-                                    value = withContext(Dispatchers.IO) {
-                                        clip.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 200) }
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(82.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .combinedClickable(
-                                            onClick = { viewModel.togglePinClipboardItem(clip.id) },
-                                            onLongClick = { showImgMenu = true }
-                                        )
-                                ) {
-                                    val safeBmp = bmp
-                                    if (safeBmp != null && !safeBmp.isRecycled) {
-                                        Image(
-                                            bitmap = safeBmp.asImageBitmap(),
-                                            contentDescription = clip.text,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = showImgMenu,
-                                        onDismissRequest = { showImgMenu = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (clip.isPinned) "Bỏ ghim ảnh" else "Ghim ảnh") },
-                                            onClick = {
-                                                showImgMenu = false
-                                                viewModel.togglePinClipboardItem(clip.id)
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Xóa ảnh", color = MaterialTheme.colorScheme.error) },
-                                            onClick = {
-                                                showImgMenu = false
-                                                viewModel.deleteClipboardItem(clip.id)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    val textClips = remember(clipboardItems) { clipboardItems.filter { !it.isImage } }
-                    if (textClips.isNotEmpty()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        @OptIn(ExperimentalFoundationApi::class)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            textClips.take(8).forEach { clip ->
-                                var showClipMenu by remember(clip.id) { mutableStateOf(false) }
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (clip.isPinned) {
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                        },
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .combinedClickable(
-                                                onClick = { viewModel.togglePinClipboardItem(clip.id) },
-                                                onLongClick = { showClipMenu = true }
-                                            )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = clip.text,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            IconButton(onClick = { viewModel.togglePinClipboardItem(clip.id) }) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.PushPin,
-                                                    contentDescription = if (clip.isPinned) "Bỏ ghim" else "Ghim",
-                                                    tint = if (clip.isPinned) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    },
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    DropdownMenu(
-                                        expanded = showClipMenu,
-                                        onDismissRequest = { showClipMenu = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (clip.isPinned) "Bỏ ghim" else "Ghim mục này") },
-                                            onClick = {
-                                                showClipMenu = false
-                                                viewModel.togglePinClipboardItem(clip.id)
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Xóa mục này", color = MaterialTheme.colorScheme.error) },
-                                            onClick = {
-                                                showClipMenu = false
-                                                viewModel.deleteClipboardItem(clip.id)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+        SettingRow("Mục ghim", "Số tài khoản, mã QR hay câu hay dùng, dán nhanh từ bảng nhớ")
+        PlainField(newPin, { newPin = it }, "Nội dung cần ghim", Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        PrimaryButton("Ghim", {
+            viewModel.addManualClipboardItem(newPin.trim(), pinned = true)
+            newPin = ""
+        }, button, enabled = newPin.isNotBlank())
+        SecondaryButton("Ghim ảnh hoặc QR", { pinPicker.launch(image) }, button)
+        items.filter { it.isPinned }.forEach { clip ->
+            val thumb by produceState<Bitmap?>(null, clip.imagePath) {
+                value = withContext(Dispatchers.IO) { clip.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 200) } }
+            }
+            SettingRow(if (clip.isImage) "Ảnh" else clip.text.take(60), null) {
+                thumb?.takeIf { !it.isRecycled }?.let {
+                    Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
+                }
+                IconButton(onClick = { viewModel.deleteClipboardItem(clip.id) }) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Xóa mục ghim", tint = LocalLumina.current.ink2)
                 }
             }
+        }
+        if (items.any { !it.isPinned }) {
+            SecondaryButton("Xóa mục chưa ghim", { viewModel.clearUnpinnedClipboardItems() }, button)
+        }
 
-            // 2. Quét chữ từ ảnh (OCR)
-            LuminaCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Outlined.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = "Quét chữ từ ảnh",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Text(
-                        text = "Chọn ảnh giấy tờ, hóa đơn hay tin nhắn để lấy chữ và tự lưu vào bảng nhớ.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            ocrImagePicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        enabled = !isScanningOcr,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("scan_text_ocr_button")
-                    ) {
-                        if (isScanningOcr) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Đang đọc chữ...")
-                        } else {
-                            Icon(Icons.Outlined.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Chọn ảnh để quét chữ")
-                        }
-                    }
-                    if (ocrResult.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = ocrResult,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-                }
+        MoreOptions {
+            SwitchRow("Ảnh chụp màn hình gần đây", "Ảnh vừa chụp tự hiện trong bảng nhớ", prefs.recentScreenshotsInClipboard, { on ->
+                if (on && prefs.screenshotsTreeUri.isBlank()) folderPicker.launch(null)
+                else viewModel.updateGboardFeaturePrefs { it.copy(recentScreenshotsInClipboard = on) }
+            })
+            if (prefs.screenshotsTreeUri.isNotBlank()) {
+                SecondaryButton("Đổi thư mục ảnh chụp", { folderPicker.launch(null) }, button)
             }
-
-            // 3. Custom Stickers & Imported GIFs
-            LuminaCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Outlined.GifBox, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = "Sticker và GIF của bạn (${customStickers.size + customGifs.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Text(
-                        text = "Ngoài bộ sticker và GIF có sẵn, bạn có thể thêm ảnh hoặc GIF riêng của mình.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                stickerPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Thêm sticker")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                gifPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Thêm GIF")
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            SettingRow("Sticker và GIF của bạn", "Đã thêm ${stickers.size + gifs.size}")
+            SecondaryButton("Thêm sticker", { stickerPicker.launch(image) }, button)
+            SecondaryButton("Thêm GIF", { gifPicker.launch(image) }, button)
+            SettingRow("Quét chữ từ ảnh", "Chữ lấy được sẽ nằm trong bảng nhớ")
+            SecondaryButton(if (scanning) "Đang đọc chữ…" else "Chọn ảnh", { ocrPicker.launch(image) }, button, enabled = !scanning)
+            if (ocrResult.isNotBlank()) NoteText(ocrResult)
         }
     }
 }

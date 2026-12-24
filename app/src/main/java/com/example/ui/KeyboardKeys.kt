@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
  * Vùng chạm phủ cả khe giữa các phím.
  */
 @Composable
-internal fun GboardFastActionKey(
+internal fun FastActionKey(
     slotHeight: Dp,
     corner: Dp,
     horizPad: Dp = 2.dp,
@@ -184,7 +184,7 @@ internal class KeyRolloverController {
 }
 
 @Composable
-internal fun GboardKeyButton(
+internal fun KeyButton(
     label: String,
     secondaryHint: String?,
     slotHeight: Dp,
@@ -349,7 +349,7 @@ internal fun GboardKeyButton(
                                 rolloverController?.clearPending(rolloverToken)
                                 break
                             } else if (currentFlickEnabled && !currentHint.isNullOrBlank() && !committedByRollover) {
-                                // Gboard Flick-Down Quick Symbol: rapid downward drag commits secondaryHint!
+                                // Flick-Down Quick Symbol: rapid downward drag commits secondaryHint!
                                 val dy = change.position.y - startPos.y
                                 val dx = abs(change.position.x - startPos.x)
                                 if (dy > flickThresholdPx && dy > dx * 1.4f) {
@@ -371,7 +371,7 @@ internal fun GboardKeyButton(
                         when {
                             flickCommitted && !currentHint.isNullOrBlank() -> {
                                 currentTrayTick()
-                                currentTrayCommit(currentHint!!)
+                                currentTrayCommit(currentHint.orEmpty())
                             }
                             trayOpen && currentTrayOptions.isNotEmpty() -> {
                                 currentTrayCommit(currentTrayOptions[selectedIdx.coerceIn(0, currentTrayOptions.lastIndex)])
@@ -416,7 +416,7 @@ internal fun GboardKeyButton(
 }
 
 @Composable
-internal fun GboardBackspaceKey(
+internal fun BackspaceKey(
     slotHeight: Dp,
     corner: Dp,
     horizPad: Dp = 2.dp,
@@ -551,7 +551,7 @@ internal fun GboardBackspaceKey(
 }
 
 @Composable
-internal fun GboardSpacebarKey(
+internal fun SpacebarKey(
     label: String,
     slotHeight: Dp,
     corner: Dp,

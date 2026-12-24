@@ -1,47 +1,11 @@
 package com.example.ui
 
 import android.Manifest
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.AccessibilityNew
-import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.CleaningServices
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Screenshot
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,362 +16,95 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.onGoogleSignInClicked
 import com.example.data.signOutUser
-import com.example.ui.components.LuminaCard
-import com.example.ui.theme.ShieldEmerald
+import com.example.ui.components.SecondaryButton
+import com.example.ui.components.SettingRow
+import com.example.ui.components.SwitchRow
+import com.example.ui.components.ValueRow
+import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.LuminaViewModel
 
+/** Riêng tư và dữ liệu. */
 @Composable
-internal fun PrivacyPerformanceDetailSection(
-    viewModel: LuminaViewModel,
-    onSignedOut: () -> Unit
-) {
+internal fun PrivacyPerformanceDetailSection(viewModel: LuminaViewModel, onSignedOut: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentials = remember(context) { CredentialManager.create(context) }
+    val clipboard = LocalClipboardManager.current
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
-    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
-    val clipboardItems by viewModel.clipboardItems.collectAsStateWithLifecycle()
-    val currentUser = remember { com.example.data.currentFirebaseUser() }
+    val user = remember { com.example.data.currentFirebaseUser() }
+    var backup by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirm by rememberSaveable { mutableStateOf("") }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val button = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()
 
-    val clipboardManager = LocalClipboardManager.current
-    var showBackupDialog by rememberSaveable { mutableStateOf(false) }
-    var backupJsonDraft by rememberSaveable { mutableStateOf("") }
-    var showClearLearnedConfirm by rememberSaveable { mutableStateOf(false) }
-
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            viewModel.updateGboardFeaturePrefs { it.copy(voiceButtonEnabled = true) }
+    ScrollScreen {
+        SwitchRow("Ẩn danh", "Không học từ mới, không lưu bảng nhớ, không dịch hay viết lại", settings.incognitoMode, { on ->
+            viewModel.updateSettings { it.copy(incognitoMode = on) }
+        })
+        SwitchRow("Không dùng mạng", "Chỉ dùng bộ gõ và từ điển trên máy", settings.offlinePrivacyMode, { on ->
+            viewModel.updateSettings { it.copy(offlinePrivacyMode = on) }
+        })
+        // Bản cài không có Firebase thì ẩn hẳn phần tài khoản.
+        if (com.example.data.firebaseAuthOrNull() != null) {
+            if (user == null) {
+                SettingRow("Đăng nhập Google", "Để đồng bộ cài đặt và đăng chủ đề")
+                SecondaryButton("Đăng nhập với Google", {
+                    onGoogleSignInClicked(
+                        context = context, credentialManager = credentials, onAuthSuccess = {},
+                        onAuthError = viewModel::showSnackbar, scope = scope
+                    )
+                }, button)
+            } else {
+                SettingRow("Tài khoản đồng bộ", user.email ?: user.displayName ?: "Đã đăng nhập Google")
+                SecondaryButton("Đăng xuất", {
+                    signOutUser(credentialManager = credentials, scope = scope, onSignOutComplete = onSignedOut)
+                }, button)
+            }
         }
+        ValueRow("Sao lưu và khôi phục", "Chép cài đặt ra một đoạn mã, dán lại khi cần", { backup = viewModel.exportBackupJson() })
+        ValueRow("Xóa dữ liệu đã học", "Từ riêng, cụm từ hay dùng và thói quen gõ", { confirm = "learned" })
+        ValueRow("Xóa bảng nhớ và ảnh tạm", "Kể cả mục đã ghim", { confirm = "cache" })
+        ValueRow("Quyền micro", "Dùng khi nói thay vì gõ", { microphone.launch(Manifest.permission.RECORD_AUDIO) })
+        ValueRow("Quyền máy ảnh", "Dùng khi quét chữ", { camera.launch(Manifest.permission.CAMERA) })
     }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { _ -> }
-
-    // Play-policy-compliant SAF Screenshots folder picker (ZERO READ_MEDIA_IMAGES permission!)
-    val screenshotsFolderLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            viewModel.updateGboardFeaturePrefs {
-                it.copy(
-                    recentScreenshotsInClipboard = true,
-                    screenshotsTreeUri = uri.toString()
-                )
-            }
-        }
+    backup?.let { code ->
+        AlertDialog(
+            onDismissRequest = { backup = null },
+            title = { Text("Sao lưu và khôi phục") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text("Chép đoạn mã để cất lại, hoặc dán bản cũ vào rồi bấm Khôi phục.")
+                    OutlinedTextField(value = code, onValueChange = { backup = it }, maxLines = 8, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(code)) }) { Text("Chép mã", color = LocalLumina.current.ink) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { if (viewModel.importBackupJson(code)) backup = null }) {
+                    Text("Khôi phục", color = LocalLumina.current.ink)
+                }
+            },
+            dismissButton = { TextButton(onClick = { backup = null }) { Text("Đóng", color = LocalLumina.current.ink) } }
+        )
     }
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Privacy, Smart Clipboard, Recent Screenshots & Hardware Permissions Card
-            LuminaCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    SectionHeader(
-                        icon = Icons.Outlined.Shield,
-                        title = "Riêng tư, bảng nhớ và quyền",
-                        tint = ShieldEmerald
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Outlined.ContentPaste,
-                        title = "Lưu lịch sử bảng nhớ",
-                        subtitle = "Chỉ lưu trên máy, tự tách OTP, link, địa chỉ (${clipboardItems.size} mục)",
-                        checked = featurePrefs.clipboardHistoryEnabled,
-                        onCheckedChange = { checked ->
-                            viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = checked) }
-                        }
-                    )
-
-                    if (featurePrefs.clipboardHistoryEnabled) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Tự xóa mục chưa ghim sau", style = MaterialTheme.typography.bodySmall)
-                            @OptIn(ExperimentalLayoutApi::class)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(15 to "15 phút", 30 to "30 phút", 60 to "1 giờ", 180 to "3 giờ").forEach { (mins, lbl) ->
-                                    FilterChip(
-                                        selected = featurePrefs.clipboardTtlMinutes == mins,
-                                        onClick = { viewModel.updateGboardFeaturePrefs { it.copy(clipboardTtlMinutes = mins) } },
-                                        label = { Text(lbl) }
-                                    )
-                                }
-                            }
-                        }
-
-                        SettingSwitchRow(
-                            icon = Icons.Outlined.Screenshot,
-                            title = "Hiện ảnh chụp màn hình trong bảng nhớ",
-                            subtitle = if (featurePrefs.screenshotsTreeUri.isNotBlank()) {
-                                "Đã chọn thư mục ảnh chụp màn hình"
-                            } else {
-                                "Chọn thư mục Screenshots để ảnh vừa chụp tự hiện trong bảng nhớ"
-                            },
-                            checked = featurePrefs.recentScreenshotsInClipboard,
-                            onCheckedChange = { checked ->
-                                if (checked && featurePrefs.screenshotsTreeUri.isBlank()) {
-                                    screenshotsFolderLauncher.launch(null)
-                                } else {
-                                    viewModel.updateGboardFeaturePrefs { it.copy(recentScreenshotsInClipboard = checked) }
-                                }
-                            }
-                        )
-                        OutlinedButton(
-                            onClick = { screenshotsFolderLauncher.launch(null) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pick_screenshots_folder_button")
-                        ) {
-                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                if (featurePrefs.screenshotsTreeUri.isBlank()) "Chọn thư mục ảnh chụp màn hình"
-                                else "Đổi thư mục ảnh chụp màn hình"
-                            )
-                        }
-                    }
-
-                    SettingSwitchRow(
-                        icon = Icons.Outlined.VisibilityOff,
-                        title = "Chế độ ẩn danh",
-                        subtitle = "Không học từ mới, không lưu bảng nhớ và tắt AI",
-                        checked = settings.incognitoMode,
-                        onCheckedChange = { checked -> viewModel.updateSettings { it.copy(incognitoMode = checked) } }
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Outlined.Shield,
-                        title = "Tự ẩn danh ở tab riêng tư và mật khẩu",
-                        subtitle = "Tự bật ẩn danh khi bạn mở tab riêng tư trên trình duyệt",
-                        checked = featurePrefs.autoIncognitoPrivateBrowser,
-                        onCheckedChange = { checked ->
-                            viewModel.updateGboardFeaturePrefs { it.copy(autoIncognitoPrivateBrowser = checked) }
-                        }
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Outlined.WifiOff,
-                        title = "Không dùng mạng",
-                        subtitle = "Tắt mọi tính năng cần mạng, chỉ dùng bộ gõ và từ điển trên máy",
-                        checked = settings.offlinePrivacyMode,
-                        onCheckedChange = { checked -> viewModel.updateSettings { it.copy(offlinePrivacyMode = checked) } }
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Outlined.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Quyền micro")
-                        }
-                        OutlinedButton(
-                            onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("grant_camera_permission_button")
-                        ) {
-                            Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Quyền máy ảnh")
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            backupJsonDraft = viewModel.exportBackupJson()
-                            showBackupDialog = true
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("open_backup_restore_button")
-                    ) {
-                        Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sao lưu và khôi phục cài đặt")
-                    }
-
-                    OutlinedButton(
-                        onClick = { showClearLearnedConfirm = true },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("clear_all_learned_data_button")
-                    ) {
-                        Icon(Icons.Outlined.AccessibilityNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Xóa từ đã học")
-                    }
-
-                    OutlinedButton(
-                        onClick = { viewModel.clearLocalCacheAndHistory() },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("clear_local_cache_button")
-                    ) {
-                        Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Xóa ảnh tạm và bảng nhớ")
-                    }
-                }
-            }
-
-            if (showBackupDialog) {
-                AlertDialog(
-                    onDismissRequest = { showBackupDialog = false },
-                    title = { Text("Sao lưu và khôi phục") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Chép đoạn mã bên dưới để cất lại, hoặc dán bản sao lưu cũ vào đây rồi bấm Khôi phục.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            OutlinedTextField(
-                                value = backupJsonDraft,
-                                onValueChange = { backupJsonDraft = it },
-                                maxLines = 8,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedButton(
-                                onClick = { clipboardManager.setText(AnnotatedString(backupJsonDraft)) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Chép mã sao lưu")
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            if (viewModel.importBackupJson(backupJsonDraft)) {
-                                showBackupDialog = false
-                            }
-                        }) {
-                            Text("Khôi phục")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showBackupDialog = false }) {
-                            Text("Đóng")
-                        }
-                    }
-                )
-            }
-
-            if (showClearLearnedConfirm) {
-                AlertDialog(
-                    onDismissRequest = { showClearLearnedConfirm = false },
-                    title = { Text("Xóa hết từ đã học?") },
-                    text = { Text("Toàn bộ từ riêng, cụm từ hay dùng và thói quen gõ sẽ bị xóa khỏi máy.") },
-                    confirmButton = {
-                        Button(onClick = {
-                            viewModel.clearAllLearnedData()
-                            showClearLearnedConfirm = false
-                        }) {
-                            Text("Xóa ngay")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showClearLearnedConfirm = false }) {
-                            Text("Hủy")
-                        }
-                    }
-                )
-            }
-
-            // Cloud Account Card: ẩn hẳn khi bản cài không có Firebase
-            if (com.example.data.firebaseAuthOrNull() != null)
-            LuminaCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SectionHeader(Icons.Outlined.CloudDone, "Tài khoản đồng bộ")
-                    if (currentUser != null) {
-                        Text(
-                            text = currentUser.email ?: currentUser.displayName ?: "Đã kết nối tài khoản Google",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
-                    if (currentUser == null) {
-                        Text(
-                            text = "Đăng nhập để đồng bộ cài đặt và đăng chủ đề.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Button(
-                            onClick = {
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {},
-                                    onAuthError = viewModel::showSnackbar,
-                                    scope = scope
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("sign_in_button")
-                        ) {
-                            Text("Đăng nhập với Google")
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                signOutUser(
-                                    credentialManager = credentialManager,
-                                    scope = scope,
-                                    onSignOutComplete = onSignedOut
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("sign_out_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Đăng xuất tài khoản Google")
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(20.dp))
-        }
+    when (confirm) {
+        "learned" -> ConfirmDialog(
+            "Xóa hết từ đã học?", "Từ riêng, cụm từ hay dùng và thói quen gõ sẽ bị xóa khỏi máy.", "Xóa",
+            { viewModel.clearAllLearnedData() }
+        ) { confirm = "" }
+        "cache" -> ConfirmDialog(
+            "Xóa bảng nhớ và ảnh tạm?", "Mọi mục trong bảng nhớ, kể cả mục đã ghim, sẽ bị xóa khỏi máy.", "Xóa",
+            { viewModel.clearLocalCacheAndHistory() }
+        ) { confirm = "" }
     }
 }

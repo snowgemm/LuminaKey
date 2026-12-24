@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.components.PanelHeader
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -146,58 +147,12 @@ internal fun InImeCameraPanel(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(276.dp)
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .fillMaxSize()
+            .padding(start = 6.dp, end = 6.dp, bottom = 4.dp)
             .testTag("in_ime_ocr_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Header row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.testTag("camera_panel_back")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "Quay lại bàn phím",
-                        tint = colors.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Outlined.DocumentScanner,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Column {
-                    Text(
-                        text = "Quét chữ trực tiếp",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Chỉ xử lý tạm, không lưu ảnh vào máy",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ShieldEmerald,
-                        maxLines = 1
-                    )
-                }
-            }
+        PanelHeader("Quét chữ", onClose) {
             if (extractedBlocks.isNotEmpty()) {
                 IconButton(
                     onClick = onClearResult,
@@ -252,7 +207,7 @@ internal fun InImeCameraPanel(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Cần quyền máy ảnh để quét chữ ngay trên bàn phím.",
+                        text = "Cần quyền máy ảnh để quét chữ. Ảnh chỉ xử lý tạm, không lưu vào máy.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurface
                     )
@@ -363,7 +318,7 @@ internal fun InImeCameraPanel(
                             modifier = Modifier.align(Alignment.Center)
                         ) {
                             Text(
-                                text = cameraBindError!!,
+                                text = cameraBindError.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onErrorContainer,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)

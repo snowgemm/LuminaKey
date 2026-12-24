@@ -87,7 +87,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.viewmodel.KeyboardPanelMode
 import com.example.voice.VoiceInputState
 
-internal data class GboardSuggestionSlot(
+internal data class SuggestionSlot(
     val text: String,
     val isShortcut: Boolean = false,
     val isSpellFix: Boolean = false,
@@ -120,7 +120,7 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun GboardTopStrip(
+internal fun TopStrip(
     panelMode: KeyboardPanelMode,
     showToolbarTools: Boolean,
     featurePrefs: GboardFeaturePrefs,
@@ -138,7 +138,7 @@ internal fun GboardTopStrip(
     lastDeletedWordUndo: String?,
     smartComposeChip: String? = null,
     inlineSuggestionViews: List<View> = emptyList(),
-    suggestions: List<GboardSuggestionSlot>,
+    suggestions: List<SuggestionSlot>,
     isFetchingAi: Boolean,
     voiceState: VoiceInputState,
     onToggleToolsGrid: () -> Unit,
@@ -152,13 +152,14 @@ internal fun GboardTopStrip(
     onRedo: () -> Unit = {},
     onRestoreUndoEntry: (String) -> Unit = {},
     onQuickAiFix: () -> Unit = {},
-    onVoiceToggle: () -> Unit
+    onVoiceToggle: () -> Unit,
+    heightDp: Float = 44f,
+    modifier: Modifier = Modifier
 ) {
+    val menu = LocalImeOverlayMenuController.current
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
     var pendingBlockSuggestion by remember { mutableStateOf<String?>(null) }
-    var showUndoHistoryMenu by remember { mutableStateOf(false) }
-    var showClipboardDismissMenu by remember { mutableStateOf(false) }
 
     val isPanelOpen = panelMode != KeyboardPanelMode.NONE
     val pinnedTools = remember(featurePrefs.pinnedToolbarTools, showAiControls) {
@@ -176,9 +177,9 @@ internal fun GboardTopStrip(
             }
     }
 
-    val stripModifier = Modifier
+    val stripModifier = modifier
         .fillMaxWidth()
-        .height(44.dp)
+        .height(heightDp.dp)
         .padding(horizontal = 1.dp)
         .testTag("gboard_top_strip")
 
@@ -233,7 +234,7 @@ internal fun GboardTopStrip(
                 }
 
                 pendingBlockSuggestion != null -> {
-                    val wordToBlock = pendingBlockSuggestion!!
+                    val wordToBlock = pendingBlockSuggestion.orEmpty()
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = colors.errorContainer,
@@ -322,7 +323,16 @@ internal fun GboardTopStrip(
                                                 onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
                                                 onLongClick = {
                                                     if (onDismissFreshClipboard != null) {
-                                                        showClipboardDismissMenu = true
+                                                        menu?.show(
+                                                            ImeOverlayMenuRequest(
+                                                                "Bảng nhớ",
+                                                                listOfNotNull(
+                                                                    onDismissFreshClipboard?.let { dismiss ->
+                                                                        ImeOverlayMenuItem("Ẩn gợi ý bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { dismiss() }
+                                                                    }
+                                                                )
+                                                            )
+                                                        )
                                                     }
                                                 }
                                             )
@@ -351,7 +361,7 @@ internal fun GboardTopStrip(
                                 shape = RoundedCornerShape(10.dp),
                                 color = tokens.key,
                                 modifier = Modifier
-                                    .widthIn(min = 128.dp, max = 248.dp)
+                                    .widthIn(max = 220.dp)
                                     .height(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .combinedClickable(
@@ -365,7 +375,16 @@ internal fun GboardTopStrip(
                                         },
                                         onLongClick = {
                                             if (onDismissFreshClipboard != null) {
-                                                showClipboardDismissMenu = true
+                                                menu?.show(
+                                                    ImeOverlayMenuRequest(
+                                                        "Bảng nhớ",
+                                                        listOfNotNull(
+                                                            onDismissFreshClipboard?.let { dismiss ->
+                                                                ImeOverlayMenuItem("Ẩn gợi ý bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { dismiss() }
+                                                            }
+                                                        )
+                                                    )
+                                                )
                                             }
                                         }
                                     )
@@ -395,31 +414,6 @@ internal fun GboardTopStrip(
                         }
 
                         if (onDismissFreshClipboard != null) {
-                            DropdownMenu(
-                                expanded = showClipboardDismissMenu,
-                                onDismissRequest = { showClipboardDismissMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = colors.error,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = "Ẩn gợi ý bảng nhớ",
-                                            color = colors.error
-                                        )
-                                    },
-                                    onClick = {
-                                        showClipboardDismissMenu = false
-                                        onDismissFreshClipboard()
-                                    }
-                                )
-                            }
                         }
                     }
                 }
@@ -449,7 +443,7 @@ internal fun GboardTopStrip(
                 }
 
                 showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank()) -> {
-                    // 4 Pinned Gboard Tools evenly distributed
+                    // 4 Pinned Tools evenly distributed
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -478,11 +472,11 @@ internal fun GboardTopStrip(
                 }
 
                 else -> {
-                    // Authentic 3-Column Gboard Suggestion Strip + optional Smart Compose / 1-tap AI Fix
+                    // Authentic 3-Column Suggestion Strip + optional Smart Compose / 1-tap AI Fix
                     val effectiveSlots = remember(suggestions, smartComposeChip) {
                         val base = suggestions.toMutableList()
                         if (!smartComposeChip.isNullOrBlank() && base.none { it.text == smartComposeChip }) {
-                            base.add(GboardSuggestionSlot(smartComposeChip, isAi = true))
+                            base.add(SuggestionSlot(smartComposeChip, isAi = true))
                         }
                         base
                     }
@@ -621,7 +615,14 @@ internal fun GboardTopStrip(
                                     onClick = onUndo,
                                     onLongClick = {
                                         if (undoHistoryEntries.isNotEmpty()) {
-                                            showUndoHistoryMenu = true
+                                            menu?.show(
+                                                ImeOverlayMenuRequest(
+                                                    "Hoàn tác về",
+                                                    undoHistoryEntries.take(8).map { (label, snapshot) ->
+                                                        ImeOverlayMenuItem(label, subtitle = snapshot.take(40), icon = Icons.Outlined.History) { onRestoreUndoEntry(snapshot) }
+                                                    }
+                                                )
+                                            )
                                         }
                                     }
                                 )
@@ -634,33 +635,6 @@ internal fun GboardTopStrip(
                                 tint = tokens.ink2,
                                 modifier = Modifier.size(22.dp)
                             )
-                        }
-                        DropdownMenu(
-                            expanded = showUndoHistoryMenu,
-                            onDismissRequest = { showUndoHistoryMenu = false }
-                        ) {
-                            undoHistoryEntries.take(8).forEach { (label, snapshot) ->
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.History,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = "$label: \"${snapshot.take(26)}\"",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    onClick = {
-                                        showUndoHistoryMenu = false
-                                        onRestoreUndoEntry(snapshot)
-                                    }
-                                )
-                            }
                         }
                     }
                 }
@@ -705,7 +679,7 @@ internal fun GboardTopStrip(
 }
 
 /**
- * Optional Gboard Emoji Fast-Access Bar right above the QWERTY keys (when user enables it).
+ * Optional Emoji Fast-Access Bar right above the QWERTY keys (when user enables it).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -735,181 +709,4 @@ internal fun EmojiFastAccessBar(
             }
         }
     }
-}
-
-/**
- * Authentic Gboard 2025/2026 M3 Expressive 2-Column Pill-Container Tools Drawer:
- * - Header with [✕ Close] and [✎ Chỉnh sửa / ✓ Xong] mode to pin/unpin the 4 top-bar slots.
- * - Full-pill cards with crisp contrast using tokens.ink.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun GboardToolsGridDrawer(
-    featurePrefs: GboardFeaturePrefs,
-    panelMode: KeyboardPanelMode,
-    oneHandedMode: OneHandedMode,
-    incognitoMode: Boolean,
-    showAiControls: Boolean,
-    onInvokeTool: (GboardToolId) -> Unit,
-    onTogglePinTool: (GboardToolId) -> Unit,
-    onClose: () -> Unit = {}
-) {
-    val colors = MaterialTheme.colorScheme
-    val tokens = LocalLumina.current
-    var editPinMode by remember { mutableStateOf(false) }
-
-    val availableTools = remember(showAiControls) {
-        GboardToolId.entries.filter {
-            showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE)
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(266.dp)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .testTag("gboard_tools_grid_drawer"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(38.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = if (editPinMode) {
-                    "Ghim lên thanh trên (${featurePrefs.pinnedToolbarTools.size}/4)"
-                } else {
-                    "Công cụ nhanh (${featurePrefs.pinnedToolbarTools.size}/4)"
-                },
-                style = MaterialTheme.typography.titleSmall,
-                color = if (editPinMode) colors.primary else colors.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Surface(
-                onClick = { editPinMode = !editPinMode },
-                shape = RoundedCornerShape(16.dp),
-                color = if (editPinMode) colors.primary else colors.primaryContainer.copy(alpha = 0.78f),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("tools_grid_edit_toggle")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = if (editPinMode) Icons.Outlined.Check else Icons.Outlined.Edit,
-                        contentDescription = null,
-                        tint = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = if (editPinMode) "Xong" else "Chỉnh sửa",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer
-                    )
-                }
-            }
-        }
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(availableTools, key = { it.name }) { tool ->
-                val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode)
-                val isPinned = tool.name in featurePrefs.pinnedToolbarTools
-
-                val containerBg = if (isActive) tokens.ink else tokens.key
-                val contentTint = if (isActive) colors.surface else tokens.ink
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = containerBg,
-                    border = if (isPinned && editPinMode) BorderStroke(1.5.dp, tokens.ink) else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .combinedClickable(
-                            onClick = {
-                                if (editPinMode) onTogglePinTool(tool) else onInvokeTool(tool)
-                            },
-                            onLongClick = { onTogglePinTool(tool) }
-                        )
-                        .testTag("tool_grid_${tool.name.lowercase()}")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = tool.icon(),
-                            contentDescription = tool.label,
-                            tint = contentTint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = tool.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontSize = 13.sp,
-                            color = contentTint,
-                            fontWeight = if (isActive || isPinned) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (isPinned) {
-                            Icon(
-                                imageVector = Icons.Outlined.PushPin,
-                                contentDescription = "Đã ghim lên thanh trên",
-                                tint = contentTint,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun isToolActive(
-    tool: GboardToolId,
-    panelMode: KeyboardPanelMode,
-    featurePrefs: GboardFeaturePrefs,
-    oneHandedMode: OneHandedMode,
-    incognitoMode: Boolean
-): Boolean = when (tool) {
-    GboardToolId.CLIPBOARD -> panelMode == KeyboardPanelMode.CLIPBOARD
-    GboardToolId.TRANSLATE -> panelMode == KeyboardPanelMode.TRANSLATE
-    GboardToolId.AI_ASSIST -> panelMode == KeyboardPanelMode.AI
-    GboardToolId.TEXT_EDIT -> panelMode == KeyboardPanelMode.TEXT_EDIT
-    GboardToolId.OCR_SCAN -> panelMode == KeyboardPanelMode.OCR_CAMERA
-    GboardToolId.ONE_HANDED -> oneHandedMode != OneHandedMode.NONE
-    GboardToolId.FLOATING -> featurePrefs.floatingKeyboardMode
-    GboardToolId.SPLIT -> featurePrefs.splitKeyboardMode
-    GboardToolId.RESIZE -> panelMode == KeyboardPanelMode.RESIZE
-    GboardToolId.NUMPAD -> panelMode == KeyboardPanelMode.NUMPAD
-    GboardToolId.HANDWRITING -> panelMode == KeyboardPanelMode.HANDWRITING
-    GboardToolId.QUICK_SHORTCUTS -> panelMode == KeyboardPanelMode.QUICK_SHORTCUTS
-    GboardToolId.INCOGNITO -> incognitoMode
-    else -> false
 }

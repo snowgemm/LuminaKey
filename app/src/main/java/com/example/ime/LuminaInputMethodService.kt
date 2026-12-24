@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.os.VibratorManager
 import android.text.InputType
 import android.util.Size
@@ -145,7 +146,7 @@ import com.example.engine.VietnameseCompositionState
 import com.example.engine.VietnameseDictionary
 import com.example.engine.VietnameseInputEngine
 import com.example.ui.InImeCameraMode
-import com.example.ui.LiquidGlassKeyboard
+import com.example.ui.LuminaKeyboard
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.viewmodel.AiAssistUiState
 import com.example.viewmodel.InlineTranslateState
@@ -319,7 +320,6 @@ class LuminaInputMethodService :
     private var lastWindowWidthPx: Float = 1080f
     private var lastWindowHeightPx: Float = 2200f
     private var lastFloatingLayoutRequestMs: Long = 0L
-    private var autoFloatedForLandscape: Boolean = false
 
     // Real-time system clipboard observer & SharedPreferences live sync listener
     private var clipboardManager: ClipboardManager? = null
@@ -412,19 +412,6 @@ class LuminaInputMethodService :
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         isPhysicalKeyboardAttached = newConfig.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
-        val isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        if (featurePrefs.autoFloatOnLandscape) {
-            if (isLandscape && !featurePrefs.floatingKeyboardMode) {
-                autoFloatedForLandscape = true
-                featurePrefs = featurePrefs.copy(floatingKeyboardMode = true)
-                applyFloatingWindowLayout(true)
-            } else if (!isLandscape && autoFloatedForLandscape) {
-                autoFloatedForLandscape = false
-                featurePrefs = featurePrefs.copy(floatingKeyboardMode = false)
-                floatingWindowRect.setEmpty()
-                applyFloatingWindowLayout(false)
-            }
-        }
     }
 
     override fun onWindowShown() {
@@ -601,6 +588,11 @@ class LuminaInputMethodService :
         window?.window?.let { imeWindow ->
             imeWindow.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
             WindowCompat.setDecorFitsSystemWindows(imeWindow, false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                imeWindow.attributes = imeWindow.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
         }
         safeBottomInsetDp = computeSafeBottomInsetDp(0)
 
@@ -616,7 +608,7 @@ class LuminaInputMethodService :
             )
             setContent {
                 val voiceState by voiceController.state.collectAsStateWithLifecycle()
-                val showAi = !isSensitiveField && !settings.incognitoMode && !settings.offlinePrivacyMode
+                val showAi = featurePrefs.writingAssistEnabled && !isSensitiveField && !settings.incognitoMode && !settings.offlinePrivacyMode
 
                 LuminaKeyTheme(settings = settings, featurePrefs = featurePrefs) {
                     if (featurePrefs.floatingKeyboardMode) {
@@ -702,7 +694,7 @@ class LuminaInputMethodService :
                             }
                         }
                     } else {
-                        // Layer 2: Paint Liquid Glass edge-to-edge; apply safeBottomInsetDp inside LiquidGlassKeyboard
+                        // Layer 2: Paint Liquid Glass edge-to-edge; apply safeBottomInsetDp inside LuminaKeyboard
                         Box(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.BottomCenter
@@ -752,7 +744,7 @@ class LuminaInputMethodService :
         voiceState: VoiceInputState,
         showAi: Boolean
     ) {
-        LiquidGlassKeyboard(
+        LuminaKeyboard(
             settings = settings,
             featurePrefs = featurePrefs,
             activeLanguage = activeLanguage,
@@ -940,7 +932,7 @@ class LuminaInputMethodService :
                 } else if (!payload.isNullOrBlank()) {
                     handleClipboardPaste(payload)
                 } else if (!freshClipboardChip.isNullOrBlank()) {
-                    handleClipboardPaste(fresh?.text ?: freshClipboardChip!!)
+                    handleClipboardPaste(fresh?.text ?: freshClipboardChip.orEmpty())
                 }
                 clearFreshClipboardBar()
             },
@@ -1011,7 +1003,7 @@ class LuminaInputMethodService :
             },
             onRegenerateAi = ::handleRegenerateAi,
             onInsertSmartReply = { reply ->
-                val ic = currentInputConnection ?: return@LiquidGlassKeyboard
+                val ic = currentInputConnection ?: return@LuminaKeyboard
                 commitComposingRaw()
                 ic.commitText("$reply ", 1)
                 panelMode = KeyboardPanelMode.NONE
@@ -1269,6 +1261,9 @@ class LuminaInputMethodService :
 
     private fun triggerCustomHaptic(isLightTick: Boolean) {
         val ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+        // Máy đã tắt rung khi chạm thì bàn phím cũng không rung.
+        @Suppress("DEPRECATION")
+        if (Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
         if (!hapticThrottleGuard.shouldVibrate(settings.hapticFeedback, ringerMode)) return
         val strength = featurePrefs.vibrationStrength.coerceIn(0.05f, 1.0f)
         val baseDur = featurePrefs.vibrationDurationMs.coerceIn(5, 40).toLong()
@@ -1919,7 +1914,7 @@ class LuminaInputMethodService :
         // 2b. Gboard Smart Glide Word-Delete: 1-tap Backspace immediately after Glide deletes the whole glided word!
         if (!isRepeat && lastGlidedWordLength > 0 && lastGlidedWordText != null) {
             val expectedLen = lastGlidedWordLength
-            val glidedCopy = lastGlidedWordText!!
+            val glidedCopy = lastGlidedWordText.orEmpty()
             val beforeGlided = getTextBeforeCursorCompat(ic, expectedLen + 2)
             lastGlidedWordLength = 0
             lastGlidedWordText = null
@@ -2481,7 +2476,7 @@ class LuminaInputMethodService :
         val ic = currentInputConnection ?: return
         // 0. 1-tap Glide Candidate Swap right after glide
         if (composingWord.isEmpty() && lastGlidedWordText != null && word in lastGlidedCandidates) {
-            val prevChunk = lastGlidedWordText!!
+            val prevChunk = lastGlidedWordText.orEmpty()
             val before = getTextBeforeCursorCompat(ic, prevChunk.length + 2)
             if (before.endsWith(prevChunk)) {
                 val leadingSpace = if (prevChunk.startsWith(" ")) " " else ""
@@ -2764,6 +2759,10 @@ class LuminaInputMethodService :
     // --- Voice Typing & Commands ---
 
     private fun handleVoiceToggle() {
+        if (!featurePrefs.writingAssistEnabled) {
+            Toast.makeText(this, "Dịch và trợ lý viết đang tắt. Bật trong Cài đặt nhé.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (voiceController.state.value is VoiceInputState.Listening) {
             voiceController.stopListening()
             return
@@ -2838,6 +2837,7 @@ class LuminaInputMethodService :
     private fun privacyBlockReason(): String? {
         return when {
             isSensitiveField -> "Ô mật khẩu hoặc OTP nên tự tắt AI để giữ an toàn."
+            !featurePrefs.writingAssistEnabled -> "Dịch và trợ lý viết đang tắt. Bật trong Cài đặt nhé."
             settings.offlinePrivacyMode -> "Đang bật Không dùng mạng. Tắt trong Cài đặt để dùng AI nhé."
             settings.incognitoMode -> "Đang ẩn danh. Tắt trên thanh công cụ để dùng AI nhé."
             else -> null
@@ -3178,7 +3178,7 @@ class LuminaInputMethodService :
             return
         }
         isProcessingCamera = true
-        cameraStatusMessage = "Đang quét chữ (không lưu ảnh vào máy)..."
+        cameraStatusMessage = "Đang quét chữ, ảnh không lưu vào máy"
         imeScope.launch {
             try {
                 val raw = aiService.recognizeHandwritingOrOcr(

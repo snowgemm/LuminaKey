@@ -57,7 +57,7 @@ import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.InlineTranslateState
 
 /**
- * Gboard-style Inline Live Translate Strip directly above the QWERTY keys.
+ * Inline Live Translate Strip directly above the QWERTY keys.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -72,11 +72,9 @@ internal fun InlineTranslateBar(
     onClear: () -> Unit,
     onClose: () -> Unit
 ) {
+    val menu = LocalImeOverlayMenuController.current
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
-    var showSourceMenu by remember { mutableStateOf(false) }
-    var showTargetMenu by remember { mutableStateOf(false) }
-    var showClearMenu by remember { mutableStateOf(false) }
 
     LuminaCard(
         modifier = Modifier
@@ -99,15 +97,14 @@ internal fun InlineTranslateBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Translate,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
                     Box {
                         Surface(
-                            onClick = { showSourceMenu = true },
+                            onClick = { menu?.show(
+    ImeOverlayMenuRequest(
+        "Dịch từ",
+        TranslateLanguage.entries.map { lang -> ImeOverlayMenuItem(lang.displayLabel, selected = lang == state.sourceLang) { onSelectSource(lang) } }
+    )
+) },
                             shape = RoundedCornerShape(10.dp),
                             color = tokens.fnKey
                         ) {
@@ -119,20 +116,6 @@ internal fun InlineTranslateBar(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             )
-                        }
-                        DropdownMenu(
-                            expanded = showSourceMenu,
-                            onDismissRequest = { showSourceMenu = false }
-                        ) {
-                            TranslateLanguage.entries.forEach { lang ->
-                                DropdownMenuItem(
-                                    text = { Text(lang.displayLabel) },
-                                    onClick = {
-                                        showSourceMenu = false
-                                        onSelectSource(lang)
-                                    }
-                                )
-                            }
                         }
                     }
 
@@ -150,7 +133,12 @@ internal fun InlineTranslateBar(
 
                     Box {
                         Surface(
-                            onClick = { showTargetMenu = true },
+                            onClick = { menu?.show(
+    ImeOverlayMenuRequest(
+        "Dịch sang",
+        TranslateLanguage.targetLanguages.map { lang -> ImeOverlayMenuItem(lang.displayLabel, selected = lang == state.targetLang) { onSelectTarget(lang) } }
+    )
+) },
                             shape = RoundedCornerShape(10.dp),
                             color = colors.primaryContainer
                         ) {
@@ -163,34 +151,9 @@ internal fun InlineTranslateBar(
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             )
                         }
-                        DropdownMenu(
-                            expanded = showTargetMenu,
-                            onDismissRequest = { showTargetMenu = false }
-                        ) {
-                            TranslateLanguage.targetLanguages.forEach { lang ->
-                                DropdownMenuItem(
-                                    text = { Text(lang.displayLabel) },
-                                    onClick = {
-                                        showTargetMenu = false
-                                        onSelectTarget(lang)
-                                    }
-                                )
-                            }
-                        }
                     }
                 }
 
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.testTag("translate_close_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "Quay lại bàn phím",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
 
             // Compact translation tone row (Tự nhiên / Chuyên nghiệp / Thân mật)
@@ -201,11 +164,6 @@ internal fun InlineTranslateBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "Giọng dịch:",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant
-                )
                 TranslateTone.entries.forEach { tone ->
                     val selected = state.tone == tone
                     Surface(
@@ -256,7 +214,12 @@ internal fun InlineTranslateBar(
                                 onClick = {},
                                 onLongClick = {
                                     if (state.fullSourceText.isNotEmpty()) {
-                                        showClearMenu = true
+                                        menu?.show(
+    ImeOverlayMenuRequest(
+        "Câu cần dịch",
+        listOf(ImeOverlayMenuItem("Xóa câu cần dịch", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { onClear() })
+    )
+)
                                     }
                                 }
                             )
@@ -269,7 +232,7 @@ internal fun InlineTranslateBar(
                         ) {
                             Text(
                                 text = if (state.fullSourceText.isEmpty()) {
-                                    "${if (showCaret) "│ " else "  "}Gõ bên dưới để dịch sang ${state.targetLang.displayLabel} (nhấn giữ để xóa)..."
+                                    "${if (showCaret) "│ " else "  "}Gõ câu cần dịch"
                                 } else {
                                     "${state.fullSourceText}${if (showCaret) "│" else ""}"
                                 },
@@ -280,26 +243,6 @@ internal fun InlineTranslateBar(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                    }
-                    DropdownMenu(
-                        expanded = showClearMenu,
-                        onDismissRequest = { showClearMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = null,
-                                    tint = colors.error,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            text = { Text("Xóa câu cần dịch", color = colors.error) },
-                            onClick = {
-                                showClearMenu = false
-                                onClear()
-                            }
-                        )
                     }
                 }
 
@@ -321,7 +264,7 @@ internal fun InlineTranslateBar(
                                         color = colors.primary
                                     )
                                     Text(
-                                        text = "Đang dịch...",
+                                        text = "Đang dịch…",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.primary
                                     )

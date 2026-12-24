@@ -37,10 +37,10 @@ object OpenRouterClient {
     const val DEFAULT_FREE_MODEL = "openrouter/free"
 
     val FREE_MODEL_PRESETS: List<Pair<String, String>> = listOf(
-        "openrouter/free" to "Auto Free Router (Khuyên dùng)",
-        "google/gemma-3-27b-it:free" to "Gemma 3 27B Free (Đa năng + Ảnh)",
-        "meta-llama/llama-3.3-70b-instruct:free" to "Llama 3.3 70B Free (Văn bản)",
-        "qwen/qwen3-next-80b-a3b-instruct:free" to "Qwen 3 Next 80B Free (Tiếng Việt tốt)"
+        "openrouter/free" to "Tự chọn",
+        "google/gemma-3-27b-it:free" to "Gemma 3",
+        "meta-llama/llama-3.3-70b-instruct:free" to "Llama 3.3",
+        "qwen/qwen3-next-80b-a3b-instruct:free" to "Qwen 3"
     )
 
     private val TEXT_FAILOVER_CHAIN = listOf(

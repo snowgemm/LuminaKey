@@ -71,23 +71,6 @@ object DevicePerformanceInspector {
             else -> requestedTier
         }
     }
-
-    fun describeDeviceSummary(context: Context): String {
-        val am = context.applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val memInfo = ActivityManager.MemoryInfo()
-        val ramGb = if (am != null) {
-            runCatching {
-                am.getMemoryInfo(memInfo)
-                val mb = memInfo.totalMem / (1024L * 1024L)
-                ((mb + 512L) / 1024L).coerceAtLeast(1L)
-            }.getOrDefault(4L)
-        } else {
-            4L
-        }
-        val cores = Runtime.getRuntime().availableProcessors()
-        val autoTier = detectHardwareTier(context)
-        return "RAM ~${ramGb} GB • $cores nhân • Đề xuất: ${autoTier.label}"
-    }
 }
 
 /**

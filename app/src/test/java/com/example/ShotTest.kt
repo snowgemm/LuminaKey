@@ -8,6 +8,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollTo
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -86,9 +88,17 @@ class ShotTest {
 
     @Test
     fun groupsStillOpen() {
-        for (title in listOf("Phím và bố cục", "Gợi ý và sửa lỗi", "Bảng nhớ tạm", "Dịch và trợ lý viết", "Riêng tư và dữ liệu")) {
-            rule.onNodeWithText(title).performClick()
-            save("group_${title.length}")
+        val titles = listOf(
+            "Phím và bố cục", "Gợi ý và sửa lỗi", "Bảng nhớ tạm", "Dịch và trợ lý viết",
+            "Riêng tư và dữ liệu", "Phiên bản ${BuildConfig.VERSION_NAME}"
+        )
+        titles.forEachIndexed { index, title ->
+            rule.onNodeWithText(title).performScrollTo().performClick()
+            save("group_$index")
+            if (rule.onAllNodesWithTag("group_more").fetchSemanticsNodes().isNotEmpty()) {
+                rule.onNodeWithTag("group_more").performScrollTo().performClick()
+                save("group_${index}_more")
+            }
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         }
         rule.onNodeWithTag("nav_tab_studio").performClick()

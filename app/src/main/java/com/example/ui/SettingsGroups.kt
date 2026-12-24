@@ -62,6 +62,7 @@ internal fun SettingsGroup.status(
         else -> "Tự xóa sau ${prefs.clipboardTtlMinutes} phút"
     }
     SettingsGroup.WRITING -> when {
+        !prefs.writingAssistEnabled -> "Đang tắt"
         settings.offlinePrivacyMode -> "Đang tắt vì không dùng mạng"
         settings.incognitoMode -> "Đang tắt vì đang ẩn danh"
         else -> "Đang bật"
@@ -93,22 +94,22 @@ internal object SettingsIndex {
             ) +
             rows(SettingsGroup.LANGUAGES, "Ngôn ngữ|tiếng anh hàn nhật trung nga thái pháp đức") +
             rows(
-                SettingsGroup.LAYOUT, "Hàng phím số riêng", "Ký tự phụ và phóng to phím", "Rung khi gõ|haptic", "Âm thanh khi gõ|tiếng phím",
-                "Nút micro trên thanh công cụ|giọng nói", "Phím nổi", "Tách đôi bàn phím", "Gõ lướt và vuốt xóa", "Tự hiện hàng số ở ô mật khẩu",
-                "Vuốt xuống để gõ ký hiệu", "Ẩn dấu phẩy, chấm cạnh phím Cách", "Hiện phím quả cầu đổi ngôn ngữ",
-                "Hàng emoji trong bảng ký hiệu", "Chế độ gõ một tay"
+                SettingsGroup.LAYOUT, "Hàng số|phím số", "Chiều cao phím", "Cỡ chữ trên phím", "Rung khi gõ|haptic", "Âm phím|âm thanh tiếng",
+                "Gõ lướt|vuốt xóa", "Một tay", "Khi xoay ngang|tách đôi giữa đầy màn", "Phóng to phím khi chạm", "Ký tự phụ|ký hiệu góc",
+                "Độ trễ nhấn giữ", "Nâng đáy", "Ẩn phẩy và chấm", "Phím quả cầu|đổi ngôn ngữ"
             ) +
             rows(
-                SettingsGroup.CORRECTION, "Thanh gợi ý và tính nhanh", "Nhấn Xóa để trả lại từ gốc", "Tự viết hoa đầu câu",
-                "Chạm 2 lần phím Cách để thêm dấu chấm", "Tự căn khoảng trắng dấu câu", "Ẩn từ nhạy cảm|tục", "Tự tách từ bị dính",
-                "Mức độ tự sửa lỗi|autocorrect", "Gợi ý emoji khi gõ", "Hàng emoji dùng gần đây", "Từ đã học"
+                SettingsGroup.CORRECTION, "Hiện gợi ý|tính nhanh", "Mức tự sửa|autocorrect", "Viết hoa đầu câu",
+                "Hai lần cách thành dấu chấm", "Gợi ý emoji", "Ẩn từ tục|nhạy cảm", "Tách từ dính", "Từ đã học"
             ) +
-            rows(SettingsGroup.CLIPBOARD, "Mục ghim|clipboard", "Sticker và GIF của bạn", "Quét chữ trong ảnh|ocr") +
-            rows(SettingsGroup.WRITING, "Cách chọn dịch vụ AI", "Mô hình AI|openrouter") +
             rows(
-                SettingsGroup.PRIVACY, "Lưu lịch sử bảng nhớ|clipboard", "Hiện ảnh chụp màn hình trong bảng nhớ", "Chế độ ẩn danh",
-                "Không dùng mạng|offline", "Đăng nhập Google|tài khoản đồng bộ", "Sao lưu và khôi phục", "Xóa dữ liệu đã học",
-                "Quyền micro và máy ảnh"
+                SettingsGroup.CLIPBOARD, "Lưu bảng nhớ|clipboard", "Tự xóa sau", "Mục ghim|qr", "Ảnh chụp màn hình gần đây",
+                "Sticker và GIF của bạn", "Quét chữ từ ảnh|ocr"
+            ) +
+            rows(SettingsGroup.WRITING, "Bật dịch và trợ lý viết", "Giọng nói|micro", "Mô hình AI|openrouter", "Khóa OpenRouter|api key") +
+            rows(
+                SettingsGroup.PRIVACY, "Ẩn danh", "Không dùng mạng|offline", "Đăng nhập Google|tài khoản đồng bộ",
+                "Sao lưu và khôi phục", "Xóa dữ liệu đã học", "Quyền micro và máy ảnh"
             ) +
             rows(SettingsGroup.VERSION, "Cập nhật|phiên bản") +
             rows(null, "Chủ đề bàn phím|giao diện màu", "Ảnh nền bàn phím|hình", "Kiểu chữ|font", "Góc phím", "Khe giữa phím", "Màu nhấn")

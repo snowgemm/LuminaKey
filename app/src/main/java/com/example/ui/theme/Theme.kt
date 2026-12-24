@@ -15,6 +15,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
@@ -82,12 +86,13 @@ fun LuminaKeyTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val tokens = remember(settings, featurePrefs, systemDarkTheme, context) {
+    val powerSave = rememberPowerSave(context)
+    val tokens = remember(settings, featurePrefs, systemDarkTheme, context, powerSave) {
         val dynamic = systemTokens(context, systemDarkTheme)
         val tier = DevicePerformanceInspector.resolveEffectiveTier(
             context, PerformanceTier.AUTO, featurePrefs.litePerformanceMode
         )
-        resolveKeyboardTokens(settings, featurePrefs, systemDarkTheme, dynamic).copy(lite = tier == PerformanceTier.LITE)
+        resolveKeyboardTokens(settings, featurePrefs, systemDarkTheme, dynamic).copy(lite = powerSave || tier == PerformanceTier.LITE)
     }
     val fontFamily = remember(featurePrefs.keyFontStyle, featurePrefs.customFontPath) {
         resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
@@ -114,4 +119,26 @@ private fun ProvideLumina(tokens: LuminaTokens, typography: Typography, content:
             content = content
         )
     }
+}
+
+/** Theo dõi Tiết kiệm pin của máy để bàn phím nhẹ theo. */
+@Composable
+private fun rememberPowerSave(context: Context): Boolean {
+    val power = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager }
+    var saving by remember { mutableStateOf(power?.isPowerSaveMode == true) }
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: android.content.Intent?) {
+                saving = power?.isPowerSaveMode == true
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            receiver,
+            android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return saving
 }

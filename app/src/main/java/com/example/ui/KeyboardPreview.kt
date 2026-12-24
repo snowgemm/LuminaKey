@@ -24,7 +24,7 @@ internal fun KeyboardPreview(
     var shifted by remember { mutableStateOf(false) }
     var symbols by remember { mutableStateOf(false) }
     LuminaKeyTheme(settings, prefs) {
-        LiquidGlassKeyboard(
+        LuminaKeyboard(
             settings = settings,
             featurePrefs = prefs,
             isShifted = shifted,

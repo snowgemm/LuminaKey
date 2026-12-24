@@ -1,5 +1,14 @@
 package com.example.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
+import com.example.data.LandscapeLayoutMode
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect as AndroidRect
 import android.os.Build
@@ -69,6 +78,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -117,7 +127,7 @@ internal val ROW_1_SUB = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"
 internal val ROW_2_SUB = listOf("@", "#", "₫", "_", "&", "-", "+", "(", ")")
 internal val ROW_3_SUB = listOf("*", "\"", "'", ":", ";", "!", "?")
 
-// Authentic Gboard Symbols 1 & 2 (complete with '/' and '\' and '%')
+// Symbols 1 & 2 (complete with '/' and '\' and '%')
 internal val SYM1_ROW_1 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 internal val SYM1_ROW_2 = listOf("@", "#", "₫", "_", "&", "-", "+", "(", ")", "/")
 internal val SYM1_ROW_3 = listOf("*", "\"", "'", ":", ";", "!", "?")
@@ -139,7 +149,7 @@ internal val LABAN_ACCENT_BAR_KEYS: List<Pair<String, Char>> = listOf(
 )
 
 @Composable
-fun LiquidGlassKeyboard(
+fun LuminaKeyboard(
     settings: KeyboardSettings,
     featurePrefs: GboardFeaturePrefs = GboardFeaturePrefs(),
     activeLanguage: KeyboardLanguage = KeyboardLanguage.VI,
@@ -274,6 +284,7 @@ fun LiquidGlassKeyboard(
     onTriggerHaptic: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val menu = LocalImeOverlayMenuController.current
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
     val haptic = LocalHapticFeedback.current
@@ -283,7 +294,27 @@ fun LiquidGlassKeyboard(
     val isFloating = featurePrefs.floatingKeyboardMode
     val oneHanded = OneHandedMode.fromRaw(settings.oneHandedMode)
     val scale = settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
-    val keyHeight = (46f * scale).dp
+    val configuration = LocalConfiguration.current
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val landscape = if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && !isFloating) {
+        AdaptiveKeyboardMetricsCalculator.compute(
+            widthDp = configuration.screenWidthDp.toFloat(),
+            viewportHeightDp = configuration.screenHeightDp.toFloat(),
+            // Hàng số mặc định tắt khi xoay ngang để màn hình còn chỗ.
+            wantNumberRow = false,
+            heightScale = scale,
+            rowGapDp = featurePrefs.keyVerticalGapDp,
+            sideMarginDp = featurePrefs.sideMarginDp.toFloat(),
+            cutoutStartDp = cutout.calculateLeftPadding(LayoutDirection.Ltr).value,
+            cutoutEndDp = cutout.calculateRightPadding(LayoutDirection.Ltr).value,
+            bottomPadDp = safeBottomInsetDp.value + 4f,
+            mode = LandscapeLayoutMode.fromRaw(featurePrefs.landscapeLayout),
+            splitGapDp = featurePrefs.splitGapDp.toFloat()
+        )
+    } else {
+        null
+    }
+    val keyHeight = landscape?.keyHeightDp?.dp ?: (46f * scale).dp
 
     val keyFontFamily: FontFamily = remember(featurePrefs.keyFontStyle, featurePrefs.customFontPath) {
         resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
@@ -299,7 +330,8 @@ fun LiquidGlassKeyboard(
     val keyCorner = resolveKeyCorner(settings, featurePrefs)
     // Khe nằm trong vùng chạm của phím: 6 dp ngang và 7 dp dọc ở mức mặc định.
     val keyHorizPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 2f / 3f).dp
-    val keyVertPad = (featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f).dp
+    val keyVertPad = landscape?.let { (it.rowGapDp / 2f).dp }
+        ?: (featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f).dp
     val effectiveShowPopup = featurePrefs.showKeyPopupPreview && !isSensitiveField
     val glideTrailColor = tokens.accent
     val latinLayout = runCatching { LatinKeyboardLayout.valueOf(featurePrefs.latinLayout) }
@@ -308,8 +340,6 @@ fun LiquidGlassKeyboard(
     var symbolSubPage by remember(isSymbolsLayer) { mutableIntStateOf(0) }
     var activePopup by remember { mutableStateOf<KeyPopupOverlayState?>(null) }
     var swipeDeleteWords by remember { mutableIntStateOf(0) }
-    var showLanguageMenu by remember { mutableStateOf(false) }
-    var showEnterMenu by remember { mutableStateOf(false) }
 
     // Container coordinates for popup, chording & glide positioning
     var containerLeftInRoot by remember { mutableFloatStateOf(0f) }
@@ -358,45 +388,45 @@ fun LiquidGlassKeyboard(
         }
     }
 
-    // Build authentic 3-slot Gboard suggestion model
+    // Build authentic 3-slot suggestion model
     val mergedSuggestions = remember(
         composingWord, suggestions, aiSuggestions, spellFix, matchingShortcutExpansion, mathResultChip, emojiPrediction, rawKeysChoice
     ) {
-        val list = mutableListOf<GboardSuggestionSlot>()
+        val list = mutableListOf<SuggestionSlot>()
         if (!mathResultChip.isNullOrBlank()) {
-            list.add(GboardSuggestionSlot(mathResultChip, isShortcut = true))
+            list.add(SuggestionSlot(mathResultChip, isShortcut = true))
         }
         if (!matchingShortcutExpansion.isNullOrBlank() && list.none { it.text == matchingShortcutExpansion }) {
-            list.add(GboardSuggestionSlot(matchingShortcutExpansion, isShortcut = true))
+            list.add(SuggestionSlot(matchingShortcutExpansion, isShortcut = true))
         }
         if (!spellFix.isNullOrBlank() && list.none { it.text == spellFix }) {
-            list.add(GboardSuggestionSlot(spellFix, isSpellFix = true))
+            list.add(SuggestionSlot(spellFix, isSpellFix = true))
         }
         suggestions.forEach { s ->
             if (list.none { it.text.equals(s, ignoreCase = false) }) {
-                list.add(GboardSuggestionSlot(s))
+                list.add(SuggestionSlot(s))
             }
         }
         if (composingWord.length >= 2 && list.isNotEmpty() && list[0].text != composingWord) {
             list.removeAll { it.text == composingWord }
-            list.add(1, GboardSuggestionSlot(composingWord))
+            list.add(1, SuggestionSlot(composingWord))
         }
         aiSuggestions.forEach { s ->
-            if (list.none { it.text == s }) list.add(GboardSuggestionSlot(s, isAi = true))
+            if (list.none { it.text == s }) list.add(SuggestionSlot(s, isAi = true))
         }
         val topThree = list.take(3).toMutableList()
         if (!emojiPrediction.isNullOrBlank() && topThree.none { it.text == emojiPrediction }) {
             if (topThree.size >= 3) {
-                topThree[2] = GboardSuggestionSlot(emojiPrediction)
+                topThree[2] = SuggestionSlot(emojiPrediction)
             } else {
-                topThree.add(GboardSuggestionSlot(emojiPrediction))
+                topThree.add(SuggestionSlot(emojiPrediction))
             }
         }
         // Phím gốc luôn là gợi ý cuối
         if (!rawKeysChoice.isNullOrBlank()) {
             topThree.removeAll { it.text == rawKeysChoice }
             while (topThree.size > 2) topThree.removeAt(topThree.lastIndex)
-            topThree.add(GboardSuggestionSlot(rawKeysChoice, isRaw = true))
+            topThree.add(SuggestionSlot(rawKeysChoice, isRaw = true))
         }
         topThree
     }
@@ -404,6 +434,41 @@ fun LiquidGlassKeyboard(
     val containerShape = if (isFloating) RoundedCornerShape(12.dp) else RectangleShape
     val bottomLift = if (isFloating) 4.dp else safeBottomInsetDp + (4 + featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
 
+    // Bảng thay chỗ cả thanh gợi ý và hàng phím. Viết lại chỉ thu về thanh nhỏ khi đang gõ yêu cầu.
+    val fullPanel = when (panelMode) {
+        KeyboardPanelMode.NONE, KeyboardPanelMode.TRANSLATE, KeyboardPanelMode.RESIZE -> false
+        KeyboardPanelMode.AI -> !isAiPromptActive
+        else -> true
+    }
+    var keysHeightPx by remember(configuration.orientation) { mutableIntStateOf(0) }
+    val stripHeight = landscape?.topStripHeightDp ?: 44f
+    val aiPanel: @Composable () -> Unit = {
+        AiKeyboardDrawer(
+                            privacyBlocked = isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode,
+                            aiState = aiAssistState,
+                            aiPromptText = aiPromptText,
+                            isAiPromptActive = isAiPromptActive,
+                            smartReplies = smartReplies,
+                            onActivateAiPrompt = onActivateAiPrompt,
+                            onClearAiPrompt = onClearAiPrompt,
+                            onRunAction = onRunAiAction,
+                            onRunCustomEdit = onRunCustomAiEdit,
+                            onRegenerate = onRegenerateAi,
+                            onInsertSmartReply = onInsertSmartReply,
+                            onApply = onApplyAiResult,
+                            onCopyResult = onCopyAiResult,
+                            onDismiss = onDismissAi,
+                            onClose = { onSelectPanel(KeyboardPanelMode.NONE) },
+                            onOpenAiSettings = { onInvokeTool(GboardToolId.SETTINGS) }
+                        )
+    }
+
+    var menuRequest by remember { mutableStateOf<ImeOverlayMenuRequest?>(null) }
+    val menuController = remember {
+        ImeOverlayMenuController(show = { menuRequest = it }, dismiss = { menuRequest = null })
+    }
+
+    CompositionLocalProvider(LocalImeOverlayMenuController provides menuController) {
     // Outer Box is UNCLIPPED so Row 1 / Number Row KeyPopupOverlay floats cleanly ABOVE the keyboard!
     Box(
         modifier = modifier
@@ -440,46 +505,50 @@ fun LiquidGlassKeyboard(
                     .fillMaxWidth()
                     .padding(bottom = bottomLift),
             ) {
-                GboardTopStrip(
-                    panelMode = panelMode,
-                    showToolbarTools = mathResultChip == null && (isToolbarPinned || panelMode != KeyboardPanelMode.NONE),
-                    featurePrefs = featurePrefs,
-                    oneHandedMode = oneHanded,
-                    incognitoMode = settings.incognitoMode,
-                    isSensitiveField = isSensitiveField,
-                    showAiControls = showAiControls,
-                    swipeDeleteCount = swipeDeleteWords,
-                    freshClipboardChip = freshClipboardChip,
-                    freshClipboardSmartChips = freshClipboardSmartChips,
-                    freshClipboardIsImage = freshClipboardIsImage,
-                    canUndo = canUndo,
-                    canRedo = canRedo,
-                    undoHistoryEntries = undoHistoryEntries,
-                    lastDeletedWordUndo = lastDeletedWordUndo,
-                    smartComposeChip = smartComposeChip,
-                    inlineSuggestionViews = inlineSuggestionViews,
-                    suggestions = mergedSuggestions,
-                    isFetchingAi = isFetchingAiSuggestions,
-                    voiceState = voiceState,
-                    onToggleToolsGrid = {
-                        if (panelMode != KeyboardPanelMode.NONE) {
-                            onSelectPanel(KeyboardPanelMode.NONE)
-                        } else {
-                            onSelectPanel(KeyboardPanelMode.TOOLS_GRID)
-                        }
-                    },
-                    onInvokeTool = onInvokeTool,
-                    onSuggestionClick = onSuggestionClick,
-                    onBlockSuggestion = onBlockSuggestion,
-                    onPasteFreshClipboard = onPasteFreshClipboard,
-                    onPasteSmartClipboardPayload = onPasteSmartClipboardPayload,
-                    onDismissFreshClipboard = onDismissFreshClipboard,
-                    onUndo = onUndo,
-                    onRedo = onRedo,
-                    onRestoreUndoEntry = onRestoreUndoEntry,
-                    onQuickAiFix = onQuickAiFix,
-                    onVoiceToggle = onVoiceToggle
-                )
+                if (!fullPanel) {
+                    TopStrip(
+                        panelMode = panelMode,
+                        showToolbarTools = mathResultChip == null && (isToolbarPinned || panelMode != KeyboardPanelMode.NONE),
+                        featurePrefs = featurePrefs,
+                        oneHandedMode = oneHanded,
+                        incognitoMode = settings.incognitoMode,
+                        isSensitiveField = isSensitiveField,
+                        showAiControls = showAiControls,
+                        swipeDeleteCount = swipeDeleteWords,
+                        freshClipboardChip = freshClipboardChip,
+                        freshClipboardSmartChips = freshClipboardSmartChips,
+                        freshClipboardIsImage = freshClipboardIsImage,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        undoHistoryEntries = undoHistoryEntries,
+                        lastDeletedWordUndo = lastDeletedWordUndo,
+                        smartComposeChip = smartComposeChip,
+                        inlineSuggestionViews = inlineSuggestionViews,
+                        suggestions = mergedSuggestions,
+                        isFetchingAi = isFetchingAiSuggestions,
+                        voiceState = voiceState,
+                        onToggleToolsGrid = {
+                            if (panelMode != KeyboardPanelMode.NONE) {
+                                onSelectPanel(KeyboardPanelMode.NONE)
+                            } else {
+                                onSelectPanel(KeyboardPanelMode.TOOLS_GRID)
+                            }
+                        },
+                        onInvokeTool = onInvokeTool,
+                        onSuggestionClick = onSuggestionClick,
+                        onBlockSuggestion = onBlockSuggestion,
+                        onPasteFreshClipboard = onPasteFreshClipboard,
+                        onPasteSmartClipboardPayload = onPasteSmartClipboardPayload,
+                        onDismissFreshClipboard = onDismissFreshClipboard,
+                        onUndo = onUndo,
+                        onRedo = onRedo,
+                        onRestoreUndoEntry = onRestoreUndoEntry,
+                        onQuickAiFix = onQuickAiFix,
+                        onVoiceToggle = onVoiceToggle,
+                        heightDp = stripHeight,
+                        modifier = landscape?.let { Modifier.align(Alignment.CenterHorizontally).width(it.contentWidthDp.dp) } ?: Modifier
+                    )
+                }
 
                 // 2. Voice Listening Status Strip (if active)
                 if (voiceState is VoiceInputState.Listening || voiceState is VoiceInputState.Error) {
@@ -493,7 +562,7 @@ fun LiquidGlassKeyboard(
                         Text(
                             text = when (voiceState) {
                                 is VoiceInputState.Listening -> voiceState.partialText.ifBlank {
-                                    "Đang nghe (${activeLanguage.spaceLabel})... Nói 'dấu chấm', 'xuống dòng', 'gửi', 'xóa'"
+                                    "Đang nghe ${activeLanguage.spaceLabel}. Nói “dấu chấm”, “xuống dòng”, “gửi” hoặc “xóa”"
                                 }
                                 is VoiceInputState.Error -> voiceState.message
                                 VoiceInputState.Idle -> ""
@@ -522,24 +591,8 @@ fun LiquidGlassKeyboard(
                             onClose = { onSelectPanel(KeyboardPanelMode.NONE) }
                         )
                     }
-                    KeyboardPanelMode.AI -> {
-                        AiKeyboardDrawer(
-                            privacyBlocked = isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode,
-                            aiState = aiAssistState,
-                            aiPromptText = aiPromptText,
-                            isAiPromptActive = isAiPromptActive,
-                            smartReplies = smartReplies,
-                            onActivateAiPrompt = onActivateAiPrompt,
-                            onClearAiPrompt = onClearAiPrompt,
-                            onRunAction = onRunAiAction,
-                            onRunCustomEdit = onRunCustomAiEdit,
-                            onRegenerate = onRegenerateAi,
-                            onInsertSmartReply = onInsertSmartReply,
-                            onApply = onApplyAiResult,
-                            onCopyResult = onCopyAiResult,
-                            onDismiss = onDismissAi,
-                            onOpenAiSettings = { onInvokeTool(GboardToolId.SETTINGS) }
-                        )
+                    KeyboardPanelMode.AI -> if (!fullPanel) {
+                        aiPanel()
                     }
                     KeyboardPanelMode.RESIZE -> {
                         InlineResizeBar(
@@ -553,6 +606,11 @@ fun LiquidGlassKeyboard(
                     else -> {}
                 }
 
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { if (panelMode == KeyboardPanelMode.NONE) keysHeightPx = it.height }
+                ) {
                 // Per-App Programmer Quick Bar (Termux / IDE / Code Editors)
                 if (showProgrammerRow && featurePrefs.perAppProgrammerRowEnabled && panelMode == KeyboardPanelMode.NONE) {
                     ProgrammerUtilityBar(
@@ -563,7 +621,7 @@ fun LiquidGlassKeyboard(
                     )
                 }
 
-                // Optional Gboard Emoji Fast-Access Bar (or Quick Emoji Row in Symbols Layer)
+                // Optional Emoji Fast-Access Bar (or Quick Emoji Row in Symbols Layer)
                 if ((featurePrefs.emojiFastAccessBar && panelMode == KeyboardPanelMode.NONE) ||
                     (isSymbolsLayer && featurePrefs.showEmojisInSymbols && panelMode == KeyboardPanelMode.NONE)
                 ) {
@@ -592,9 +650,22 @@ fun LiquidGlassKeyboard(
                 }
 
                 // 4. Full-Height Panel Replacements OR Main Keyboard Grid
-                when (panelMode) {
+                if (fullPanel) {
+                    val measured = if (keysHeightPx > 0) with(density) { keysHeightPx.toDp() } else {
+                        val rows = if (settings.showNumberRow && landscape == null) 4f + AdaptiveKeyboardMetricsCalculator.NUMBER_ROW_RATIO else 4f
+                        keyHeight * rows + keyVertPad * (if (rows > 4f) 10 else 8)
+                    }
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .then(landscape?.let { Modifier.width(it.contentWidthDp.dp) } ?: Modifier.fillMaxWidth())
+                            .height(stripHeight.dp + measured)
+                    ) {
+                        when (panelMode) {
+                            KeyboardPanelMode.AI -> aiPanel()
+
                     KeyboardPanelMode.TOOLS_GRID -> {
-                        GboardToolsGridDrawer(
+                        ToolsPanel(
                             featurePrefs = featurePrefs,
                             panelMode = panelMode,
                             oneHandedMode = oneHanded,
@@ -607,7 +678,7 @@ fun LiquidGlassKeyboard(
                     }
 
                     KeyboardPanelMode.EMOJI -> {
-                        GboardExpressionDrawer(
+                        ExpressionDrawer(
                             recentEmojis = recentEmojis,
                             customStickers = customStickers,
                             customGifs = customGifs,
@@ -730,7 +801,11 @@ fun LiquidGlassKeyboard(
                         )
                     }
 
-                    else -> {
+                            else -> {}
+                        }
+                    }
+                } else {
+                    run {
                         if (isPhysicalKeyboardAttached && panelMode == KeyboardPanelMode.NONE) {
                             // Physical Keyboard Ultra-Slim Companion Bar (zero wasted screen space!)
                             Row(
@@ -741,7 +816,7 @@ fun LiquidGlassKeyboard(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Bàn phím rời: ${activeLanguage.spaceLabel} (${InputMethodMode.fromRaw(settings.inputMethod).label})",
+                                    text = "Bàn phím rời: ${activeLanguage.spaceLabel}, ${InputMethodMode.fromRaw(settings.inputMethod).label}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant,
                                     maxLines = 1,
@@ -765,8 +840,14 @@ fun LiquidGlassKeyboard(
                             val sidePad = (featurePrefs.sideMarginDp.coerceIn(0, 16) - 1).coerceAtLeast(0).dp
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = sidePad),
+                                    .then(
+                                        if (landscape != null) {
+                                            Modifier.align(Alignment.CenterHorizontally)
+                                                .width((landscape.contentWidthDp).dp)
+                                        } else {
+                                            Modifier.fillMaxWidth().padding(horizontal = sidePad)
+                                        }
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (!isFloating && oneHanded == OneHandedMode.RIGHT) {
@@ -886,10 +967,14 @@ fun LiquidGlassKeyboard(
                                         verticalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
                                         val slotHeight = keyHeight + keyVertPad * 2
-                                        val isSplit = featurePrefs.splitKeyboardMode && !isFloating && oneHanded == OneHandedMode.NONE
-                                        val splitGap = featurePrefs.splitGapDp.coerceIn(20, 96).dp
+                                        val isSplit = if (landscape != null) {
+                                            landscape.splitGapDp > 0f && oneHanded == OneHandedMode.NONE
+                                        } else {
+                                            featurePrefs.splitKeyboardMode && !isFloating && oneHanded == OneHandedMode.NONE
+                                        }
+                                        val splitGap = landscape?.splitGapDp?.dp ?: featurePrefs.splitGapDp.coerceIn(20, 96).dp
                                         val showNumRow = !isSymbolsLayer && (
-                                            settings.showNumberRow ||
+                                            (settings.showNumberRow && (landscape == null || landscape.showNumberRow)) ||
                                                 (isSensitiveField && featurePrefs.dynamicPasswordNumberRow) ||
                                                 latinLayout == LatinKeyboardLayout.PC
                                             )
@@ -904,10 +989,10 @@ fun LiquidGlassKeyboard(
                                                 onMergeSplit = onMergeSplitKeyboard,
                                                 showMergeIcon = true
                                             ) { num ->
-                                                GboardKeyButton(
+                                                KeyButton(
                                                     label = num,
                                                     secondaryHint = null,
-                                                    slotHeight = keyHeight * 0.86f + keyVertPad * 2,
+                                                    slotHeight = keyHeight * AdaptiveKeyboardMetricsCalculator.NUMBER_ROW_RATIO + keyVertPad * 2,
                                                     corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
@@ -923,7 +1008,7 @@ fun LiquidGlassKeyboard(
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
                                                     containerLeftInRoot = containerLeftInRoot,
                                                     containerWidthPx = containerWidthPx,
-                                                    trayOptions = GboardPopupTrays.optionsFor(num, null, false, fieldType),
+                                                    trayOptions = PopupTrays.optionsFor(num, null, false, fieldType),
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
                                                     onPopupChange = { activePopup = it },
@@ -961,7 +1046,7 @@ fun LiquidGlassKeyboard(
                                             val idx = rows.row1.indexOf(raw)
                                             val sub = if (showHints && !showNumRow) ROW_1_SUB.getOrNull(idx) else null
                                             val display = formatKeyLabel(raw, isSymbolsLayer, isShifted || isCapsLock, activeLanguage)
-                                            GboardKeyButton(
+                                            KeyButton(
                                                 label = display,
                                                 secondaryHint = sub,
                                                 slotHeight = slotHeight,
@@ -980,7 +1065,7 @@ fun LiquidGlassKeyboard(
                                                 longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
                                                 containerLeftInRoot = containerLeftInRoot,
                                                 containerWidthPx = containerWidthPx,
-                                                trayOptions = GboardPopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
+                                                trayOptions = PopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
                                                 onBoundsChanged = { rect ->
                                                     if (raw.length == 1) {
                                                         keyBoundsMap[raw[0].lowercaseChar()] = rect
@@ -1013,7 +1098,7 @@ fun LiquidGlassKeyboard(
                                                 }
                                                 val sub = if (showHints) ROW_2_SUB.getOrNull(idx) else null
                                                 val display = formatKeyLabel(raw, isSymbolsLayer, isShifted || isCapsLock, activeLanguage)
-                                                GboardKeyButton(
+                                                KeyButton(
                                                     label = display,
                                                     secondaryHint = sub,
                                                     slotHeight = slotHeight,
@@ -1032,7 +1117,7 @@ fun LiquidGlassKeyboard(
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
                                                     containerLeftInRoot = containerLeftInRoot,
                                                     containerWidthPx = containerWidthPx,
-                                                    trayOptions = GboardPopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
+                                                    trayOptions = PopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
                                                     onBoundsChanged = { rect ->
                                                         if (raw.length == 1) {
                                                             keyBoundsMap[raw[0].lowercaseChar()] = rect
@@ -1058,7 +1143,7 @@ fun LiquidGlassKeyboard(
                                             horizontalArrangement = Arrangement.spacedBy(0.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            GboardFastActionKey(
+                                            FastActionKey(
                                                 slotHeight = slotHeight,
                                                 corner = keyCorner,
                                                 horizPad = keyHorizPad,
@@ -1128,7 +1213,7 @@ fun LiquidGlassKeyboard(
                                                 }
                                                 val sub = if (showHints) ROW_3_SUB.getOrNull(idx) else null
                                                 val display = formatKeyLabel(raw, isSymbolsLayer, isShifted || isCapsLock, activeLanguage)
-                                                GboardKeyButton(
+                                                KeyButton(
                                                     label = display,
                                                     secondaryHint = sub,
                                                     slotHeight = slotHeight,
@@ -1147,7 +1232,7 @@ fun LiquidGlassKeyboard(
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
                                                     containerLeftInRoot = containerLeftInRoot,
                                                     containerWidthPx = containerWidthPx,
-                                                    trayOptions = GboardPopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
+                                                    trayOptions = PopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
                                                     onBoundsChanged = { rect ->
                                                         if (raw.length == 1) {
                                                             keyBoundsMap[raw[0].lowercaseChar()] = rect
@@ -1165,7 +1250,7 @@ fun LiquidGlassKeyboard(
                                                 )
                                             }
 
-                                            GboardBackspaceKey(
+                                            BackspaceKey(
                                                 slotHeight = slotHeight,
                                                 corner = keyCorner,
                                                 horizPad = keyHorizPad,
@@ -1199,14 +1284,14 @@ fun LiquidGlassKeyboard(
                                             )
                                         }
 
-                                        // Row 4: Adaptive Gboard Bottom Row (Symmetric Capsule Anchors)
+                                        // Row 4: Adaptive Bottom Row (Symmetric Capsule Anchors)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(0.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             // ?123 / ABC pill (Supports Chording: hold ?123, slide to symbol, release → auto-return ABC!)
-                                            GboardFastActionKey(
+                                            FastActionKey(
                                                 slotHeight = slotHeight,
                                                 corner = keyCorner,
                                                 horizPad = keyHorizPad,
@@ -1243,7 +1328,7 @@ fun LiquidGlassKeyboard(
                                             }
 
                                             // Left-middle key: Numpad in symbols layer, Emoji in ABC layer
-                                            GboardFastActionKey(
+                                            FastActionKey(
                                                 slotHeight = slotHeight,
                                                 corner = keyCorner,
                                                 horizPad = keyHorizPad,
@@ -1271,7 +1356,7 @@ fun LiquidGlassKeyboard(
 
                                             // Optional Dedicated Globe Language Key (Tap = cycle lang, Long-press = Android IME picker)
                                             if (featurePrefs.showGlobeKey) {
-                                                GboardFastActionKey(
+                                                FastActionKey(
                                                     slotHeight = slotHeight,
                                                     corner = keyCorner,
                                                     horizPad = keyHorizPad,
@@ -1306,7 +1391,7 @@ fun LiquidGlassKeyboard(
                                                     fieldType == KeyboardFieldType.URI -> "/"
                                                     else -> ","
                                                 }
-                                                GboardKeyButton(
+                                                KeyButton(
                                                     label = leftPunct,
                                                     secondaryHint = null,
                                                     slotHeight = slotHeight,
@@ -1351,7 +1436,7 @@ fun LiquidGlassKeyboard(
                                             }
 
                                             Box(modifier = Modifier.weight(spaceWeight)) {
-                                                GboardSpacebarKey(
+                                                SpacebarKey(
                                                     label = spaceLabel,
                                                     slotHeight = slotHeight,
                                                     corner = keyCorner,
@@ -1368,70 +1453,35 @@ fun LiquidGlassKeyboard(
                                                     },
                                                     onLongPressLanguageMenu = {
                                                         fireKeyFeedback()
-                                                        showLanguageMenu = true
+                                                        menu?.show(
+                                                            ImeOverlayMenuRequest(
+                                                                "Ngôn ngữ và kiểu gõ",
+                                                                buildList {
+                                                                    featurePrefs.enabledLanguages
+                                                                        .map { KeyboardLanguage.fromCode(it) }
+                                                                        .distinct()
+                                                                        .ifEmpty { listOf(KeyboardLanguage.VI, KeyboardLanguage.EN) }
+                                                                        .forEach { lang ->
+                                                                            add(ImeOverlayMenuItem(lang.displayName, selected = lang == activeLanguage) { onSelectLanguage(lang) })
+                                                                        }
+                                                                    if (activeLanguage == KeyboardLanguage.VI) {
+                                                                        val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) "VNI" else "Telex"
+                                                                        add(ImeOverlayMenuItem("Đổi kiểu gõ sang $next") { onToggleInputMethod() })
+                                                                    } else if (activeLanguage == KeyboardLanguage.JA) {
+                                                                        add(ImeOverlayMenuItem(if (featurePrefs.katakanaMode) "Chuyển sang Hiragana" else "Chuyển sang Katakana") { onToggleKatakana() })
+                                                                    }
+                                                                    add(ImeOverlayMenuItem("Chọn bàn phím khác") { onSwitchInputMethodPicker() })
+                                                                }
+                                                            )
+                                                        )
                                                     }
                                                 )
 
-                                                DropdownMenu(
-                                                    expanded = showLanguageMenu,
-                                                    onDismissRequest = { showLanguageMenu = false }
-                                                ) {
-                                                    val enabledLangs = featurePrefs.enabledLanguages
-                                                        .map { KeyboardLanguage.fromCode(it) }
-                                                        .distinct()
-                                                        .ifEmpty { listOf(KeyboardLanguage.VI, KeyboardLanguage.EN) }
-                                                    enabledLangs.forEach { lang ->
-                                                        DropdownMenuItem(
-                                                            leadingIcon = {
-                                                                Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                            },
-                                                            text = {
-                                                                Text(
-                                                                    text = if (lang == activeLanguage) "✓ ${lang.displayName}" else lang.displayName,
-                                                                    fontWeight = if (lang == activeLanguage) FontWeight.Bold else FontWeight.Normal
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                showLanguageMenu = false
-                                                                onSelectLanguage(lang)
-                                                            }
-                                                        )
-                                                    }
-                                                    if (activeLanguage == KeyboardLanguage.VI) {
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                val nextMode = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) "VNI" else "Telex"
-                                                                Text("Đổi kiểu gõ sang $nextMode")
-                                                            },
-                                                            onClick = {
-                                                                showLanguageMenu = false
-                                                                onToggleInputMethod()
-                                                            }
-                                                        )
-                                                    } else if (activeLanguage == KeyboardLanguage.JA) {
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(if (featurePrefs.katakanaMode) "Chuyển sang Hiragana (あ)" else "Chuyển sang Katakana (ア)")
-                                                            },
-                                                            onClick = {
-                                                                showLanguageMenu = false
-                                                                onToggleKatakana()
-                                                            }
-                                                        )
-                                                    }
-                                                    DropdownMenuItem(
-                                                        text = { Text("Chọn bàn phím khác...") },
-                                                        onClick = {
-                                                            showLanguageMenu = false
-                                                            onSwitchInputMethodPicker()
-                                                        }
-                                                    )
-                                                }
                                             }
 
                                             // Period key with 1:1 left-tracked slide-to-select punctuation / domain tray
                                             if (showCommaPeriod) {
-                                                GboardKeyButton(
+                                                KeyButton(
                                                     label = ".",
                                                     secondaryHint = if (fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) ".com" else "!",
                                                     slotHeight = slotHeight,
@@ -1447,7 +1497,7 @@ fun LiquidGlassKeyboard(
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
                                                     containerLeftInRoot = containerLeftInRoot,
                                                     containerWidthPx = containerWidthPx,
-                                                    trayOptions = GboardPopupTrays.optionsFor(".", null, false, fieldType),
+                                                    trayOptions = PopupTrays.optionsFor(".", null, false, fieldType),
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
                                                     onPopupChange = { activePopup = it },
@@ -1457,7 +1507,7 @@ fun LiquidGlassKeyboard(
                                                 )
                                             }
 
-                                            // Adaptive Gboard Enter Pill + Long-Press quick menu (One-Handed / Emoji / Newline)
+                                            // Adaptive Enter Pill + Long-Press quick menu (One-Handed / Emoji / Newline)
                                             val enterIcon = when (imeAction) {
                                                 KeyboardImeAction.SEARCH -> Icons.Outlined.Search
                                                 KeyboardImeAction.SEND -> Icons.AutoMirrored.Outlined.Send
@@ -1466,7 +1516,7 @@ fun LiquidGlassKeyboard(
                                                 KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
                                             }
                                             Box(modifier = Modifier.weight(1.5f)) {
-                                                GboardFastActionKey(
+                                                FastActionKey(
                                                     slotHeight = slotHeight,
                                                     corner = keyCorner,
                                                     horizPad = keyHorizPad,
@@ -1477,7 +1527,19 @@ fun LiquidGlassKeyboard(
                                                     onClick = { onEnter() },
                                                     onLongClick = {
                                                         fireKeyFeedback()
-                                                        showEnterMenu = true
+                                                        menu?.show(
+                                                            ImeOverlayMenuRequest(
+                                                                "Phím Enter",
+                                                                listOf(
+                                                                    ImeOverlayMenuItem("Xuống dòng", icon = Icons.AutoMirrored.Outlined.KeyboardReturn) { onPunctuationKey("\n") },
+                                                                    ImeOverlayMenuItem(
+                                                                        if (oneHanded == OneHandedMode.NONE) "Chế độ một tay" else "Tắt chế độ một tay",
+                                                                        icon = Icons.Outlined.StayCurrentPortrait
+                                                                    ) { onSetOneHanded(if (oneHanded == OneHandedMode.NONE) OneHandedMode.RIGHT else OneHandedMode.NONE) },
+                                                                    ImeOverlayMenuItem("Mở bảng emoji", icon = Icons.Outlined.EmojiEmotions) { onSelectPanel(KeyboardPanelMode.EMOJI) }
+                                                                )
+                                                            )
+                                                        )
                                                     },
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -1488,41 +1550,6 @@ fun LiquidGlassKeyboard(
                                                         contentDescription = "Xác nhận",
                                                         tint = tokens.onAccent,
                                                         modifier = Modifier.size(22.dp)
-                                                    )
-                                                }
-                                                DropdownMenu(
-                                                    expanded = showEnterMenu,
-                                                    onDismissRequest = { showEnterMenu = false }
-                                                ) {
-                                                    DropdownMenuItem(
-                                                        leadingIcon = {
-                                                            Icon(Icons.AutoMirrored.Outlined.KeyboardReturn, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                        },
-                                                        text = { Text("Xuống dòng") },
-                                                        onClick = {
-                                                            showEnterMenu = false
-                                                            onPunctuationKey("\n")
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        leadingIcon = {
-                                                            Icon(Icons.Outlined.StayCurrentPortrait, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                        },
-                                                        text = { Text(if (oneHanded == OneHandedMode.NONE) "Chế độ một tay" else "Tắt chế độ một tay") },
-                                                        onClick = {
-                                                            showEnterMenu = false
-                                                            onSetOneHanded(if (oneHanded == OneHandedMode.NONE) OneHandedMode.RIGHT else OneHandedMode.NONE)
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        leadingIcon = {
-                                                            Icon(Icons.Outlined.EmojiEmotions, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                        },
-                                                        text = { Text("Mở bảng biểu tượng") },
-                                                        onClick = {
-                                                            showEnterMenu = false
-                                                            onSelectPanel(KeyboardPanelMode.EMOJI)
-                                                        }
                                                     )
                                                 }
                                             }
@@ -1549,6 +1576,7 @@ fun LiquidGlassKeyboard(
                             }
                         }
                     }
+                }
                 }
 
                 // 5. Zero-Jitter Floating Drag Handle (`localToWindow`) + Dual Corner Width Resize + Dock Button
@@ -1697,6 +1725,10 @@ fun LiquidGlassKeyboard(
             }
         }
 
+        menuRequest?.let { request ->
+            ActiveImeOverlayMenu(request, onDismiss = { menuRequest = null }, modifier = Modifier.matchParentSize())
+        }
+
         // 6. Isolated Unclipped Floating Key Preview / Slide-to-Select Popup Overlay
         KeyPopupOverlayHost(
             popupProvider = { activePopup },
@@ -1706,6 +1738,7 @@ fun LiquidGlassKeyboard(
         )
     }
 }
+    }
 
 @Composable
 internal fun KeyRowWithOptionalSplit(

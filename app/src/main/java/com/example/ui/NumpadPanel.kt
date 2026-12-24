@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.ui.components.PanelHeader
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -47,7 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Symmetric 4-Column Gboard Numpad Panel (OCD Column-Aligned 1f : 1f : 1f : 1f):
+ * Symmetric 4-Column Numpad Panel (OCD Column-Aligned 1f : 1f : 1f : 1f):
  * Row 1: [ 1 ] [ 2 ] [ 3 ] [ - (+) ]
  * Row 2: [ 4 ] [ 5 ] [ 6 ] [  ␣   ]
  * Row 3: [ 7 ] [ 8 ] [ 9 ] [  ⌫   ]
@@ -67,23 +69,19 @@ internal fun NumpadKeyboardPanel(
     onEnter: () -> Unit,
     onClose: () -> Unit
 ) {
+    val menu = LocalImeOverlayMenuController.current
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
     val numShape = RoundedCornerShape(cornerRadius)
-    val rowHeight = (keyHeight.value * 1.08f).dp
     val scope = rememberCoroutineScope()
     val currentBackspace by rememberUpdatedState(onBackspace)
     var isBackspacePressed by remember { mutableStateOf(false) }
-    var showMathMenu by remember { mutableStateOf(false) }
-    var showPunctMenu by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-            .testTag("gboard_numpad_panel"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    Column(Modifier.fillMaxSize().testTag("gboard_numpad_panel")) {
+    PanelHeader("Bàn số", onClose)
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(start = 6.dp, end = 6.dp, bottom = 6.dp)) {
+    val rowHeight = (maxHeight - 18.dp) / 4
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Row 1: [ 1 ] [ 2 ] [ 3 ] [ - / + ]
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             NumpadKey("1", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("1") }
@@ -97,19 +95,14 @@ internal fun NumpadKeyboardPanel(
                     shape = numShape,
                     fontFamily = fontFamily,
                     onClick = { onSymbol("-") },
-                    onLongClick = { showMathMenu = true }
+                    onLongClick = { menu?.show(
+    ImeOverlayMenuRequest(
+        "Dấu phép tính",
+        listOf("+" to "Cộng (+)", "-" to "Trừ (-)", "×" to "Nhân (×)", "÷" to "Chia (÷)", "=" to "Bằng (=)", "%" to "Phần trăm (%)")
+            .map { (sym, label) -> ImeOverlayMenuItem(label) { onSymbol(sym) } }
+    )
+) }
                 )
-                DropdownMenu(expanded = showMathMenu, onDismissRequest = { showMathMenu = false }) {
-                    listOf("+" to "Cộng (+)", "-" to "Trừ (-)", "×" to "Nhân (×)", "÷" to "Chia (÷)", "=" to "Bằng (=)", "%" to "Phần trăm (%)").forEach { (sym, label) ->
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            onClick = {
-                                showMathMenu = false
-                                onSymbol(sym)
-                            }
-                        )
-                    }
-                }
             }
         }
         // Row 2: [ 4 ] [ 5 ] [ 6 ] [ ␣ ]
@@ -166,29 +159,24 @@ internal fun NumpadKeyboardPanel(
         }
         // Row 4: [ ABC ] [ 0 ] [ . (,) ] [ ↵ ] — 0 dead-center under 8!
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumpadKey("ABC", rowHeight, numShape, isNumber = false, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontScale = fontScale) { onClose() }
+            NumpadKey(",", rowHeight, numShape, isNumber = false, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol(",") }
             NumpadKey("0", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("0") }
             Box(modifier = Modifier.weight(1f)) {
                 NumpadDualActionKey(
                     primary = ".",
-                    secondaryHint = ",",
+                    secondaryHint = ":",
                     height = rowHeight,
                     shape = numShape,
                     fontFamily = fontFamily,
                     onClick = { onSymbol(".") },
-                    onLongClick = { showPunctMenu = true }
+                    onLongClick = { menu?.show(
+    ImeOverlayMenuRequest(
+        "Dấu câu",
+        listOf("," to "Phẩy (,)", "." to "Chấm (.)", ":" to "Hai chấm (:)", "/" to "Gạch chéo (/)", "*" to "Sao (*)", "#" to "Thăng (#)")
+            .map { (sym, label) -> ImeOverlayMenuItem(label) { onSymbol(sym) } }
+    )
+) }
                 )
-                DropdownMenu(expanded = showPunctMenu, onDismissRequest = { showPunctMenu = false }) {
-                    listOf("," to "Phẩy (,)", "." to "Chấm (.)", ":" to "Hai chấm (:)", "/" to "Gạch chéo (/)", "*" to "Sao (*)", "#" to "Thăng (#)").forEach { (sym, label) ->
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            onClick = {
-                                showPunctMenu = false
-                                onSymbol(sym)
-                            }
-                        )
-                    }
-                }
             }
             Surface(
                 onClick = onEnter,
@@ -211,6 +199,8 @@ internal fun NumpadKeyboardPanel(
         }
     }
 }
+    }
+    }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

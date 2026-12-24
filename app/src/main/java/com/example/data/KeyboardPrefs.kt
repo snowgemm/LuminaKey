@@ -2,7 +2,7 @@ package com.example.data
 
 enum class GboardToolId(val label: String) {
     CLIPBOARD("Bảng nhớ"),
-    TRANSLATE("Dịch nhanh"),
+    TRANSLATE("Dịch"),
     AI_ASSIST("Viết lại"),
     TEXT_EDIT("Con trỏ"),
     OCR_SCAN("Quét chữ"),
@@ -11,8 +11,8 @@ enum class GboardToolId(val label: String) {
     ONE_HANDED("Một tay"),
     FLOATING("Phím nổi"),
     SPLIT("Tách đôi"),
-    RESIZE("Cỡ phím"),
-    NUMPAD("Bàn phím số"),
+    RESIZE("Chiều cao"),
+    NUMPAD("Bàn số"),
     HANDWRITING("Viết tay"),
     QUICK_SHORTCUTS("Gõ tắt"),
     INCOGNITO("Ẩn danh"),
@@ -260,6 +260,8 @@ data class GboardFeaturePrefs(
     val spacebarSensitivity: Float = 1.0f,
     val vibrationDurationMs: Int = 20,
     val autoFloatOnLandscape: Boolean = true,
+    val writingAssistEnabled: Boolean = true,
+    val landscapeLayout: String = LandscapeLayoutMode.CENTERED_COMPACT.name,
     val splitGapDp: Int = 44,
     val sideMarginDp: Int = 2,
     val clipboardTtlMinutes: Int = 60,

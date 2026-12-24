@@ -668,6 +668,8 @@ class LocalKeyboardMirror(context: Context) {
                 put("keypressSoundEnabled", f.keypressSoundEnabled)
                 put("glideTypingEnabled", f.glideTypingEnabled)
                 put("autoFloatOnLandscape", f.autoFloatOnLandscape)
+                put("landscapeLayout", f.landscapeLayout)
+                put("writingAssistEnabled", f.writingAssistEnabled)
                 put("clipboardTtlMinutes", f.clipboardTtlMinutes)
                 put("recentScreenshotsInClipboard", f.recentScreenshotsInClipboard)
                 put("latinLayout", f.latinLayout)
@@ -749,6 +751,8 @@ class LocalKeyboardMirror(context: Context) {
                     keypressSoundEnabled = ty.optBoolean("keypressSoundEnabled", curF.keypressSoundEnabled),
                     glideTypingEnabled = ty.optBoolean("glideTypingEnabled", curF.glideTypingEnabled),
                     autoFloatOnLandscape = ty.optBoolean("autoFloatOnLandscape", curF.autoFloatOnLandscape),
+                    landscapeLayout = ty.optString("landscapeLayout", curF.landscapeLayout),
+                    writingAssistEnabled = ty.optBoolean("writingAssistEnabled", curF.writingAssistEnabled),
                     clipboardTtlMinutes = ty.optInt("clipboardTtlMinutes", curF.clipboardTtlMinutes),
                     recentScreenshotsInClipboard = ty.optBoolean("recentScreenshotsInClipboard", curF.recentScreenshotsInClipboard),
                     latinLayout = ty.optString("latinLayout", curF.latinLayout)
@@ -985,6 +989,8 @@ class LocalKeyboardMirror(context: Context) {
             spacebarSensitivity = prefs.getFloat(KEY_SPACEBAR_SENSITIVITY, 1.0f).coerceIn(0.5f, 2.0f),
             vibrationDurationMs = prefs.getInt(KEY_VIBRATION_DURATION_MS, 20).coerceIn(8, 60),
             autoFloatOnLandscape = prefs.getBoolean(KEY_AUTO_FLOAT_LANDSCAPE, true),
+            landscapeLayout = prefs.getString(KEY_LANDSCAPE_LAYOUT, null) ?: "CENTERED_COMPACT",
+            writingAssistEnabled = prefs.getBoolean(KEY_WRITING_ASSIST, true),
             splitGapDp = prefs.getInt(KEY_SPLIT_GAP_DP, 44).coerceIn(24, 96),
             sideMarginDp = prefs.getInt(KEY_SIDE_MARGIN_DP, 2).coerceIn(0, 20),
             clipboardTtlMinutes = prefs.getInt(KEY_CLIPBOARD_TTL_MINUTES, 60),
@@ -1116,6 +1122,8 @@ class LocalKeyboardMirror(context: Context) {
             .putFloat(KEY_SPACEBAR_SENSITIVITY, featurePrefs.spacebarSensitivity)
             .putInt(KEY_VIBRATION_DURATION_MS, featurePrefs.vibrationDurationMs)
             .putBoolean(KEY_AUTO_FLOAT_LANDSCAPE, featurePrefs.autoFloatOnLandscape)
+            .putString(KEY_LANDSCAPE_LAYOUT, featurePrefs.landscapeLayout)
+            .putBoolean(KEY_WRITING_ASSIST, featurePrefs.writingAssistEnabled)
             .putInt(KEY_SPLIT_GAP_DP, featurePrefs.splitGapDp)
             .putInt(KEY_SIDE_MARGIN_DP, featurePrefs.sideMarginDp)
             .putInt(KEY_CLIPBOARD_TTL_MINUTES, featurePrefs.clipboardTtlMinutes)
@@ -1297,6 +1305,8 @@ class LocalKeyboardMirror(context: Context) {
         private const val KEY_SPACEBAR_SENSITIVITY = "ime_spacebar_sensitivity"
         private const val KEY_VIBRATION_DURATION_MS = "ime_vibration_duration_ms"
         private const val KEY_AUTO_FLOAT_LANDSCAPE = "ime_auto_float_landscape"
+        private const val KEY_LANDSCAPE_LAYOUT = "ime_landscape_layout"
+        private const val KEY_WRITING_ASSIST = "ime_writing_assist"
         private const val KEY_SPLIT_GAP_DP = "ime_split_gap_dp"
         private const val KEY_SIDE_MARGIN_DP = "ime_side_margin_dp"
         private const val KEY_CLIPBOARD_TTL_MINUTES = "ime_clipboard_ttl_minutes"

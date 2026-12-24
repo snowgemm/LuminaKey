@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.ui.components.LuminaSwitch
+import com.example.ui.components.PanelHeader
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -66,7 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Upgraded Gboard-style Local Clipboard Manager Drawer:
+ * Upgraded Local Clipboard Manager Drawer:
  * - Clean header with Back (←), Multi-Select Edit (✎), Quick Pin / Add, Clear Unpinned, and Switch.
  * - Async IO thumbnail decoding with !bmp.isRecycled guard.
  * - 1-tap smart sub-chips (OTP, URL, Email, Phone) inside text cards.
@@ -98,8 +100,7 @@ internal fun ClipboardKeyboardDrawer(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(276.dp)
+            .fillMaxSize()
             .padding(horizontal = 6.dp)
             .testTag("clipboard_drawer_root"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -174,47 +175,7 @@ internal fun ClipboardKeyboardDrawer(
                 }
             }
         } else {
-            // Standard Header: [←] Title | [✎] [📌/+] [🗑] [Switch]
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("clipboard_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Quay lại bàn phím",
-                            tint = colors.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Bảng nhớ",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Nhấn giữ để ghim hoặc xóa, tự xóa sau 1 giờ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            PanelHeader("Bảng nhớ", onClose, Modifier.testTag("clipboard_back_button")) {
                     if (items.isNotEmpty()) {
                         IconButton(
                             onClick = {
@@ -245,7 +206,7 @@ internal fun ClipboardKeyboardDrawer(
                             Icon(
                                 imageVector = Icons.Outlined.PushPin,
                                 contentDescription = "Ghim nhanh chữ đang chọn hoặc mục vừa chép",
-                                tint = colors.primary,
+                                tint = colors.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -263,11 +224,10 @@ internal fun ClipboardKeyboardDrawer(
                             )
                         }
                     }
-                    Switch(
+                    LuminaSwitch(
                         checked = clipboardEnabled,
                         onCheckedChange = onToggleEnabled
                     )
-                }
             }
         }
 
@@ -279,7 +239,7 @@ internal fun ClipboardKeyboardDrawer(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Bảng nhớ đang tắt. Bật nút phía trên để tự lưu chữ và ảnh vừa chép.",
+                    text = "Bảng nhớ đang tắt. Bật công tắc ở trên để lưu lại chữ và ảnh vừa chép.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
@@ -292,7 +252,7 @@ internal fun ClipboardKeyboardDrawer(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Chưa có mục nào. Chép chữ, chụp màn hình hoặc ghim mã QR trong Cài đặt.",
+                    text = "Chưa có gì. Chữ bạn chép sẽ hiện ở đây, mục chưa ghim tự xóa sau một thời gian.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
@@ -339,7 +299,7 @@ internal fun ClipboardKeyboardDrawer(
                 if (recent.isNotEmpty()) {
                     item(span = { GridItemSpan(2) }) {
                         Text(
-                            text = "Gần đây — tự xóa sau 1 giờ (${recent.size})",
+                            text = "Gần đây (${recent.size})",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -381,6 +341,7 @@ internal fun ClipboardGridCard(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val menu = LocalImeOverlayMenuController.current
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
 
@@ -399,7 +360,6 @@ internal fun ClipboardGridCard(
         if (item.isImage) emptyList() else ClipboardSmartExtractor.extractSmartChips(item.text)
     }
 
-    var showCardMenu by remember(item.id) { mutableStateOf(false) }
 
     @OptIn(ExperimentalFoundationApi::class)
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -420,18 +380,27 @@ internal fun ClipboardGridCard(
                 .clip(RoundedCornerShape(14.dp))
                 .combinedClickable(
                     onClick = onPaste,
-                    onLongClick = { if (!isEditMode) showCardMenu = true }
+                    onLongClick = { if (!isEditMode) menu?.show(
+    ImeOverlayMenuRequest(
+        "Mục đã chép",
+        listOf(
+            ImeOverlayMenuItem(if (item.isPinned) "Bỏ ghim" else "Ghim mục này", icon = Icons.Outlined.PushPin) { onTogglePin() },
+            ImeOverlayMenuItem("Xóa khỏi bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { onDelete() }
+        )
+    )
+) }
                 )
         ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            if (item.isImage && thumb != null && !thumb!!.isRecycled) {
+            val picture = thumb
+            if (item.isImage && picture != null && !picture.isRecycled) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
                     Image(
-                        bitmap = thumb!!.asImageBitmap(),
+                        bitmap = picture.asImageBitmap(),
                         contentDescription = item.text.ifBlank { "Ảnh đã lưu" },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -562,36 +531,6 @@ internal fun ClipboardGridCard(
                 }
             }
         }
-        }
-        DropdownMenu(
-            expanded = showCardMenu,
-            onDismissRequest = { showCardMenu = false }
-        ) {
-            DropdownMenuItem(
-                leadingIcon = {
-                    Icon(Icons.Outlined.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-                text = { Text(if (item.isPinned) "Bỏ ghim" else "Ghim mục này") },
-                onClick = {
-                    showCardMenu = false
-                    onTogglePin()
-                }
-            )
-            DropdownMenuItem(
-                leadingIcon = {
-                    Icon(
-                        Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        tint = colors.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                text = { Text("Xóa khỏi bảng nhớ", color = colors.error) },
-                onClick = {
-                    showCardMenu = false
-                    onDelete()
-                }
-            )
         }
     }
 }

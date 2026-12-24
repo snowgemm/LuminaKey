@@ -1,4 +1,4 @@
-Status: TODO
+Status: CLAIMED 2026-12-24T08:59Z
 Needs: P02
 Touches: app/**, docs/**, README.md
 Model: Sonnet 5.6 · medium — áp mẫu có sẵn và sửa lỗi theo bảng, test chứng minh
