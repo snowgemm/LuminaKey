@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.compose.foundation.layout.offset
+import com.example.ui.theme.show
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -235,7 +237,8 @@ internal fun KeyButton(
     val currentClick by rememberUpdatedState(onClick)
     val currentTrayCommit by rememberUpdatedState(onTrayCommit)
     val currentTrayOptions by rememberUpdatedState(trayOptions)
-    val currentLabel by rememberUpdatedState(label)
+    val shownLabel = tokens.style.labelCase.show(label)
+    val currentLabel by rememberUpdatedState(shownLabel)
     val currentHint by rememberUpdatedState(secondaryHint)
     val currentFlickEnabled by rememberUpdatedState(flickEnabled)
     val currentShowPopup by rememberUpdatedState(showPopup)
@@ -407,7 +410,7 @@ internal fun KeyButton(
                 text = secondaryHint,
                 fontFamily = fontFamily,
                 fontSize = keySp(10f * hintScale),
-                color = tokens.ink2,
+                color = tokens.hint,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 1.dp, end = 4.dp)
@@ -419,15 +422,15 @@ internal fun KeyButton(
             else -> 21f
         }
         Text(
-            text = label,
+            text = shownLabel,
             fontFamily = fontFamily,
             fontSize = keySp(baseSp * fontScale),
             letterSpacing = letterSpacingSp.sp,
             fontWeight = fontWeight,
-            color = tokens.ink,
+            color = if (bare) tokens.bareInk else if (isActionTint) tokens.fnInk else tokens.ink,
             maxLines = 1,
             style = if (bare) photoTextStyle() else LocalTextStyle.current,
-            modifier = Modifier.align(Alignment.Center)
+            modifier = Modifier.align(Alignment.Center).offset(y = tokens.style.labelOffsetDp.dp)
         )
     }
 }
@@ -440,6 +443,8 @@ internal fun BackspaceKey(
     vertPad: Dp = 3.dp,
     gestureDeleteEnabled: Boolean,
     progressiveEnabled: Boolean = true,
+    speed: Float = 1f,
+    wordStartMs: Int = 1150,
     onPressFeedback: () -> Unit,
     onTapDelete: () -> Unit,
     onRepeatDelete: () -> Unit,
@@ -459,6 +464,8 @@ internal fun BackspaceKey(
     val currentRepeat by rememberUpdatedState(onRepeatDelete)
     val currentRepeatWord by rememberUpdatedState(onRepeatDeleteWord)
     val currentProgressive by rememberUpdatedState(progressiveEnabled)
+    val currentSpeed by rememberUpdatedState(speed)
+    val currentWordStart by rememberUpdatedState(wordStartMs)
     val currentSwipeChanged by rememberUpdatedState(onSwipeCountChanged)
     val currentCommitSwipe by rememberUpdatedState(onCommitSwipeDelete)
 
@@ -499,7 +506,7 @@ internal fun BackspaceKey(
                             }
                             while (isPressed && !enteredSwipeMode) {
                                 val elapsed = System.currentTimeMillis() - holdStartMs
-                                val step = ProgressiveBackspacePolicy.nextStep(elapsed, currentProgressive)
+                                val step = ProgressiveBackspacePolicy.nextStep(elapsed, currentProgressive, currentSpeed, currentWordStart.toLong())
                                 delay(step.nextDelayMs)
                                 if (!isPressed || enteredSwipeMode) break
                                 if (step.deleteWholeWord) {
@@ -564,7 +571,7 @@ internal fun BackspaceKey(
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.Backspace,
             contentDescription = "Xóa",
-            tint = tokens.ink,
+            tint = tokens.fnInk,
             modifier = Modifier.size(22.dp)
         )
     }

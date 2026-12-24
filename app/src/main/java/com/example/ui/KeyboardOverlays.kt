@@ -42,14 +42,16 @@ internal fun KeyPopupOverlayHost(
     popupProvider: () -> KeyPopupOverlayState?,
     containerLeftInRoot: Float,
     containerTopInRoot: Float,
-    containerWidthPx: Float
+    containerWidthPx: Float,
+    scale: Float = 1f
 ) {
     val popup = popupProvider() ?: return
     KeyPopupOverlay(
         state = popup,
         containerLeftInRoot = containerLeftInRoot,
         containerTopInRoot = containerTopInRoot,
-        containerWidthPx = containerWidthPx
+        containerWidthPx = containerWidthPx,
+        scale = scale
     )
 }
 
@@ -113,7 +115,7 @@ internal fun LabanQuickAccentBar(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = tokens.ink,
+                        color = tokens.fnInk,
                         maxLines = 1
                     )
                 }
@@ -158,7 +160,7 @@ internal fun ProgrammerUtilityBar(
                         text = k,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = tokens.ink
+                        color = tokens.fnInk
                     )
                 }
             }

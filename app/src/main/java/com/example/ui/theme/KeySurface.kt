@@ -1,5 +1,12 @@
 package com.example.ui.theme
 
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import com.example.data.PressEffect
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.LocalTextStyle
@@ -37,36 +44,91 @@ fun resolveKeyCorner(settings: KeyboardSettings, prefs: GboardFeaturePrefs): Dp 
     }
 
 /**
- * Mặt phím: trong mờ trên ảnh, phẳng và có bóng 1 dp trên nền màu. [bare] là chữ nằm thẳng trên nền. Màu nhấn chuyển trong lúc vẽ nên mỗi lần gõ không dựng lại lưới phím.
+ * Mặt phím: trong mờ trên ảnh, phẳng và có bóng 1 dp trên nền màu. [bare] là chữ nằm thẳng trên nền.
+ * Màu nhấn chuyển trong lúc vẽ nên mỗi lần gõ không dựng lại lưới phím.
  */
 @Composable
 fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFilled: Boolean = false, bare: Boolean = false): Modifier {
     val tokens = LocalLumina.current
-    val press by animateFloatAsState(
+    val style = tokens.style
+    val effect = style.press
+    val down = (40 / style.pressSpeed).toInt()
+    val up = (140 / style.pressSpeed).toInt()
+    val press = animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
-        animationSpec = tween(if (isPressed) 40 else 140),
+        animationSpec = when {
+            effect == PressEffect.BOUNCE && !isPressed -> spring(dampingRatio = 0.35f, stiffness = 900f * style.pressSpeed * style.pressSpeed)
+            effect == PressEffect.RIPPLE -> tween(if (isPressed) down * 4 else up * 2)
+            else -> tween(if (isPressed) down else up)
+        },
         label = "keyPress"
     )
     val filled = !bare && (tokens.keyBackground || alwaysFilled)
-    val rest = if (filled) fill else tokens.ink.copy(alpha = 0f)
+    val rest = if (filled) fill else tokens.bareInk.copy(alpha = 0f)
     val pressed = remember(fill, tokens, filled) {
-        if (filled) tokens.pressed(fill) else tokens.ink.copy(alpha = 0.14f)
-    }
-    val shadow = filled && tokens.photo == null
-    val line = if (filled && fill.alpha < 1f) tokens.keyLine else Color.Transparent
-    return drawWithCache {
-        val radius = CornerRadius(corner.toPx().coerceAtMost(size.minDimension / 2f))
-        val edge = Brush.verticalGradient(listOf(line, Color.Transparent), endY = radius.y.coerceAtLeast(1f))
-        val inset = 0.5.dp.toPx()
-        onDrawBehind {
-        if (shadow) drawRoundRect(KeyShadow, topLeft = Offset(0f, 1.dp.toPx()), size = size, cornerRadius = radius)
-        val color = lerp(rest, pressed, press)
-        if (color.alpha > 0f) drawRoundRect(color, cornerRadius = radius)
-        if (line.alpha > 0f) {
-            drawRoundRect(
-                edge, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), radius, style = Stroke(inset * 2)
-            )
+        when {
+            effect == PressEffect.NONE -> rest
+            filled -> tokens.pressed(fill)
+            else -> tokens.bareInk.copy(alpha = 0.14f)
         }
+    }
+    val shadowDp = when {
+        !filled || fill.alpha == 0f -> 0f
+        style.shadowDp >= 0f -> style.shadowDp
+        else -> if (tokens.photo == null && fill.alpha == 1f) 1f else 0f
+    }
+    val line = if (filled && fill.alpha < 1f && style.borderDp <= 0f) tokens.keyLine else Color.Transparent
+    val border = if (bare || (!tokens.keyBackground && !alwaysFilled)) Color.Transparent else style.border
+    // Chỉ hiệu ứng làm phím nhúc nhích mới cần một lớp riêng cho từng phím.
+    val move = if (effect == PressEffect.SINK || effect == PressEffect.GROW || effect == PressEffect.BOUNCE) {
+        graphicsLayer {
+            val at = press.value
+            val scale = when (effect) {
+                PressEffect.SINK -> 1f - 0.05f * at
+                PressEffect.GROW -> 1f + 0.08f * at
+                else -> 1f - 0.12f * at
+            }
+            scaleX = scale
+            scaleY = scale
+            if (effect == PressEffect.SINK) translationY = 2.dp.toPx() * at
+        }
+    } else {
+        this
+    }
+    return move.drawWithCache {
+        val r = corner.toPx().coerceAtMost(size.minDimension / 2f)
+        val radius = CornerRadius(r)
+        val plain = style.outline.isPlainRound
+        val path = if (plain && effect != PressEffect.RIPPLE) null else keyPath(style.outline, size, r)
+        val edge = Brush.verticalGradient(listOf(line, Color.Transparent), endY = r.coerceAtLeast(1f))
+        val inset = 0.5.dp.toPx()
+        val borderPx = style.borderDp.dp.toPx()
+        val borderPath = if (borderPx > 0f && border.alpha > 0f) keyPath(style.outline, size, r, borderPx / 2f) else null
+        val shadowPx = shadowDp.dp.toPx()
+        // Vệt bóng luôn ngả về phía làm chữ rõ hơn.
+        val shine = if (style.gloss && filled) {
+            if (tokens.ink.luminance() > 0.5f) Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.26f)))
+            else Brush.verticalGradient(0f to Color.White.copy(alpha = 0.55f), 0.55f to Color.Transparent)
+        } else {
+            null
+        }
+        fun DrawScope.shape(color: Color) = if (plain) drawRoundRect(color, cornerRadius = radius) else drawPath(path!!, color)
+        fun DrawScope.shape(brush: Brush) = if (plain) drawRoundRect(brush, cornerRadius = radius) else drawPath(path!!, brush)
+        onDrawBehind {
+            val at = press.value.coerceIn(0f, 1f)
+            if (shadowPx > 0f) translate(top = shadowPx * if (effect == PressEffect.SINK) 1f - at else 1f) { shape(KeyShadow) }
+            val color = if (effect == PressEffect.RIPPLE) rest else lerp(rest, pressed, at)
+            if (color.alpha > 0f) shape(color)
+            shine?.let { shape(it) }
+            if (effect == PressEffect.RIPPLE && at > 0f) {
+                clipPath(path!!) { drawCircle(pressed, size.maxDimension * 0.75f * at, alpha = if (isPressed) 1f else at) }
+            }
+            if (line.alpha > 0f && plain) {
+                drawRoundRect(
+                    edge, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), radius, style = Stroke(inset * 2)
+                )
+            }
+            borderPath?.let { drawPath(it, border, style = Stroke(borderPx)) }
         }
     }
 }

@@ -1,5 +1,9 @@
 package com.example.ui
 
+import com.example.ui.options.saver
+import com.example.ui.options.OptionTiles
+import com.example.ui.options.OptionCatalog
+import com.example.ui.options.rememberChoices
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -38,9 +42,10 @@ import kotlinx.coroutines.withContext
 
 /** Bảng nhớ tạm: bật, hẹn xóa, mục ghim, ảnh chụp màn hình, sticker riêng, quét chữ từ ảnh. */
 @Composable
-internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
+internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel, focus: String?) {
     val context = LocalContext.current
     val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+    val now = rememberChoices(viewModel)
     val items by viewModel.clipboardItems.collectAsStateWithLifecycle()
     val stickers by viewModel.customStickers.collectAsStateWithLifecycle()
     val gifs by viewModel.customGifs.collectAsStateWithLifecycle()
@@ -70,17 +75,6 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
 
     ScrollScreen {
         SettingsTile {
-            SwitchRow("Lưu bảng nhớ", "Chữ và ảnh bạn chép được giữ trên máy này", prefs.clipboardHistoryEnabled, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(clipboardHistoryEnabled = on) }
-            })
-            ChoiceRow(
-                "Tự xóa sau", "Mục đã ghim thì giữ lại",
-                listOf(15 to "15 phút", 30 to "30 phút", 60 to "1 giờ", 180 to "3 giờ"),
-                prefs.clipboardTtlMinutes
-            ) { minutes -> viewModel.updateGboardFeaturePrefs { it.copy(clipboardTtlMinutes = minutes) } }
-        }
-
-        SettingsTile {
             SettingRow("Mục ghim", "Số tài khoản, mã QR hay câu hay dùng, dán nhanh từ bảng nhớ")
             PlainField(newPin, { newPin = it }, "Nội dung cần ghim", Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
             PrimaryButton("Ghim", {
@@ -106,20 +100,21 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
             }
         }
 
-        MoreOptions {
-            SwitchRow("Ảnh chụp màn hình gần đây", "Ảnh vừa chụp tự hiện trong bảng nhớ", prefs.recentScreenshotsInClipboard, { on ->
-                if (on && prefs.screenshotsTreeUri.isBlank()) folderPicker.launch(null)
-                else viewModel.updateGboardFeaturePrefs { it.copy(recentScreenshotsInClipboard = on) }
-            })
-            if (prefs.screenshotsTreeUri.isNotBlank()) {
-                SecondaryButton("Đổi thư mục ảnh chụp", { folderPicker.launch(null) }, button)
-            }
+        OptionTiles(OptionCatalog.of(SettingsGroup.CLIPBOARD), now, viewModel.saver(), focus, extraMore = {
             SettingRow("Sticker và GIF của bạn", "Đã thêm ${stickers.size + gifs.size}")
             SecondaryButton("Thêm sticker", { stickerPicker.launch(image) }, button)
             SecondaryButton("Thêm GIF", { gifPicker.launch(image) }, button)
             SettingRow("Quét chữ từ ảnh", "Chữ lấy được sẽ nằm trong bảng nhớ")
             SecondaryButton(if (scanning) "Đang đọc chữ…" else "Chọn ảnh", { ocrPicker.launch(image) }, button, enabled = !scanning)
             if (ocrResult.isNotBlank()) NoteText(ocrResult)
+        }) { option ->
+            SwitchRow(option.title, option.hint, prefs.recentScreenshotsInClipboard, { on ->
+                if (on && prefs.screenshotsTreeUri.isBlank()) folderPicker.launch(null)
+                else viewModel.updateGboardFeaturePrefs { it.copy(recentScreenshotsInClipboard = on) }
+            }, changed = option.changed(now))
+            if (prefs.screenshotsTreeUri.isNotBlank()) {
+                SecondaryButton("Đổi thư mục ảnh chụp", { folderPicker.launch(null) }, button)
+            }
         }
     }
 }

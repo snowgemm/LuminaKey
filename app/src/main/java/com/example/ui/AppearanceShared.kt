@@ -42,43 +42,21 @@ import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
 
 internal fun KeyboardLook.tokens(dark: Boolean, dynamic: LuminaTokens? = null): LuminaTokens =
-    resolveKeyboardTokens(applyTo(KeyboardSettings()), applyTo(GboardFeaturePrefs()), dark, dynamic)
+    resolveKeyboardTokens(s, p, dark, dynamic)
 
-/** Mục Của bạn: màu tự chọn đang có trên máy và các giao diện đã lưu theo tài khoản. */
+/** Các màu đã lưu theo tài khoản từ trước. Chỉ hiện khi có. */
 @Composable
-internal fun OwnThemes(
-    viewModel: LuminaViewModel,
-    look: KeyboardLook,
-    signedIn: Boolean,
-    dark: Boolean,
-    onChange: (KeyboardLook) -> Unit,
-    onSave: () -> Unit
-) {
+internal fun AccountThemes(viewModel: LuminaViewModel, look: KeyboardLook, signedIn: Boolean, dark: Boolean, onChange: (KeyboardLook) -> Unit) {
     val state by viewModel.themesState.collectAsStateWithLifecycle()
     val hasMore by viewModel.hasMoreThemes.collectAsStateWithLifecycle()
     val presets = (state as? DataUiState.Success)?.data.orEmpty()
-    val isCustom = look.choice == ThemeChoice.Custom
-    val selected = presets.firstOrNull { isCustom && look == look.withPreset(it) }
-    val tiles = buildList {
-        if (look.hasOwnColors && look.communityId.isBlank() && selected == null) {
-            add(ThemeTileData("own", "Màu tự chọn", look.withOwnColors().tokens(dark), isCustom) { onChange(look.withOwnColors()) })
-        }
-        presets.forEach { preset ->
-            add(ThemeTileData(preset.id, preset.name, look.withPreset(preset).tokens(dark), preset == selected) { onChange(look.withPreset(preset)) })
-        }
-    }
-
-    if (tiles.isEmpty()) {
-        Note("Bạn chưa có giao diện riêng", "Vào Chỉnh phím và chữ rồi chọn màu, giao diện của bạn sẽ hiện ở đây.")
-    } else {
-        ThemeTileGrid(tiles)
-    }
-    (state as? DataUiState.Error)?.let { Note(null, it.message) }
-    if (!signedIn && firebaseAuthOrNull() != null) {
-        Note(null, "Muốn lưu nhiều giao diện, bạn đăng nhập Google trong Riêng tư và dữ liệu.")
-    }
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (signedIn && isCustom && selected == null) SecondaryButton("Lưu giao diện này", onSave)
+    if (!signedIn || presets.isEmpty()) return
+    val selected = presets.firstOrNull { look == look.withPreset(it) }
+    PageNote("Theo tài khoản", "Màu bạn đã lưu lên tài khoản Google.")
+    ThemeTileGrid(presets.map { preset ->
+        ThemeTileData(preset.id, preset.name, look.withPreset(preset).tokens(dark), preset == selected) { onChange(look.withPreset(preset)) }
+    })
+    ButtonLine {
         if (selected != null) SecondaryButton("Xóa ${selected.name}", { viewModel.deleteCustomTheme(selected.id) })
         if (hasMore) SecondaryButton("Xem thêm", viewModel::loadMoreThemes)
     }
@@ -90,13 +68,13 @@ internal fun CommunityThemes(viewModel: LuminaViewModel, look: KeyboardLook, onP
     val themes by viewModel.communityThemes.collectAsStateWithLifecycle()
     val liked by viewModel.likedCommunityThemeIds.collectAsStateWithLifecycle()
     val myUid = remember { currentFirebaseUser()?.uid }
-    val current = themes.firstOrNull { it.id == look.communityId }
+    val current = themes.firstOrNull { it.id == look.p.activeCommunityThemeId }
 
     ThemeTileGrid(themes.map { theme ->
         ThemeTileData(theme.id, theme.name, look.withCommunity(theme).tokens(false), theme == current) { onPreview(theme) }
     })
     if (current == null) {
-        Note(null, "Chạm một giao diện để xem thử trên bàn phím bên dưới.")
+        PageNote(null, "Chạm một giao diện để xem thử trên bàn phím bên dưới.")
         return
     }
     val builtIn = current.id.startsWith("featured_")
@@ -132,18 +110,9 @@ internal fun CommunityThemes(viewModel: LuminaViewModel, look: KeyboardLook, onP
 }
 
 @Composable
-private fun Note(title: String?, body: String) {
-    val tokens = LocalLumina.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, color = tokens.ink)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = tokens.ink2)
-    }
-}
-
-@Composable
-internal fun SaveThemeSheet(onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    LuminaSheet("Lưu giao diện này", onDismiss) {
+internal fun SaveThemeSheet(onDismiss: () -> Unit, title: String = "Lưu thành giao diện mới", start: String = "", onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(start) }
+    LuminaSheet(title, onDismiss) {
         SheetBody {
             PlainField(name, { name = it.take(40) }, "Tên, ví dụ: Xanh đi học", singleLine = true)
             PrimaryButton("Lưu", { onSave(name.trim()) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank())

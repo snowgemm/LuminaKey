@@ -1,5 +1,6 @@
 package com.example.ui.theme
 
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.example.data.BedImage
@@ -10,11 +11,11 @@ import kotlin.math.pow
 data class PhotoCrop(val left: Float, val top: Float, val width: Float, val height: Float)
 
 /** Ảnh phủ kín khung. [vertical] 0.34 để chủ thể nằm sau thanh gợi ý. */
-fun photoCrop(imageWidth: Int, imageHeight: Int, viewWidth: Float, viewHeight: Float, vertical: Float, zoom: Float): PhotoCrop {
+fun photoCrop(imageWidth: Int, imageHeight: Int, viewWidth: Float, viewHeight: Float, vertical: Float, zoom: Float, horizontal: Float = 0.5f): PhotoCrop {
     val scale = maxOf(viewWidth / imageWidth, viewHeight / imageHeight) * zoom.coerceAtLeast(1f)
     val w = (viewWidth / (scale * imageWidth)).coerceIn(0f, 1f)
     val h = (viewHeight / (scale * imageHeight)).coerceIn(0f, 1f)
-    return PhotoCrop((1f - w) / 2f, (1f - h) * vertical, w, h)
+    return PhotoCrop((1f - w) * horizontal.coerceIn(0f, 1f), (1f - h) * vertical.coerceIn(0f, 1f), w, h)
 }
 
 /** Một dải ngang của khung: chữ màu [ink] nằm trên một trong các [surfaces]; Transparent là nằm thẳng trên ảnh. */
@@ -76,6 +77,8 @@ private fun pixelsBetween(p: PhotoPixels, crop: PhotoCrop, y0: Float, y1: Float)
 
 private fun alphaFor(pixel: Int, ink: Color, surface: Color, veil: Float, base: Float): Float {
     val inkLuminance = luminance(ink.toArgb())
+    // Chữ cùng phía sáng tối với lớp phủ thì phủ thêm chỉ làm khó đọc hơn; màu phím đã lo cho chữ này.
+    if (ratio(inkLuminance, veil) < TARGET) return base
     val r = (pixel shr 16 and 255) / 255f
     val g = (pixel shr 8 and 255) / 255f
     val b = (pixel and 255) / 255f
@@ -96,8 +99,8 @@ fun bottomStripIsLight(tokens: LuminaTokens, image: BedImage?, viewWidth: Float,
     val average = if (photo == null || image == null) {
         luminance(photo?.average?.toArgb() ?: bed)
     } else {
-        val crop = photoCrop(image.image.width, image.image.height, viewWidth, viewHeight, photo.vertical, photo.zoom)
-        pixelsBetween(image.pixels, crop, 0.9f, 1f).map { luminance(it) }.average().toFloat()
+        val crop = photo.crop(image.image, Size(viewWidth, viewHeight))
+        pixelsBetween(photo.shown(image.pixels), crop, 0.9f, 1f).map { luminance(it) }.average().toFloat()
     }
     val veil = if (tokens.isDark) 0f else 1f
     val shade = photo?.scrimBottom ?: 0f

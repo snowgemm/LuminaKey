@@ -29,9 +29,19 @@ data class LuminaTokens(
     /** Có ảnh thì key, fnKey, round trong mờ và bed là màu trung bình của ảnh. */
     val photo: BedPhoto? = null,
     /** Máy yếu, tự nhận ra: bỏ vệt gõ lướt và bóng của ô phóng to. */
-    val lite: Boolean = false
+    val lite: Boolean = false,
+    /** Chữ trên phím chức năng, chữ nằm thẳng trên nền (hàng số, gợi ý) và ký hiệu nhỏ ở góc phím. */
+    val fnInk: Color = ink,
+    val bareInk: Color = ink,
+    val hint: Color = ink2,
+    /** Nền riêng của thanh gợi ý, trong suốt nếu chưa chọn. */
+    val strip: Color = Color.Transparent,
+    val stripInk: Color = bareInk,
+    val trail: Color = accent,
+    val style: KeyStyle = KeyStyle()
 ) {
-    val isDark: Boolean = ink.luminance() > 0.5f
+    /** Nền tối hay sáng xét theo chữ nằm trên nền, vì phím có thể được tô màu ngược hẳn với nền. */
+    val isDark: Boolean = bareInk.luminance() > 0.5f
     val hairline: Color = ink.copy(alpha = 0.10f)
 
     fun pressed(fill: Color): Color = when {

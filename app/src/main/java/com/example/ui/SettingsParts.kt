@@ -30,8 +30,8 @@ import com.example.ui.theme.LocalLumina
 
 /** "Tùy chọn khác" của một nhóm cài đặt. */
 @Composable
-internal fun MoreOptions(tag: String = "group_more", content: @Composable () -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
+internal fun MoreOptions(tag: String = "group_more", startOpen: Boolean = false, content: @Composable () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(startOpen) }
     SettingsTile {
         ValueRow(
             "Tùy chọn khác", null, { open = !open },
@@ -46,8 +46,10 @@ internal fun MoreOptions(tag: String = "group_more", content: @Composable () -> 
 /** Tên một lựa chọn, câu giải thích và các nút chọn xuống dòng được. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun <T> ChoiceRow(title: String, subtitle: String?, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
-    SettingRow(title, subtitle)
+internal fun <T> ChoiceRow(
+    title: String, subtitle: String?, options: List<Pair<T, String>>, selected: T, changed: Boolean = false, onSelect: (T) -> Unit
+) {
+    SettingRow(title, subtitle, changed = changed)
     FlowRow(
         Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

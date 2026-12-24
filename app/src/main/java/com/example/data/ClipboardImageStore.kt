@@ -92,17 +92,27 @@ object ClipboardImageStore {
             quality = 88
         )
         if (ok) {
-            // Safely clean up previous wallpaper files after new wallpaper is committed
-            dir.listFiles()?.forEach { old ->
-                if (old.isFile && old.name != outFile.name && old.name.startsWith("keyboard_wallpaper")) {
-                    evictByPathPrefix(old.absolutePath)
-                    old.delete()
-                }
-            }
             evictByPathPrefix(outFile.absolutePath)
             return outFile.absolutePath
         }
         return null
+    }
+
+    /** Nhận ảnh nền đi kèm tệp giao diện. */
+    internal fun adoptWallpaper(context: Context, file: File): String {
+        val dir = File(context.applicationContext.filesDir, "wallpaper").apply { mkdirs() }
+        val target = File(dir, "keyboard_wallpaper_${java.util.UUID.randomUUID()}.jpg")
+        file.copyTo(target, overwrite = true)
+        return target.absolutePath
+    }
+
+    fun keepOnlyWallpapers(context: Context, keep: Set<String>) {
+        File(context.applicationContext.filesDir, "wallpaper").listFiles()?.forEach { old ->
+            if (old.isFile && old.name.startsWith("keyboard_wallpaper") && old.absolutePath !in keep) {
+                evictByPathPrefix(old.absolutePath)
+                old.delete()
+            }
+        }
     }
 
     fun saveCustomStickerFromUri(context: Context, uri: Uri): String? {

@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.options.EditorTab
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
@@ -61,30 +62,35 @@ import com.example.viewmodel.LuminaViewModel
 internal fun HomeTab(
     viewModel: LuminaViewModel,
     setupDone: Boolean,
-    onOpenAppearance: () -> Unit,
+    onOpenAppearance: (EditorTab?, option: String?) -> Unit,
     onDetailChange: (Boolean) -> Unit,
     onSignedOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var openGroup by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
+    var focus by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     val group = openGroup
     val inDetail = group != null || searching
     LaunchedEffect(inDetail) { onDetailChange(inDetail) }
 
     if (group != null) {
-        val back = { openGroup = if (group == SettingsGroup.LANGUAGES && !searching) SettingsGroup.TYPING else null }
+        val back = {
+            focus = null
+            openGroup = if (group == SettingsGroup.LANGUAGES && !searching) SettingsGroup.TYPING else null
+        }
         BackHandler(onBack = back)
         Column(modifier.fillMaxSize().statusBarsPadding()) {
             ScreenTitle(group.title, onBack = back)
             when (group) {
-                SettingsGroup.TYPING -> TypingStyleScreen(viewModel) { openGroup = SettingsGroup.LANGUAGES }
+                SettingsGroup.TYPING -> TypingStyleScreen(viewModel, focus) { openGroup = SettingsGroup.LANGUAGES }
                 SettingsGroup.LANGUAGES -> LanguagesScreen(viewModel)
-                SettingsGroup.LAYOUT -> PreferencesDetailSection(viewModel)
-                SettingsGroup.CORRECTION -> TextCorrectionDetailSection(viewModel)
-                SettingsGroup.CLIPBOARD -> ClipboardMediaAndOcrSection(viewModel)
+                SettingsGroup.LAYOUT -> PreferencesDetailSection(viewModel, focus) { onOpenAppearance(it, null) }
+                SettingsGroup.CORRECTION -> TextCorrectionDetailSection(viewModel, focus)
+                SettingsGroup.TOOLBAR -> ToolbarSection(viewModel, focus)
+                SettingsGroup.CLIPBOARD -> ClipboardMediaAndOcrSection(viewModel, focus)
                 SettingsGroup.WRITING -> WritingAssistantSection(viewModel)
-                SettingsGroup.PRIVACY -> PrivacyPerformanceDetailSection(viewModel, onSignedOut)
+                SettingsGroup.PRIVACY -> PrivacyPerformanceDetailSection(viewModel, focus, onSignedOut)
                 SettingsGroup.VERSION -> UpdateCenterDetailSection(viewModel)
             }
         }
@@ -95,7 +101,14 @@ internal fun HomeTab(
         BackHandler { searching = false }
         SearchScreen(
             onBack = { searching = false },
-            onOpen = { entry -> if (entry.group != null) openGroup = entry.group else onOpenAppearance() },
+            onOpen = { entry ->
+                if (entry.group != null) {
+                    focus = entry.option
+                    openGroup = entry.group
+                } else {
+                    onOpenAppearance(entry.tab, entry.option)
+                }
+            },
             modifier = modifier
         )
         return
@@ -167,7 +180,7 @@ private fun SearchScreen(onBack: () -> Unit, onOpen: (SearchEntry) -> Unit, modi
             found.forEach { entry ->
                 ValueRow(
                     entry.title,
-                    (entry.group?.title ?: "Giao diện").takeIf { it != entry.title },
+                    entry.where.takeIf { it != entry.title },
                     { onOpen(entry) },
                     showArrow = true
                 )

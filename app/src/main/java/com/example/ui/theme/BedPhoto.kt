@@ -1,5 +1,10 @@
 package com.example.ui.theme
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import com.example.data.PhotoPixels
 import android.content.Context
 import android.os.Build
 import androidx.annotation.DrawableRes
@@ -40,8 +45,37 @@ data class BedPhoto(
     val zoom: Float = 1f,
     val blurDp: Float = 0f,
     /** Vị trí dọc của phần ảnh nhìn thấy: 0 là mép trên, 1 là mép dưới. */
-    val vertical: Float = if (res != 0) 0.34f else 0.5f
+    val vertical: Float = if (res != 0) 0.34f else 0.5f,
+    /** Phần ảnh người dùng đã kéo, tính theo phần thừa của ảnh. */
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val saturation: Float = 1f,
+    /** Màu pha lên ảnh, độ đậm nằm trong alpha. */
+    val tint: Color = Color.Transparent,
+    /** Tự phủ đậm thêm sau những hàng chữ chưa đủ rõ. */
+    val protect: Boolean = true
 ) {
+    fun crop(image: ImageBitmap, view: Size): PhotoCrop =
+        photoCrop(image.width, image.height, view.width, view.height, vertical + offsetY, zoom, 0.5f + offsetX)
+
+    /** Màu người dùng thấy sau khi chỉnh độ rực và pha màu. */
+    fun shown(pixels: PhotoPixels): PhotoPixels {
+        if (saturation == 1f && tint.alpha == 0f) return pixels
+        return PhotoPixels(pixels.width, pixels.height, IntArray(pixels.argb.size) { shownColor(pixels.argb[it]) })
+    }
+
+    private fun shownColor(argb: Int): Int {
+        val r = argb shr 16 and 255
+        val g = argb shr 8 and 255
+        val b = argb and 255
+        val gray = 0.213f * r + 0.715f * g + 0.072f * b
+        fun mix(c: Int, over: Float): Int {
+            val vivid = (gray + (c - gray) * saturation).coerceIn(0f, 255f)
+            return (vivid * (1f - tint.alpha) + over * 255f * tint.alpha).roundToInt().coerceIn(0, 255)
+        }
+        return (255 shl 24) or (mix(r, tint.red) shl 16) or (mix(g, tint.green) shl 8) or mix(b, tint.blue)
+    }
+
     fun cached(width: Int, blur: Int): BedImage? =
         if (res != 0) WallpaperBitmapCache.cachedResource(res, width) else WallpaperBitmapCache.cachedFile(path, width, blur)
 
@@ -65,27 +99,33 @@ fun PhotoLayer(photo: BedPhoto, tokens: LuminaTokens, widthPx: Int, modifier: Mo
     }
     val current = loaded ?: return
     val image = current.image
+    val pixels = remember(current, photo.saturation, photo.tint) { photo.shown(current.pixels) }
+    val vivid = remember(photo.saturation) {
+        if (photo.saturation == 1f) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(photo.saturation) })
+    }
     Box(modifier) {
         Box(
             Modifier
                 .fillMaxSize()
                 .then(if (!bakeBlur && photo.blurDp > 0.5f) Modifier.blur(photo.blurDp.dp, BlurredEdgeTreatment.Rectangle) else Modifier)
                 .drawBehind {
-                    val crop = photoCrop(image.width, image.height, size.width, size.height, photo.vertical, photo.zoom)
+                    val crop = photo.crop(image, size)
                     drawImage(
                         image,
                         srcOffset = IntOffset((crop.left * image.width).roundToInt(), (crop.top * image.height).roundToInt()),
                         srcSize = IntSize((crop.width * image.width).roundToInt().coerceAtLeast(1), (crop.height * image.height).roundToInt().coerceAtLeast(1)),
                         dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                        colorFilter = vivid,
                         filterQuality = FilterQuality.Medium
                     )
+                    if (photo.tint.alpha > 0f) drawRect(photo.tint)
                 }
         )
         Box(
             Modifier.fillMaxSize().drawWithCache {
-                val crop = photoCrop(image.width, image.height, size.width, size.height, photo.vertical, photo.zoom)
+                val crop = photo.crop(image, size)
                 val shade = shadeColor(tokens)
-                val stops = photoShade(current.pixels, crop, tokens, photo.scrimTop, photo.scrimBottom, bands(size))
+                val stops = photoShade(pixels, crop, tokens, photo.scrimTop, photo.scrimBottom, if (photo.protect) bands(size) else emptyList())
                     .map { (at, alpha) -> at to shade.copy(alpha = alpha) }
                 val brush = Brush.verticalGradient(*stops.toTypedArray())
                 onDrawBehind { drawRect(brush) }

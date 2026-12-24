@@ -166,6 +166,28 @@ object CustomFontStore {
         }
     }
 
+    /** Đúng định dạng và máy dựng được chữ từ tệp này. */
+    internal fun isUsableFont(file: File): Boolean {
+        val header = ByteArray(4)
+        val read = runCatching { file.inputStream().use { it.read(header) } }.getOrDefault(-1)
+        if (read < 4 || !isValidFontHeader(header)) return false
+        val loaded = runCatching { Typeface.createFromFile(file) }.getOrNull()
+        return loaded != null && loaded != Typeface.DEFAULT
+    }
+
+    /** Nhận một font đi kèm tệp giao diện. Font y hệt đã có thì dùng lại. */
+    internal fun adoptFont(context: Context, file: File, name: String): CustomFontEntry {
+        val current = listFonts(context)
+        current.firstOrNull { own -> File(own.filePath).let { it.length() == file.length() && it.readBytes().contentEquals(file.readBytes()) } }
+            ?.let { return it }
+        val id = "font_${UUID.randomUUID().toString().take(8)}"
+        val target = File(fontsDir(context), "$id.ttf")
+        file.copyTo(target, overwrite = true)
+        val entry = CustomFontEntry(id, name.take(40), target.absolutePath, System.currentTimeMillis())
+        saveFonts(context, listOf(entry) + current)
+        return entry
+    }
+
     fun renameFont(context: Context, id: String, newName: String): List<CustomFontEntry> {
         val clean = newName.trim().take(40)
         if (clean.isBlank()) return listFonts(context)

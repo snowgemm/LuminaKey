@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Các kho mà bàn phím giữ sẵn trong bộ nhớ. Khóa nào đổi thì chỉ kho đó phải đọc lại. */
 enum class KeyboardStore {
     SETTINGS, FEATURES, SHORTCUTS, RECENT_EMOJIS, KITCHEN_FAVORITES, CLIPBOARD,
-    LEARNED_WORDS, KEEP_RAW_WORDS, BIGRAMS, BLOCKED, STICKERS, GIFS
+    LEARNED_WORDS, KEEP_RAW_WORDS, BIGRAMS, BLOCKED, STICKERS, GIFS, LOOKS
 }
 
 /** Nhớ giá trị chính nó vừa ghi, để phân biệt với thay đổi từ nơi khác. */

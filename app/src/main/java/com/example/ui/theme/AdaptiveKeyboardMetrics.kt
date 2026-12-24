@@ -37,7 +37,9 @@ object AdaptiveKeyboardMetricsCalculator {
         mode: LandscapeLayoutMode,
         splitGapDp: Float,
         /** Chiều cao phần nằm trên hàng phím: thanh gợi ý, hoặc ô Dịch và Viết lại thu gọn. */
-        topBarDp: Float = STRIP
+        topBarDp: Float = STRIP,
+        /** Người dùng chọn luôn hiện hàng số: chấp nhận phím thấp hơn. */
+        forceNumberRow: Boolean = false
     ): AdaptiveKeyboardMetrics {
         val gap = rowGapDp.coerceIn(2.5f, 5f)
         val room = viewportHeightDp * 0.5f - topBarDp - bottomPadDp
@@ -45,10 +47,10 @@ object AdaptiveKeyboardMetricsCalculator {
             val rows = if (numberRow) 4f + NUMBER_ROW_RATIO else 4f
             val gaps = (if (numberRow) 5 else 4) * gap
             val fit = (room - gaps) / rows
-            return (fit * heightScale.coerceIn(0.8f, 1f)).coerceIn(MIN_KEY, MAX_KEY)
+            return (fit * heightScale.coerceIn(0.7f, 1f)).coerceIn(MIN_KEY, MAX_KEY)
         }
         // Hàng số chỉ hiện khi phím vẫn còn đủ cao để bấm trúng.
-        val numberRow = wantNumberRow && keyFor(true) >= 28f
+        val numberRow = wantNumberRow && (forceNumberRow || keyFor(true) >= 28f)
         val key = keyFor(numberRow)
         val grid = key * 4 + gap * 4 + if (numberRow) key * NUMBER_ROW_RATIO + gap else 0f
 

@@ -1,5 +1,12 @@
 package com.example.ui
 
+import com.example.ui.theme.keyPath
+import com.example.ui.theme.PhotoLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +60,7 @@ internal fun ThemeTileGrid(tiles: List<ThemeTileData>, modifier: Modifier = Modi
 }
 
 @Composable
-private fun ThemeTile(tile: ThemeTileData, modifier: Modifier = Modifier) {
+internal fun ThemeTile(tile: ThemeTileData, modifier: Modifier = Modifier) {
     val app = LocalLumina.current
     Column(
         modifier.selectable(
@@ -83,17 +90,27 @@ private fun ThemeTile(tile: ThemeTileData, modifier: Modifier = Modifier) {
     }
 }
 
-/** Ba phím, một phím và phím Enter sáng: đủ để nhận ra chủ đề. */
+/** Ba phím, một phím và phím Enter sáng: đủ để nhận ra chủ đề, kể cả khi phím chỉ có viền hoặc chỉ có chữ. */
 @Composable
 private fun MiniKeyboard(tokens: LuminaTokens, modifier: Modifier = Modifier) {
-    val corner = RoundedCornerShape(4.dp)
-    Column(modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(3) { Box(Modifier.weight(1f).fillMaxSize().background(tokens.key, corner)) }
-        }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.weight(1f).fillMaxSize().background(tokens.key, corner))
-            Box(Modifier.weight(2.2f).fillMaxSize().background(tokens.accent, corner))
+    Box(modifier) {
+        tokens.photo?.let { photo -> PhotoLayer(photo, tokens, 160, Modifier.fillMaxSize()) { emptyList() } }
+        Canvas(Modifier.fillMaxSize().padding(9.dp)) {
+            val gap = 4.dp.toPx()
+            val high = (size.height - gap) / 2f
+            fun key(left: Float, top: Float, width: Float, fill: Color, ink: Color, filled: Boolean) {
+                val path = keyPath(tokens.style.outline, Size(width, high), 4.dp.toPx())
+                translate(left, top) {
+                    if (filled) drawPath(path, fill)
+                    if (filled && tokens.style.borderDp > 0f) drawPath(path, tokens.style.border, style = Stroke(1.dp.toPx()))
+                    if (!filled) drawCircle(ink, 2.5.dp.toPx(), Offset(width / 2f, high / 2f))
+                }
+            }
+            val small = (size.width - gap * 2) / 3f
+            repeat(3) { key(it * (small + gap), 0f, small, tokens.key, tokens.ink, tokens.keyBackground) }
+            val first = (size.width - gap) / 3.2f
+            key(0f, high + gap, first, tokens.key, tokens.ink, tokens.keyBackground)
+            key(first + gap, high + gap, size.width - first - gap, tokens.accent, tokens.bareInk, tokens.style.enterBackground)
         }
     }
 }

@@ -161,16 +161,12 @@ internal fun HomeControls(viewModel: LuminaViewModel, settings: KeyboardSettings
                     viewModel.updateSettings { it.copy(showNumberRow = on) }
                 }
                 ToggleTile("Gõ lướt", Icons.Outlined.Gesture, prefs.glideTypingEnabled) { on ->
-                    viewModel.updateGboardFeaturePrefs { it.withGlide(on) }
+                    viewModel.updateGboardFeaturePrefs { it.copy(glideTypingEnabled = on) }
                 }
             }
         }
     }
 }
-
-/** Gõ lướt đi cùng vuốt xóa và trượt con trỏ trên phím cách. */
-internal fun GboardFeaturePrefs.withGlide(on: Boolean) =
-    copy(glideTypingEnabled = on, gestureDeleteEnabled = on, spacebarCursorEnabled = on)
 
 internal fun heightName(scale: Float): String = when {
     scale < 0.95f -> "Thấp"

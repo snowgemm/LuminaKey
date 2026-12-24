@@ -1,5 +1,9 @@
 package com.example.ui
 
+import com.example.ui.options.EditorTab
+import com.example.ui.options.Choices
+import com.example.ui.editor.LookEditor
+import com.example.data.DayNightMode
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,6 +69,9 @@ private enum class AppearancePage(val title: String) {
     MAIN("Giao diện"), EDIT("Chỉnh phím và chữ"), OWN("Của bạn"), COMMUNITY("Cộng đồng")
 }
 
+/** Yêu cầu từ chỗ khác: mở thẳng một thẻ của Chỉnh phím và chữ, tới đúng một tùy chọn. [tab] trống là chỉ mở tab Giao diện. */
+internal data class EditorRequest(val tab: EditorTab?, val option: String?)
+
 private enum class AppearanceSheet { MORE, SAVE, PUBLISH }
 
 /**
@@ -74,6 +81,8 @@ private enum class AppearanceSheet { MORE, SAVE, PUBLISH }
 @Composable
 internal fun AppearanceTab(
     viewModel: LuminaViewModel,
+    request: EditorRequest?,
+    onRequestDone: () -> Unit,
     onBack: (() -> Unit)?,
     onDetailChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -82,35 +91,51 @@ internal fun AppearanceTab(
     val dark = isSystemInDarkTheme()
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
-    val customFonts by viewModel.customFonts.collectAsStateWithLifecycle()
-    val active = remember(settings, prefs) { KeyboardLook(settings, prefs) }
+    val looks by viewModel.savedLooks.looks.collectAsStateWithLifecycle()
+    val shown = rememberShownLook(settings, prefs, looks)
+    val active = remember(shown) { KeyboardLook(shown.settings, shown.prefs) }
     var saved by remember { mutableStateOf(active) }
-    var look by remember { mutableStateOf(active) }
+    var history by remember { mutableStateOf(LookHistory(active)) }
+    val look = history.now
     var community by remember { mutableStateOf<CommunityTheme?>(null) }
     var page by rememberSaveable { mutableStateOf(AppearancePage.MAIN) }
     var sheet by remember { mutableStateOf<AppearanceSheet?>(null) }
+    var editorTab by rememberSaveable { mutableStateOf(EditorTab.COLOR) }
+    var editorFocus by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if (request?.tab != null) {
+            editorTab = request.tab
+            editorFocus = request.option
+            page = AppearancePage.EDIT
+        }
+        if (request != null) onRequestDone()
+    }
     LaunchedEffect(page) { onDetailChange(page != AppearancePage.MAIN) }
 
-    // Thêm font hoặc ảnh thì view model lưu luôn. Thêm font không được làm mất chủ đề đang xem thử.
+    // Chỗ khác đổi giao diện (bàn phím, đồng bộ, ngày đêm) thì theo, trừ khi đang xem thử dở.
     LaunchedEffect(active) {
-        look = if (look != saved && active.withFontOf(saved) == saved) look.withFontOf(active) else active
+        // Vừa bấm Dùng thì active chính là bản đang chỉnh: giữ các bước để còn hoàn tác.
+        if (history.now == saved && active != saved) history = LookHistory(active)
         saved = active
     }
 
     val dynamic = remember(context, dark) { systemTokens(context, dark) }
+    val latest by rememberUpdatedState(history)
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        uri?.let { viewModel.setCustomWallpaper(context, it) }
+        uri?.let { viewModel.savedLooks.importPhoto(context, it) { path -> history = latest.push("photo_$path", latest.now.withPhoto(path), 0L) } }
     }
     val pickPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     val change = { next: KeyboardLook ->
-        look = next
-        community = community?.takeIf { it.id == next.communityId }
+        history = history.push("pick", next, 0L)
+        community = community?.takeIf { it.id == next.p.activeCommunityThemeId }
     }
     val apply = {
         val theme = community
         if (theme != null) viewModel.applyCommunityTheme(theme)
         viewModel.updateSettings { look.applyTo(it) }
-        viewModel.updateGboardFeaturePrefs { look.applyTo(it) }
+        viewModel.updateGboardFeaturePrefs { look.applyTo(it).let { next -> next.copy(keys = next.keys.copy(dayNightMode = DayNightMode.OFF.name)) } }
+        if (DayNightMode.fromRaw(prefs.keys.dayNightMode) != DayNightMode.OFF) viewModel.showSnackbar("Đã tắt tự đổi ngày đêm để giữ giao diện bạn vừa chọn.")
+        saved = look
         community = null
     }
     val applyButton: @Composable (Modifier) -> Unit = { place ->
@@ -129,11 +154,11 @@ internal fun AppearanceTab(
         val cards = remember(look, active, dark, dynamic) { lookCards(look, dark, dynamic) }
         val selected = cards.indexOfFirst { it.look == look }.coerceAtLeast(0)
         val pager = rememberPagerState(selected) { cards.size }
-        val latest by rememberUpdatedState(cards)
-        val shown by rememberUpdatedState(selected)
+        val shownCards by rememberUpdatedState(cards)
+        val shownAt by rememberUpdatedState(selected)
         LaunchedEffect(pager) {
             snapshotFlow { pager.settledPage }.drop(1).collect { at ->
-                if (at != shown) latest.getOrNull(at)?.let { change(it.look) }
+                if (at != shownAt) shownCards.getOrNull(at)?.let { change(it.look) }
             }
         }
         LaunchedEffect(selected) { if (pager.targetPage != selected) pager.animateScrollToPage(selected) }
@@ -152,25 +177,24 @@ internal fun AppearanceTab(
             LookThumbs(cards, selected, { change(cards[it].look) }, pickPhoto, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp))
             applyButton(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 14.dp))
         }
+    } else if (page == AppearancePage.EDIT) {
+        LookEditor(
+            viewModel, history, { history = it; community = null }, Choices(settings, prefs), { resolveKeyboardTokens(it.s, it.p, dark, dynamic) },
+            editorTab, { editorTab = it; editorFocus = null }, editorFocus,
+            changed = look != active, onApply = apply, onSave = { sheet = AppearanceSheet.SAVE }, onBack = { page = AppearancePage.MAIN }, modifier = modifier
+        )
     } else {
         val shownSettings = remember(settings, look) { look.applyTo(settings).docked() }
         val shownPrefs = remember(prefs, look) { look.applyTo(prefs).docked() }
-        val tokens = remember(shownSettings, shownPrefs, dark) { resolveKeyboardTokens(shownSettings, shownPrefs, dark, dynamic) }
         DockedPage(page.title, { page = AppearancePage.MAIN }, applyButton, { KeyboardPreview(shownSettings, shownPrefs, it) }, modifier) {
-            when (page) {
-                AppearancePage.OWN -> OwnThemes(viewModel, look, signedIn, dark, change, onSave = { sheet = AppearanceSheet.SAVE })
-                AppearancePage.COMMUNITY -> CommunityThemes(viewModel, look, onPreview = { theme ->
+            if (page == AppearancePage.OWN) {
+                SavedLooksPage(viewModel, look, Choices(settings, prefs), { it.tokens(dark, dynamic) }, change)
+                AccountThemes(viewModel, look, signedIn, dark, change)
+            } else {
+                CommunityThemes(viewModel, look, onPreview = { theme ->
                     community = theme
-                    look = look.withCommunity(theme)
+                    history = history.push("community_${theme.id}", look.withCommunity(theme), 0L)
                 })
-                else -> CompositionLocalProvider(LocalLumina provides LuminaThemes.app(LocalLumina.current.isDark, tokens)) {
-                    AppearanceEditor(
-                        look, tokens, resolveKeyCorner(shownSettings, shownPrefs).value, customFonts,
-                        onChange = change,
-                        onImportFont = { viewModel.importCustomFont(context, it) },
-                        onPickPhoto = pickPhoto
-                    )
-                }
             }
         }
     }
@@ -187,8 +211,7 @@ internal fun AppearanceTab(
             CompactRow("Về giao diện ban đầu", null, Icons.Outlined.RestartAlt, { sheet = null; change(look.reset()) })
         }
         AppearanceSheet.SAVE -> SaveThemeSheet({ sheet = null }) { name ->
-            apply()
-            viewModel.saveCustomTheme(name, look.accentHex, look.bedHex, settings.glassOpacity, look.darkSurface)
+            viewModel.savedLooks.save(name, look.s, look.p)
             sheet = null
         }
         AppearanceSheet.PUBLISH -> PublishThemeSheet({ sheet = null }) { name, note, category ->
@@ -230,6 +253,6 @@ private fun lookCards(look: KeyboardLook, dark: Boolean, dynamic: LuminaTokens?)
         put(row.id, row.name, next, if (at == 0) row.name else "${row.name} ${at + 1}")
     }
     if (dynamic != null) put("system", "Theo máy", if (choice == ThemeChoice.System) look else look.withSystem())
-    if (look.photoPath.isNotBlank()) put("photo", "Ảnh riêng", if (choice == ThemeChoice.Photo) look else look.withPhoto())
+    if (look.p.wallpaperImagePath.isNotBlank()) put("photo", "Ảnh riêng", if (choice == ThemeChoice.Photo) look else look.withPhoto())
     if (choice == ThemeChoice.Custom || look.hasOwnColors) put("own", "Của bạn", if (choice == ThemeChoice.Custom) look else look.withOwnColors())
 }

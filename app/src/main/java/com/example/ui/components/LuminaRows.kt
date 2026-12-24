@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +42,7 @@ fun SettingRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     quiet: Boolean = false,
+    changed: Boolean = false,
     trailing: @Composable (() -> Unit)? = null
 ) {
     val tokens = LocalLumina.current
@@ -47,12 +54,27 @@ fun SettingRow(
         if (icon != null) Icon(icon, contentDescription = null, tint = tokens.ink, modifier = Modifier.size(24.dp))
         // 3 dp để dấu chồng ở dòng dưới không chạm dấu nặng ở dòng trên.
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = if (quiet) tokens.ink2 else tokens.ink)
+            RowTitle(title, changed, if (quiet) tokens.ink2 else tokens.ink)
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
             }
         }
         trailing?.invoke()
+    }
+}
+
+/** Tên dòng, kèm chấm màu nhấn khi người dùng đã đổi khỏi mặc định. */
+@Composable
+fun RowTitle(title: String, changed: Boolean, color: Color = LocalLumina.current.ink, modifier: Modifier = Modifier) {
+    val tokens = LocalLumina.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = color, modifier = Modifier.weight(1f, fill = false))
+        if (changed) {
+            Box(
+                Modifier.size(8.dp).background(tokens.accent, CircleShape).border(1.dp, tokens.ink.copy(alpha = 0.35f), CircleShape)
+                    .semantics { contentDescription = "Đã đổi" }
+            )
+        }
     }
 }
 
@@ -66,11 +88,12 @@ fun ValueRow(
     icon: ImageVector? = null,
     showArrow: Boolean = icon == null,
     quiet: Boolean = false,
+    changed: Boolean = false,
     trailingIcon: ImageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight
 ) {
     val tokens = LocalLumina.current
     SettingRow(
-        title, value, modifier.clickable(role = Role.Button, onClick = onClick), icon, quiet,
+        title, value, modifier.clickable(role = Role.Button, onClick = onClick), icon, quiet, changed,
         trailing = if (showArrow) {
             { Icon(trailingIcon, contentDescription = null, tint = tokens.ink2, modifier = Modifier.size(22.dp)) }
         } else {
@@ -86,12 +109,13 @@ fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    changed: Boolean = false
 ) {
     SettingRow(
         title, subtitle,
         modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange),
-        icon,
+        icon, changed = changed,
         trailing = { LuminaSwitch(checked, onCheckedChange = null) }
     )
 }

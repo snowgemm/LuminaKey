@@ -9,24 +9,43 @@ First open, keyboard not enabled: "Bàn phím" shows only two steps, "Bật Lumi
 
 Above the first button, plain text: "Android sẽ cảnh báo rằng bàn phím có thể đọc chữ bạn gõ. Máy hiện câu này với mọi bàn phím cài thêm." then three short lines: "Không học, không lưu chữ ở ô mật khẩu", "Không cần đăng nhập", "Chỉ gửi chữ đi khi bạn bấm Dịch hoặc Viết lại". Each line must be true in the code; drop the line if it is not (cloud suggestions and voice included).
 
-## Settings (six groups; anything marked * sits under "Tùy chọn khác" of its group)
+## Settings (seven groups; anything marked * sits under "Tùy chọn khác" of its group)
+Every option is one entry in the catalogue `ui/options/*Options.kt`. The rows, search, the "đã đổi" dot, "Đặt lại" and the tests all read it, so an option can live in one place only. Exceptions with their own controls: the quick tiles on the home tab and the buttons inside the keyboard.
+
 | Group | Rows |
 |---|---|
-| Kiểu gõ | Telex/VNI, dấu kiểu mới, giữ từ tiếng Anh, sửa dấu từ đã gõ, hiểu từ viết tắt, ngôn ngữ, Telex nhanh (cc thành ch)*, gõ tắt phụ âm*, thanh dấu*, gạch chân từ đang gõ*, bố cục QWERTY/Dvorak/Colemak* |
-| Phím và bố cục | hàng số, chiều cao, cỡ chữ, rung (+ độ mạnh), âm phím (+ âm lượng), gõ lướt, một tay, khi xoay ngang (Giữa/Tách đôi/Đầy màn), phóng to phím khi chạm*, ký tự phụ*, độ trễ nhấn giữ*, nâng đáy*, ẩn phẩy và chấm*, phím quả cầu* |
-| Gợi ý và sửa lỗi | hiện gợi ý, mức tự sửa, viết hoa đầu câu, hai lần cách thành dấu chấm, gợi ý emoji, ẩn từ tục*, tách từ dính*, từ đã học* |
-| Bảng nhớ tạm | bật, tự xóa sau, mục ghim, ảnh chụp màn hình gần đây* |
-| Dịch và trợ lý viết | bật (tắt = không gửi gì đi), giọng nói, mô hình AI*, khóa OpenRouter* |
-| Riêng tư và dữ liệu | ẩn danh, không dùng mạng, tài khoản và đồng bộ, sao lưu/khôi phục, xóa dữ liệu đã học, quyền micro và máy ảnh |
+| Kiểu gõ | Telex/VNI, dấu kiểu mới, giữ từ tiếng Anh, sửa dấu từ đã gõ, hiểu từ viết tắt, ngôn ngữ, Telex nhanh*, gõ tắt phụ âm*, thanh dấu*, gạch chân từ đang gõ*, bố cục QWERTY/Dvorak/Colemak* |
+| Phím và bố cục | hàng số khi cầm dọc / xoay ngang / ô mật khẩu, gõ lướt, một tay, khi xoay ngang, phím ở hàng cuối*, phím 123 mở ra*, quay về chữ sau ký hiệu*, emoji trên trang ký hiệu*, độ trễ nhấn giữ*, vuốt xuống*, giữ rồi trượt*, hai ngón chồng nhau*, tốc độ xóa và xóa cả từ*, vuốt trái phím Xóa*, trượt phím cách và độ nhạy*, chống chạm nhầm ở mép*, cỡ phím nổi*, khoảng tách đôi*, hàng phím lập trình*, hàng emoji và cỡ emoji*, chế độ nhẹ* |
+| Gợi ý và sửa lỗi | hiện gợi ý, mức tự sửa, viết hoa đầu câu, hai lần cách thành dấu chấm, gợi ý emoji, 3 hay 5 gợi ý*, chiều cao thanh*, đoán từ tiếp theo*, từng loại sửa*, ẩn từ tục*, từ đã học (tìm, thêm, gỡ)* |
+| Thanh công cụ | nút giọng nói, thứ tự, ghim và ẩn công cụ |
+| Bảng nhớ tạm | bật, tự xóa sau (cả "Không tự xóa"), mục ghim, số mục*, ảnh chụp màn hình gần đây* |
+| Dịch và trợ lý viết | bật (tắt = không gửi gì đi), mô hình AI*, khóa OpenRouter* |
+| Riêng tư và dữ liệu | ẩn danh, không dùng mạng, tự ẩn danh ở tab riêng tư, tài khoản và đồng bộ, sao lưu/khôi phục, xóa dữ liệu đã học, quyền micro và máy ảnh |
 
-Below: "Phiên bản x" (updates). Search at the top right finds any row, with or without diacritics.
+Below: "Phiên bản x" (updates). Search at the top right finds any row, with or without diacritics, and opens it in place.
 
-## Removed (code, settings and toolbar entry; stored values are ignored)
-Morse, ASL sign reading, seasonal and particle backgrounds, glass/frosted/3D/glowing key materials, neon/ripple/glow press effects, rainbow trail, HSV mixer and 8 colour channels, gradient builder, theme JSON text, "Cấu hình nhanh" profiles, visible performance tiers and Eco switch (detected automatically), stylus gestures.
+Sliders show their value: tap it to type a number, hold the title to go back to the default. A new option keeps the old behaviour as its default. Stored values nobody reads are not kept.
 
-These keep working with their current defaults and lose their switch: key rollover, chording, progressive backspace, edge palm rejection, space sensitivity, vibration length, cursor recomposition, programmer row in terminals, password number row, smart punctuation spacing, private tab detection.
+## Chỉnh phím và chữ (Giao diện)
+Full screen, the real keyboard at the bottom (it can be pressed, with the chosen sound and vibration), undo and redo up to 30 steps, "Đặt lại" per tab, "Lưu thành giao diện mới". Nothing is saved until "Dùng".
 
-"Chỉnh phím và chữ" (sheet on Giao diện): font (8 + own file), key corner, key gap, key background on/off, bed/key/accent colour. Photo theme: zoom, darkness, blur.
+| Tab | Options |
+|---|---|
+| Nền | photos, own photo, plain colour; move, zoom, veil, blur, saturation, tint |
+| Màu | 120 palettes with filter, search, favourites, random; ten parts one by one with a picker, hex and "lấy màu từ ảnh nền"; "Tự giữ chữ dễ đọc" |
+| Phím | 8 shapes x 6 fills x 3 gaps; corners, opacity, border, shadow, gaps, margins, heights, lift |
+| Chữ | 32 fonts, own files, favourites; size, weight, case, spacing, position, small symbols |
+| Chạm | press effect and speed, popup, glide trail, key sound (also an own file under 2 seconds), vibration for letters, Space and Xóa |
+
+"Của bạn": saved looks on this phone (rename, duplicate, delete, export and import as one .zip with photo and font), and one look for day and one for night, by system dark mode or by hours. Using a look by hand turns the day and night switch off. A saved look carries appearance only: vibration, sound and height stay with the phone.
+
+A chosen palette or background drops colours picked part by part, because they were picked for the old one.
+
+## Files from outside
+Size limits, checked fully before anything is stored; a bad file gives one plain sentence and changes nothing. AI keys, the update repository and file paths never leave the phone and are never accepted from a file.
+
+## Removed (code and settings; stored values are ignored)
+Morse, ASL sign reading, seasonal, particle and drawn backgrounds, gradient builder, theme JSON text, "Cấu hình nhanh" profiles, performance tiers other than "Chế độ nhẹ", stylus gestures.
 
 ## Not planned
-120-item catalogues (nobody scrolls them, and one theme done well beats them), live community counters, barcode scanner and DeX modes, a second admin account.
+live community counters, barcode scanner and DeX modes, a second admin account.

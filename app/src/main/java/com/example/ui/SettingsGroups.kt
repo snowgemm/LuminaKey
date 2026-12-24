@@ -1,5 +1,8 @@
 package com.example.ui
 
+import com.example.ui.options.OptionCatalog
+import com.example.ui.options.EditorTab
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -20,6 +23,7 @@ internal enum class SettingsGroup(val title: String, val icon: ImageVector) {
     TYPING("Kiểu gõ", Icons.Outlined.Translate),
     LAYOUT("Phím và bố cục", Icons.Outlined.Keyboard),
     CORRECTION("Gợi ý và sửa lỗi", Icons.Outlined.Spellcheck),
+    TOOLBAR("Thanh công cụ", Icons.Outlined.Apps),
     CLIPBOARD("Bảng nhớ tạm", Icons.Outlined.ContentPaste),
     WRITING("Dịch và trợ lý viết", Icons.Outlined.AutoFixHigh),
     PRIVACY("Riêng tư và dữ liệu", Icons.Outlined.Lock),
@@ -27,13 +31,13 @@ internal enum class SettingsGroup(val title: String, val icon: ImageVector) {
     LANGUAGES("Ngôn ngữ", Icons.Outlined.Translate);
 
     companion object {
-        val main = listOf(TYPING, LAYOUT, CORRECTION, CLIPBOARD, WRITING, PRIVACY)
+        val main = listOf(TYPING, LAYOUT, CORRECTION, TOOLBAR, CLIPBOARD, WRITING, PRIVACY)
     }
 }
 
 /** Giá trị ngắn ở bên phải dòng trên trang chủ. */
 internal fun SettingsGroup.shortStatus(settings: KeyboardSettings, prefs: GboardFeaturePrefs, update: UpdateCheckResult): String? = when (this) {
-    SettingsGroup.LAYOUT, SettingsGroup.TYPING, SettingsGroup.LANGUAGES -> null
+    SettingsGroup.LAYOUT, SettingsGroup.TYPING, SettingsGroup.LANGUAGES, SettingsGroup.TOOLBAR -> null
     SettingsGroup.CORRECTION -> when {
         !settings.autoSpellCheck -> "Tắt"
         prefs.autocorrectLevel >= 3 -> "Thêm dấu"
@@ -53,48 +57,41 @@ internal fun SettingsGroup.shortStatus(settings: KeyboardSettings, prefs: Gboard
     SettingsGroup.VERSION -> (update as? UpdateCheckResult.UpdateAvailable)?.let { "Có bản mới" }
 }
 
-/** Một dòng tìm được. [group] null là nằm ở tab Giao diện. */
-internal data class SearchEntry(val title: String, val group: SettingsGroup?, val alias: String = "")
+/** Một dòng tìm được. Nằm trong một nhóm cài đặt, một thẻ của Chỉnh phím và chữ, hoặc ngay tab Giao diện nếu cả hai đều trống. */
+internal data class SearchEntry(
+    val title: String, val group: SettingsGroup?, val alias: String = "", val tab: EditorTab? = null, val option: String? = null
+) {
+    /** Nơi bấm vào sẽ mở ra. */
+    val where: String get() = group?.title ?: tab?.let { "Chỉnh phím và chữ, thẻ ${it.title}" } ?: "Giao diện"
+}
 
 internal object SettingsIndex {
     private fun rows(group: SettingsGroup?, vararg titles: String) = titles.map {
         SearchEntry(it.substringBefore('|'), group, it.substringAfter('|', ""))
     }
 
+    /** Tùy chọn lấy thẳng từ danh mục nên không dòng nào bị sót; chỉ các việc khác mới kê ở đây. */
     val entries: List<SearchEntry> =
         SettingsGroup.main.map { SearchEntry(it.title, it) } +
-            rows(
-                SettingsGroup.TYPING, "Telex hoặc VNI|cách gõ", "Bỏ dấu kiểu mới|hoà hòa", "Giữ nguyên từ tiếng Anh", "Sửa dấu từ đã gõ",
-                "Hiểu từ viết tắt|teencode", "Telex nhanh|cc ch", "Gõ tắt phụ âm", "Thanh dấu", "Gạch chân từ đang gõ",
-                "Bố cục chữ cái|qwerty dvorak colemak"
-            ) +
+            OptionCatalog.all.map { SearchEntry(it.title, it.place.group, it.alias, it.place.tab, it.id) } +
+            rows(SettingsGroup.TYPING, "Telex hoặc VNI|cách gõ") +
             rows(SettingsGroup.LANGUAGES, "Ngôn ngữ|tiếng anh hàn nhật trung nga thái pháp đức") +
+            rows(SettingsGroup.CORRECTION, "Từ đã học|thêm từ riêng") +
+            rows(SettingsGroup.CLIPBOARD, "Mục ghim|qr", "Sticker và GIF của bạn", "Quét chữ từ ảnh|ocr") +
+            rows(SettingsGroup.WRITING, "Bật dịch và trợ lý viết", "Mô hình AI|openrouter", "Khóa OpenRouter|api key") +
             rows(
-                SettingsGroup.LAYOUT, "Hàng số|phím số", "Chiều cao phím", "Cỡ chữ trên phím", "Rung khi gõ|haptic", "Âm phím|âm thanh tiếng",
-                "Gõ lướt|vuốt xóa", "Một tay", "Khi xoay ngang|tách đôi giữa đầy màn", "Phóng to phím khi chạm", "Ký tự phụ|ký hiệu góc",
-                "Độ trễ nhấn giữ", "Nâng đáy", "Ẩn phẩy và chấm", "Phím quả cầu|đổi ngôn ngữ"
-            ) +
-            rows(
-                SettingsGroup.CORRECTION, "Hiện gợi ý|tính nhanh", "Mức tự sửa|autocorrect", "Viết hoa đầu câu",
-                "Hai lần cách thành dấu chấm", "Gợi ý emoji", "Ẩn từ tục|nhạy cảm", "Tách từ dính", "Từ đã học"
-            ) +
-            rows(
-                SettingsGroup.CLIPBOARD, "Lưu bảng nhớ|clipboard", "Tự xóa sau", "Mục ghim|qr", "Ảnh chụp màn hình gần đây",
-                "Sticker và GIF của bạn", "Quét chữ từ ảnh|ocr"
-            ) +
-            rows(SettingsGroup.WRITING, "Bật dịch và trợ lý viết", "Giọng nói|micro", "Mô hình AI|openrouter", "Khóa OpenRouter|api key") +
-            rows(
-                SettingsGroup.PRIVACY, "Ẩn danh", "Không dùng mạng|offline", "Đăng nhập Google|tài khoản đồng bộ",
+                SettingsGroup.PRIVACY, "Đăng nhập Google|tài khoản đồng bộ",
                 "Sao lưu và khôi phục", "Xóa dữ liệu đã học", "Quyền micro và máy ảnh"
             ) +
             rows(SettingsGroup.VERSION, "Cập nhật|phiên bản") +
-            rows(null, "Chủ đề bàn phím|giao diện màu", "Ảnh nền bàn phím|hình", "Kiểu chữ|font", "Góc phím", "Khe giữa phím", "Màu nhấn")
+            rows(null, "Chủ đề bàn phím|giao diện màu", "Giao diện đã lưu|của bạn xuất nhập tệp", "Giao diện ngày và đêm|tự đổi sáng tối theo giờ") +
+            SearchEntry("Ảnh nền bàn phím", null, "hình ảnh riêng", EditorTab.PHOTO)
 
     fun find(query: String): List<SearchEntry> {
         val wanted = plain(query).split(' ').filter { it.isNotBlank() }
         if (wanted.isEmpty()) return emptyList()
         return entries.filter { entry ->
-            val text = plain("${entry.title} ${entry.alias} ${entry.group?.title.orEmpty()}")
+            val text = plain("${entry.title} ${entry.alias} ${entry.where}")
             wanted.all { it in text }
         }.sortedByDescending { entry -> wanted.all { it in plain(entry.title) } }
     }

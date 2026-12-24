@@ -1,5 +1,12 @@
 package com.example.ime
 
+import com.example.ui.theme.warmKeyFont
+import com.example.ui.shownLook
+import com.example.ui.rememberShownLook
+import com.example.ui.ShownLook
+import com.example.data.minuteOfDay
+import com.example.data.SymbolsStart
+import com.example.data.SavedLook
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipDescription
@@ -211,6 +218,7 @@ class LuminaInputMethodService :
 
     private var settings by mutableStateOf(KeyboardSettings())
     private var featurePrefs by mutableStateOf(GboardFeaturePrefs())
+    private var savedLooks by mutableStateOf<List<SavedLook>>(emptyList())
     private var activeLanguage by mutableStateOf(KeyboardLanguage.VI)
     private var shortcuts by mutableStateOf<List<TextShortcut>>(emptyList())
     private var recentEmojis by mutableStateOf<List<String>>(emptyList())
@@ -663,7 +671,8 @@ class LuminaInputMethodService :
                 val voiceState by voiceController.state.collectAsStateWithLifecycle()
                 val showAi = featurePrefs.writingAssistEnabled && !isSensitiveField && !settings.incognitoMode && !settings.offlinePrivacyMode
 
-                LuminaKeyTheme(settings = settings, featurePrefs = featurePrefs) {
+                val shown = rememberShownLook(settings, featurePrefs, savedLooks)
+                LuminaKeyTheme(settings = shown.settings, featurePrefs = shown.prefs) {
                     if (featurePrefs.floatingKeyboardMode) {
                         // True full-screen transparent overlay for floating keyboard
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -743,7 +752,7 @@ class LuminaInputMethodService :
                                         }
                                     }
                             ) {
-                                KeyboardContent(voiceState = voiceState, showAi = showAi)
+                                KeyboardContent(shown, voiceState = voiceState, showAi = showAi)
                             }
                         }
                     } else {
@@ -755,7 +764,7 @@ class LuminaInputMethodService :
                         ) {
                             val space = measuredSpace(maxWidth, maxHeight)
                             keyboardSpace = space
-                            KeyboardContent(voiceState = voiceState, showAi = showAi, space = space)
+                            KeyboardContent(shown, voiceState = voiceState, showAi = showAi, space = space)
                         }
                     }
                 }
@@ -797,14 +806,15 @@ class LuminaInputMethodService :
 
     @androidx.compose.runtime.Composable
     private fun KeyboardContent(
+        shown: ShownLook,
         voiceState: VoiceInputState,
         showAi: Boolean,
         space: DpSize? = null
     ) {
         LuminaKeyboard(
             availableSpace = space,
-            settings = settings,
-            featurePrefs = featurePrefs,
+            settings = shown.settings,
+            featurePrefs = shown.prefs,
             activeLanguage = activeLanguage,
             fieldType = fieldType,
             imeAction = imeAction,
@@ -879,8 +889,9 @@ class LuminaInputMethodService :
             onTogglePinTool = ::handleTogglePinTool,
             onSelectPanel = ::handleSelectPanel,
             onToggleSymbols = {
-                isSymbolsLayer = !isSymbolsLayer
-                panelMode = KeyboardPanelMode.NONE
+                val toNumpad = !isSymbolsLayer && SymbolsStart.fromRaw(featurePrefs.keys.symbolsStart) == SymbolsStart.NUMPAD
+                isSymbolsLayer = !isSymbolsLayer && !toNumpad
+                panelMode = if (toNumpad) KeyboardPanelMode.NUMPAD else KeyboardPanelMode.NONE
                 activeInputTarget = ActiveInputTarget.HOST_APP
             },
             onToggleInputMethod = {
@@ -1086,7 +1097,7 @@ class LuminaInputMethodService :
             },
             onProgrammerKey = ::handleProgrammerKey,
             onPlayKeySound = { keyFeedback.playSound(featurePrefs) },
-            onTriggerHaptic = { light -> keyFeedback.vibrate(settings.hapticFeedback, featurePrefs, light) }
+            onTriggerHaptic = { light, key -> keyFeedback.vibrate(settings.hapticFeedback, featurePrefs, light, key) }
         )
     }
 
@@ -1280,7 +1291,7 @@ class LuminaInputMethodService :
             // Bàn phím vừa ẩn: giữ ảnh và chữ đang dùng để lần mở sau hiện ngay.
             ClipboardImageStore.trimMemory()
             WallpaperBitmapCache.trimExcept(currentBedImage())
-            CustomFontStore.trimCache(keepPath = featurePrefs.customFontPath)
+            CustomFontStore.trimCache(keepPath = shownNow().prefs.customFontPath)
         } else {
             releaseImageCaches()
         }
@@ -1305,10 +1316,18 @@ class LuminaInputMethodService :
 
     /** Giải mã sẵn ảnh nền để lần mở bàn phím đầu tiên đã có ảnh. */
     private fun warmBedPhoto() {
-        val photo = resolveKeyboardTokens(settings, featurePrefs, systemDark = true).photo ?: return
+        val shown = shownNow()
+        val photo = resolveKeyboardTokens(shown.settings, shown.prefs, systemDark = systemDark()).photo
         val width = WallpaperBitmapCache.widthFor(resources.displayMetrics.widthPixels)
-        imeScope.launch(Dispatchers.IO) { photo.decode(applicationContext, width) }
+        imeScope.launch(Dispatchers.IO) {
+            photo?.decode(applicationContext, width)
+            warmKeyFont(applicationContext, shown.prefs.keyFontStyle, shown.prefs.customFontPath)
+        }
     }
+
+    private fun systemDark(): Boolean = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    private fun shownNow(): ShownLook = shownLook(settings, featurePrefs, savedLooks, systemDark(), minuteOfDay())
 
     private fun releaseImageCaches() {
         ClipboardImageStore.trimMemory()
@@ -1317,7 +1336,8 @@ class LuminaInputMethodService :
     }
 
     private fun currentBedImage(): BedImage? {
-        val tokens = resolveKeyboardTokens(settings, featurePrefs, systemDark = true)
+        val shown = shownNow()
+        val tokens = resolveKeyboardTokens(shown.settings, shown.prefs, systemDark = systemDark())
         val photo = tokens.photo ?: return null
         val screen = resources.displayMetrics.widthPixels
         val width = WallpaperBitmapCache.widthFor(if (tokens.lite) screen.coerceAtMost(540) else screen)
@@ -1360,6 +1380,7 @@ class LuminaInputMethodService :
             KeyboardStore.BLOCKED -> mirror.loadBlockedSuggestions().let { { blockedSuggestions = it } }
             KeyboardStore.STICKERS -> mirror.loadCustomStickers().let { { customStickers = it } }
             KeyboardStore.GIFS -> mirror.loadCustomGifs().let { { customGifs = it } }
+            KeyboardStore.LOOKS -> mirror.loadSavedLooks().let { { savedLooks = it } }
         }
     }
 
@@ -3582,7 +3603,7 @@ class LuminaInputMethodService :
         } else {
             null
         }
-        smartComposeChip = if (composingWord.isEmpty()) {
+        smartComposeChip = if (composingWord.isEmpty() && featurePrefs.nextWordPredictionEnabled) {
             VietnameseDictionary.suggestPhraseCompletion(beforeText, lang)
         } else {
             null
@@ -3605,6 +3626,12 @@ class LuminaInputMethodService :
             ).map { it.word }
         } else {
             emptyList()
+        }
+
+        // Chưa gõ chữ nào thì mọi gợi ý từ điển đều là đoán từ tiếp theo.
+        if (composingWord.isEmpty() && !featurePrefs.nextWordPredictionEnabled) {
+            localSuggestions = emptyList()
+            return
         }
 
         val dictSuggestions = VietnameseDictionary.getSuggestions(

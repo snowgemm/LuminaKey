@@ -76,6 +76,7 @@ enum class FontCategory(val label: String) {
     ROUNDED("Bo tròn"),
     GEOMETRIC("Cá tính"),
     SERIF("Cổ điển"),
+    HAND("Viết tay"),
     MONO("Lập trình"),
     CUSTOM("Tải lên")
 }
@@ -88,19 +89,58 @@ enum class KeyFontStyle(
     BE_VIETNAM("Be Vietnam Pro", "Rõ dấu, cân đối", FontCategory.SANS),
     ROBOTO("Theo máy", "Dùng font hệ thống", FontCategory.SANS),
     LEXEND("Lexend", "Rộng rãi, dễ đọc", FontCategory.SANS),
-    MONTSERRAT("Montserrat", "Đậm nét, gọn", FontCategory.GEOMETRIC),
+    INTER("Inter", "Gọn, rõ ở cỡ nhỏ", FontCategory.SANS),
+    PLUS_JAKARTA_SANS("Plus Jakarta Sans", "Mở, hiện đại", FontCategory.SANS),
+    MANROPE("Manrope", "Đều, thoáng", FontCategory.SANS),
+    BARLOW("Barlow", "Hẹp nhẹ, gọn", FontCategory.SANS),
+    SIGNIKA("Signika", "Ấm, dễ nhìn", FontCategory.SANS),
     NUNITO("Nunito", "Bo tròn, mềm", FontCategory.ROUNDED),
+    QUICKSAND("Quicksand", "Nét tròn, nhẹ", FontCategory.ROUNDED),
+    COMFORTAA("Comfortaa", "Tròn hẳn, vui", FontCategory.ROUNDED),
     BALOO_2("Baloo 2", "Tròn trịa, vui mắt", FontCategory.ROUNDED),
+    MONTSERRAT("Montserrat", "Đậm nét, gọn", FontCategory.GEOMETRIC),
+    RALEWAY("Raleway", "Thanh, dáng cao", FontCategory.GEOMETRIC),
+    JOSEFIN_SANS("Josefin Sans", "Kiểu xưa, thanh mảnh", FontCategory.GEOMETRIC),
+    EXO_2("Exo 2", "Kiểu công nghệ", FontCategory.GEOMETRIC),
+    SPACE_GROTESK("Space Grotesk", "Góc cạnh, lạ mắt", FontCategory.GEOMETRIC),
+    OSWALD("Oswald", "Cao và hẹp", FontCategory.GEOMETRIC),
+    BUNGEE("Bungee", "Biển hiệu, rất đậm", FontCategory.GEOMETRIC),
+    DELA_GOTHIC_ONE("Dela Gothic One", "Dày, nổi bật", FontCategory.GEOMETRIC),
     LORA("Lora", "Có chân, kiểu sách", FontCategory.SERIF),
+    BITTER("Bitter", "Có chân, chắc nét", FontCategory.SERIF),
+    PLAYFAIR_DISPLAY("Playfair Display", "Có chân, trang trọng", FontCategory.SERIF),
+    ROBOTO_SLAB("Roboto Slab", "Chân vuông, rõ", FontCategory.SERIF),
+    DANCING_SCRIPT("Dancing Script", "Chữ viết bay bướm", FontCategory.HAND),
+    PACIFICO("Pacifico", "Nét cọ, liền mạch", FontCategory.HAND),
+    LOBSTER("Lobster", "Nét cọ, đậm", FontCategory.HAND),
+    PATRICK_HAND("Patrick Hand", "Chữ viết tay gọn", FontCategory.HAND),
+    ITIM("Itim", "Chữ viết tay tròn", FontCategory.HAND),
+    MALI("Mali", "Chữ học trò", FontCategory.HAND),
     JETBRAINS_MONO("JetBrains Mono", "Đều nét, hợp gõ code", FontCategory.MONO),
+    VT323("VT323", "Kiểu màn hình cũ", FontCategory.MONO),
     CUSTOM_UPLOADED("Font của bạn", "Tệp .ttf hoặc .otf", FontCategory.CUSTOM);
 
+    /** Tên ghi khi chia sẻ giao diện: chỉ dùng các tên mà bản cũ của app đã biết. */
+    val sharedName: String
+        get() = if (this in SHARED_BEFORE) name else when (category) {
+            FontCategory.ROUNDED -> NUNITO
+            FontCategory.GEOMETRIC -> MONTSERRAT
+            FontCategory.SERIF -> LORA
+            FontCategory.MONO -> JETBRAINS_MONO
+            else -> BE_VIETNAM
+        }.name
+
     companion object {
+        private val SHARED_BEFORE by lazy {
+            setOf(BE_VIETNAM, ROBOTO, LEXEND, MONTSERRAT, NUNITO, BALOO_2, LORA, JETBRAINS_MONO, CUSTOM_UPLOADED)
+        }
+
         /** Tên font đã bỏ vẫn có thể nằm trong cài đặt cũ hoặc chủ đề cộng đồng, nên quy về font gần nhất. */
         fun fromRaw(raw: String?): KeyFontStyle = when (raw) {
-            "ROUNDED", "QUICKSAND", "OUTFIT", "FREDOKA", "COMFORTAA" -> NUNITO
-            "MANROPE", "SPACE_GROTESK", "JOSEFIN_SANS", "PLUS_JAKARTA" -> MONTSERRAT
-            "SERIF", "PLAYFAIR", "MERRIWEATHER" -> LORA
+            "ROUNDED", "OUTFIT", "FREDOKA" -> NUNITO
+            "PLUS_JAKARTA" -> PLUS_JAKARTA_SANS
+            "PLAYFAIR" -> PLAYFAIR_DISPLAY
+            "SERIF", "MERRIWEATHER" -> LORA
             "MONO", "FIRA_CODE" -> JETBRAINS_MONO
             else -> entries.firstOrNull { it.name == raw } ?: BE_VIETNAM
         }
@@ -120,22 +160,12 @@ enum class PerformanceTier(val label: String, val subtitle: String) {
 }
 
 
-enum class TopStripStyle(val label: String) {
-    CLEAN("Gọn nhẹ"),
-    PILL("Viên thuốc"),
-    GLASS("Kính liền");
-
-    companion object {
-        fun fromRaw(raw: String?): TopStripStyle =
-            entries.firstOrNull { it.name == raw } ?: CLEAN
-    }
-}
-
 enum class KeySoundProfile(val label: String) {
     SYSTEM("Hệ thống"),
     MECHANICAL("Phím cơ êm"),
     WOOD("Gõ mộc"),
-    BUBBLE("Giọt nước")
+    BUBBLE("Giọt nước"),
+    CUSTOM("Tiếng của bạn")
 }
 
 enum class AiProviderMode(val label: String, val subtitle: String) {
@@ -236,7 +266,6 @@ data class GboardFeaturePrefs(
     val openRouterModel: String = LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL,
     // Deep Liquid Glass Optics & Studio
     val glassBlurDp: Float = 14f,
-    val specularRimIntensity: Float = 0.85f,
     val wallpaperPresetId: String = "",
     val wallpaperBlurDp: Float = 8f,
     val wallpaperZoom: Float = 1.0f,
@@ -245,11 +274,8 @@ data class GboardFeaturePrefs(
     val keyMaterialStyle: String = KeyMaterialStyle.LIQUID_GLASS.name,
     val keyFontWeightLevel: Int = 1,
     val keyGapDp: Float = 4.5f,
-    val keyboardCornerRadiusDp: Float = 20f,
     val customKeyFillHex: String = "",
-    val customActionKeyHex: String = "",
     val customKeyTextHex: String = "",
-    val customGlideTrailHex: String = "",
     val emojiSizeScale: Float = 1.0f,
     // Deep UX Settings & Production IME
     val recomposeOnCursorReturn: Boolean = true,
@@ -257,12 +283,10 @@ data class GboardFeaturePrefs(
     val postCorrectionEnabled: Boolean = false,
     val splitMissingSpaceEnabled: Boolean = false,
     val keyRolloverEnabled: Boolean = true,
-    val edgePalmRejectionDp: Int = 10,
     val chordingEnabled: Boolean = true,
     val progressiveBackspaceEnabled: Boolean = true,
     val spacebarSensitivity: Float = 1.0f,
     val vibrationDurationMs: Int = 20,
-    val autoFloatOnLandscape: Boolean = true,
     val writingAssistEnabled: Boolean = true,
     val landscapeLayout: String = LandscapeLayoutMode.CENTERED_COMPACT.name,
     val splitGapDp: Int = 44,
@@ -271,37 +295,22 @@ data class GboardFeaturePrefs(
     val recentScreenshotsInClipboard: Boolean = false,
     val screenshotsTreeUri: String = "",
     val perAppProgrammerRowEnabled: Boolean = true,
-    val smartVoiceRamblerEnabled: Boolean = true,
-    val openRouterCloudSyncEnabled: Boolean = true,
     val nextWordPredictionEnabled: Boolean = true,
     val autoIncognitoPrivateBrowser: Boolean = true,
     // Pro Studio, Typography, Low-End Tier & Minimal-Delta Commit
     val customFontPath: String = "",
-    val syncFontToCompanionApp: Boolean = true,
     val useComposingUnderline: Boolean = false,
-    val performanceTier: String = PerformanceTier.AUTO.name,
-    val keyShadowElevationDp: Float = 1.5f,
     val keyVerticalGapDp: Float = 5.5f,
-    val actionKeyCornerRadiusDp: Float = 24f,
     val secondaryHintScale: Float = 1.0f,
-    val secondaryHintAlpha: Float = 0.48f,
     val keyLetterSpacingSp: Float = 0f,
-    val gradientEnabled: Boolean = false,
-    val gradientStartHex: String = "",
-    val gradientEndHex: String = "",
-    val gradientAngleDeg: Float = 135f,
     val wallpaperOffsetX: Float = 0f,
     val wallpaperSaturation: Float = 1.0f,
     val wallpaperTintAlpha: Float = 0.25f,
-    val wallpaperTopFade: Boolean = true,
-    val customKeyBorderHex: String = "",
-    val customKeyBorderWidthDp: Float = 0.8f,
-    val customToolbarHex: String = "",
-    val customSecondaryTextHex: String = "",
-    val topStripStyle: String = TopStripStyle.CLEAN.name,
     val glideTrailThicknessDp: Float = 4.5f,
     val activeCommunityThemeId: String = "",
-    val customFontDisplayName: String = ""
+    val customFontDisplayName: String = "",
+    val look: LookPrefs = LookPrefs(),
+    val keys: KeysPrefs = KeysPrefs()
 )
 
 /** Khóa dùng để gọi OpenRouter: khóa riêng trước, không có mới dùng khóa chung. */

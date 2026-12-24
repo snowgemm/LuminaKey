@@ -413,7 +413,12 @@ class TypingTesterTest {
         assertFalse(CustomFontStore.isValidFontHeader("PNG!".toByteArray()))
 
         // 24+ bundled fonts + CUSTOM_UPLOADED, all enum names <= 32 chars for Firestore rules
-        assertTrue("8 font đủ dấu + font tải lên", KeyFontStyle.entries.size == 9)
+        assertEquals("31 font đủ dấu, font máy và font tải lên", 33, KeyFontStyle.entries.size)
+        // Chia sẻ lên cộng đồng chỉ dùng các tên mà bản cũ đã biết.
+        assertEquals(
+            setOf("BE_VIETNAM", "ROBOTO", "LEXEND", "MONTSERRAT", "NUNITO", "BALOO_2", "LORA", "JETBRAINS_MONO", "CUSTOM_UPLOADED"),
+            KeyFontStyle.entries.map { it.sharedName }.toSet()
+        )
         assertTrue(KeyFontStyle.entries.all { it.name.length <= 32 })
     }
 

@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.luminance
 import com.example.R
 import com.example.data.DEFAULT_THEME_ID
 import com.example.data.GboardFeaturePrefs
-import com.example.data.KeyMaterialStyle
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
 import com.example.data.ThemeMode
@@ -97,16 +96,9 @@ object LuminaThemes {
         return if (visible) base.copy(accent = keyboard.accent, onAccent = keyboard.onAccent) else base.copy(accent = base.ink, onAccent = base.bed)
     }
 
-    fun userPhoto(prefs: GboardFeaturePrefs): LuminaTokens {
-        val dim = prefs.wallpaperDimAlpha.coerceIn(0f, 0.85f)
-        return darkKeys(
-            BedPhoto(
-                path = prefs.wallpaperImagePath, scrimTop = dim, scrimBottom = dim,
-                zoom = prefs.wallpaperZoom.coerceIn(1f, 2.2f), blurDp = prefs.wallpaperBlurDp.coerceIn(0f, 24f)
-            ),
-            Color(Tone.GREEN.accent), Color(Tone.GREEN.onAccent)
-        )
-    }
+    fun userPhoto(prefs: GboardFeaturePrefs): LuminaTokens = darkKeys(
+        BedPhoto(path = prefs.wallpaperImagePath).adjusted(prefs), Color(Tone.GREEN.accent), Color(Tone.GREEN.onAccent)
+    )
 
     /** Mã chủ đề đời trước quy về ảnh gần màu nhất. */
     fun byId(id: String): LuminaThemeRow {
@@ -152,20 +144,23 @@ fun resolveKeyboardTokens(
         ThemeChoice.Photo -> LuminaThemes.userPhoto(prefs)
         ThemeChoice.System -> dynamic ?: if (systemDark) LuminaThemes.flatDark else LuminaThemes.flatLight
         ThemeChoice.Custom -> customTokens(settings, prefs)
-        is ThemeChoice.Row -> choice.row.tokens
+        is ThemeChoice.Row -> choice.row.tokens.let { row ->
+            if (prefs.look.photoAdjusted) row.copy(photo = row.photo?.adjusted(prefs)) else row
+        }
     }
-    val hasKeyBackground = prefs.showKeyBorders &&
-        KeyMaterialStyle.fromRaw(prefs.keyMaterialStyle) != KeyMaterialStyle.BORDERLESS
-    return base.copy(keyBackground = hasKeyBackground)
+    return base.withLook(prefs)
 }
 
 private fun customTokens(settings: KeyboardSettings, prefs: GboardFeaturePrefs): LuminaTokens {
     val base = if (prefs.customThemeDarkSurface) LuminaThemes.flatDark else LuminaThemes.flatLight
-    return deriveTokens(
-        bed = parseHexColor(prefs.wallpaperTintHex, base.bed),
-        key = parseHexColor(prefs.customKeyFillHex, base.key),
-        accent = parseHexColor(settings.customAccentHex, base.accent),
-        wantedInk = parseHexColor(prefs.customKeyTextHex, base.ink)
+    val bed = parseHexColor(prefs.wallpaperTintHex, base.bed)
+    val key = parseHexColor(prefs.customKeyFillHex, base.key)
+    val accent = parseHexColor(settings.customAccentHex, base.accent)
+    val ink = parseHexColor(prefs.customKeyTextHex, base.ink)
+    if (prefs.look.keepReadable) return deriveTokens(bed, key, accent, ink)
+    return LuminaTokens(
+        bed = bed.copy(alpha = 1f), key = key.copy(alpha = 1f), fnKey = lerp(bed, ink, 0.09f).copy(alpha = 1f), ink = ink, ink2 = lerp(ink, bed, 0.3f),
+        accent = accent.copy(alpha = 1f), onAccent = readableOn(accent, Color(0xFF1B1603))
     )
 }
 

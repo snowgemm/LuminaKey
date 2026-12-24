@@ -51,6 +51,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         KEY_BLOCKED_SUGGESTIONS -> setOf(KeyboardStore.BLOCKED)
         KEY_CUSTOM_STICKERS -> setOf(KeyboardStore.STICKERS)
         KEY_CUSTOM_GIFS -> setOf(KeyboardStore.GIFS)
+        KEY_SAVED_LOOKS -> setOf(KeyboardStore.LOOKS)
         in UNUSED_BY_KEYBOARD -> emptySet()
         else -> setOf(KeyboardStore.FEATURES)
     }.let { if (key != null && prefs.isOwnValue(key)) emptySet() else it }
@@ -217,6 +218,8 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     // --- Local-Only Clipboard History with Configurable TTL ---
 
+    private fun clipboardMax(): Int = prefs.getInt(KeysPrefs.CLIPBOARD_MAX_KEY, KeysPrefs().clipboardMaxItems).coerceIn(10, 200)
+
     private fun resolveClipboardTtlMs(): Long {
         val mins = prefs.getInt(KEY_CLIPBOARD_TTL_MINUTES, 60)
         return if (mins <= 0) Long.MAX_VALUE else mins.toLong() * 60L * 1000L
@@ -267,7 +270,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     fun saveClipboardItems(items: List<ClipboardItem>) {
         val arr = JSONArray()
-        items.take(60).forEach { item ->
+        items.take(clipboardMax()).forEach { item ->
             arr.put(
                 JSONObject().apply {
                     put("id", item.id)
@@ -315,7 +318,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         val sorted = updated.sortedWith(
             compareByDescending<ClipboardItem> { it.isPinned }
                 .thenByDescending { it.createdAtMillis }
-        ).take(60)
+        ).take(clipboardMax())
         saveClipboardItems(sorted)
         return sorted
     }
@@ -352,7 +355,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         val sorted = updated.sortedWith(
             compareByDescending<ClipboardItem> { it.isPinned }
                 .thenByDescending { it.createdAtMillis }
-        ).take(60)
+        ).take(clipboardMax())
         saveClipboardItems(sorted)
         return sorted
     }
@@ -649,7 +652,9 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         val s = loadSettings()
         val f = loadGboardFeaturePrefs()
         return JSONObject().apply {
-            put("version", 2)
+            put("version", 3)
+            put("prefs", PrefsJson.toJson(f))
+            put("looks", SavedLooks.toJson(loadSavedLooks(), withPaths = false))
             put("exportedAtMillis", System.currentTimeMillis())
             put("settings", JSONObject().apply {
                 put("inputMethod", s.inputMethod)
@@ -664,46 +669,8 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                 put("showNumberRow", s.showNumberRow)
                 put("autoSpellCheck", s.autoSpellCheck)
                 put("hapticFeedback", s.hapticFeedback)
-            })
-            put("themeStudio", JSONObject().apply {
-                put("visualStyle", f.visualStyle)
-                put("glassBlurDp", f.glassBlurDp.toDouble())
-                put("specularRimIntensity", f.specularRimIntensity.toDouble())
-                put("wallpaperPresetId", f.wallpaperPresetId)
-                put("wallpaperBlurDp", f.wallpaperBlurDp.toDouble())
-                put("wallpaperDimAlpha", f.wallpaperDimAlpha.toDouble())
-                put("wallpaperZoom", f.wallpaperZoom.toDouble())
-                put("wallpaperOffsetY", f.wallpaperOffsetY.toDouble())
-                put("wallpaperTintHex", f.wallpaperTintHex)
-                put("keyShapeStyle", f.keyShapeStyle)
-                put("keyMaterialStyle", f.keyMaterialStyle)
-                put("keyFontStyle", f.keyFontStyle)
-                put("keyFontWeightLevel", f.keyFontWeightLevel)
-                put("keyFontScale", f.keyFontScale.toDouble())
-                put("keyGapDp", f.keyGapDp.toDouble())
-                put("keyboardCornerRadiusDp", f.keyboardCornerRadiusDp.toDouble())
-                put("customKeyFillHex", f.customKeyFillHex)
-                put("customActionKeyHex", f.customActionKeyHex)
-                put("customKeyTextHex", f.customKeyTextHex)
-                put("customGlideTrailHex", f.customGlideTrailHex)
-                put("customThemeDarkSurface", f.customThemeDarkSurface)
-            })
-            put("typing", JSONObject().apply {
-                put("modernTonePlacement", f.modernTonePlacement)
-                put("recomposeOnCursorReturn", f.recomposeOnCursorReturn)
-                put("autocorrectLevel", f.autocorrectLevel)
-                put("longPressDelayMs", f.longPressDelayMs)
-                put("vibrationStrength", f.vibrationStrength.toDouble())
-                put("vibrationDurationMs", f.vibrationDurationMs)
-                put("keySoundProfile", f.keySoundProfile)
-                put("keypressSoundEnabled", f.keypressSoundEnabled)
-                put("glideTypingEnabled", f.glideTypingEnabled)
-                put("autoFloatOnLandscape", f.autoFloatOnLandscape)
-                put("landscapeLayout", f.landscapeLayout)
-                put("writingAssistEnabled", f.writingAssistEnabled)
-                put("clipboardTtlMinutes", f.clipboardTtlMinutes)
-                put("recentScreenshotsInClipboard", f.recentScreenshotsInClipboard)
-                put("latinLayout", f.latinLayout)
+                put("incognitoMode", s.incognitoMode)
+                put("offlinePrivacyMode", s.offlinePrivacyMode)
             })
             put("learnedWords", JSONObject().apply {
                 loadLearnedWords().forEach { (k, v) -> put(k, v) }
@@ -724,10 +691,12 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     fun importBackupJson(json: String): Boolean {
         return runCatching {
+            require(json.length <= MAX_BACKUP_CHARS)
             val root = JSONObject(json)
-            root.optJSONObject("settings")?.let { s ->
-                val cur = loadSettings()
-                saveSettings(
+            require(root.has("settings") || root.has("prefs"))
+            // Đọc hết rồi mới ghi: tệp hỏng ở giữa thì không cài đặt nào bị đổi.
+            val newSettings = root.optJSONObject("settings")?.let { s ->
+                loadSettings().let { cur ->
                     cur.copy(
                         inputMethod = s.optString("inputMethod", cur.inputMethod),
                         languageMode = s.optString("languageMode", cur.languageMode),
@@ -740,16 +709,17 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                         oneHandedMode = s.optString("oneHandedMode", cur.oneHandedMode),
                         showNumberRow = s.optBoolean("showNumberRow", cur.showNumberRow),
                         autoSpellCheck = s.optBoolean("autoSpellCheck", cur.autoSpellCheck),
-                        hapticFeedback = s.optBoolean("hapticFeedback", cur.hapticFeedback)
+                        hapticFeedback = s.optBoolean("hapticFeedback", cur.hapticFeedback),
+                        incognitoMode = s.optBoolean("incognitoMode", cur.incognitoMode),
+                        offlinePrivacyMode = s.optBoolean("offlinePrivacyMode", cur.offlinePrivacyMode)
                     )
-                )
+                }
             }
             var curF = loadGboardFeaturePrefs()
             root.optJSONObject("themeStudio")?.let { t ->
                 curF = curF.copy(
                     visualStyle = t.optString("visualStyle", curF.visualStyle),
                     glassBlurDp = t.optDouble("glassBlurDp", curF.glassBlurDp.toDouble()).toFloat().coerceIn(0f, 24f),
-                    specularRimIntensity = t.optDouble("specularRimIntensity", curF.specularRimIntensity.toDouble()).toFloat().coerceIn(0f, 1f),
                     wallpaperPresetId = t.optString("wallpaperPresetId", curF.wallpaperPresetId),
                     wallpaperBlurDp = t.optDouble("wallpaperBlurDp", curF.wallpaperBlurDp.toDouble()).toFloat().coerceIn(0f, 24f),
                     wallpaperDimAlpha = t.optDouble("wallpaperDimAlpha", curF.wallpaperDimAlpha.toDouble()).toFloat().coerceIn(0.05f, 0.85f),
@@ -762,11 +732,8 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                     keyFontWeightLevel = t.optInt("keyFontWeightLevel", curF.keyFontWeightLevel).coerceIn(0, 3),
                     keyFontScale = t.optDouble("keyFontScale", curF.keyFontScale.toDouble()).toFloat().coerceIn(0.85f, 1.6f),
                     keyGapDp = t.optDouble("keyGapDp", curF.keyGapDp.toDouble()).toFloat().coerceIn(2f, 9f),
-                    keyboardCornerRadiusDp = t.optDouble("keyboardCornerRadiusDp", curF.keyboardCornerRadiusDp.toDouble()).toFloat().coerceIn(0f, 28f),
                     customKeyFillHex = t.optString("customKeyFillHex", curF.customKeyFillHex),
-                    customActionKeyHex = t.optString("customActionKeyHex", curF.customActionKeyHex),
                     customKeyTextHex = t.optString("customKeyTextHex", curF.customKeyTextHex),
-                    customGlideTrailHex = t.optString("customGlideTrailHex", curF.customGlideTrailHex),
                     customThemeDarkSurface = t.optBoolean("customThemeDarkSurface", curF.customThemeDarkSurface)
                 )
             }
@@ -781,7 +748,6 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                     keySoundProfile = ty.optString("keySoundProfile", curF.keySoundProfile),
                     keypressSoundEnabled = ty.optBoolean("keypressSoundEnabled", curF.keypressSoundEnabled),
                     glideTypingEnabled = ty.optBoolean("glideTypingEnabled", curF.glideTypingEnabled),
-                    autoFloatOnLandscape = ty.optBoolean("autoFloatOnLandscape", curF.autoFloatOnLandscape),
                     landscapeLayout = ty.optString("landscapeLayout", curF.landscapeLayout),
                     writingAssistEnabled = ty.optBoolean("writingAssistEnabled", curF.writingAssistEnabled),
                     clipboardTtlMinutes = ty.optInt("clipboardTtlMinutes", curF.clipboardTtlMinutes),
@@ -789,19 +755,21 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                     latinLayout = ty.optString("latinLayout", curF.latinLayout)
                 )
             }
-            saveGboardFeaturePrefs(curF)
-            root.optJSONObject("learnedWords")?.let { lw ->
-                val map = buildMap {
+            root.optJSONObject("prefs")?.let { curF = PrefsJson.fromJson(it, curF) }
+            val ownLooks = loadSavedLooks()
+            val newLooks = root.optJSONArray("looks")?.let { SavedLooks.fromJson(it, keepPaths = false) }.orEmpty()
+                .filter { look -> ownLooks.none { it.id == look.id } }
+            val newWords = root.optJSONObject("learnedWords")?.let { lw ->
+                buildMap {
                     val keys = lw.keys()
                     while (keys.hasNext()) {
                         val k = keys.next()
                         put(k, lw.optInt(k, 1).coerceAtLeast(1))
                     }
                 }
-                if (map.isNotEmpty()) saveLearnedWords(map)
             }
-            root.optJSONArray("shortcuts")?.let { arr ->
-                val list = buildList {
+            val newShortcuts = root.optJSONArray("shortcuts")?.let { arr ->
+                buildList {
                     for (i in 0 until arr.length()) {
                         val obj = arr.getJSONObject(i)
                         val trig = obj.optString("trigger").trim()
@@ -819,11 +787,24 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                         }
                     }
                 }
-                if (list.isNotEmpty()) saveShortcuts(list)
             }
+            newSettings?.let(::saveSettings)
+            saveGboardFeaturePrefs(curF)
+            if (newLooks.isNotEmpty()) saveLooks(ownLooks + newLooks)
+            if (!newWords.isNullOrEmpty()) saveLearnedWords(newWords)
+            if (!newShortcuts.isNullOrEmpty()) saveShortcuts(newShortcuts)
             true
         }.getOrDefault(false)
     }
+
+    // --- Giao diện đã lưu trên máy ---
+
+    fun loadSavedLooks(): List<SavedLook> {
+        val raw = prefs.getString(KEY_SAVED_LOOKS, null) ?: return emptyList()
+        return runCatching { SavedLooks.fromJson(JSONArray(raw)) }.getOrDefault(emptyList())
+    }
+
+    fun saveLooks(looks: List<SavedLook>) = prefs.edit().putString(KEY_SAVED_LOOKS, SavedLooks.toJson(looks).toString()).apply()
 
     // --- Custom User Stickers & GIFs ---
 
@@ -886,316 +867,9 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         }
     }
 
-    fun loadGboardFeaturePrefs(): GboardFeaturePrefs {
-        val pinnedRaw = prefs.getString(KEY_PINNED_TOOLS, null)
-        val pinnedTools = if (pinnedRaw.isNullOrBlank()) {
-            DEFAULT_PINNED_TOOLS
-        } else {
-            pinnedRaw.split(",").filter { it.isNotBlank() }.take(5).ifEmpty { DEFAULT_PINNED_TOOLS }
-        }
-        val langsRaw = prefs.getString(KEY_ENABLED_LANGUAGES, null)
-        val enabledLanguages = if (langsRaw.isNullOrBlank()) {
-            DEFAULT_ENABLED_LANGUAGES
-        } else {
-            langsRaw.split(",").filter { it.isNotBlank() }.distinct().ifEmpty { DEFAULT_ENABLED_LANGUAGES }
-        }
+    fun loadGboardFeaturePrefs(): GboardFeaturePrefs = readFeaturePrefs(prefs)
 
-        val storedRepo = prefs.getString(KEY_UPDATE_REPO_SLUG, DEFAULT_UPDATE_REPO)?.trim().orEmpty()
-        val resolvedRepo = if (storedRepo.isBlank() || storedRepo.equals(LEGACY_UPDATE_REPO, ignoreCase = true)) {
-            if (storedRepo.equals(LEGACY_UPDATE_REPO, ignoreCase = true)) {
-                prefs.edit().putString(KEY_UPDATE_REPO_SLUG, DEFAULT_UPDATE_REPO).apply()
-            }
-            DEFAULT_UPDATE_REPO
-        } else {
-            storedRepo
-        }
-
-        return GboardFeaturePrefs(
-            glideTypingEnabled = prefs.getBoolean(KEY_GLIDE_TYPING, true),
-            voiceButtonEnabled = prefs.getBoolean(KEY_VOICE_BUTTON, true),
-            clipboardHistoryEnabled = prefs.getBoolean(KEY_CLIPBOARD_ENABLED, true),
-            floatingKeyboardMode = prefs.getBoolean(KEY_FLOATING_MODE, false),
-            modernTonePlacement = prefs.getBoolean(KEY_MODERN_TONE, true),
-            autoRestoreEnglish = prefs.getBoolean(KEY_AUTO_RESTORE_EN, true),
-            doubleSpacePeriod = prefs.getBoolean(KEY_DOUBLE_SPACE_PERIOD, true),
-            smartPunctuationSpacing = prefs.getBoolean(KEY_SMART_PUNCTUATION, true),
-            undoAutoCorrectOnBackspace = prefs.getBoolean(KEY_UNDO_AUTOCORRECT_BS, true),
-            autoCapitalization = prefs.getBoolean(KEY_AUTO_CAP, true),
-            autoReturnFromSymbols = prefs.getBoolean(KEY_AUTO_RETURN_SYM, true),
-            blockOffensiveWords = prefs.getBoolean(KEY_BLOCK_OFFENSIVE, true),
-            emojiSuggestionsEnabled = prefs.getBoolean(KEY_EMOJI_SUGGESTIONS, true),
-            emojiFastAccessBar = prefs.getBoolean(KEY_EMOJI_FAST_BAR, false),
-            showKeyBorders = prefs.getBoolean(KEY_KEY_BORDERS, true),
-            showKeyPopupPreview = prefs.getBoolean(KEY_KEY_POPUP_PREVIEW, true),
-            showSecondaryHints = prefs.getBoolean(KEY_SECONDARY_HINTS, false),
-            keypressSoundEnabled = prefs.getBoolean(KEY_KEYPRESS_SOUND, false),
-            longPressDelayMs = prefs.getInt(KEY_LONG_PRESS_MS, 260).coerceIn(150, 600),
-            showGlideTrail = prefs.getBoolean(KEY_GLIDE_TRAIL, true),
-            spacebarCursorEnabled = prefs.getBoolean(KEY_SPACEBAR_CURSOR, true),
-            gestureDeleteEnabled = prefs.getBoolean(KEY_GESTURE_DELETE, true),
-            splitKeyboardMode = prefs.getBoolean(KEY_SPLIT_KEYBOARD, false),
-            litePerformanceMode = prefs.getBoolean(KEY_LITE_PERFORMANCE, false),
-            visualStyle = prefs.getString(KEY_VISUAL_STYLE, KeyboardVisualStyle.LIQUID_GLASS.name)
-                ?: KeyboardVisualStyle.LIQUID_GLASS.name,
-            wallpaperImagePath = prefs.getString(KEY_WALLPAPER_PATH, "") ?: "",
-            wallpaperDimAlpha = prefs.getFloat(KEY_WALLPAPER_DIM, 0.36f).coerceIn(0.05f, 0.85f),
-            floatingXFraction = prefs.getFloat(KEY_FLOATING_X, 0.08f).coerceIn(0f, 0.5f),
-            floatingYFraction = prefs.getFloat(KEY_FLOATING_Y, 0.52f).coerceIn(0.05f, 0.85f),
-            floatingWidthFraction = prefs.getFloat(KEY_FLOATING_W, 0.84f).coerceIn(0.68f, 0.96f),
-            pinnedToolbarTools = pinnedTools,
-            enabledLanguages = enabledLanguages,
-            activeLanguageCode = prefs.getString(KEY_ACTIVE_LANGUAGE, enabledLanguages.first())
-                ?: enabledLanguages.first(),
-            katakanaMode = prefs.getBoolean(KEY_KATAKANA_MODE, false),
-            autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true),
-            updateRepoSlug = resolvedRepo,
-            includePreReleases = prefs.getBoolean(KEY_INCLUDE_PRERELEASES, true),
-            customThemeDarkSurface = prefs.getBoolean(KEY_CUSTOM_DARK_SURFACE, false),
-            keyFontScale = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.60f),
-            bottomLiftDp = prefs.getInt(KEY_BOTTOM_LIFT_DP, 0).coerceIn(0, 56),
-            flickKeysEnabled = prefs.getBoolean(KEY_FLICK_KEYS, true),
-            hideCommaPeriod = prefs.getBoolean(KEY_HIDE_COMMA_PERIOD, false),
-            vibrationStrength = prefs.getFloat(KEY_VIBRATION_STRENGTH, 0.65f).coerceIn(0f, 1f),
-            keypressVolume = prefs.getFloat(KEY_KEYPRESS_VOLUME, 0.55f).coerceIn(0f, 1f),
-            keySoundProfile = prefs.getString(KEY_SOUND_PROFILE, KeySoundProfile.SYSTEM.name)
-                ?: KeySoundProfile.SYSTEM.name,
-            showGlobeKey = prefs.getBoolean(KEY_SHOW_GLOBE_KEY, false),
-            showEmojisInSymbols = prefs.getBoolean(KEY_SHOW_EMOJIS_IN_SYMBOLS, true),
-            dynamicPasswordNumberRow = prefs.getBoolean(KEY_DYNAMIC_PWD_NUMBER_ROW, true),
-            latinLayout = prefs.getString(KEY_LATIN_LAYOUT, LatinKeyboardLayout.QWERTY.name)
-                ?: LatinKeyboardLayout.QWERTY.name,
-            keyShapeStyle = prefs.getString(KEY_SHAPE_STYLE, KeyShapeStyle.SQUIRCLE.name)
-                ?: KeyShapeStyle.SQUIRCLE.name,
-            keyFontStyle = prefs.getString(KEY_FONT_STYLE, KeyFontStyle.BE_VIETNAM.name)
-                ?: KeyFontStyle.BE_VIETNAM.name,
-            globalEmojiSkinTone = prefs.getString(KEY_GLOBAL_SKIN_TONE, "") ?: "",
-            telexAdvancedEnabled = prefs.getBoolean(KEY_TELEX_ADVANCED, false),
-            consonantShorthandEnabled = prefs.getBoolean(KEY_CONSONANT_SHORTHAND, false),
-            labanAccentBarEnabled = prefs.getBoolean(KEY_LABAN_ACCENT_BAR, false),
-            vietnameseSlangExpandEnabled = prefs.getBoolean(KEY_VI_SLANG_EXPAND, true),
-            aiProviderMode = prefs.getString(KEY_AI_PROVIDER_MODE, AiProviderMode.AUTO_HYBRID.name)
-                ?: AiProviderMode.AUTO_HYBRID.name,
-            openRouterApiKey = prefs.getString(KEY_OPENROUTER_API_KEY, "") ?: "",
-            sharedOpenRouterApiKey = prefs.getString(KEY_OPENROUTER_SHARED_KEY, "") ?: "",
-            openRouterModel = prefs.getString(KEY_OPENROUTER_MODEL, DEFAULT_OPENROUTER_MODEL)
-                ?.ifBlank { DEFAULT_OPENROUTER_MODEL } ?: DEFAULT_OPENROUTER_MODEL,
-            // Deep Liquid Glass Optics & Studio
-            glassBlurDp = prefs.getFloat(KEY_GLASS_BLUR_DP, 14f).coerceIn(0f, 24f),
-            specularRimIntensity = prefs.getFloat(KEY_SPECULAR_RIM, 0.85f).coerceIn(0f, 1f),
-            wallpaperPresetId = prefs.getString(KEY_WALLPAPER_PRESET_ID, "") ?: "",
-            wallpaperBlurDp = prefs.getFloat(KEY_WALLPAPER_BLUR_DP, 8f).coerceIn(0f, 24f),
-            wallpaperZoom = prefs.getFloat(KEY_WALLPAPER_ZOOM, 1.0f).coerceIn(1f, 2.2f),
-            wallpaperOffsetY = prefs.getFloat(KEY_WALLPAPER_OFFSET_Y, 0f).coerceIn(-0.45f, 0.45f),
-            wallpaperTintHex = prefs.getString(KEY_WALLPAPER_TINT_HEX, "") ?: "",
-            keyMaterialStyle = prefs.getString(KEY_KEY_MATERIAL_STYLE, KeyMaterialStyle.LIQUID_GLASS.name)
-                ?: KeyMaterialStyle.LIQUID_GLASS.name,
-            keyFontWeightLevel = prefs.getInt(KEY_FONT_WEIGHT_LEVEL, 1).coerceIn(0, 3),
-            keyGapDp = prefs.getFloat(KEY_KEY_GAP_DP, 4.5f).coerceIn(2f, 9f),
-            keyboardCornerRadiusDp = prefs.getFloat(KEY_KEYBOARD_CORNER_RADIUS_DP, 20f).coerceIn(0f, 28f),
-            customKeyFillHex = prefs.getString(KEY_CUSTOM_KEY_FILL_HEX, "") ?: "",
-            customActionKeyHex = prefs.getString(KEY_CUSTOM_ACTION_KEY_HEX, "") ?: "",
-            customKeyTextHex = prefs.getString(KEY_CUSTOM_KEY_TEXT_HEX, "") ?: "",
-            customGlideTrailHex = prefs.getString(KEY_CUSTOM_GLIDE_TRAIL_HEX, "") ?: "",
-            emojiSizeScale = prefs.getFloat(KEY_EMOJI_SIZE_SCALE, 1.0f).coerceIn(0.8f, 1.4f),
-            // Deep UX Settings & Production IME
-            recomposeOnCursorReturn = prefs.getBoolean(KEY_RECOMPOSE_ON_CURSOR, true),
-            autocorrectLevel = run {
-                if (!prefs.getBoolean(KEY_AUTOCORRECT_MIGRATED_V2, false)) {
-                    prefs.edit()
-                        .putBoolean(KEY_AUTOCORRECT_MIGRATED_V2, true)
-                        .putInt(KEY_AUTOCORRECT_LEVEL, 0)
-                        .putBoolean(KEY_POST_CORRECTION, false)
-                        .putBoolean(KEY_SPLIT_MISSING_SPACE, false)
-                        .apply()
-                    0
-                } else {
-                    prefs.getInt(KEY_AUTOCORRECT_LEVEL, 0).coerceIn(0, 3)
-                }
-            },
-            postCorrectionEnabled = prefs.getBoolean(KEY_POST_CORRECTION, false),
-            splitMissingSpaceEnabled = prefs.getBoolean(KEY_SPLIT_MISSING_SPACE, false),
-            keyRolloverEnabled = prefs.getBoolean(KEY_KEY_ROLLOVER, true),
-            edgePalmRejectionDp = prefs.getInt(KEY_EDGE_PALM_REJECTION_DP, 10).coerceIn(0, 24),
-            chordingEnabled = prefs.getBoolean(KEY_CHORDING_ENABLED, true),
-            progressiveBackspaceEnabled = prefs.getBoolean(KEY_PROGRESSIVE_BS, true),
-            spacebarSensitivity = prefs.getFloat(KEY_SPACEBAR_SENSITIVITY, 1.0f).coerceIn(0.5f, 2.0f),
-            vibrationDurationMs = prefs.getInt(KEY_VIBRATION_DURATION_MS, 20).coerceIn(8, 60),
-            autoFloatOnLandscape = prefs.getBoolean(KEY_AUTO_FLOAT_LANDSCAPE, true),
-            landscapeLayout = prefs.getString(KEY_LANDSCAPE_LAYOUT, null) ?: "CENTERED_COMPACT",
-            writingAssistEnabled = prefs.getBoolean(KEY_WRITING_ASSIST, true),
-            splitGapDp = prefs.getInt(KEY_SPLIT_GAP_DP, 44).coerceIn(24, 96),
-            sideMarginDp = prefs.getInt(KEY_SIDE_MARGIN_DP, 2).coerceIn(0, 20),
-            clipboardTtlMinutes = prefs.getInt(KEY_CLIPBOARD_TTL_MINUTES, 60),
-            recentScreenshotsInClipboard = prefs.getBoolean(KEY_RECENT_SCREENSHOTS, false),
-            screenshotsTreeUri = prefs.getString(KEY_SCREENSHOTS_TREE_URI, "") ?: "",
-            perAppProgrammerRowEnabled = prefs.getBoolean(KEY_PER_APP_PROGRAMMER_ROW, true),
-            smartVoiceRamblerEnabled = prefs.getBoolean(KEY_SMART_VOICE_RAMBLER, true),
-            openRouterCloudSyncEnabled = prefs.getBoolean(KEY_OPENROUTER_CLOUD_SYNC, true),
-            nextWordPredictionEnabled = prefs.getBoolean(KEY_NEXT_WORD_PRED, true),
-            autoIncognitoPrivateBrowser = prefs.getBoolean(KEY_AUTO_INCOGNITO_PRIVATE, true),
-            // Pro Studio, Typography, Low-End Tier & Minimal-Delta Commit
-            customFontPath = prefs.getString(KEY_CUSTOM_FONT_PATH, "") ?: "",
-            syncFontToCompanionApp = prefs.getBoolean(KEY_SYNC_FONT_APP, true),
-            useComposingUnderline = prefs.getBoolean(KEY_USE_COMPOSING_UNDERLINE, false),
-            performanceTier = PerformanceTier.AUTO.name,
-            keyShadowElevationDp = prefs.getFloat(KEY_SHADOW_ELEVATION_DP, 1.5f).coerceIn(0f, 6f),
-            keyVerticalGapDp = prefs.getFloat(KEY_VERTICAL_GAP_DP, 5.5f).coerceIn(2f, 10f),
-            actionKeyCornerRadiusDp = prefs.getFloat(KEY_ACTION_CORNER_RADIUS_DP, 24f).coerceIn(4f, 28f),
-            secondaryHintScale = prefs.getFloat(KEY_SECONDARY_HINT_SCALE, 1.0f).coerceIn(0.75f, 1.35f),
-            secondaryHintAlpha = prefs.getFloat(KEY_SECONDARY_HINT_ALPHA, 0.48f).coerceIn(0.20f, 0.85f),
-            keyLetterSpacingSp = prefs.getFloat(KEY_LETTER_SPACING_SP, 0f).coerceIn(-0.5f, 1.5f),
-            gradientEnabled = prefs.getBoolean(KEY_GRADIENT_ENABLED, false),
-            gradientStartHex = prefs.getString(KEY_GRADIENT_START_HEX, "") ?: "",
-            gradientEndHex = prefs.getString(KEY_GRADIENT_END_HEX, "") ?: "",
-            gradientAngleDeg = prefs.getFloat(KEY_GRADIENT_ANGLE_DEG, 135f).coerceIn(0f, 360f),
-            wallpaperOffsetX = prefs.getFloat(KEY_WALLPAPER_OFFSET_X, 0f).coerceIn(-0.45f, 0.45f),
-            wallpaperSaturation = prefs.getFloat(KEY_WALLPAPER_SATURATION, 1.0f).coerceIn(0f, 1.8f),
-            wallpaperTintAlpha = prefs.getFloat(KEY_WALLPAPER_TINT_ALPHA, 0.25f).coerceIn(0f, 0.85f),
-            wallpaperTopFade = prefs.getBoolean(KEY_WALLPAPER_TOP_FADE, true),
-            customKeyBorderHex = prefs.getString(KEY_CUSTOM_KEY_BORDER_HEX, "") ?: "",
-            customKeyBorderWidthDp = prefs.getFloat(KEY_CUSTOM_KEY_BORDER_WIDTH_DP, 0.8f).coerceIn(0f, 2.5f),
-            customToolbarHex = prefs.getString(KEY_CUSTOM_TOOLBAR_HEX, "") ?: "",
-            customSecondaryTextHex = prefs.getString(KEY_CUSTOM_SECONDARY_TEXT_HEX, "") ?: "",
-            topStripStyle = prefs.getString(KEY_TOP_STRIP_STYLE, TopStripStyle.CLEAN.name)
-                ?: TopStripStyle.CLEAN.name,
-            glideTrailThicknessDp = prefs.getFloat(KEY_GLIDE_THICKNESS_DP, 4.5f).coerceIn(2f, 10f),
-            activeCommunityThemeId = prefs.getString(KEY_ACTIVE_COMMUNITY_THEME_ID, "") ?: "",
-            customFontDisplayName = prefs.getString(KEY_CUSTOM_FONT_DISPLAY_NAME, "") ?: ""
-        )
-    }
-
-    fun saveGboardFeaturePrefs(featurePrefs: GboardFeaturePrefs) {
-        prefs.edit()
-            .putBoolean(KEY_GLIDE_TYPING, featurePrefs.glideTypingEnabled)
-            .putBoolean(KEY_VOICE_BUTTON, featurePrefs.voiceButtonEnabled)
-            .putBoolean(KEY_CLIPBOARD_ENABLED, featurePrefs.clipboardHistoryEnabled)
-            .putBoolean(KEY_FLOATING_MODE, featurePrefs.floatingKeyboardMode)
-            .putBoolean(KEY_MODERN_TONE, featurePrefs.modernTonePlacement)
-            .putBoolean(KEY_AUTO_RESTORE_EN, featurePrefs.autoRestoreEnglish)
-            .putBoolean(KEY_DOUBLE_SPACE_PERIOD, featurePrefs.doubleSpacePeriod)
-            .putBoolean(KEY_SMART_PUNCTUATION, featurePrefs.smartPunctuationSpacing)
-            .putBoolean(KEY_UNDO_AUTOCORRECT_BS, featurePrefs.undoAutoCorrectOnBackspace)
-            .putBoolean(KEY_AUTO_CAP, featurePrefs.autoCapitalization)
-            .putBoolean(KEY_AUTO_RETURN_SYM, featurePrefs.autoReturnFromSymbols)
-            .putBoolean(KEY_BLOCK_OFFENSIVE, featurePrefs.blockOffensiveWords)
-            .putBoolean(KEY_EMOJI_SUGGESTIONS, featurePrefs.emojiSuggestionsEnabled)
-            .putBoolean(KEY_EMOJI_FAST_BAR, featurePrefs.emojiFastAccessBar)
-            .putBoolean(KEY_KEY_BORDERS, featurePrefs.showKeyBorders)
-            .putBoolean(KEY_KEY_POPUP_PREVIEW, featurePrefs.showKeyPopupPreview)
-            .putBoolean(KEY_SECONDARY_HINTS, featurePrefs.showSecondaryHints)
-            .putBoolean(KEY_KEYPRESS_SOUND, featurePrefs.keypressSoundEnabled)
-            .putInt(KEY_LONG_PRESS_MS, featurePrefs.longPressDelayMs)
-            .putBoolean(KEY_GLIDE_TRAIL, featurePrefs.showGlideTrail)
-            .putBoolean(KEY_SPACEBAR_CURSOR, featurePrefs.spacebarCursorEnabled)
-            .putBoolean(KEY_GESTURE_DELETE, featurePrefs.gestureDeleteEnabled)
-            .putBoolean(KEY_SPLIT_KEYBOARD, featurePrefs.splitKeyboardMode)
-            .putBoolean(KEY_LITE_PERFORMANCE, featurePrefs.litePerformanceMode)
-            .putString(KEY_VISUAL_STYLE, featurePrefs.visualStyle)
-            .putString(KEY_WALLPAPER_PATH, featurePrefs.wallpaperImagePath)
-            .putFloat(KEY_WALLPAPER_DIM, featurePrefs.wallpaperDimAlpha)
-            .putFloat(KEY_FLOATING_X, featurePrefs.floatingXFraction)
-            .putFloat(KEY_FLOATING_Y, featurePrefs.floatingYFraction)
-            .putFloat(KEY_FLOATING_W, featurePrefs.floatingWidthFraction)
-            .putString(KEY_PINNED_TOOLS, featurePrefs.pinnedToolbarTools.joinToString(","))
-            .putString(KEY_ENABLED_LANGUAGES, featurePrefs.enabledLanguages.joinToString(","))
-            .putString(KEY_ACTIVE_LANGUAGE, featurePrefs.activeLanguageCode)
-            .putBoolean(KEY_KATAKANA_MODE, featurePrefs.katakanaMode)
-            .putBoolean(KEY_AUTO_CHECK_UPDATES, featurePrefs.autoCheckUpdates)
-            .putString(KEY_UPDATE_REPO_SLUG, featurePrefs.updateRepoSlug)
-            .putBoolean(KEY_INCLUDE_PRERELEASES, featurePrefs.includePreReleases)
-            .putBoolean(KEY_CUSTOM_DARK_SURFACE, featurePrefs.customThemeDarkSurface)
-            .putFloat(KEY_FONT_SCALE, featurePrefs.keyFontScale)
-            .putInt(KEY_BOTTOM_LIFT_DP, featurePrefs.bottomLiftDp)
-            .putBoolean(KEY_FLICK_KEYS, featurePrefs.flickKeysEnabled)
-            .putBoolean(KEY_HIDE_COMMA_PERIOD, featurePrefs.hideCommaPeriod)
-            .putFloat(KEY_VIBRATION_STRENGTH, featurePrefs.vibrationStrength)
-            .putFloat(KEY_KEYPRESS_VOLUME, featurePrefs.keypressVolume)
-            .putString(KEY_SOUND_PROFILE, featurePrefs.keySoundProfile)
-            .putBoolean(KEY_SHOW_GLOBE_KEY, featurePrefs.showGlobeKey)
-            .putBoolean(KEY_SHOW_EMOJIS_IN_SYMBOLS, featurePrefs.showEmojisInSymbols)
-            .putBoolean(KEY_DYNAMIC_PWD_NUMBER_ROW, featurePrefs.dynamicPasswordNumberRow)
-            .putString(KEY_LATIN_LAYOUT, featurePrefs.latinLayout)
-            .putString(KEY_SHAPE_STYLE, featurePrefs.keyShapeStyle)
-            .putString(KEY_FONT_STYLE, featurePrefs.keyFontStyle)
-            .putString(KEY_GLOBAL_SKIN_TONE, featurePrefs.globalEmojiSkinTone)
-            .putBoolean(KEY_TELEX_ADVANCED, featurePrefs.telexAdvancedEnabled)
-            .putBoolean(KEY_CONSONANT_SHORTHAND, featurePrefs.consonantShorthandEnabled)
-            .putBoolean(KEY_LABAN_ACCENT_BAR, featurePrefs.labanAccentBarEnabled)
-            .putBoolean(KEY_VI_SLANG_EXPAND, featurePrefs.vietnameseSlangExpandEnabled)
-            .putString(KEY_AI_PROVIDER_MODE, featurePrefs.aiProviderMode)
-            .putString(KEY_OPENROUTER_API_KEY, featurePrefs.openRouterApiKey.trim())
-            .putString(KEY_OPENROUTER_SHARED_KEY, featurePrefs.sharedOpenRouterApiKey.trim())
-            .putString(KEY_OPENROUTER_MODEL, featurePrefs.openRouterModel.trim().ifBlank { DEFAULT_OPENROUTER_MODEL })
-            // Deep Liquid Glass Optics & Studio
-            .putFloat(KEY_GLASS_BLUR_DP, featurePrefs.glassBlurDp)
-            .putFloat(KEY_SPECULAR_RIM, featurePrefs.specularRimIntensity)
-            .putString(KEY_WALLPAPER_PRESET_ID, featurePrefs.wallpaperPresetId)
-            .putFloat(KEY_WALLPAPER_BLUR_DP, featurePrefs.wallpaperBlurDp)
-            .putFloat(KEY_WALLPAPER_ZOOM, featurePrefs.wallpaperZoom)
-            .putFloat(KEY_WALLPAPER_OFFSET_Y, featurePrefs.wallpaperOffsetY)
-            .putString(KEY_WALLPAPER_TINT_HEX, featurePrefs.wallpaperTintHex)
-            .putString(KEY_KEY_MATERIAL_STYLE, featurePrefs.keyMaterialStyle)
-            .putInt(KEY_FONT_WEIGHT_LEVEL, featurePrefs.keyFontWeightLevel)
-            .putFloat(KEY_KEY_GAP_DP, featurePrefs.keyGapDp)
-            .putFloat(KEY_KEYBOARD_CORNER_RADIUS_DP, featurePrefs.keyboardCornerRadiusDp)
-            .putString(KEY_CUSTOM_KEY_FILL_HEX, featurePrefs.customKeyFillHex)
-            .putString(KEY_CUSTOM_ACTION_KEY_HEX, featurePrefs.customActionKeyHex)
-            .putString(KEY_CUSTOM_KEY_TEXT_HEX, featurePrefs.customKeyTextHex)
-            .putString(KEY_CUSTOM_GLIDE_TRAIL_HEX, featurePrefs.customGlideTrailHex)
-            .putFloat(KEY_EMOJI_SIZE_SCALE, featurePrefs.emojiSizeScale)
-            // Deep UX Settings & Production IME
-            .putBoolean(KEY_RECOMPOSE_ON_CURSOR, featurePrefs.recomposeOnCursorReturn)
-            .putInt(KEY_AUTOCORRECT_LEVEL, featurePrefs.autocorrectLevel)
-            .putBoolean(KEY_POST_CORRECTION, featurePrefs.postCorrectionEnabled)
-            .putBoolean(KEY_SPLIT_MISSING_SPACE, featurePrefs.splitMissingSpaceEnabled)
-            .putBoolean(KEY_KEY_ROLLOVER, featurePrefs.keyRolloverEnabled)
-            .putInt(KEY_EDGE_PALM_REJECTION_DP, featurePrefs.edgePalmRejectionDp)
-            .putBoolean(KEY_CHORDING_ENABLED, featurePrefs.chordingEnabled)
-            .putBoolean(KEY_PROGRESSIVE_BS, featurePrefs.progressiveBackspaceEnabled)
-            .putFloat(KEY_SPACEBAR_SENSITIVITY, featurePrefs.spacebarSensitivity)
-            .putInt(KEY_VIBRATION_DURATION_MS, featurePrefs.vibrationDurationMs)
-            .putBoolean(KEY_AUTO_FLOAT_LANDSCAPE, featurePrefs.autoFloatOnLandscape)
-            .putString(KEY_LANDSCAPE_LAYOUT, featurePrefs.landscapeLayout)
-            .putBoolean(KEY_WRITING_ASSIST, featurePrefs.writingAssistEnabled)
-            .putInt(KEY_SPLIT_GAP_DP, featurePrefs.splitGapDp)
-            .putInt(KEY_SIDE_MARGIN_DP, featurePrefs.sideMarginDp)
-            .putInt(KEY_CLIPBOARD_TTL_MINUTES, featurePrefs.clipboardTtlMinutes)
-            .putBoolean(KEY_RECENT_SCREENSHOTS, featurePrefs.recentScreenshotsInClipboard)
-            .putString(KEY_SCREENSHOTS_TREE_URI, featurePrefs.screenshotsTreeUri)
-            .putBoolean(KEY_PER_APP_PROGRAMMER_ROW, featurePrefs.perAppProgrammerRowEnabled)
-            .putBoolean(KEY_SMART_VOICE_RAMBLER, featurePrefs.smartVoiceRamblerEnabled)
-            .putBoolean(KEY_OPENROUTER_CLOUD_SYNC, featurePrefs.openRouterCloudSyncEnabled)
-            .putBoolean(KEY_NEXT_WORD_PRED, featurePrefs.nextWordPredictionEnabled)
-            .putBoolean(KEY_AUTO_INCOGNITO_PRIVATE, featurePrefs.autoIncognitoPrivateBrowser)
-            // Pro Studio, Typography, Low-End Tier & Minimal-Delta Commit
-            .putString(KEY_CUSTOM_FONT_PATH, featurePrefs.customFontPath)
-            .putBoolean(KEY_SYNC_FONT_APP, featurePrefs.syncFontToCompanionApp)
-            .putBoolean(KEY_USE_COMPOSING_UNDERLINE, featurePrefs.useComposingUnderline)
-            .putString(KEY_PERFORMANCE_TIER, featurePrefs.performanceTier)
-            .putFloat(KEY_SHADOW_ELEVATION_DP, featurePrefs.keyShadowElevationDp)
-            .putFloat(KEY_VERTICAL_GAP_DP, featurePrefs.keyVerticalGapDp)
-            .putFloat(KEY_ACTION_CORNER_RADIUS_DP, featurePrefs.actionKeyCornerRadiusDp)
-            .putFloat(KEY_SECONDARY_HINT_SCALE, featurePrefs.secondaryHintScale)
-            .putFloat(KEY_SECONDARY_HINT_ALPHA, featurePrefs.secondaryHintAlpha)
-            .putFloat(KEY_LETTER_SPACING_SP, featurePrefs.keyLetterSpacingSp)
-            .putBoolean(KEY_GRADIENT_ENABLED, featurePrefs.gradientEnabled)
-            .putString(KEY_GRADIENT_START_HEX, featurePrefs.gradientStartHex)
-            .putString(KEY_GRADIENT_END_HEX, featurePrefs.gradientEndHex)
-            .putFloat(KEY_GRADIENT_ANGLE_DEG, featurePrefs.gradientAngleDeg)
-            .putFloat(KEY_WALLPAPER_OFFSET_X, featurePrefs.wallpaperOffsetX)
-            .putFloat(KEY_WALLPAPER_SATURATION, featurePrefs.wallpaperSaturation)
-            .putFloat(KEY_WALLPAPER_TINT_ALPHA, featurePrefs.wallpaperTintAlpha)
-            .putBoolean(KEY_WALLPAPER_TOP_FADE, featurePrefs.wallpaperTopFade)
-            .putString(KEY_CUSTOM_KEY_BORDER_HEX, featurePrefs.customKeyBorderHex)
-            .putFloat(KEY_CUSTOM_KEY_BORDER_WIDTH_DP, featurePrefs.customKeyBorderWidthDp)
-            .putString(KEY_CUSTOM_TOOLBAR_HEX, featurePrefs.customToolbarHex)
-            .putString(KEY_CUSTOM_SECONDARY_TEXT_HEX, featurePrefs.customSecondaryTextHex)
-            .putString(KEY_TOP_STRIP_STYLE, featurePrefs.topStripStyle)
-            .putFloat(KEY_GLIDE_THICKNESS_DP, featurePrefs.glideTrailThicknessDp)
-            .putString(KEY_ACTIVE_COMMUNITY_THEME_ID, featurePrefs.activeCommunityThemeId)
-            .putString(KEY_CUSTOM_FONT_DISPLAY_NAME, featurePrefs.customFontDisplayName)
-            .apply()
-    }
+    fun saveGboardFeaturePrefs(featurePrefs: GboardFeaturePrefs) = prefs.edit().also { writeFeaturePrefs(it, featurePrefs) }.apply()
 
     fun clearLocalCache() {
         loadClipboardItems().forEach { cleanupImageFile(it.imagePath) }
@@ -1215,173 +889,152 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     companion object {
         private const val PREFS_NAME = "luminakey_local_mirror"
-        private const val KEY_DIRECT_BOOT_MIGRATED = "direct_boot_migrated_v1"
+        internal const val KEY_DIRECT_BOOT_MIGRATED = "direct_boot_migrated_v1"
         const val MAX_CLIPBOARD_TEXT_LENGTH = 2000
+        private const val MAX_BACKUP_CHARS = 4_000_000
 
-        private const val KEY_INPUT_METHOD = "input_method"
-        private const val KEY_LANGUAGE_MODE = "language_mode"
-        private const val KEY_THEME_MODE = "theme_mode"
-        private const val KEY_PRESET_ID = "preset_id"
-        private const val KEY_ACCENT_HEX = "accent_hex"
-        private const val KEY_GLASS_OPACITY = "glass_opacity"
-        private const val KEY_CORNER_RADIUS = "corner_radius"
-        private const val KEY_HEIGHT_SCALE = "height_scale"
-        private const val KEY_ONE_HANDED = "one_handed"
-        private const val KEY_NUMBER_ROW = "number_row"
-        private const val KEY_AUTO_SPELL = "auto_spell"
-        private const val KEY_HAPTIC = "haptic"
-        private const val KEY_ECO_BATTERY = "eco_battery"
-        private const val KEY_INCOGNITO = "incognito"
-        private const val KEY_OFFLINE_PRIVACY = "offline_privacy"
-        private const val KEY_KEEP_RAW_WORDS = "keep_raw_words"
-        private const val KEY_OFFLINE_EDITS = "offline_edits_pending"
-        private const val KEY_OFFLINE_EDIT_IDS = "offline_edit_ids"
-        private const val KEY_SHORTCUTS_JSON = "shortcuts_json"
-        private const val KEY_RECENT_EMOJIS = "recent_emojis"
-        private const val KEY_EMOJI_KITCHEN_FAVS = "emoji_kitchen_favs_json"
-        private const val KEY_CLIPBOARD_JSON = "clipboard_json"
-        private const val KEY_LEARNED_WORDS = "learned_words_json"
-        private const val KEY_LEARNED_TIMESTAMPS = "learned_word_ts_json"
-        private const val KEY_LAST_DECAY_MS = "last_history_decay_ms"
-        private const val KEY_PERSONAL_BIGRAMS = "personal_bigrams_json"
-        private const val KEY_BLOCKED_SUGGESTIONS = "blocked_suggestions_json"
-        private const val KEY_NEGATIVE_FEEDBACK = "negative_feedback_json"
-        private const val KEY_SPATIAL_OFFSETS = "spatial_offsets_json"
-        private const val KEY_CUSTOM_STICKERS = "custom_stickers_json"
-        private const val KEY_CUSTOM_GIFS = "custom_gifs_json"
+        internal const val KEY_INPUT_METHOD = "input_method"
+        internal const val KEY_LANGUAGE_MODE = "language_mode"
+        internal const val KEY_THEME_MODE = "theme_mode"
+        internal const val KEY_PRESET_ID = "preset_id"
+        internal const val KEY_ACCENT_HEX = "accent_hex"
+        internal const val KEY_GLASS_OPACITY = "glass_opacity"
+        internal const val KEY_CORNER_RADIUS = "corner_radius"
+        internal const val KEY_HEIGHT_SCALE = "height_scale"
+        internal const val KEY_ONE_HANDED = "one_handed"
+        internal const val KEY_NUMBER_ROW = "number_row"
+        internal const val KEY_AUTO_SPELL = "auto_spell"
+        internal const val KEY_HAPTIC = "haptic"
+        internal const val KEY_ECO_BATTERY = "eco_battery"
+        internal const val KEY_INCOGNITO = "incognito"
+        internal const val KEY_OFFLINE_PRIVACY = "offline_privacy"
+        internal const val KEY_KEEP_RAW_WORDS = "keep_raw_words"
+        internal const val KEY_OFFLINE_EDITS = "offline_edits_pending"
+        internal const val KEY_OFFLINE_EDIT_IDS = "offline_edit_ids"
+        internal const val KEY_SHORTCUTS_JSON = "shortcuts_json"
+        internal const val KEY_RECENT_EMOJIS = "recent_emojis"
+        internal const val KEY_EMOJI_KITCHEN_FAVS = "emoji_kitchen_favs_json"
+        internal const val KEY_CLIPBOARD_JSON = "clipboard_json"
+        internal const val KEY_LEARNED_WORDS = "learned_words_json"
+        internal const val KEY_LEARNED_TIMESTAMPS = "learned_word_ts_json"
+        internal const val KEY_LAST_DECAY_MS = "last_history_decay_ms"
+        internal const val KEY_PERSONAL_BIGRAMS = "personal_bigrams_json"
+        internal const val KEY_BLOCKED_SUGGESTIONS = "blocked_suggestions_json"
+        internal const val KEY_NEGATIVE_FEEDBACK = "negative_feedback_json"
+        internal const val KEY_SPATIAL_OFFSETS = "spatial_offsets_json"
+        internal const val KEY_CUSTOM_STICKERS = "custom_stickers_json"
+        internal const val KEY_SAVED_LOOKS = "saved_looks_json"
+        internal const val KEY_CUSTOM_GIFS = "custom_gifs_json"
 
-        private const val KEY_GLIDE_TYPING = "gboard_glide_typing"
-        private const val KEY_VOICE_BUTTON = "gboard_voice_button"
-        private const val KEY_CLIPBOARD_ENABLED = "gboard_clipboard_enabled"
-        private const val KEY_FLOATING_MODE = "gboard_floating_mode"
-        private const val KEY_MODERN_TONE = "gboard_modern_tone"
-        private const val KEY_AUTO_RESTORE_EN = "gboard_auto_restore_en"
-        private const val KEY_DOUBLE_SPACE_PERIOD = "gboard_double_space_period"
-        private const val KEY_SMART_PUNCTUATION = "gboard_smart_punctuation"
-        private const val KEY_UNDO_AUTOCORRECT_BS = "gboard_undo_autocorrect_bs"
-        private const val KEY_AUTO_CAP = "gboard_auto_cap"
-        private const val KEY_AUTO_RETURN_SYM = "gboard_auto_return_sym"
-        private const val KEY_BLOCK_OFFENSIVE = "gboard_block_offensive"
-        private const val KEY_EMOJI_SUGGESTIONS = "gboard_emoji_suggestions"
-        private const val KEY_EMOJI_FAST_BAR = "gboard_emoji_fast_bar"
-        private const val KEY_KEY_BORDERS = "gboard_key_borders"
-        private const val KEY_KEY_POPUP_PREVIEW = "gboard_key_popup_preview"
-        private const val KEY_SECONDARY_HINTS = "gboard_secondary_hints"
-        private const val KEY_KEYPRESS_SOUND = "gboard_keypress_sound"
-        private const val KEY_LONG_PRESS_MS = "gboard_long_press_ms"
-        private const val KEY_GLIDE_TRAIL = "gboard_glide_trail"
-        private const val KEY_SPACEBAR_CURSOR = "gboard_spacebar_cursor"
-        private const val KEY_GESTURE_DELETE = "gboard_gesture_delete"
-        private const val KEY_SPLIT_KEYBOARD = "gboard_split_keyboard"
-        private const val KEY_LITE_PERFORMANCE = "gboard_lite_performance"
-        private const val KEY_VISUAL_STYLE = "gboard_visual_style"
-        private const val KEY_WALLPAPER_PATH = "gboard_wallpaper_path"
-        private const val KEY_WALLPAPER_DIM = "gboard_wallpaper_dim"
-        private const val KEY_FLOATING_X = "gboard_floating_x"
-        private const val KEY_FLOATING_Y = "gboard_floating_y"
-        private const val KEY_FLOATING_W = "gboard_floating_w"
-        private const val KEY_PINNED_TOOLS = "gboard_pinned_tools"
-        private const val KEY_ENABLED_LANGUAGES = "gboard_enabled_languages"
-        private const val KEY_ACTIVE_LANGUAGE = "gboard_active_language"
-        private const val KEY_KATAKANA_MODE = "gboard_katakana_mode"
-        private const val KEY_AUTO_CHECK_UPDATES = "gboard_auto_check_updates"
-        private const val KEY_UPDATE_REPO_SLUG = "gboard_update_repo_slug"
-        private const val KEY_INCLUDE_PRERELEASES = "gboard_include_prereleases"
-        private const val KEY_CUSTOM_DARK_SURFACE = "gboard_custom_dark_surface"
-        private const val KEY_FONT_SCALE = "gboard_font_scale"
-        private const val KEY_BOTTOM_LIFT_DP = "gboard_bottom_lift_dp"
-        private const val KEY_FLICK_KEYS = "gboard_flick_keys"
-        private const val KEY_HIDE_COMMA_PERIOD = "gboard_hide_comma_period"
-        private const val KEY_VIBRATION_STRENGTH = "gboard_vibration_strength"
-        private const val KEY_KEYPRESS_VOLUME = "gboard_keypress_volume"
-        private const val KEY_SOUND_PROFILE = "gboard_sound_profile"
-        private const val KEY_SHOW_GLOBE_KEY = "gboard_show_globe_key"
-        private const val KEY_SHOW_EMOJIS_IN_SYMBOLS = "gboard_show_emojis_in_symbols"
-        private const val KEY_DYNAMIC_PWD_NUMBER_ROW = "gboard_dynamic_pwd_number_row"
-        private const val KEY_LATIN_LAYOUT = "gboard_latin_layout"
-        private const val KEY_SHAPE_STYLE = "gboard_shape_style"
-        private const val KEY_FONT_STYLE = "gboard_font_style"
-        private const val KEY_GLOBAL_SKIN_TONE = "gboard_global_skin_tone"
-        private const val KEY_TELEX_ADVANCED = "laban_telex_advanced"
-        private const val KEY_CONSONANT_SHORTHAND = "laban_consonant_shorthand"
-        private const val KEY_LABAN_ACCENT_BAR = "laban_accent_bar"
-        private const val KEY_VI_SLANG_EXPAND = "laban_vi_slang_expand"
-        private const val KEY_AI_PROVIDER_MODE = "ai_provider_mode"
-        private const val KEY_OPENROUTER_API_KEY = "openrouter_local_api_key"
-        private const val KEY_OPENROUTER_SHARED_KEY = "openrouter_shared_api_key"
-        private const val KEY_OPENROUTER_MODEL = "openrouter_model"
+        internal const val KEY_GLIDE_TYPING = "gboard_glide_typing"
+        internal const val KEY_VOICE_BUTTON = "gboard_voice_button"
+        internal const val KEY_CLIPBOARD_ENABLED = "gboard_clipboard_enabled"
+        internal const val KEY_FLOATING_MODE = "gboard_floating_mode"
+        internal const val KEY_MODERN_TONE = "gboard_modern_tone"
+        internal const val KEY_AUTO_RESTORE_EN = "gboard_auto_restore_en"
+        internal const val KEY_DOUBLE_SPACE_PERIOD = "gboard_double_space_period"
+        internal const val KEY_SMART_PUNCTUATION = "gboard_smart_punctuation"
+        internal const val KEY_UNDO_AUTOCORRECT_BS = "gboard_undo_autocorrect_bs"
+        internal const val KEY_AUTO_CAP = "gboard_auto_cap"
+        internal const val KEY_AUTO_RETURN_SYM = "gboard_auto_return_sym"
+        internal const val KEY_BLOCK_OFFENSIVE = "gboard_block_offensive"
+        internal const val KEY_EMOJI_SUGGESTIONS = "gboard_emoji_suggestions"
+        internal const val KEY_EMOJI_FAST_BAR = "gboard_emoji_fast_bar"
+        internal const val KEY_KEY_BORDERS = "gboard_key_borders"
+        internal const val KEY_KEY_POPUP_PREVIEW = "gboard_key_popup_preview"
+        internal const val KEY_SECONDARY_HINTS = "gboard_secondary_hints"
+        internal const val KEY_KEYPRESS_SOUND = "gboard_keypress_sound"
+        internal const val KEY_LONG_PRESS_MS = "gboard_long_press_ms"
+        internal const val KEY_GLIDE_TRAIL = "gboard_glide_trail"
+        internal const val KEY_SPACEBAR_CURSOR = "gboard_spacebar_cursor"
+        internal const val KEY_GESTURE_DELETE = "gboard_gesture_delete"
+        internal const val KEY_SPLIT_KEYBOARD = "gboard_split_keyboard"
+        internal const val KEY_LITE_PERFORMANCE = "gboard_lite_performance"
+        internal const val KEY_VISUAL_STYLE = "gboard_visual_style"
+        internal const val KEY_WALLPAPER_PATH = "gboard_wallpaper_path"
+        internal const val KEY_WALLPAPER_DIM = "gboard_wallpaper_dim"
+        internal const val KEY_FLOATING_X = "gboard_floating_x"
+        internal const val KEY_FLOATING_Y = "gboard_floating_y"
+        internal const val KEY_FLOATING_W = "gboard_floating_w"
+        internal const val KEY_PINNED_TOOLS = "gboard_pinned_tools"
+        internal const val KEY_ENABLED_LANGUAGES = "gboard_enabled_languages"
+        internal const val KEY_ACTIVE_LANGUAGE = "gboard_active_language"
+        internal const val KEY_KATAKANA_MODE = "gboard_katakana_mode"
+        internal const val KEY_AUTO_CHECK_UPDATES = "gboard_auto_check_updates"
+        internal const val KEY_UPDATE_REPO_SLUG = "gboard_update_repo_slug"
+        internal const val KEY_INCLUDE_PRERELEASES = "gboard_include_prereleases"
+        internal const val KEY_CUSTOM_DARK_SURFACE = "gboard_custom_dark_surface"
+        internal const val KEY_FONT_SCALE = "gboard_font_scale"
+        internal const val KEY_BOTTOM_LIFT_DP = "gboard_bottom_lift_dp"
+        internal const val KEY_FLICK_KEYS = "gboard_flick_keys"
+        internal const val KEY_HIDE_COMMA_PERIOD = "gboard_hide_comma_period"
+        internal const val KEY_VIBRATION_STRENGTH = "gboard_vibration_strength"
+        internal const val KEY_KEYPRESS_VOLUME = "gboard_keypress_volume"
+        internal const val KEY_SOUND_PROFILE = "gboard_sound_profile"
+        internal const val KEY_SHOW_GLOBE_KEY = "gboard_show_globe_key"
+        internal const val KEY_SHOW_EMOJIS_IN_SYMBOLS = "gboard_show_emojis_in_symbols"
+        internal const val KEY_DYNAMIC_PWD_NUMBER_ROW = "gboard_dynamic_pwd_number_row"
+        internal const val KEY_LATIN_LAYOUT = "gboard_latin_layout"
+        internal const val KEY_SHAPE_STYLE = "gboard_shape_style"
+        internal const val KEY_FONT_STYLE = "gboard_font_style"
+        internal const val KEY_GLOBAL_SKIN_TONE = "gboard_global_skin_tone"
+        internal const val KEY_TELEX_ADVANCED = "laban_telex_advanced"
+        internal const val KEY_CONSONANT_SHORTHAND = "laban_consonant_shorthand"
+        internal const val KEY_LABAN_ACCENT_BAR = "laban_accent_bar"
+        internal const val KEY_VI_SLANG_EXPAND = "laban_vi_slang_expand"
+        internal const val KEY_AI_PROVIDER_MODE = "ai_provider_mode"
+        internal const val KEY_OPENROUTER_API_KEY = "openrouter_local_api_key"
+        internal const val KEY_OPENROUTER_SHARED_KEY = "openrouter_shared_api_key"
+        internal const val KEY_OPENROUTER_MODEL = "openrouter_model"
 
         // Deep Liquid Glass & Theme Studio keys
-        private const val KEY_GLASS_BLUR_DP = "studio_glass_blur_dp"
-        private const val KEY_SPECULAR_RIM = "studio_specular_rim"
-        private const val KEY_WALLPAPER_PRESET_ID = "studio_wallpaper_preset_id"
-        private const val KEY_WALLPAPER_BLUR_DP = "studio_wallpaper_blur_dp"
-        private const val KEY_WALLPAPER_ZOOM = "studio_wallpaper_zoom"
-        private const val KEY_WALLPAPER_OFFSET_Y = "studio_wallpaper_offset_y"
-        private const val KEY_WALLPAPER_TINT_HEX = "studio_wallpaper_tint_hex"
-        private const val KEY_KEY_MATERIAL_STYLE = "studio_key_material_style"
-        private const val KEY_FONT_WEIGHT_LEVEL = "studio_font_weight_level"
-        private const val KEY_KEY_GAP_DP = "studio_key_gap_dp"
-        private const val KEY_KEYBOARD_CORNER_RADIUS_DP = "studio_kb_corner_radius_dp"
-        private const val KEY_CUSTOM_KEY_FILL_HEX = "studio_custom_key_fill"
-        private const val KEY_CUSTOM_ACTION_KEY_HEX = "studio_custom_action_key"
-        private const val KEY_CUSTOM_KEY_TEXT_HEX = "studio_custom_key_text"
-        private const val KEY_CUSTOM_GLIDE_TRAIL_HEX = "studio_custom_glide_trail"
-        private const val KEY_EMOJI_SIZE_SCALE = "studio_emoji_size_scale"
+        internal const val KEY_GLASS_BLUR_DP = "studio_glass_blur_dp"
+        internal const val KEY_WALLPAPER_PRESET_ID = "studio_wallpaper_preset_id"
+        internal const val KEY_WALLPAPER_BLUR_DP = "studio_wallpaper_blur_dp"
+        internal const val KEY_WALLPAPER_ZOOM = "studio_wallpaper_zoom"
+        internal const val KEY_WALLPAPER_OFFSET_Y = "studio_wallpaper_offset_y"
+        internal const val KEY_WALLPAPER_TINT_HEX = "studio_wallpaper_tint_hex"
+        internal const val KEY_KEY_MATERIAL_STYLE = "studio_key_material_style"
+        internal const val KEY_FONT_WEIGHT_LEVEL = "studio_font_weight_level"
+        internal const val KEY_KEY_GAP_DP = "studio_key_gap_dp"
+        internal const val KEY_CUSTOM_KEY_FILL_HEX = "studio_custom_key_fill"
+        internal const val KEY_CUSTOM_KEY_TEXT_HEX = "studio_custom_key_text"
+        internal const val KEY_EMOJI_SIZE_SCALE = "studio_emoji_size_scale"
 
         // Deep UX Settings & Production IME keys
-        private const val KEY_RECOMPOSE_ON_CURSOR = "ime_recompose_on_cursor"
-        private const val KEY_AUTOCORRECT_LEVEL = "ime_autocorrect_level"
-        private const val KEY_AUTOCORRECT_MIGRATED_V2 = "ime_autocorrect_migrated_v2"
-        private const val KEY_POST_CORRECTION = "ime_post_correction"
-        private const val KEY_SPLIT_MISSING_SPACE = "ime_split_missing_space"
-        private const val KEY_KEY_ROLLOVER = "ime_key_rollover"
-        private const val KEY_EDGE_PALM_REJECTION_DP = "ime_edge_palm_rejection_dp"
-        private const val KEY_CHORDING_ENABLED = "ime_chording_enabled"
-        private const val KEY_PROGRESSIVE_BS = "ime_progressive_backspace"
-        private const val KEY_SPACEBAR_SENSITIVITY = "ime_spacebar_sensitivity"
-        private const val KEY_VIBRATION_DURATION_MS = "ime_vibration_duration_ms"
-        private const val KEY_AUTO_FLOAT_LANDSCAPE = "ime_auto_float_landscape"
-        private const val KEY_LANDSCAPE_LAYOUT = "ime_landscape_layout"
-        private const val KEY_WRITING_ASSIST = "ime_writing_assist"
-        private const val KEY_SPLIT_GAP_DP = "ime_split_gap_dp"
-        private const val KEY_SIDE_MARGIN_DP = "ime_side_margin_dp"
-        private const val KEY_CLIPBOARD_TTL_MINUTES = "ime_clipboard_ttl_minutes"
-        private const val KEY_RECENT_SCREENSHOTS = "ime_recent_screenshots"
-        private const val KEY_SCREENSHOTS_TREE_URI = "ime_screenshots_tree_uri"
-        private const val KEY_PER_APP_PROGRAMMER_ROW = "ime_per_app_programmer_row"
-        private const val KEY_SMART_VOICE_RAMBLER = "ime_smart_voice_rambler"
-        private const val KEY_OPENROUTER_CLOUD_SYNC = "ime_openrouter_cloud_sync"
-        private const val KEY_NEXT_WORD_PRED = "ime_next_word_prediction"
-        private const val KEY_AUTO_INCOGNITO_PRIVATE = "ime_auto_incognito_private"
+        internal const val KEY_RECOMPOSE_ON_CURSOR = "ime_recompose_on_cursor"
+        internal const val KEY_AUTOCORRECT_LEVEL = "ime_autocorrect_level"
+        internal const val KEY_AUTOCORRECT_MIGRATED_V2 = "ime_autocorrect_migrated_v2"
+        internal const val KEY_POST_CORRECTION = "ime_post_correction"
+        internal const val KEY_SPLIT_MISSING_SPACE = "ime_split_missing_space"
+        internal const val KEY_KEY_ROLLOVER = "ime_key_rollover"
+        internal const val KEY_CHORDING_ENABLED = "ime_chording_enabled"
+        internal const val KEY_PROGRESSIVE_BS = "ime_progressive_backspace"
+        internal const val KEY_SPACEBAR_SENSITIVITY = "ime_spacebar_sensitivity"
+        internal const val KEY_VIBRATION_DURATION_MS = "ime_vibration_duration_ms"
+        internal const val KEY_LANDSCAPE_LAYOUT = "ime_landscape_layout"
+        internal const val KEY_WRITING_ASSIST = "ime_writing_assist"
+        internal const val KEY_SPLIT_GAP_DP = "ime_split_gap_dp"
+        internal const val KEY_SIDE_MARGIN_DP = "ime_side_margin_dp"
+        internal const val KEY_CLIPBOARD_TTL_MINUTES = "ime_clipboard_ttl_minutes"
+        internal const val KEY_RECENT_SCREENSHOTS = "ime_recent_screenshots"
+        internal const val KEY_SCREENSHOTS_TREE_URI = "ime_screenshots_tree_uri"
+        internal const val KEY_PER_APP_PROGRAMMER_ROW = "ime_per_app_programmer_row"
+        internal const val KEY_NEXT_WORD_PRED = "ime_next_word_prediction"
+        internal const val KEY_AUTO_INCOGNITO_PRIVATE = "ime_auto_incognito_private"
 
         // Pro Studio, Typography, Low-End Tier & Minimal-Delta keys
-        private const val KEY_CUSTOM_FONT_PATH = "studio_custom_font_path"
-        private const val KEY_SYNC_FONT_APP = "studio_sync_font_app"
-        private const val KEY_USE_COMPOSING_UNDERLINE = "ime_use_composing_underline"
-        private const val KEY_PERFORMANCE_TIER = "perf_hardware_tier"
-        private const val KEY_SHADOW_ELEVATION_DP = "studio_key_shadow_dp"
-        private const val KEY_VERTICAL_GAP_DP = "studio_key_vgap_dp"
-        private const val KEY_ACTION_CORNER_RADIUS_DP = "studio_action_radius_dp"
-        private const val KEY_SECONDARY_HINT_SCALE = "studio_hint_scale"
-        private const val KEY_SECONDARY_HINT_ALPHA = "studio_hint_alpha"
-        private const val KEY_LETTER_SPACING_SP = "studio_letter_spacing_sp"
-        private const val KEY_GRADIENT_ENABLED = "studio_gradient_enabled"
-        private const val KEY_GRADIENT_START_HEX = "studio_gradient_start_hex"
-        private const val KEY_GRADIENT_END_HEX = "studio_gradient_end_hex"
-        private const val KEY_GRADIENT_ANGLE_DEG = "studio_gradient_angle_deg"
-        private const val KEY_WALLPAPER_OFFSET_X = "studio_wallpaper_offset_x"
-        private const val KEY_WALLPAPER_SATURATION = "studio_wallpaper_saturation"
-        private const val KEY_WALLPAPER_TINT_ALPHA = "studio_wallpaper_tint_alpha"
-        private const val KEY_WALLPAPER_TOP_FADE = "studio_wallpaper_top_fade"
-        private const val KEY_CUSTOM_KEY_BORDER_HEX = "studio_custom_key_border"
-        private const val KEY_CUSTOM_KEY_BORDER_WIDTH_DP = "studio_custom_key_border_width_dp"
-        private const val KEY_CUSTOM_TOOLBAR_HEX = "studio_custom_toolbar_hex"
-        private const val KEY_CUSTOM_SECONDARY_TEXT_HEX = "studio_custom_secondary_text"
-        private const val KEY_TOP_STRIP_STYLE = "studio_top_strip_style"
-        private const val KEY_GLIDE_THICKNESS_DP = "studio_glide_thickness_dp"
-        private const val KEY_ACTIVE_COMMUNITY_THEME_ID = "community_active_theme_id"
-        private const val KEY_CUSTOM_FONT_DISPLAY_NAME = "studio_custom_font_display_name"
+        internal const val KEY_CUSTOM_FONT_PATH = "studio_custom_font_path"
+        internal const val KEY_USE_COMPOSING_UNDERLINE = "ime_use_composing_underline"
+        internal const val KEY_VERTICAL_GAP_DP = "studio_key_vgap_dp"
+        internal const val KEY_SECONDARY_HINT_SCALE = "studio_hint_scale"
+        internal const val KEY_LETTER_SPACING_SP = "studio_letter_spacing_sp"
+        internal const val KEY_WALLPAPER_OFFSET_X = "studio_wallpaper_offset_x"
+        internal const val KEY_WALLPAPER_SATURATION = "studio_wallpaper_saturation"
+        internal const val KEY_WALLPAPER_TINT_ALPHA = "studio_wallpaper_tint_alpha"
+        internal const val KEY_GLIDE_THICKNESS_DP = "studio_glide_thickness_dp"
+        internal const val KEY_ACTIVE_COMMUNITY_THEME_ID = "community_active_theme_id"
+        internal const val KEY_CUSTOM_FONT_DISPLAY_NAME = "studio_custom_font_display_name"
 
         val DEFAULT_PINNED_TOOLS = listOf(
             GboardToolId.CLIPBOARD.name,

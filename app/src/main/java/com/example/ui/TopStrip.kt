@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.data.isToolHidden
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -147,6 +148,7 @@ internal fun TopStrip(
     onQuickAiFix: () -> Unit = {},
     onVoiceToggle: () -> Unit,
     heightDp: Float = 54f,
+    slotCount: Int = 3,
     modifier: Modifier = Modifier
 ) {
     val menu = LocalImeOverlayMenuController.current
@@ -155,9 +157,10 @@ internal fun TopStrip(
     var pendingBlockSuggestion by remember { mutableStateOf<String?>(null) }
 
     val isPanelOpen = panelMode != KeyboardPanelMode.NONE
-    val pinnedTools = remember(featurePrefs.pinnedToolbarTools, showAiControls) {
+    val pinnedTools = remember(featurePrefs.pinnedToolbarTools, featurePrefs.keys.hiddenTools, showAiControls) {
         featurePrefs.pinnedToolbarTools
             .mapNotNull { runCatching { GboardToolId.valueOf(it) }.getOrNull() }
+            .filterNot { featurePrefs.isToolHidden(it) }
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
             .take(4)
             .ifEmpty {
@@ -173,6 +176,7 @@ internal fun TopStrip(
     val stripModifier = modifier
         .fillMaxWidth()
         .height(heightDp.dp)
+        .background(tokens.strip)
         .padding(horizontal = 5.dp)
         .testTag("gboard_top_strip")
 
@@ -443,8 +447,8 @@ internal fun TopStrip(
                         }
                         base
                     }
-                    val orderedThree = remember(effectiveSlots) {
-                        when (effectiveSlots.size) {
+                    val orderedThree = remember(effectiveSlots, slotCount) {
+                        if (slotCount > 3 && effectiveSlots.size > 3) spreadFromCenter(effectiveSlots.take(slotCount)) else when (effectiveSlots.size) {
                             0 -> listOf(null, null, null)
                             1 -> listOf(null, effectiveSlots[0], null)
                             2 -> if (effectiveSlots[1].isRaw) {
@@ -492,7 +496,7 @@ internal fun TopStrip(
                             if (idx > 0 && slot != null && orderedThree[idx - 1] != null) {
                                 Box(Modifier.width(1.dp).height(20.dp).background(tokens.ink.copy(alpha = 0.25f)))
                             }
-                            val isCenter = idx == 1
+                            val isCenter = if (orderedThree.size > 3) slot === effectiveSlots.first() else idx == 1
                             val isSmartCompose = slot != null && slot.text == smartComposeChip
                             Box(
                                 modifier = Modifier
@@ -509,7 +513,7 @@ internal fun TopStrip(
                                             Modifier
                                         }
                                     )
-                                    .padding(horizontal = 6.dp),
+                                    .padding(horizontal = if (orderedThree.size > 3) 3.dp else 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (slot != null) {
@@ -535,7 +539,7 @@ internal fun TopStrip(
                                         Text(
                                             text = slot.text,
                                             style = photoTextStyle(),
-                                            fontSize = keySp(16f),
+                                            fontSize = keySp(if (orderedThree.size > 3) 14.5f else 16f),
                                             fontStyle = if (isSmartCompose) FontStyle.Italic else FontStyle.Normal,
                                             fontWeight = if (isCenter || slot.isSpellFix || slot.isShortcut) {
                                                 FontWeight.Bold
@@ -626,6 +630,15 @@ internal fun TopStrip(
             }
         }
     }
+}
+
+/** Gợi ý tốt nhất nằm giữa, các gợi ý sau lần lượt sang trái rồi phải; phím gốc luôn ngoài cùng bên phải. */
+internal fun spreadFromCenter(slots: List<SuggestionSlot>): List<SuggestionSlot> {
+    val raw = slots.lastOrNull()?.takeIf { it.isRaw }
+    val rest = if (raw != null) slots.dropLast(1) else slots
+    val left = rest.filterIndexed { i, _ -> i % 2 == 1 }.reversed()
+    val right = rest.filterIndexed { i, _ -> i % 2 == 0 }
+    return left + right + listOfNotNull(raw)
 }
 
 /** Nút tròn 38 dp ở hai đầu thanh gợi ý. */

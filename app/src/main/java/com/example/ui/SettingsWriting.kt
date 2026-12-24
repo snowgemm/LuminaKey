@@ -41,11 +41,6 @@ internal fun WritingAssistantSection(viewModel: LuminaViewModel) {
             })
         }
         if (!prefs.writingAssistEnabled) return@ScrollScreen
-        SettingsTile {
-            SwitchRow("Giọng nói", "Nút micro trên thanh gợi ý, đọc được cả dấu câu", prefs.voiceButtonEnabled, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(voiceButtonEnabled = on) }
-            })
-        }
         MoreOptions {
             ChoiceRow("Dịch vụ AI", null, AiProviderMode.entries.map { it.name to it.label }, prefs.aiProviderMode) { mode ->
                 viewModel.updateGboardFeaturePrefs { it.copy(aiProviderMode = mode) }

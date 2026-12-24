@@ -1,5 +1,8 @@
 package com.example.ime
 
+import com.example.data.vibrationMsFor
+import com.example.data.vibrationFor
+import com.example.data.KeyKind
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -37,6 +40,7 @@ internal class KeyFeedback(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "key-feedback").apply { isDaemon = true } }
     private val throttle = HapticThrottleGuard(minIntervalMs = 18L)
     private var toneGenerator: ToneGenerator? = null
+    private val ownSound = OwnKeySound()
 
     @Volatile private var ringerMode = AudioManager.RINGER_MODE_NORMAL
     @Volatile private var touchVibration = true
@@ -67,6 +71,7 @@ internal class KeyFeedback(private val context: Context) {
         worker.execute {
             runCatching { toneGenerator?.release() }
             toneGenerator = null
+            ownSound.release()
         }
         worker.shutdown()
     }
@@ -83,12 +88,12 @@ internal class KeyFeedback(private val context: Context) {
         runCatching { worker.execute { runCatching(action) } }
     }
 
-    fun vibrate(enabled: Boolean, prefs: GboardFeaturePrefs, isLightTick: Boolean) {
+    fun vibrate(enabled: Boolean, prefs: GboardFeaturePrefs, isLightTick: Boolean, kind: KeyKind = KeyKind.LETTER) {
         // Máy đã tắt rung khi chạm thì bàn phím cũng không rung.
         if (!touchVibration || !throttle.shouldVibrate(enabled, ringerMode)) return
         val vib = vibrator ?: return
-        val strength = prefs.vibrationStrength.coerceIn(0.05f, 1.0f)
-        val baseDur = prefs.vibrationDurationMs.coerceIn(5, 40).toLong()
+        val strength = prefs.vibrationFor(kind).coerceIn(0.05f, 1.0f)
+        val baseDur = prefs.vibrationMsFor(kind).coerceIn(5, 60).toLong()
         onWorker {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isLightTick) {
                 vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
@@ -113,6 +118,7 @@ internal class KeyFeedback(private val context: Context) {
                 KeySoundProfile.SYSTEM -> am.playSoundEffect(AudioManager.FX_KEY_CLICK, volume)
                 KeySoundProfile.MECHANICAL -> am.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, volume)
                 KeySoundProfile.WOOD -> am.playSoundEffect(AudioManager.FX_KEYPRESS_SPACEBAR, volume)
+                KeySoundProfile.CUSTOM -> if (!ownSound.play(prefs.keys.soundPath, volume)) am.playSoundEffect(AudioManager.FX_KEY_CLICK, volume)
                 KeySoundProfile.BUBBLE -> {
                     val tone = toneGenerator ?: ToneGenerator(
                         AudioManager.STREAM_SYSTEM, (volume * 45f).roundToInt().coerceIn(5, 50)

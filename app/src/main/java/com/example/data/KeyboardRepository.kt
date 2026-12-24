@@ -143,6 +143,12 @@ class KeyboardRepository(
 
     fun saveGboardFeaturePrefs(prefs: GboardFeaturePrefs) = localMirror.saveGboardFeaturePrefs(prefs)
 
+    fun loadSavedLooks(): List<SavedLook> = localMirror.loadSavedLooks()
+
+    fun saveLooks(looks: List<SavedLook>) = localMirror.saveLooks(looks)
+
+    fun addLearnedWord(word: String): Map<String, Int> = localMirror.recordLearnedWord(word)
+
     fun clearLocalCache() = localMirror.clearLocalCache()
 
     fun observeSettings(): Flow<KeyboardSettings> = flow {
@@ -950,7 +956,7 @@ class KeyboardRepository(
                 "darkSurface" to featurePrefs.customThemeDarkSurface,
                 "keyShapeStyle" to KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle).name,
                 "keyMaterialStyle" to KeyMaterialStyle.fromRaw(featurePrefs.keyMaterialStyle).name,
-                "keyFontStyle" to KeyFontStyle.fromRaw(featurePrefs.keyFontStyle).name,
+                "keyFontStyle" to KeyFontStyle.fromRaw(featurePrefs.keyFontStyle).sharedName,
                 "wallpaperPresetId" to featurePrefs.wallpaperPresetId.take(64),
                 "likesCount" to 0L,
                 "downloadsCount" to 0L,
@@ -975,7 +981,7 @@ class KeyboardRepository(
                     darkSurface = featurePrefs.customThemeDarkSurface,
                     keyShapeStyle = KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle).name,
                     keyMaterialStyle = KeyMaterialStyle.fromRaw(featurePrefs.keyMaterialStyle).name,
-                    keyFontStyle = KeyFontStyle.fromRaw(featurePrefs.keyFontStyle).name,
+                    keyFontStyle = KeyFontStyle.fromRaw(featurePrefs.keyFontStyle).sharedName,
                     wallpaperPresetId = featurePrefs.wallpaperPresetId.take(64)
                 )
             )

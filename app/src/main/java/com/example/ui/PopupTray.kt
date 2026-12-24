@@ -200,7 +200,8 @@ internal fun KeyPopupOverlay(
     state: KeyPopupOverlayState,
     containerLeftInRoot: Float,
     containerTopInRoot: Float,
-    containerWidthPx: Float
+    containerWidthPx: Float,
+    scale: Float = 1f
 ) {
     val density = LocalDensity.current
     val colors = MaterialTheme.colorScheme
@@ -208,10 +209,10 @@ internal fun KeyPopupOverlay(
 
     if (!state.isTrayExpanded || state.options.isEmpty()) {
         // Crisp single-key press preview pill
-        val pillWidthPx = with(density) { 48.dp.toPx() }
+        val pillWidthPx = with(density) { 48.dp.toPx() } * scale
         val keyTop = state.topYInRoot - containerTopInRoot
         // Hàng trên cùng không đủ chỗ cho ô 54 dp: ô thấp lại chứ không chui ra ngoài cửa sổ.
-        val pillHeightPx = with(density) { (keyTop - 4.dp.toPx()).coerceIn(40.dp.toPx(), 54.dp.toPx()) }
+        val pillHeightPx = with(density) { (keyTop - 4.dp.toPx()).coerceIn(40.dp.toPx(), 54.dp.toPx() * scale.coerceAtLeast(0.75f)) }
         val localX = (state.centerXInRoot - containerLeftInRoot - pillWidthPx / 2f)
             .coerceIn(4f, (containerWidthPx - pillWidthPx - 4f).coerceAtLeast(4f))
         val localY = (keyTop - pillHeightPx - with(density) { 4.dp.toPx() }).coerceAtLeast(0f)
@@ -223,7 +224,7 @@ internal fun KeyPopupOverlay(
             modifier = Modifier
                 .zIndex(80f)
                 .offset { IntOffset(localX.roundToInt(), localY.roundToInt()) }
-                .widthIn(min = 48.dp)
+                .widthIn(min = 48.dp * scale)
                 .height(with(density) { pillHeightPx.toDp() })
                 .testTag("key_popup")
         ) {
@@ -233,7 +234,7 @@ internal fun KeyPopupOverlay(
             ) {
                 Text(
                     text = state.primaryLabel,
-                    fontSize = 26.sp,
+                    fontSize = (26f * scale).coerceAtMost(with(density) { pillHeightPx.toDp().value } * 0.62f).sp,
                     fontWeight = FontWeight.Medium,
                     color = colors.onSurface
                 )

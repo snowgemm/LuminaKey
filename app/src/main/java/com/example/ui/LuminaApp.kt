@@ -88,9 +88,11 @@ fun LuminaAppShell(
     val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     var inDetail by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(LuminaTab.KEYBOARD) }
+    var wanted by remember { mutableStateOf<EditorRequest?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.refreshCustomFonts(context)
+        viewModel.savedLooks.dropUnusedFiles(context, featurePrefs)
         if (featurePrefs.autoCheckUpdates) {
             viewModel.checkForAppUpdates(currentVersion = BuildConfig.VERSION_NAME, silentIfUpToDate = true)
         }
@@ -135,13 +137,18 @@ fun LuminaAppShell(
                 LuminaTab.KEYBOARD -> HomeTab(
                     viewModel = viewModel,
                     setupDone = setupDone,
-                    onOpenAppearance = { tab = LuminaTab.APPEARANCE },
+                    onOpenAppearance = { editor, option ->
+                        wanted = EditorRequest(editor, option)
+                        tab = LuminaTab.APPEARANCE
+                    },
                     onDetailChange = { inDetail = it },
                     onSignedOut = onSignedOut,
                     modifier = body
                 )
                 LuminaTab.APPEARANCE -> AppearanceTab(
                     viewModel = viewModel,
+                    request = wanted,
+                    onRequestDone = { wanted = null },
                     onBack = if (useRail) null else ({ tab = LuminaTab.KEYBOARD }),
                     onDetailChange = { inDetail = it },
                     modifier = body

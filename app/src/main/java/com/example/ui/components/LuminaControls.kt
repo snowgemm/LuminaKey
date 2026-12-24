@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -243,7 +245,6 @@ fun ColorDot(color: Color, name: String, selected: Boolean, onClick: () -> Unit,
 }
 
 /** Thanh kéo có tên và số đo hiện tại. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SliderRow(
     title: String,
@@ -259,29 +260,44 @@ fun SliderRow(
             Text(title, style = MaterialTheme.typography.titleMedium, color = tokens.ink)
             Text(valueLabel, style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
         }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = range,
-            // Nửa núm trượt thò ra mỗi bên để thanh thẳng mép với chữ ở trên.
-            modifier = Modifier.layout { measurable, constraints ->
-                val overhang = 10.dp.roundToPx()
-                val width = constraints.maxWidth + overhang * 2
-                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-                layout(constraints.maxWidth, placeable.height) { placeable.place(-overhang, 0) }
-            },
-            thumb = { Box(Modifier.size(22.dp).background(tokens.ink, CircleShape)) },
-            track = { state ->
-                SliderDefaults.Track(
-                    state,
-                    Modifier.height(6.dp),
-                    colors = SliderDefaults.colors(activeTrackColor = tokens.ink, inactiveTrackColor = tokens.fnKey),
-                    drawStopIndicator = null,
-                    thumbTrackGapSize = 0.dp
-                )
-            }
-        )
+        LuminaSlider(title, value, range, onValueChange)
     }
+}
+
+/** Riêng phần thanh. [onRelease] gọi khi thả tay. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LuminaSlider(
+    title: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    onRelease: () -> Unit = {}
+) {
+    val tokens = LocalLumina.current
+    Slider(
+        value = value.coerceIn(range.start, range.endInclusive),
+        onValueChange = onValueChange,
+        onValueChangeFinished = onRelease,
+        valueRange = range,
+        // Nửa núm trượt thò ra mỗi bên để thanh thẳng mép với chữ ở trên.
+        modifier = Modifier.semantics { contentDescription = title }.layout { measurable, constraints ->
+            val overhang = 10.dp.roundToPx()
+            val width = constraints.maxWidth + overhang * 2
+            val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            layout(constraints.maxWidth, placeable.height) { placeable.place(-overhang, 0) }
+        },
+        thumb = { Box(Modifier.size(22.dp).background(tokens.ink, CircleShape)) },
+        track = { state ->
+            SliderDefaults.Track(
+                state,
+                Modifier.height(6.dp),
+                colors = SliderDefaults.colors(activeTrackColor = tokens.ink, inactiveTrackColor = tokens.fnKey),
+                drawStopIndicator = null,
+                thumbTrackGapSize = 0.dp
+            )
+        }
+    )
 }
 
 /** Nút tròn chỉ có biểu tượng. Vùng chạm 48, hình tròn 40. */

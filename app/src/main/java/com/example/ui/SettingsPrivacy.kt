@@ -1,5 +1,9 @@
 package com.example.ui
 
+import com.example.ui.options.saver
+import com.example.ui.options.OptionTiles
+import com.example.ui.options.OptionCatalog
+import com.example.ui.options.rememberChoices
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,25 +26,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.onGoogleSignInClicked
 import com.example.data.signOutUser
 import com.example.ui.components.SecondaryButton
 import com.example.ui.components.SettingRow
 import com.example.ui.components.SettingsTile
-import com.example.ui.components.SwitchRow
 import com.example.ui.components.ValueRow
 import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.LuminaViewModel
 
 /** Riêng tư và dữ liệu. */
 @Composable
-internal fun PrivacyPerformanceDetailSection(viewModel: LuminaViewModel, onSignedOut: () -> Unit) {
+internal fun PrivacyPerformanceDetailSection(viewModel: LuminaViewModel, focus: String?, onSignedOut: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentials = remember(context) { CredentialManager.create(context) }
     val clipboard = LocalClipboardManager.current
-    val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val user = remember { com.example.data.currentFirebaseUser() }
     var backup by rememberSaveable { mutableStateOf<String?>(null) }
     var confirm by rememberSaveable { mutableStateOf("") }
@@ -49,14 +50,7 @@ internal fun PrivacyPerformanceDetailSection(viewModel: LuminaViewModel, onSigne
     val button = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth()
 
     ScrollScreen {
-        SettingsTile {
-            SwitchRow("Ẩn danh", "Không học từ mới, không lưu bảng nhớ, không dịch hay viết lại", settings.incognitoMode, { on ->
-                viewModel.updateSettings { it.copy(incognitoMode = on) }
-            })
-            SwitchRow("Không dùng mạng", "Chỉ dùng bộ gõ và từ điển trên máy", settings.offlinePrivacyMode, { on ->
-                viewModel.updateSettings { it.copy(offlinePrivacyMode = on) }
-            })
-        }
+        OptionTiles(OptionCatalog.of(SettingsGroup.PRIVACY), rememberChoices(viewModel), viewModel.saver(), focus)
         // Bản cài không có Firebase thì ẩn hẳn phần tài khoản.
         if (com.example.data.firebaseAuthOrNull() != null) {
             SettingsTile {

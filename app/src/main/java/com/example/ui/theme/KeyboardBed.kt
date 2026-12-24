@@ -34,9 +34,10 @@ fun KeyboardBed(modifier: Modifier = Modifier, keysHeightPx: Float = 0f, panel: 
 fun keyboardBands(tokens: LuminaTokens, size: Size, keysHeightPx: Float, panel: Boolean): List<TextBand> {
     val keysTop = if (tokens.keyBackground) (1f - keysHeightPx / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f) else 1f
     val above = if (panel) {
-        TextBand(0f, keysTop, tokens.ink2, listOf(Color.Transparent, tokens.key, tokens.fnKey))
+        val shown = tokens.onBed()
+        listOf(shown.ink, shown.ink2).distinct().map { TextBand(0f, keysTop, it, listOf(Color.Transparent, shown.key, shown.fnKey)) }
     } else {
-        TextBand(0f, keysTop, tokens.ink, listOf(Color.Transparent))
+        listOf(TextBand(0f, keysTop, tokens.bareInk, listOf(Color.Transparent)))
     }
-    return listOf(above, TextBand(keysTop, 1f, tokens.ink, listOf(tokens.key, tokens.fnKey)))
+    return above + listOf(TextBand(keysTop, 1f, tokens.ink, listOf(tokens.key)), TextBand(keysTop, 1f, tokens.fnInk, listOf(tokens.fnKey)))
 }

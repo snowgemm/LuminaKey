@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.ui.components.SecondaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,10 +25,22 @@ import com.example.viewmodel.LuminaViewModel
 internal fun PersonalLearnedWords(viewModel: LuminaViewModel) {
     val learned by viewModel.learnedWords.collectAsStateWithLifecycle()
     val keepRaw by viewModel.keepRawWords.collectAsStateWithLifecycle()
-    val sorted = remember(learned) { learned.entries.sortedByDescending { it.value }.take(24).map { it.key } }
+    var query by rememberSaveable { mutableStateOf("") }
+    val wanted = SettingsIndex.plain(query.trim())
+    val sorted = remember(learned, wanted) {
+        learned.entries.filter { wanted.isEmpty() || wanted in SettingsIndex.plain(it.key) }.sortedByDescending { it.value }.take(if (wanted.isEmpty()) 24 else 60).map { it.key }
+    }
     var forgetting by remember { mutableStateOf<String?>(null) }
+    val fresh = query.trim().let { it.length >= 2 && it !in learned }
 
-    SettingRow("Từ đã học", if (sorted.isEmpty() && keepRaw.isEmpty()) "Chưa có từ nào" else "Chạm một từ để gỡ")
+    SettingRow("Từ đã học", if (learned.isEmpty() && keepRaw.isEmpty()) "Chưa có từ nào" else "Có ${learned.size} từ, chạm một từ để gỡ")
+    PlainField(query, { query = it.take(36) }, "Tìm hoặc thêm một từ", Modifier.padding(horizontal = 18.dp, vertical = 4.dp), singleLine = true)
+    if (fresh) {
+        SecondaryButton("Thêm \"${query.trim()}\"", {
+            viewModel.addLearnedWord(query)
+            query = ""
+        }, Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth())
+    }
     @Composable
     fun words(list: List<String>, onClick: (String) -> Unit) {
         FlowRow(

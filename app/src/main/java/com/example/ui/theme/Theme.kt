@@ -38,10 +38,10 @@ internal fun LuminaTokens.toColorScheme(): ColorScheme {
     val line = hairline.compositeOver(surface)
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = ink, onPrimary = bed, primaryContainer = quiet, onPrimaryContainer = ink,
+        primary = ink, onPrimary = readableOn(ink.copy(alpha = 1f), bed), primaryContainer = quiet, onPrimaryContainer = ink,
         secondary = ink2, onSecondary = bed, secondaryContainer = quiet, onSecondaryContainer = ink,
         tertiary = ink2, onTertiary = bed, tertiaryContainer = quiet, onTertiaryContainer = ink,
-        background = bed, onBackground = ink,
+        background = bed, onBackground = bareInk,
         surface = surface, onSurface = ink, surfaceVariant = quiet, onSurfaceVariant = ink2,
         surfaceTint = Color.Transparent,
         surfaceBright = surface, surfaceDim = bed,
@@ -75,8 +75,7 @@ private fun materialYouTokens(context: Context, dark: Boolean): LuminaTokens {
 fun systemTokens(context: Context, dark: Boolean): LuminaTokens? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) materialYouTokens(context, dark) else null
 
-fun resolveIsLiteMode(featurePrefs: GboardFeaturePrefs): Boolean =
-    featurePrefs.litePerformanceMode || PerformanceTier.fromRaw(featurePrefs.performanceTier) == PerformanceTier.LITE
+fun resolveIsLiteMode(featurePrefs: GboardFeaturePrefs): Boolean = featurePrefs.litePerformanceMode
 
 /** Màu bàn phím theo lựa chọn của người dùng. */
 @Composable

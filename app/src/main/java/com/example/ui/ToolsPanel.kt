@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.data.orderedTools
+import com.example.data.isToolHidden
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -53,12 +55,6 @@ import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.keySp
 import com.example.viewmodel.KeyboardPanelMode
 
-/** Thứ tự hiện ra: việc hay làm ở hai hàng đầu, còn lại cuộn xuống. */
-private val TOOL_ORDER = listOf(
-    GboardToolId.CLIPBOARD, GboardToolId.TRANSLATE, GboardToolId.AI_ASSIST, GboardToolId.OCR_SCAN,
-    GboardToolId.HANDWRITING, GboardToolId.TEXT_EDIT, GboardToolId.ONE_HANDED, GboardToolId.SETTINGS
-).let { first -> first + GboardToolId.entries.filter { it !in first } }
-
 /** Bảng công cụ: mục vừa chép, rồi bốn cột nút. Nhấn giữ hoặc bấm "Sắp xếp" để ghim tối đa bốn nút lên thanh trên. */
 @Composable
 internal fun ToolsPanel(
@@ -75,8 +71,8 @@ internal fun ToolsPanel(
     onClose: () -> Unit
 ) {
     var editing by remember { mutableStateOf(false) }
-    val tools = remember(showAiControls) {
-        TOOL_ORDER.filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
+    val tools = remember(showAiControls, featurePrefs.keys) {
+        featurePrefs.orderedTools().filterNot { featurePrefs.isToolHidden(it) }.filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
     }
 
     Column(Modifier.fillMaxSize().testTag("gboard_tools_grid_drawer")) {

@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.data.GboardFeaturePrefs
+import com.example.data.bottomKeys
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.DpSize
@@ -50,7 +52,7 @@ class TypingRulesTest {
     fun `bottom row always adds up to ten`() {
         for (commas in listOf(true, false)) for (globe in listOf(true, false)) {
             val others = EDGE_KEY_WEIGHT * 2 + 1f + (if (commas) 2f else 0f) + (if (globe) 1f else 0f)
-            assertEquals(10f, others + spaceBarWeight(commas, globe), 0.001f)
+            assertEquals(10f, others + spaceBarWeight(GboardFeaturePrefs(hideCommaPeriod = !commas, showGlobeKey = globe).bottomKeys()), 0.001f)
         }
     }
 

@@ -1,4 +1,4 @@
-Status: CLAIMED 2026-12-24T12:40Z
+Status: DONE
 Needs: P05
 Touches: app/**, docs/spec/**, docs/DESIGN.md
 Model: Opus 5.6 · medium — rất nhiều tùy chọn mà vẫn phải dễ tìm, cần quyết định bố cục
@@ -38,13 +38,23 @@ Saved looks: unlimited, rename, duplicate, delete, export and import as one file
 New preference keys only, old ones keep name and meaning. Do not change what is written to Firestore (P07 does). Lists are lazy; the palette and font files load off the main thread. Typing stays as fast as after P05.
 
 ## Done when
-- [ ] `scripts/check.sh` passes, including P05's typing tests
-- [ ] A test walks every preference: it is stored, restored, reset, exported, imported, and read by at least one place outside settings
-- [ ] A test renders all 144 key looks and 120 palettes without a crash and checks contrast; every font shows `ẤẰỄỘỮỲĐ ấằễộữỳđ` without a missing glyph
-- [ ] Damaged or huge import files, wrong font files and deleted photos give a plain message and change nothing
-- [ ] Shots of the five tabs, saved looks and two settings groups, light, dark and font scale 1.3; one contact sheet, one `critic` pass ("find an option in 10 seconds, understand it without help"), one fix round
+- [x] `scripts/check.sh` passes, including P05's typing tests
+- [x] A test walks every preference: it is stored, restored, reset, exported, imported, and read by at least one place outside settings
+- [x] A test renders all 144 key looks and 120 palettes without a crash and checks contrast; every font shows `ẤẰỄỘỮỲĐ ấằễộữỳđ` without a missing glyph
+- [x] Damaged or huge import files, wrong font files and deleted photos give a plain message and change nothing
+- [x] Shots of the five tabs, saved looks and two settings groups, light, dark and font scale 1.3; one contact sheet, one `critic` pass ("find an option in 10 seconds, understand it without help"), one fix round
 
 ## Not now
 - community, account, cloud
 
 ## Log
+
+- Changed: every option is one entry in `ui/options/`; rows, search, changed dot, reset and tests read it. New storage: `LookPrefs`, `KeysPrefs` (keys `look_*`, `keys_*`), codec moved to `FeaturePrefsCodec.kt`. Editor in `ui/editor/`, colours in `theme/LookTokens.kt`, shapes in `theme/KeyStyle.kt`, looks in `SavedLooks.kt`, `LookFile.kt`, `DayNight.kt`.
+- Found on the way: glide typing read the letters about one row above the finger, because finger and key positions used different origins. Fixed; the test fails on the old maths.
+- Dropped 23 stored fields nobody read (gradient, rim, unused colours...). What is already in the phone stays there, unread.
+- Gotchas: an unset look value means "as the theme"; never give it a number as default. Old wallpapers are now deleted when the app opens, not when a new one is picked, because saved looks and undo need them. New font names are mapped to old ones when a theme is published.
+- Changed older tests where this phase changes the rule: font count, wallpaper cleanup, search result for "rung", argument of `spaceBarWeight`.
+- Backups leave out AI keys, update repository and file paths, on purpose; the test lists them.
+- Assumed: "bóng" is a glossy key with a shadow; palettes and backgrounds drop part colours; using a look by hand turns day/night off; own sound under 2 seconds and 1 MB.
+- Not tested: no phone. Real vibration and sound, system file and photo pickers, dragging the photo by hand, the sideways editor and speed on a slow phone were not tried or looked at.
+- Pushed to branch `claude/fervent-ramanujan-hg88ne`, not `main`: this session may push only there, so the GitHub build has not run.

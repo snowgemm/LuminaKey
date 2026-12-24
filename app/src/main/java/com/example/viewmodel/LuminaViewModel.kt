@@ -86,15 +86,6 @@ enum class KeyboardPanelMode {
 }
 
 
-enum class SettingsSectionId {
-    TYPING_VI,
-    HAPTIC_GESTURE,
-    LAYOUT_ERGONOMICS,
-    CORRECTION_DICT,
-    CLIPBOARD_PRIVACY,
-    AI_SYNC,
-    ACCESSIBILITY_BACKUP
-}
 
 enum class TextEditAction {
     LEFT,
@@ -372,6 +363,8 @@ class LuminaViewModel(
     private val _gboardFeaturePrefs = MutableStateFlow(repository.loadGboardFeaturePrefs())
     val gboardFeaturePrefs: StateFlow<GboardFeaturePrefs> = _gboardFeaturePrefs.asStateFlow()
 
+    val savedLooks = LooksController(repository, viewModelScope) { _snackbarMessage.value = it }
+
     private val _emojiKitchenFavorites = MutableStateFlow(repository.loadEmojiKitchenFavorites())
     val emojiKitchenFavorites: StateFlow<List<String>> = _emojiKitchenFavorites.asStateFlow()
 
@@ -424,6 +417,7 @@ class LuminaViewModel(
         if (_gboardFeaturePrefs.value != latestFeaturePrefs) {
             _gboardFeaturePrefs.value = latestFeaturePrefs
         }
+        savedLooks.reload()
         _clipboardItems.value = repository.loadClipboardItems()
         _learnedWords.value = repository.loadLearnedWords()
         _keepRawWords.value = repository.loadKeepRawWords()
@@ -1882,6 +1876,15 @@ class LuminaViewModel(
         _keepRawWords.value = repository.removeKeepRawWord(word)
     }
 
+    fun addLearnedWord(word: String) {
+        val clean = word.trim()
+        if (clean.length !in 2..36 || clean.any { it.isWhitespace() }) {
+            _snackbarMessage.value = "Từ cần có từ 2 đến 36 chữ và không có dấu cách."
+            return
+        }
+        _learnedWords.value = repository.addLearnedWord(clean)
+    }
+
     fun removeLearnedWord(word: String) {
         _learnedWords.value = repository.removeLearnedWord(word)
         _snackbarMessage.value = "Đã xóa từ \"$word\" khỏi từ đã học."
@@ -1904,35 +1907,6 @@ class LuminaViewModel(
                 _snackbarMessage.value = "Không lưu được ảnh này. Bạn thử chọn ảnh khác nhé."
             }
         }
-    }
-
-    fun setCustomWallpaper(context: Context, uri: Uri) {
-        viewModelScope.launch {
-            val savedPath = withContext(Dispatchers.IO) {
-                ClipboardImageStore.saveWallpaperFromUri(context, uri)
-            }
-            if (savedPath != null) {
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        visualStyle = KeyboardVisualStyle.CUSTOM_WALLPAPER.name,
-                        wallpaperImagePath = savedPath
-                    )
-                }
-                _snackbarMessage.value = "Đã đổi ảnh nền bàn phím."
-            } else {
-                _snackbarMessage.value = "Không mở được ảnh này. Bạn thử ảnh khác nhé."
-            }
-        }
-    }
-
-    fun clearCustomWallpaper() {
-        updateGboardFeaturePrefs {
-            it.copy(
-                visualStyle = KeyboardVisualStyle.GBOARD_MATERIAL.name,
-                wallpaperImagePath = ""
-            )
-        }
-        _snackbarMessage.value = "Đã về lại giao diện Material You mặc định."
     }
 
     fun importCustomSticker(context: Context, uri: Uri) {
@@ -2056,27 +2030,6 @@ class LuminaViewModel(
         _customFonts.value = CustomFontStore.listFonts(context)
     }
 
-    fun importCustomFont(context: Context, uri: Uri) {
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                CustomFontStore.importFont(context, uri)
-            }
-            result.onSuccess { entry ->
-                _customFonts.value = CustomFontStore.listFonts(context)
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        keyFontStyle = KeyFontStyle.CUSTOM_UPLOADED.name,
-                        customFontPath = entry.filePath,
-                        customFontDisplayName = entry.displayName
-                    )
-                }
-                _snackbarMessage.value = "Đã thêm và dùng font \"${entry.displayName}\"."
-            }.onFailure { err ->
-                _snackbarMessage.value = err.message ?: "Không dùng được tệp font này. Bạn thử tệp khác nhé."
-            }
-        }
-    }
-
     fun renameCustomFont(context: Context, fontId: String, newName: String) {
         val updatedList = CustomFontStore.renameFont(context, fontId, newName)
         _customFonts.value = updatedList
@@ -2130,7 +2083,6 @@ class LuminaViewModel(
                 customFontPath = "",
                 customKeyFillHex = theme.keyFillHex,
                 customKeyTextHex = theme.keyTextHex,
-                gradientEnabled = false,
                 activeCommunityThemeId = theme.id
             )
         }
@@ -2211,114 +2163,6 @@ class LuminaViewModel(
 
     // --- UX-First Settings Profiles, Per-Section Reset, Backup/Restore & Clear Learned Data ---
 
-
-    fun resetSettingsSection(section: SettingsSectionId) {
-        val defaults = GboardFeaturePrefs()
-        when (section) {
-            SettingsSectionId.TYPING_VI -> {
-                updateSettings {
-                    it.copy(
-                        inputMethod = InputMethodMode.TELEX.name,
-                        languageMode = LanguageMode.VI_EN.name,
-                        autoSpellCheck = true
-                    )
-                }
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        glideTypingEnabled = defaults.glideTypingEnabled,
-                        modernTonePlacement = defaults.modernTonePlacement,
-                        recomposeOnCursorReturn = defaults.recomposeOnCursorReturn,
-                        autoRestoreEnglish = defaults.autoRestoreEnglish,
-                        autoCapitalization = defaults.autoCapitalization,
-                        doubleSpacePeriod = defaults.doubleSpacePeriod,
-                        smartPunctuationSpacing = defaults.smartPunctuationSpacing
-                    )
-                }
-            }
-            SettingsSectionId.HAPTIC_GESTURE -> {
-                updateSettings { it.copy(hapticFeedback = true) }
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        keypressSoundEnabled = defaults.keypressSoundEnabled,
-                        vibrationStrength = defaults.vibrationStrength,
-                        vibrationDurationMs = defaults.vibrationDurationMs,
-                        keySoundProfile = defaults.keySoundProfile,
-                        longPressDelayMs = defaults.longPressDelayMs,
-                        showKeyPopupPreview = defaults.showKeyPopupPreview,
-                        chordingEnabled = defaults.chordingEnabled,
-                        progressiveBackspaceEnabled = defaults.progressiveBackspaceEnabled,
-                        spacebarCursorEnabled = defaults.spacebarCursorEnabled,
-                        spacebarSensitivity = defaults.spacebarSensitivity,
-                        gestureDeleteEnabled = defaults.gestureDeleteEnabled,
-                        flickKeysEnabled = defaults.flickKeysEnabled,
-                        edgePalmRejectionDp = defaults.edgePalmRejectionDp,
-                        keyRolloverEnabled = defaults.keyRolloverEnabled
-                    )
-                }
-            }
-            SettingsSectionId.LAYOUT_ERGONOMICS -> {
-                updateSettings {
-                    it.copy(
-                        keyboardHeightScale = 1.0,
-                        oneHandedMode = OneHandedMode.NONE.name,
-                        showNumberRow = true
-                    )
-                }
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        latinLayout = defaults.latinLayout,
-                        showSecondaryHints = defaults.showSecondaryHints,
-                        bottomLiftDp = defaults.bottomLiftDp,
-                        sideMarginDp = defaults.sideMarginDp,
-                        floatingKeyboardMode = false,
-                        autoFloatOnLandscape = defaults.autoFloatOnLandscape,
-                        splitKeyboardMode = false,
-                        splitGapDp = defaults.splitGapDp,
-                        perAppProgrammerRowEnabled = defaults.perAppProgrammerRowEnabled
-                    )
-                }
-            }
-            SettingsSectionId.CORRECTION_DICT -> {
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        autocorrectLevel = defaults.autocorrectLevel,
-                        postCorrectionEnabled = defaults.postCorrectionEnabled,
-                        splitMissingSpaceEnabled = defaults.splitMissingSpaceEnabled,
-                        undoAutoCorrectOnBackspace = defaults.undoAutoCorrectOnBackspace,
-                        blockOffensiveWords = defaults.blockOffensiveWords,
-                        nextWordPredictionEnabled = defaults.nextWordPredictionEnabled
-                    )
-                }
-            }
-            SettingsSectionId.CLIPBOARD_PRIVACY -> {
-                updateSettings { it.copy(incognitoMode = false, offlinePrivacyMode = false) }
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        clipboardHistoryEnabled = defaults.clipboardHistoryEnabled,
-                        clipboardTtlMinutes = defaults.clipboardTtlMinutes,
-                        recentScreenshotsInClipboard = defaults.recentScreenshotsInClipboard,
-                        autoIncognitoPrivateBrowser = defaults.autoIncognitoPrivateBrowser
-                    )
-                }
-            }
-            SettingsSectionId.AI_SYNC -> {
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        aiProviderMode = defaults.aiProviderMode,
-                        openRouterCloudSyncEnabled = defaults.openRouterCloudSyncEnabled,
-                        smartVoiceRamblerEnabled = defaults.smartVoiceRamblerEnabled
-                    )
-                }
-            }
-            SettingsSectionId.ACCESSIBILITY_BACKUP -> {
-                updateGboardFeaturePrefs {
-                    it.copy(
-                    )
-                }
-            }
-        }
-        _snackbarMessage.value = "Đã đặt lại về mặc định."
-    }
 
     fun clearAllLearnedData() {
         repository.clearAllLearnedData()

@@ -1,5 +1,12 @@
 package com.example.ui
 
+import com.example.ui.theme.show
+import com.example.ui.theme.resolveKeyCorners
+import com.example.ui.theme.keyPath
+import com.example.data.bottomKeys
+import com.example.data.BottomKey
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +32,8 @@ import com.example.ui.theme.resolveKeyCorner
 import com.example.ui.theme.resolveKeyFontFamily
 import com.example.ui.theme.resolveKeyFontWeight
 
-private class SketchKey(val label: String, val row: Int, val start: Float, val weight: Float, val fill: Color, val ink: Color)
+private enum class SketchRole { LETTER, FUNCTION, SPACE, ENTER }
+private class SketchKey(val label: String, val row: Int, val start: Float, val weight: Float, val fill: Color, val ink: Color, val role: SketchRole)
 
 /** Hình vẽ các phím cho thẻ chưa được chọn: cùng kích thước với bàn phím thật nhưng chỉ là một lần vẽ. */
 @Composable
@@ -36,37 +44,44 @@ internal fun KeyboardSketch(settings: KeyboardSettings, prefs: GboardFeaturePref
     val padY = prefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f
     val slot = keyHeight + padY * 2
     val numberSlot = if (numberRow) keyHeight * AdaptiveKeyboardMetricsCalculator.NUMBER_ROW_RATIO + padY * 2 else 0f
-    val corner = resolveKeyCorner(settings, prefs)
+    val corners = resolveKeyCorners(settings, prefs)
+    val strip = prefs.keys.stripHeightDp
     val style = TextStyle(
         fontFamily = remember(prefs.keyFontStyle, prefs.customFontPath) { resolveKeyFontFamily(prefs.keyFontStyle, prefs.customFontPath) },
         fontWeight = resolveKeyFontWeight(prefs.keyFontWeightLevel),
         fontSize = (21f * prefs.keyFontScale.coerceIn(0.85f, 1.30f)).sp
     )
     val measurer = rememberTextMeasurer(cacheSize = 48)
-    val keys = remember(tokens, numberRow, prefs.hideCommaPeriod, prefs.showGlobeKey) { sketchKeys(tokens, prefs) }
+    val keys = remember(tokens, numberRow, prefs.bottomKeys()) { sketchKeys(tokens, prefs) }
     Spacer(
-        modifier.fillMaxWidth().height((54f + numberSlot + slot * 4 + 8f).dp).drawWithCache {
+        modifier.fillMaxWidth().height((strip + numberSlot + slot * 4 + 8f).dp).drawWithCache {
             val unit = size.width / 10f
             val texts = keys.filter { it.label.isNotEmpty() }.map { it to measurer.measure(it.label, if (it.label.length > 1) style.copy(fontSize = 14.sp) else style) }
             val numbers = if (numberRow) ROW_NUMBERS.map { measurer.measure(it, style.copy(fontSize = 17.sp)) } else emptyList()
             val words = listOf("trường", "trưa", "trước").map { measurer.measure(it, style.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium)) }
-            val rowsTop = (54f + numberSlot).dp.toPx()
+            val rowsTop = (strip + numberSlot).dp.toPx()
             fun top(row: Int) = rowsTop + slot.dp.toPx() * row
             onDrawBehind {
                 words.forEachIndexed { i, text ->
-                    drawText(text, tokens.ink, Offset(size.width * (i * 0.29f + 0.21f) - text.size.width / 2f, 27.dp.toPx() - text.size.height / 2f))
+                    drawText(text, tokens.stripInk, Offset(size.width * (i * 0.29f + 0.21f) - text.size.width / 2f, (strip / 2f).dp.toPx() - text.size.height / 2f))
                 }
                 numbers.forEachIndexed { i, text ->
-                    drawText(text, tokens.ink, Offset(unit * (i + 0.5f) - text.size.width / 2f, 54.dp.toPx() + (numberSlot.dp.toPx() - text.size.height) / 2f))
+                    drawText(text, tokens.bareInk, Offset(unit * (i + 0.5f) - text.size.width / 2f, strip.dp.toPx() + (numberSlot.dp.toPx() - text.size.height) / 2f))
                 }
                 keys.forEach { key ->
-                    if (tokens.keyBackground || key.fill == tokens.accent) {
-                        drawRoundRect(
-                            key.fill,
-                            Offset(unit * key.start + padX.dp.toPx(), top(key.row) + padY.dp.toPx()),
-                            Size(unit * key.weight - padX.dp.toPx() * 2, keyHeight.dp.toPx()),
-                            CornerRadius(if (key.fill == tokens.accent) keyHeight.dp.toPx() / 2 else corner.toPx())
-                        )
+                    if (if (key.role == SketchRole.ENTER) tokens.style.enterBackground else tokens.keyBackground) {
+                        val corner = when (key.role) {
+                            SketchRole.LETTER -> corners.letter
+                            SketchRole.FUNCTION -> corners.function
+                            SketchRole.SPACE -> corners.space
+                            SketchRole.ENTER -> corners.enter
+                        }
+                        val area = Size(unit * key.weight - padX.dp.toPx() * 2, keyHeight.dp.toPx())
+                        val path = keyPath(tokens.style.outline, area, corner.toPx())
+                        translate(unit * key.start + padX.dp.toPx(), top(key.row) + padY.dp.toPx()) {
+                            drawPath(path, key.fill)
+                            if (tokens.style.borderDp > 0f) drawPath(path, tokens.style.border, style = Stroke(tokens.style.borderDp.dp.toPx()))
+                        }
                     }
                 }
                 texts.forEach { (key, text) ->
@@ -81,25 +96,36 @@ internal fun KeyboardSketch(settings: KeyboardSettings, prefs: GboardFeaturePref
 }
 
 private fun sketchKeys(tokens: LuminaTokens, prefs: GboardFeaturePrefs): List<SketchKey> = buildList {
-    fun letters(text: String, row: Int, from: Float) =
-        text.forEachIndexed { i, c -> add(SketchKey(c.toString(), row, from + i, 1f, tokens.key, tokens.ink)) }
+    fun letters(text: String, row: Int, from: Float) = text.forEachIndexed { i, c ->
+        add(SketchKey(tokens.style.labelCase.show(c.toString()), row, from + i, 1f, tokens.key, tokens.ink, SketchRole.LETTER))
+    }
     letters("qwertyuiop", 0, 0f)
     letters("asdfghjkl", 1, 0.5f)
-    add(SketchKey("", 2, 0f, EDGE_KEY_WEIGHT, tokens.fnKey, tokens.ink))
+    add(SketchKey("", 2, 0f, EDGE_KEY_WEIGHT, tokens.fnKey, tokens.fnInk, SketchRole.FUNCTION))
     letters("zxcvbnm", 2, EDGE_KEY_WEIGHT)
-    add(SketchKey("", 2, 8.5f, EDGE_KEY_WEIGHT, tokens.fnKey, tokens.ink))
+    add(SketchKey("", 2, 8.5f, EDGE_KEY_WEIGHT, tokens.fnKey, tokens.fnInk, SketchRole.FUNCTION))
 
     var x = 0f
-    fun bottom(label: String, weight: Float, fill: Color) {
-        add(SketchKey(label, 3, x, weight, fill, tokens.ink))
+    val row = prefs.bottomKeys()
+    row.forEach { key ->
+        val weight = when (key) {
+            BottomKey.SPACE -> spaceBarWeight(row)
+            BottomKey.SYMBOLS, BottomKey.ENTER -> EDGE_KEY_WEIGHT
+            else -> 1f
+        }
+        val label = when (key) {
+            BottomKey.SYMBOLS -> "123"
+            BottomKey.COMMA -> ","
+            BottomKey.PERIOD -> "."
+            BottomKey.SPACE -> "Tiếng Việt"
+            else -> ""
+        }
+        val (fill, ink, role) = when (key) {
+            BottomKey.SPACE -> Triple(tokens.key, tokens.ink, SketchRole.SPACE)
+            BottomKey.ENTER -> Triple(tokens.accent, tokens.onAccent, SketchRole.ENTER)
+            else -> Triple(tokens.fnKey, tokens.fnInk, SketchRole.FUNCTION)
+        }
+        add(SketchKey(label, 3, x, weight, fill, ink, role))
         x += weight
     }
-    val punctuation = !prefs.hideCommaPeriod
-    bottom("123", EDGE_KEY_WEIGHT, tokens.fnKey)
-    bottom("", 1f, tokens.fnKey)
-    if (prefs.showGlobeKey) bottom("", 1f, tokens.fnKey)
-    if (punctuation) bottom(",", 1f, tokens.fnKey)
-    bottom("Tiếng Việt", spaceBarWeight(punctuation, prefs.showGlobeKey), tokens.key)
-    if (punctuation) bottom(".", 1f, tokens.fnKey)
-    bottom("", EDGE_KEY_WEIGHT, tokens.accent)
 }

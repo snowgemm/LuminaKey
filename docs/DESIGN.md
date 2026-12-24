@@ -20,6 +20,8 @@ Themes are rows of data: adding a photo is one file plus one line. "Theo máy" a
 **Dark keys**: ink FFFFFF; key white 17% with a 1 px inner top line of white 14%; function key black 26%; round buttons white 16%. Photo scrim black, 16% at the top to 24% at the bottom; 34 to 40% for a_vang, e_vang, a_xanh.
 **Light keys**: ink 2A1710; key white 66%; function key white 38%; round buttons white 55%; photo veil white 10%.
 Crop: photo fills the width, vertical position 34%, so its subject sits behind the suggestions.
+**User looks** (`KeyStyle`, `LookTokens.kt`): shape, fill, border, shadow, press effect and colours per part sit on top of a theme; an unset value means "as the theme". Letters, function keys, number row, strip and panels each have their own ink, so any key colour works on any background. "Tự giữ chữ dễ đọc" corrects the ink first, then makes a see-through key more solid.
+
 **Readable text comes first.** Suggestions and the number row have no key behind them: sample the photo under each, using the 95th percentile and not the single brightest pixel (a thin moon must not blacken the picture), and raise only a soft vertical scrim behind those two rows until 4.5:1.
 
 ## Keyboard
@@ -34,6 +36,7 @@ The app wears the chosen theme: its photo is the header, its accent is the accen
 
 - **Bàn phím**: photo header 258 high fading into bg, title 34/700 on it, "Chạm để gõ thử" pill. Then controls you use right there: Telex/VNI switch, tall height slider, four tiles (Rung, Hàng số, Âm phím, Gõ lướt) that fill with accent when on. Then rows for the deeper groups. First-run steps replace the tiles until the keyboard is on.
 - **Giao diện**: a horizontal pager of tall cards, one photo each, with the real keyboard inside; neighbours peek at both sides (dimmed 30% in the dark app, only smaller in the light one). The main button there takes the accent of the card being viewed. Under it the colour name, round photo thumbnails, a button for "Ảnh riêng", then "Dùng giao diện này". "Của bạn" and "Cộng đồng" open from the top right button, along with "Chỉnh phím và chữ".
+- **Chỉnh phím và chữ**: short bar (back, undo, redo, a menu with "Lưu thành giao diện mới" and "Đặt lại thẻ", "Dùng"), five tabs as one segmented control, content, then the real keyboard; sideways the keyboard moves to the right half. Choices that change a shape are chips with a drawing of that shape. A long tab splits in two with a second segmented control instead of growing. Changed rows carry an 8 dp accent dot.
 - **Bottom bar**: floating pill, 60 high, the current tab shows icon and name, the others only the icon (with content descriptions). Lists keep 100 dp of free space at the end.
 - **Settings pages**: large title, rows grouped in tiles of radius 24 without dividers between tiles; switches use accent.
 - **Tools panel**: last copied item on top, then round-square buttons 58 with radius 22 and a label. Other panels use the same photo, tiles and buttons.

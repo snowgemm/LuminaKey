@@ -742,12 +742,14 @@ class HapticThrottleGuard(private val minIntervalMs: Long = 18L) {
 object ProgressiveBackspacePolicy {
     data class Step(val deleteWholeWord: Boolean, val nextDelayMs: Long)
 
-    fun nextStep(heldDurationMs: Long, progressiveEnabled: Boolean): Step {
-        if (!progressiveEnabled) return Step(deleteWholeWord = false, nextDelayMs = 55L)
+    /** [speed] 2 là xóa nhanh gấp đôi. Giữ tới [wordStartMs] thì chuyển sang xóa cả từ. */
+    fun nextStep(heldDurationMs: Long, progressiveEnabled: Boolean, speed: Float = 1f, wordStartMs: Long = 1150L): Step {
+        fun every(ms: Long) = (ms / speed.coerceIn(0.5f, 2.5f)).toLong().coerceAtLeast(16L)
+        if (!progressiveEnabled) return Step(deleteWholeWord = false, nextDelayMs = every(55L))
         return when {
-            heldDurationMs < 1150L -> Step(deleteWholeWord = false, nextDelayMs = 55L)
-            heldDurationMs < 2400L -> Step(deleteWholeWord = true, nextDelayMs = 110L)
-            else -> Step(deleteWholeWord = true, nextDelayMs = 65L)
+            heldDurationMs < wordStartMs -> Step(deleteWholeWord = false, nextDelayMs = every(55L))
+            heldDurationMs < wordStartMs + 1250L -> Step(deleteWholeWord = true, nextDelayMs = every(110L))
+            else -> Step(deleteWholeWord = true, nextDelayMs = every(65L))
         }
     }
 }

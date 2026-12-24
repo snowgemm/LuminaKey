@@ -12,107 +12,149 @@ import com.example.data.KeyShapeStyle
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
 import com.example.data.OneHandedMode
+import com.example.data.Palette
+import com.example.data.SavedLook
 import com.example.data.ThemeMode
+import com.example.data.withLookOf
+import com.example.ui.options.Choices
 import com.example.ui.theme.LuminaThemeRow
 import com.example.ui.theme.LuminaTokens
 import com.example.ui.theme.ThemeChoice
 import com.example.ui.theme.themeChoice
 import com.example.ui.theme.toHex
 
-/** Phần cài đặt thuộc về vẻ ngoài. Màn hình Giao diện xem thử trên bản này rồi mới lưu. */
-internal data class KeyboardLook(
-    val themeMode: String,
-    val presetId: String,
-    val accentHex: String,
-    val keyCornerDp: Double,
-    val visualStyle: String,
-    val photoPath: String,
-    val photoDim: Float,
-    val photoBlur: Float,
-    val photoZoom: Float,
-    val bedHex: String,
-    val keyHex: String,
-    val inkHex: String,
-    val darkSurface: Boolean,
-    val keyBackground: Boolean,
-    val material: String,
-    val shape: String,
-    val gapDp: Float,
-    val font: String,
-    val fontPath: String,
-    val fontName: String,
-    val communityId: String
-) {
-    constructor(s: KeyboardSettings, p: GboardFeaturePrefs) : this(
-        themeMode = s.themeMode, presetId = s.selectedPresetId, accentHex = s.customAccentHex, keyCornerDp = s.keyCornerRadiusDp,
-        visualStyle = p.visualStyle, photoPath = p.wallpaperImagePath, photoDim = p.wallpaperDimAlpha, photoBlur = p.wallpaperBlurDp,
-        photoZoom = p.wallpaperZoom, bedHex = p.wallpaperTintHex, keyHex = p.customKeyFillHex, inkHex = p.customKeyTextHex,
-        darkSurface = p.customThemeDarkSurface, keyBackground = p.showKeyBorders, material = p.keyMaterialStyle, shape = p.keyShapeStyle,
-        gapDp = p.keyGapDp, font = p.keyFontStyle, fontPath = p.customFontPath, fontName = p.customFontDisplayName,
-        communityId = p.activeCommunityThemeId
+/** Rung, tiếng, chiều cao: chỉnh ở cùng màn hình nhưng không thuộc về một giao diện đã lưu. */
+private fun GboardFeaturePrefs.withTouchOf(o: GboardFeaturePrefs) = copy(
+    keypressSoundEnabled = o.keypressSoundEnabled, keypressVolume = o.keypressVolume, keySoundProfile = o.keySoundProfile,
+    vibrationStrength = o.vibrationStrength, vibrationDurationMs = o.vibrationDurationMs, bottomLiftDp = o.bottomLiftDp, sideMarginDp = o.sideMarginDp,
+    keys = keys.copy(
+        landscapeHeight = o.keys.landscapeHeight, soundPath = o.keys.soundPath, soundName = o.keys.soundName,
+        spaceVibration = o.keys.spaceVibration, spaceVibrationMs = o.keys.spaceVibrationMs,
+        deleteVibration = o.keys.deleteVibration, deleteVibrationMs = o.keys.deleteVibrationMs
     )
+)
 
-    fun applyTo(s: KeyboardSettings) = s.copy(
-        themeMode = themeMode, selectedPresetId = presetId, customAccentHex = accentHex, keyCornerRadiusDp = keyCornerDp
-    )
+private fun KeyboardSettings.withTouchOf(o: KeyboardSettings) = copy(keyboardHeightScale = o.keyboardHeightScale, hapticFeedback = o.hapticFeedback)
 
-    fun applyTo(p: GboardFeaturePrefs) = p.copy(
-        visualStyle = visualStyle, wallpaperImagePath = photoPath, wallpaperDimAlpha = photoDim, wallpaperBlurDp = photoBlur,
-        wallpaperZoom = photoZoom, wallpaperTintHex = bedHex, customKeyFillHex = keyHex, customKeyTextHex = inkHex,
-        customThemeDarkSurface = darkSurface, showKeyBorders = keyBackground, keyMaterialStyle = material, keyShapeStyle = shape,
-        keyGapDp = gapDp, keyFontStyle = font, customFontPath = fontPath, customFontDisplayName = fontName,
-        activeCommunityThemeId = communityId
-    )
+/**
+ * Phần cài đặt mà tab Giao diện chỉnh. Xem thử trên bản này rồi mới lưu.
+ * Mọi trường khác giữ mặc định, nên hai bản bằng nhau nghĩa là trông và chạm giống hệt nhau.
+ */
+internal data class KeyboardLook private constructor(val p: GboardFeaturePrefs, val s: KeyboardSettings) {
+    fun applyTo(settings: KeyboardSettings) = settings.withLookOf(s).withTouchOf(s)
+    fun applyTo(prefs: GboardFeaturePrefs) = prefs.withLookOf(p).withTouchOf(p)
 
-    val choice: ThemeChoice get() = themeChoice(applyTo(KeyboardSettings()), applyTo(GboardFeaturePrefs()))
+    val choice: ThemeChoice get() = themeChoice(s, p)
 
     /** Màu tự chọn vẫn được giữ khi đổi sang chủ đề có sẵn, để quay lại được. */
-    val hasOwnColors: Boolean get() = bedHex.isNotBlank()
+    val hasOwnColors: Boolean get() = p.wallpaperTintHex.isNotBlank()
 
-    private fun plain(mode: ThemeMode) =
-        copy(themeMode = mode.name, visualStyle = KeyboardVisualStyle.LIQUID_GLASS.name, communityId = "")
+    private fun with(settings: KeyboardSettings = s, prefs: GboardFeaturePrefs = p) = KeyboardLook(settings, prefs)
 
-    fun withRow(row: LuminaThemeRow) = plain(ThemeMode.PRESET).copy(presetId = row.id)
+    /** Đổi nền thì bỏ màu riêng từng phần: chúng được chọn cho nền cũ. */
+    private fun plain(mode: ThemeMode) = with(
+        s.copy(themeMode = mode.name),
+        p.copy(visualStyle = KeyboardVisualStyle.LIQUID_GLASS.name, activeCommunityThemeId = "", look = p.look.withoutColors().copy(photoAdjusted = false))
+    )
+
+    fun withRow(row: LuminaThemeRow) = plain(ThemeMode.PRESET).let { it.with(settings = it.s.copy(selectedPresetId = row.id)) }
     fun withSystem() = plain(ThemeMode.SYSTEM_DYNAMIC)
     fun withOwnColors() = plain(ThemeMode.CUSTOM)
-    fun withPhoto() = copy(visualStyle = KeyboardVisualStyle.CUSTOM_WALLPAPER.name, communityId = "")
+    fun withPhoto(path: String = p.wallpaperImagePath) = with(
+        prefs = p.copy(
+            visualStyle = KeyboardVisualStyle.CUSTOM_WALLPAPER.name, wallpaperImagePath = path, activeCommunityThemeId = "", look = p.look.withoutColors()
+        )
+    )
 
-    /** Đổi một màu. Hai màu còn lại lấy từ chủ đề đang xem để bàn phím không đổi hẳn sang bộ khác. */
-    fun withColors(from: LuminaTokens, bed: Color? = null, key: Color? = null, accent: Color? = null): KeyboardLook {
-        val flatBed = from.bed.copy(alpha = 1f)
-        // Phím trên ảnh trong mờ, nên lấy màu thật sự nhìn thấy.
-        val keyColor = (key ?: from.key).compositeOver(flatBed)
-        return withOwnColors().copy(
-            bedHex = (bed ?: flatBed).toHex(),
-            keyHex = keyColor.toHex(),
-            accentHex = (accent ?: from.accent).toHex(),
-            inkHex = "",
-            darkSurface = keyColor.luminance() < 0.18f
+    private fun custom(accent: String, bed: String, key: String, ink: String, dark: Boolean) = withOwnColors().let {
+        it.with(
+            it.s.copy(customAccentHex = accent),
+            it.p.copy(wallpaperTintHex = bed, customKeyFillHex = key, customKeyTextHex = ink, customThemeDarkSurface = dark)
         )
     }
 
-    fun withPreset(preset: CustomThemePreset) = withOwnColors().copy(
-        accentHex = preset.accentHex, bedHex = preset.tintHex, keyHex = "", inkHex = "", darkSurface = preset.darkSurface
+    /** Nền thành một màu phẳng. Các màu còn lại lấy từ những gì đang thấy để bàn phím không đổi hẳn sang bộ khác. */
+    fun withBed(from: LuminaTokens, bed: Color): KeyboardLook {
+        val flatBed = from.bed.copy(alpha = 1f)
+        // Phím trên ảnh trong mờ, nên lấy màu thật sự nhìn thấy.
+        val keyColor = from.key.compositeOver(flatBed)
+        val kept = p.look
+        return custom(from.accent.toHex(), bed.toHex(), keyColor.toHex(), "", keyColor.luminance() < 0.18f).let {
+            it.with(prefs = it.p.copy(look = it.p.look.copy(stripHex = kept.stripHex, trailHex = kept.trailHex, borderHex = kept.borderHex)))
+        }
+    }
+
+    fun withPalette(c: Palette) = custom(c.accent, c.bed, c.key, c.ink, c.dark).let {
+        it.with(prefs = it.p.copy(look = it.p.look.copy(fnHex = c.fn, hintHex = c.ink2, onEnterHex = c.onAccent)))
+    }
+
+    fun wears(c: Palette): Boolean = withPalette(c) == this
+
+    fun withPreset(preset: CustomThemePreset) = custom(preset.accentHex, preset.tintHex, "", "", preset.darkSurface)
+
+    fun withCommunity(theme: CommunityTheme) = custom(theme.accentHex, theme.tintHex, theme.keyFillHex, theme.keyTextHex, theme.darkSurface).let {
+        it.with(
+            prefs = it.p.copy(
+                keyShapeStyle = KeyShapeStyle.fromRaw(theme.keyShapeStyle).name, keyMaterialStyle = KeyMaterialStyle.fromRaw(theme.keyMaterialStyle).name,
+                keyFontStyle = KeyFontStyle.fromRaw(theme.keyFontStyle).name, customFontPath = "", activeCommunityThemeId = theme.id,
+                look = it.p.look.copy(keyOutline = "", keyFill = "")
+            )
+        )
+    }
+
+    fun withSaved(saved: SavedLook) = with(s.withLookOf(saved.settings), p.withLookOf(saved.prefs))
+
+    fun wears(saved: SavedLook): Boolean = withSaved(saved) == this
+
+    fun withFont(style: String, path: String = "", name: String = "") =
+        with(prefs = p.copy(keyFontStyle = style, customFontPath = path, customFontDisplayName = name))
+
+    fun withLook(change: com.example.data.LookPrefs.() -> com.example.data.LookPrefs) = with(prefs = p.copy(look = p.look.change()))
+
+    fun withLegacyColors(accent: String? = null, key: String? = null, ink: String? = null) = with(
+        s.copy(customAccentHex = accent ?: s.customAccentHex),
+        p.copy(customKeyFillHex = key ?: p.customKeyFillHex, customKeyTextHex = ink ?: p.customKeyTextHex)
     )
 
-    fun withCommunity(theme: CommunityTheme) = withOwnColors().copy(
-        accentHex = theme.accentHex, bedHex = theme.tintHex, keyHex = theme.keyFillHex, inkHex = theme.keyTextHex,
-        darkSurface = theme.darkSurface, shape = KeyShapeStyle.fromRaw(theme.keyShapeStyle).name,
-        material = KeyMaterialStyle.fromRaw(theme.keyMaterialStyle).name,
-        font = KeyFontStyle.fromRaw(theme.keyFontStyle).name, fontPath = "", communityId = theme.id
+    /** Về mặc định, nhưng giữ ảnh riêng, màu tự chọn, rung và tiếng để còn quay lại được. */
+    fun reset() = with(
+        s.withLookOf(KeyboardSettings()).copy(customAccentHex = s.customAccentHex),
+        p.withLookOf(GboardFeaturePrefs()).copy(
+            wallpaperImagePath = p.wallpaperImagePath, wallpaperTintHex = p.wallpaperTintHex, customKeyFillHex = p.customKeyFillHex,
+            customKeyTextHex = p.customKeyTextHex, customThemeDarkSurface = p.customThemeDarkSurface
+        )
     )
-
-    /** Về mặc định, nhưng giữ ảnh riêng và màu tự chọn để còn quay lại được. */
-    fun reset() = Default.copy(
-        photoPath = photoPath, bedHex = bedHex, keyHex = keyHex, accentHex = accentHex, inkHex = inkHex, darkSurface = darkSurface
-    )
-
-    fun withFontOf(other: KeyboardLook) = copy(font = other.font, fontPath = other.fontPath, fontName = other.fontName)
-
-    fun withKeyBackground(on: Boolean) = copy(keyBackground = on, material = KeyMaterialStyle.LIQUID_GLASS.name)
 
     companion object {
-        val Default = KeyboardLook(KeyboardSettings(), GboardFeaturePrefs())
+        operator fun invoke(settings: KeyboardSettings, prefs: GboardFeaturePrefs) = KeyboardLook(
+            GboardFeaturePrefs().withLookOf(prefs).withTouchOf(prefs), KeyboardSettings().withLookOf(settings).withTouchOf(settings)
+        )
+
+        operator fun invoke(choices: Choices) = invoke(choices.s, choices.p)
+    }
+}
+
+/** Các bước đã làm trong màn hình chỉnh, tối đa [LIMIT] bước. */
+internal data class LookHistory(
+    val now: KeyboardLook,
+    val past: List<KeyboardLook> = emptyList(),
+    val next: List<KeyboardLook> = emptyList(),
+    private val step: String = "",
+    private val at: Long = 0L
+) {
+    /** Kéo một thanh tạo ra rất nhiều thay đổi nhỏ: cùng [name] và liền nhau thì gộp thành một bước. */
+    fun push(name: String, look: KeyboardLook, time: Long): LookHistory = when {
+        look == now -> this
+        name == step && time - at < MERGE_MS -> copy(now = look, next = emptyList(), at = time)
+        else -> LookHistory(look, (past + now).takeLast(LIMIT), emptyList(), name, time)
+    }
+
+    fun undo(): LookHistory = if (past.isEmpty()) this else LookHistory(past.last(), past.dropLast(1), next + now)
+    fun redo(): LookHistory = if (next.isEmpty()) this else LookHistory(next.last(), past + now, next.dropLast(1))
+
+    companion object {
+        const val LIMIT = 30
+        const val MERGE_MS = 900L
     }
 }
 

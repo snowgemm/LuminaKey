@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.options.EditorTab
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
@@ -140,7 +141,7 @@ class ThemeContrastAndLiteModeTest {
 
     @Test
     fun settingsSearchIgnoresDiacritics() {
-        assertEquals(SettingsGroup.LAYOUT, SettingsIndex.find("rung").first().group)
+        assertEquals(EditorTab.TOUCH, SettingsIndex.find("rung").first().tab)
         assertEquals(SettingsIndex.find("bỏ dấu"), SettingsIndex.find("bo dau"))
         assertTrue(SettingsIndex.find("BO DAU").any { it.title == "Bỏ dấu kiểu mới" })
         assertTrue(SettingsIndex.find("đăng nhập").any { it.group == SettingsGroup.PRIVACY })

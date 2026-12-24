@@ -1,5 +1,12 @@
 package com.example.ui
 
+import com.example.ui.theme.onBed
+import com.example.ui.theme.readableOn
+import com.example.ui.theme.resolveKeyCorners
+import com.example.data.SymbolsStart
+import com.example.data.LandscapeNumberRow
+import com.example.data.KeyKind
+import com.example.data.BottomKey
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
@@ -282,7 +289,7 @@ fun LuminaKeyboard(
     onDismissAi: () -> Unit,
     onProgrammerKey: (String) -> Unit = { onPunctuationKey(it) },
     onPlayKeySound: () -> Unit = {},
-    onTriggerHaptic: ((Boolean) -> Unit)? = null,
+    onTriggerHaptic: ((Boolean, KeyKind) -> Unit)? = null,
     /** Chỗ cửa sổ thật sự có. Null thì lấy theo cửa sổ đang chứa bàn phím. */
     availableSpace: DpSize? = null,
     /** Nền thay thế, dùng khi bàn phím nằm trên tấm ảnh lớn ở tab Giao diện. */
@@ -297,6 +304,8 @@ fun LuminaKeyboard(
     val hostView = LocalView.current
 
     val isFloating = featurePrefs.floatingKeyboardMode
+    val keys = featurePrefs.keys
+    val landscapeNumbers = LandscapeNumberRow.fromRaw(keys.landscapeNumberRow)
     val oneHanded = OneHandedMode.fromRaw(settings.oneHandedMode)
     val scale = settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
     val space = availableSpace ?: with(density) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
@@ -307,8 +316,8 @@ fun LuminaKeyboard(
         AdaptiveKeyboardMetricsCalculator.compute(
             widthDp = space.width.value,
             viewportHeightDp = space.height.value,
-            wantNumberRow = lowLayoutWantsNumberRow(space, settings.showNumberRow),
-            heightScale = scale,
+            wantNumberRow = lowLayoutWantsNumberRow(space, settings.showNumberRow, landscapeNumbers),
+            heightScale = keys.landscapeHeight.takeIf { it >= 0f } ?: scale,
             rowGapDp = featurePrefs.keyVerticalGapDp,
             sideMarginDp = featurePrefs.sideMarginDp.toFloat(),
             cutoutStartDp = cutout.calculateLeftPadding(LayoutDirection.Ltr).value,
@@ -316,7 +325,8 @@ fun LuminaKeyboard(
             bottomPadDp = safeBottomInsetDp.value + 4f,
             mode = LandscapeLayoutMode.fromRaw(featurePrefs.landscapeLayout),
             splitGapDp = featurePrefs.splitGapDp.toFloat(),
-            topBarDp = if (compactBar) 56f else 36f
+            topBarDp = if (compactBar) 56f else 36f,
+            forceNumberRow = landscapeNumbers == LandscapeNumberRow.ON
         )
     } else {
         null
@@ -334,17 +344,19 @@ fun LuminaKeyboard(
     val hintScale = featurePrefs.secondaryHintScale.coerceIn(0.75f, 1.30f)
     val showHintLabels = featurePrefs.showSecondaryHints
 
-    val keyCorner = resolveKeyCorner(settings, featurePrefs)
+    val corners = resolveKeyCorners(settings, featurePrefs)
+    val keyCorner = corners.letter
     // Khe nằm trong vùng chạm của phím: 5.5 dp ngang và 7 dp dọc ở mức mặc định.
     val keyHorizPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 11f / 18f).dp
     val keyVertPad = landscape?.let { (it.rowGapDp / 2f).dp }
         ?: (featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f).dp
     val effectiveShowPopup = featurePrefs.showKeyPopupPreview && !isSensitiveField
-    val glideTrailColor = tokens.accent
+    val glideTrailColor = tokens.trail
     val latinLayout = runCatching { LatinKeyboardLayout.valueOf(featurePrefs.latinLayout) }
         .getOrDefault(LatinKeyboardLayout.QWERTY)
 
-    var symbolSubPage by remember(isSymbolsLayer) { mutableIntStateOf(0) }
+    val symbolsStart = SymbolsStart.fromRaw(keys.symbolsStart)
+    var symbolSubPage by remember(isSymbolsLayer, symbolsStart) { mutableIntStateOf(if (symbolsStart == SymbolsStart.MORE) 1 else 0) }
     var activePopup by remember { mutableStateOf<KeyPopupOverlayState?>(null) }
     var swipeDeleteWords by remember { mutableIntStateOf(0) }
 
@@ -356,7 +368,8 @@ fun LuminaKeyboard(
 
     // Non-observable HashMap for zero-recomposition layout bounds + 2-thumb <16ms Rollover Controller
     val keyBoundsMap = remember { KeyBoundsMap() }
-    val rolloverController = remember { KeyRolloverController() }
+    val rollover = remember { KeyRolloverController() }
+    val rolloverController = rollover.takeIf { featurePrefs.keyRolloverEnabled }
     val glidePoints = remember { mutableStateListOf<Offset>() }
     val glideLetters = remember { mutableStateListOf<Char>() }
     var isGliding by remember { mutableStateOf(false) }
@@ -382,10 +395,10 @@ fun LuminaKeyboard(
         }
     }
 
-    fun fireKeyFeedback(isLight: Boolean = false) {
+    fun fireKeyFeedback(isLight: Boolean = false, kind: KeyKind = KeyKind.LETTER) {
         if (settings.hapticFeedback) {
             if (onTriggerHaptic != null) {
-                onTriggerHaptic(isLight)
+                onTriggerHaptic(isLight, kind)
             } else {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
@@ -397,7 +410,7 @@ fun LuminaKeyboard(
 
     // Build authentic 3-slot suggestion model
     val mergedSuggestions = remember(
-        composingWord, suggestions, aiSuggestions, spellFix, matchingShortcutExpansion, mathResultChip, emojiPrediction, rawKeysChoice
+        composingWord, suggestions, aiSuggestions, spellFix, matchingShortcutExpansion, mathResultChip, emojiPrediction, rawKeysChoice, keys.suggestionCount
     ) {
         val list = mutableListOf<SuggestionSlot>()
         if (!mathResultChip.isNullOrBlank()) {
@@ -421,25 +434,30 @@ fun LuminaKeyboard(
         aiSuggestions.forEach { s ->
             if (list.none { it.text == s }) list.add(SuggestionSlot(s, isAi = true))
         }
-        val topThree = list.take(3).toMutableList()
-        if (!emojiPrediction.isNullOrBlank() && topThree.none { it.text == emojiPrediction }) {
-            if (topThree.size >= 3) {
-                topThree[2] = SuggestionSlot(emojiPrediction)
+        val slots = keys.suggestionCount.coerceIn(3, 5)
+        val top = list.take(slots).toMutableList()
+        if (!emojiPrediction.isNullOrBlank() && top.none { it.text == emojiPrediction }) {
+            if (top.size >= slots) {
+                top[slots - 1] = SuggestionSlot(emojiPrediction)
             } else {
-                topThree.add(SuggestionSlot(emojiPrediction))
+                top.add(SuggestionSlot(emojiPrediction))
             }
         }
         // Phím gốc luôn là gợi ý cuối
         if (!rawKeysChoice.isNullOrBlank()) {
-            topThree.removeAll { it.text == rawKeysChoice }
-            while (topThree.size > 2) topThree.removeAt(topThree.lastIndex)
-            topThree.add(SuggestionSlot(rawKeysChoice, isRaw = true))
+            top.removeAll { it.text == rawKeysChoice }
+            while (top.size > slots - 1) top.removeAt(top.lastIndex)
+            top.add(SuggestionSlot(rawKeysChoice, isRaw = true))
         }
-        topThree
+        top
     }
 
     val containerShape = if (isFloating) RoundedCornerShape(26.dp) else RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     val bottomLift = if (isFloating) 4.dp else safeBottomInsetDp + (4 + if (landscape != null) 0 else featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
+
+    // Bảng và thanh gợi ý nằm thẳng trên nền, chữ của chúng không dùng màu chữ trên phím.
+    val bedTokens = remember(tokens) { tokens.onBed() }
+    val stripTokens = remember(tokens) { if (tokens.strip.alpha == 0f) bedTokens else tokens.onBed(tokens.stripInk) }
 
     val slimBar = isPhysicalKeyboardAttached && panelMode == KeyboardPanelMode.NONE
     val keysHidden = slimBar && !showKeysWithPhysicalKeyboard
@@ -457,7 +475,7 @@ fun LuminaKeyboard(
     // Bảng công cụ giữ lại thanh gợi ý ở trên.
     val keepStrip = panelMode == KeyboardPanelMode.TOOLS_GRID && landscape == null
     var gridHeightPx by remember(space) { mutableIntStateOf(0) }
-    val stripHeight = landscape?.topStripHeightDp ?: 54f
+    val stripHeight = landscape?.topStripHeightDp ?: keys.stripHeightDp.toFloat()
     val aiPanel: @Composable () -> Unit = {
         AiKeyboardDrawer(
                             privacyBlocked = isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode,
@@ -530,7 +548,7 @@ fun LuminaKeyboard(
                     .padding(bottom = bottomLift),
             ) {
                 if ((!fullPanel || keepStrip) && !(compactBar && landscape != null)) {
-                    TopStrip(
+                    CompositionLocalProvider(LocalLumina provides stripTokens) { TopStrip(
                         panelMode = panelMode,
                         showToolbarTools = mathResultChip == null && (isToolbarPinned || (panelMode != KeyboardPanelMode.NONE && !keepStrip)),
                         featurePrefs = toolPrefs,
@@ -570,8 +588,9 @@ fun LuminaKeyboard(
                         onQuickAiFix = onQuickAiFix,
                         onVoiceToggle = onVoiceToggle,
                         heightDp = stripHeight,
+                        slotCount = keys.suggestionCount.coerceIn(3, 5),
                         modifier = landscape?.let { Modifier.align(Alignment.CenterHorizontally).width(it.contentWidthDp.dp) } ?: Modifier
-                    )
+                    ) }
                 }
 
                 // 2. Voice Listening Status Strip (if active)
@@ -601,7 +620,7 @@ fun LuminaKeyboard(
                 }
 
                 // 3. Inline Overlay Bars (Translate, AI Assist, Resize) shown ABOVE the QWERTY keys
-                when (panelMode) {
+                CompositionLocalProvider(LocalLumina provides bedTokens) { when (panelMode) {
                     KeyboardPanelMode.TRANSLATE -> {
                         InlineTranslateBar(
                             state = inlineTranslateState,
@@ -629,7 +648,7 @@ fun LuminaKeyboard(
                         )
                     }
                     else -> {}
-                }
+                } }
 
                 Column(
                     Modifier
@@ -637,7 +656,7 @@ fun LuminaKeyboard(
                         .onSizeChanged { if (panelMode == KeyboardPanelMode.NONE && !keysHidden) gridHeightPx = it.height }
                 ) {
                 // Per-App Programmer Quick Bar (Termux / IDE / Code Editors)
-                if (landscape == null && showProgrammerRow && featurePrefs.perAppProgrammerRowEnabled && panelMode == KeyboardPanelMode.NONE) {
+                if (landscape == null && (keys.programmerRowAlways || (showProgrammerRow && featurePrefs.perAppProgrammerRowEnabled)) && panelMode == KeyboardPanelMode.NONE) {
                     ProgrammerUtilityBar(
                         onKey = { key ->
                             fireKeyFeedback(isLight = true)
@@ -686,7 +705,7 @@ fun LuminaKeyboard(
                             .then(landscape?.let { Modifier.width(it.contentWidthDp.dp) } ?: Modifier.fillMaxWidth())
                             .height(if (keepStrip) measured else stripHeight.dp + measured)
                     ) {
-                        when (panelMode) {
+                        CompositionLocalProvider(LocalLumina provides bedTokens) { when (panelMode) {
                             KeyboardPanelMode.AI -> aiPanel()
                             // Xoay ngang không đủ chỗ cho cả thanh chỉnh lẫn hàng phím.
                             KeyboardPanelMode.RESIZE -> Box(Modifier.verticalScroll(rememberScrollState())) {
@@ -842,7 +861,7 @@ fun LuminaKeyboard(
                     }
 
                             else -> {}
-                        }
+                        } }
                     }
                 } else {
                     run {
@@ -856,7 +875,7 @@ fun LuminaKeyboard(
                         }
                         if (!keysHidden) {
                             // Main Keyboard Keys (Zero Dead-Zone Edges + optional user sideMarginDp)
-                            val sidePad = (featurePrefs.sideMarginDp.coerceIn(0, 16) - 1).coerceAtLeast(0).dp
+                            val sidePad = (featurePrefs.sideMarginDp.coerceIn(0, 20) - 1).coerceAtLeast(0).dp
                             Row(
                                 modifier = Modifier
                                     .then(
@@ -890,10 +909,13 @@ fun LuminaKeyboard(
                                 val currentLearned by rememberUpdatedState(learnedWords)
                                 val currentBigrams by rememberUpdatedState(personalBigrams)
 
+                                // Chỗ lưới phím nằm trong cửa sổ, để đổi vị trí ngón tay sang cùng hệ với vị trí phím.
+                                val gridOrigin = remember { mutableStateOf(Offset.Zero) }
                                 Box(modifier = Modifier.weight(1f)) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .onGloballyPositioned { gridOrigin.value = it.positionInRoot() }
                                             .then(
                                                 if (allowGlide) {
                                                     Modifier.pointerInput(activeLanguage) {
@@ -903,10 +925,7 @@ fun LuminaKeyboard(
                                                                 pass = PointerEventPass.Initial
                                                             )
                                                             val startPos = down.position
-                                                            val startRoot = Offset(
-                                                                startPos.x + containerLeftInRoot,
-                                                                startPos.y + containerTopInRoot
-                                                            )
+                                                            val startRoot = startPos + gridOrigin.value
                                                             val startKey = keyBoundsMap.keyAt(startRoot)
                                                             if (startKey == null) return@awaitEachGesture
 
@@ -927,10 +946,7 @@ fun LuminaKeyboard(
                                                                     if (!change.pressed) break
 
                                                                     val pos = change.position
-                                                                    val rootPt = Offset(
-                                                                        pos.x + containerLeftInRoot,
-                                                                        pos.y + containerTopInRoot
-                                                                    )
+                                                                    val rootPt = pos + gridOrigin.value
                                                                     keyBoundsMap.keyAt(rootPt)?.let { ch ->
                                                                         if (glideLetters.lastOrNull() != ch) {
                                                                             glideLetters.add(ch)
@@ -1165,11 +1181,11 @@ fun LuminaKeyboard(
                                         ) {
                                             FastActionKey(
                                                 slotHeight = slotHeight,
-                                                corner = keyCorner,
+                                                corner = corners.function,
                                                 horizPad = keyHorizPad,
                                                 vertPad = keyVertPad,
                                                 background = when {
-                                                    !isSymbolsLayer && isCapsLock -> tokens.ink
+                                                    !isSymbolsLayer && isCapsLock -> tokens.bareInk
                                                     !isSymbolsLayer && isShifted -> tokens.key
                                                     else -> tokens.fnKey
                                                 },
@@ -1207,7 +1223,7 @@ fun LuminaKeyboard(
                                                         fontFamily = keyFontFamily,
                                                         fontSize = keySp(15f),
                                                         fontWeight = FontWeight.Medium,
-                                                        color = tokens.ink
+                                                        color = tokens.fnInk
                                                     )
                                                 } else {
                                                     Icon(
@@ -1218,8 +1234,9 @@ fun LuminaKeyboard(
                                                             else -> "Chữ thường"
                                                         },
                                                         tint = when {
-                                                            isCapsLock -> if (tokens.photo == null || !tokens.isDark) tokens.bed else Color.Black
-                                                            else -> tokens.ink
+                                                            isCapsLock -> readableOn(tokens.bareInk.copy(alpha = 1f), if (tokens.photo == null || !tokens.isDark) tokens.bed else Color.Black)
+                                                            isShifted -> tokens.ink
+                                                            else -> tokens.fnInk
                                                         },
                                                         modifier = Modifier.size(22.dp)
                                                     )
@@ -1272,12 +1289,14 @@ fun LuminaKeyboard(
 
                                             BackspaceKey(
                                                 slotHeight = slotHeight,
-                                                corner = keyCorner,
+                                                corner = corners.function,
                                                 horizPad = keyHorizPad,
                                                 vertPad = keyVertPad,
                                                 gestureDeleteEnabled = featurePrefs.gestureDeleteEnabled,
                                                 progressiveEnabled = featurePrefs.progressiveBackspaceEnabled,
-                                                onPressFeedback = { fireKeyFeedback() },
+                                                speed = keys.deleteSpeed,
+                                                wordStartMs = keys.wordDeleteStartMs,
+                                                onPressFeedback = { fireKeyFeedback(kind = KeyKind.DELETE) },
                                                 onTapDelete = { onBackspace() },
                                                 onRepeatDelete = {
                                                     fireKeyFeedback(isLight = true)
@@ -1304,268 +1323,289 @@ fun LuminaKeyboard(
                                             )
                                         }
 
+                                        val bottomRow = remember(featurePrefs, fieldType, isSymbolsLayer) {
+                                            bottomRowFor(
+                                                featurePrefs,
+                                                needsPunctuation = isSymbolsLayer || fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI
+                                            )
+                                        }
+
                                         // Row 4: Adaptive Bottom Row (Symmetric Capsule Anchors)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(0.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            // ?123 / ABC pill (Supports Chording: hold ?123, slide to symbol, release → auto-return ABC!)
-                                            FastActionKey(
-                                                slotHeight = slotHeight,
-                                                corner = keyCorner,
-                                                horizPad = keyHorizPad,
-                                                vertPad = keyVertPad,
-                                                background = tokens.fnKey,
-                                                chordingEnabled = featurePrefs.chordingEnabled && !isSymbolsLayer,
-                                                onChordStart = {
-                                                    if (!isSymbolsLayer) onToggleSymbols()
-                                                },
-                                                onChordReleaseAtRoot = { rootPt ->
-                                                    val target = keyBoundsMap.keyAt(rootPt)
-                                                    if (target != null && isSymbolsLayer) {
-                                                        fireKeyFeedback()
-                                                        onPunctuationKey(target.toString())
-                                                        onToggleSymbols()
-                                                        true
-                                                    } else {
-                                                        false
+                                            bottomRow.forEach { bottomKey ->
+                                                when (bottomKey) {
+                                                    BottomKey.SYMBOLS -> {
+                                                        // ?123 / ABC pill (Supports Chording: hold ?123, slide to symbol, release → auto-return ABC!)
+                                                        FastActionKey(
+                                                            slotHeight = slotHeight,
+                                                            corner = corners.function,
+                                                            horizPad = keyHorizPad,
+                                                            vertPad = keyVertPad,
+                                                            background = tokens.fnKey,
+                                                            chordingEnabled = featurePrefs.chordingEnabled && !isSymbolsLayer && symbolsStart != SymbolsStart.NUMPAD,
+                                                            onChordStart = {
+                                                                if (!isSymbolsLayer) onToggleSymbols()
+                                                            },
+                                                            onChordReleaseAtRoot = { rootPt ->
+                                                                val target = keyBoundsMap.keyAt(rootPt)
+                                                                if (target != null && isSymbolsLayer) {
+                                                                    fireKeyFeedback()
+                                                                    onPunctuationKey(target.toString())
+                                                                    onToggleSymbols()
+                                                                    true
+                                                                } else {
+                                                                    false
+                                                                }
+                                                            },
+                                                            onPressFeedback = { fireKeyFeedback() },
+                                                            onClick = { onToggleSymbols() },
+                                                            modifier = Modifier
+                                                                .weight(EDGE_KEY_WEIGHT)
+                                                                .testTag("key_symbols_toggle")
+                                                        ) {
+                                                            Text(
+                                                                text = if (isSymbolsLayer) "ABC" else "123",
+                                                                fontFamily = keyFontFamily,
+                                                                fontSize = keySp(15f),
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = tokens.fnInk
+                                                            )
+                                                        }
                                                     }
-                                                },
-                                                onPressFeedback = { fireKeyFeedback() },
-                                                onClick = { onToggleSymbols() },
-                                                modifier = Modifier
-                                                    .weight(EDGE_KEY_WEIGHT)
-                                                    .testTag("key_symbols_toggle")
-                                            ) {
-                                                Text(
-                                                    text = if (isSymbolsLayer) "ABC" else "123",
-                                                    fontFamily = keyFontFamily,
-                                                    fontSize = keySp(15f),
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = tokens.ink
-                                                )
-                                            }
-
-                                            // Left-middle key: Numpad in symbols layer, Emoji in ABC layer
-                                            FastActionKey(
-                                                slotHeight = slotHeight,
-                                                corner = keyCorner,
-                                                horizPad = keyHorizPad,
-                                                vertPad = keyVertPad,
-                                                background = tokens.fnKey,
-                                                onPressFeedback = { fireKeyFeedback() },
-                                                onClick = {
-                                                    if (isSymbolsLayer) {
-                                                        onSelectPanel(KeyboardPanelMode.NUMPAD)
-                                                    } else {
-                                                        onSelectPanel(KeyboardPanelMode.EMOJI)
+                                                    BottomKey.EMOJI -> {
+                                                        // Left-middle key: Numpad in symbols layer, Emoji in ABC layer
+                                                        FastActionKey(
+                                                            slotHeight = slotHeight,
+                                                            corner = corners.function,
+                                                            horizPad = keyHorizPad,
+                                                            vertPad = keyVertPad,
+                                                            background = tokens.fnKey,
+                                                            onPressFeedback = { fireKeyFeedback() },
+                                                            onClick = {
+                                                                if (isSymbolsLayer) {
+                                                                    onSelectPanel(KeyboardPanelMode.NUMPAD)
+                                                                } else {
+                                                                    onSelectPanel(KeyboardPanelMode.EMOJI)
+                                                                }
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("key_emoji_or_numpad")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = if (isSymbolsLayer) Icons.Outlined.Dialpad else Icons.Outlined.SentimentSatisfiedAlt,
+                                                                contentDescription = if (isSymbolsLayer) "Bàn phím số" else "Biểu tượng cảm xúc",
+                                                                tint = tokens.fnInk,
+                                                                modifier = Modifier.size(22.dp)
+                                                            )
+                                                        }
                                                     }
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("key_emoji_or_numpad")
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isSymbolsLayer) Icons.Outlined.Dialpad else Icons.Outlined.SentimentSatisfiedAlt,
-                                                    contentDescription = if (isSymbolsLayer) "Bàn phím số" else "Biểu tượng cảm xúc",
-                                                    tint = tokens.ink,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                            }
-
-                                            // Optional Dedicated Globe Language Key (Tap = cycle lang, Long-press = Android IME picker)
-                                            if (featurePrefs.showGlobeKey) {
-                                                FastActionKey(
-                                                    slotHeight = slotHeight,
-                                                    corner = keyCorner,
-                                                    horizPad = keyHorizPad,
-                                                    vertPad = keyVertPad,
-                                                    background = tokens.fnKey,
-                                                    onPressFeedback = { fireKeyFeedback() },
-                                                    onClick = { onCycleLanguage() },
-                                                    onLongClick = { onSwitchInputMethodPicker() },
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .testTag("key_globe_language")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Language,
-                                                        contentDescription = "Đổi ngôn ngữ hoặc bàn phím",
-                                                        tint = tokens.ink,
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
-                                                }
-                                            }
-
-                                            // Adaptive Comma / @ / / key (hidden if hideCommaPeriod && normal field)
-                                            val showCommaPeriod = !featurePrefs.hideCommaPeriod ||
-                                                fieldType == KeyboardFieldType.EMAIL ||
-                                                fieldType == KeyboardFieldType.URI ||
-                                                isSymbolsLayer
-
-                                            if (showCommaPeriod) {
-                                                val leftPunct = when {
-                                                    isSymbolsLayer -> ","
-                                                    fieldType == KeyboardFieldType.EMAIL -> "@"
-                                                    fieldType == KeyboardFieldType.URI -> "/"
-                                                    else -> ","
-                                                }
-                                                KeyButton(
-                                                    label = leftPunct,
-                                                    secondaryHint = null,
-                                                    slotHeight = slotHeight,
-                                                    corner = keyCorner,
-                                                    horizPad = keyHorizPad,
-                                                    vertPad = keyVertPad,
-                                                    fontFamily = keyFontFamily,
-                                                    fontWeight = keyFontWeight,
-                                                    fontScale = keyFontScale,
-                                                    isActionTint = true,
-                                                    flickEnabled = false,
-                                                    showPopup = effectiveShowPopup,
-                                                    longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
-                                                    containerLeftInRoot = containerLeftInRoot,
-                                                    containerWidthPx = containerWidthPx,
-                                                    trayOptions = listOf(",", "@", "/", "-", "_"),
-                                                    onPressFeedback = { fireKeyFeedback() },
-                                                    onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
-                                                    onPopupChange = { activePopup = it },
-                                                    onClick = { onPunctuationKey(leftPunct) },
-                                                    onTrayCommit = { onPunctuationKey(it) },
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-
-                                            // Spacebar: Deadzone + Axis-Locked Cursor Trackpad + Long-press Language Switcher!
-                                            val spaceLabel = remember(activeLanguage, featurePrefs.katakanaMode) {
-                                                when (activeLanguage) {
-                                                    KeyboardLanguage.VI -> "Tiếng Việt"
-                                                    KeyboardLanguage.JA -> {
-                                                        if (featurePrefs.katakanaMode) "カタカナ" else "ひらがな"
+                                                    BottomKey.GLOBE -> {
+                                                        // Optional Dedicated Globe Language Key (Tap = cycle lang, Long-press = Android IME picker)
+                                                            FastActionKey(
+                                                                slotHeight = slotHeight,
+                                                                corner = corners.function,
+                                                                horizPad = keyHorizPad,
+                                                                vertPad = keyVertPad,
+                                                                background = tokens.fnKey,
+                                                                onPressFeedback = { fireKeyFeedback() },
+                                                                onClick = { onCycleLanguage() },
+                                                                onLongClick = { onSwitchInputMethodPicker() },
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .testTag("key_globe_language")
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Outlined.Language,
+                                                                    contentDescription = "Đổi ngôn ngữ hoặc bàn phím",
+                                                                    tint = tokens.fnInk,
+                                                                    modifier = Modifier.size(22.dp)
+                                                                )
+                                                            }
                                                     }
-                                                    else -> activeLanguage.spaceLabel
-                                                }
-                                            }
+                                                    BottomKey.COMMA -> {
+                                                        val leftPunct = when {
+                                                                isSymbolsLayer -> ","
+                                                                fieldType == KeyboardFieldType.EMAIL -> "@"
+                                                                fieldType == KeyboardFieldType.URI -> "/"
+                                                                else -> ","
+                                                            }
+                                                            KeyButton(
+                                                                label = leftPunct,
+                                                                secondaryHint = null,
+                                                                slotHeight = slotHeight,
+                                                                corner = corners.function,
+                                                                horizPad = keyHorizPad,
+                                                                vertPad = keyVertPad,
+                                                                fontFamily = keyFontFamily,
+                                                                fontWeight = keyFontWeight,
+                                                                fontScale = keyFontScale,
+                                                                isActionTint = true,
+                                                                flickEnabled = false,
+                                                                showPopup = effectiveShowPopup,
+                                                                longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
+                                                                containerLeftInRoot = containerLeftInRoot,
+                                                                containerWidthPx = containerWidthPx,
+                                                                trayOptions = listOf(",", "@", "/", "-", "_"),
+                                                                onPressFeedback = { fireKeyFeedback() },
+                                                                onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
+                                                                onPopupChange = { activePopup = it },
+                                                                onClick = { onPunctuationKey(leftPunct) },
+                                                                onTrayCommit = { onPunctuationKey(it) },
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                    }
+                                                    BottomKey.SPACE -> {
+                                                        // Spacebar: Deadzone + Axis-Locked Cursor Trackpad + Long-press Language Switcher!
+                                                        val spaceLabel = remember(activeLanguage, featurePrefs.katakanaMode) {
+                                                            when (activeLanguage) {
+                                                                KeyboardLanguage.VI -> "Tiếng Việt"
+                                                                KeyboardLanguage.JA -> {
+                                                                    if (featurePrefs.katakanaMode) "カタカナ" else "ひらがな"
+                                                                }
+                                                                else -> activeLanguage.spaceLabel
+                                                            }
+                                                        }
 
-                                            val spaceWeight = spaceBarWeight(commaAndPeriod = showCommaPeriod, globe = featurePrefs.showGlobeKey)
+                                                        val spaceWeight = spaceBarWeight(bottomRow)
 
-                                            Box(modifier = Modifier.weight(spaceWeight)) {
-                                                SpacebarKey(
-                                                    label = spaceLabel,
-                                                    slotHeight = slotHeight,
-                                                    corner = keyCorner,
-                                                    horizPad = keyHorizPad,
-                                                    vertPad = keyVertPad,
-                                                    fontFamily = keyFontFamily,
-                                                    cursorTrackpadEnabled = featurePrefs.spacebarCursorEnabled,
-                                                    sensitivity = featurePrefs.spacebarSensitivity,
-                                                    onPressFeedback = { fireKeyFeedback() },
-                                                    onTapSpace = { onSpace() },
-                                                    onCursorStep2D = { dx, dy ->
-                                                        fireKeyFeedback(isLight = true)
-                                                        onCursorMove2D(dx, dy)
-                                                    },
-                                                    onLongPressLanguageMenu = {
-                                                        fireKeyFeedback()
-                                                        menu?.show(
-                                                            ImeOverlayMenuRequest(
-                                                                "Ngôn ngữ và kiểu gõ",
-                                                                buildList {
-                                                                    featurePrefs.enabledLanguages
-                                                                        .map { KeyboardLanguage.fromCode(it) }
-                                                                        .distinct()
-                                                                        .ifEmpty { listOf(KeyboardLanguage.VI, KeyboardLanguage.EN) }
-                                                                        .forEach { lang ->
-                                                                            add(ImeOverlayMenuItem(lang.displayName, selected = lang == activeLanguage) { onSelectLanguage(lang) })
-                                                                        }
-                                                                    if (activeLanguage == KeyboardLanguage.VI) {
-                                                                        val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) "VNI" else "Telex"
-                                                                        add(ImeOverlayMenuItem("Đổi kiểu gõ sang $next") { onToggleInputMethod() })
-                                                                    } else if (activeLanguage == KeyboardLanguage.JA) {
-                                                                        add(ImeOverlayMenuItem(if (featurePrefs.katakanaMode) "Chuyển sang Hiragana" else "Chuyển sang Katakana") { onToggleKatakana() })
-                                                                    }
-                                                                    add(ImeOverlayMenuItem("Chọn bàn phím khác") { onSwitchInputMethodPicker() })
+                                                        Box(modifier = Modifier.weight(spaceWeight)) {
+                                                            SpacebarKey(
+                                                                label = spaceLabel,
+                                                                slotHeight = slotHeight,
+                                                                corner = corners.space,
+                                                                horizPad = keyHorizPad,
+                                                                vertPad = keyVertPad,
+                                                                fontFamily = keyFontFamily,
+                                                                cursorTrackpadEnabled = featurePrefs.spacebarCursorEnabled,
+                                                                sensitivity = featurePrefs.spacebarSensitivity,
+                                                                onPressFeedback = { fireKeyFeedback(kind = KeyKind.SPACE) },
+                                                                onTapSpace = { onSpace() },
+                                                                onCursorStep2D = { dx, dy ->
+                                                                    fireKeyFeedback(isLight = true)
+                                                                    onCursorMove2D(dx, dy)
+                                                                },
+                                                                onLongPressLanguageMenu = {
+                                                                    fireKeyFeedback()
+                                                                    menu?.show(
+                                                                        ImeOverlayMenuRequest(
+                                                                            "Ngôn ngữ và kiểu gõ",
+                                                                            buildList {
+                                                                                featurePrefs.enabledLanguages
+                                                                                    .map { KeyboardLanguage.fromCode(it) }
+                                                                                    .distinct()
+                                                                                    .ifEmpty { listOf(KeyboardLanguage.VI, KeyboardLanguage.EN) }
+                                                                                    .forEach { lang ->
+                                                                                        add(ImeOverlayMenuItem(lang.displayName, selected = lang == activeLanguage) { onSelectLanguage(lang) })
+                                                                                    }
+                                                                                if (activeLanguage == KeyboardLanguage.VI) {
+                                                                                    val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) "VNI" else "Telex"
+                                                                                    add(ImeOverlayMenuItem("Đổi kiểu gõ sang $next") { onToggleInputMethod() })
+                                                                                } else if (activeLanguage == KeyboardLanguage.JA) {
+                                                                                    add(ImeOverlayMenuItem(if (featurePrefs.katakanaMode) "Chuyển sang Hiragana" else "Chuyển sang Katakana") { onToggleKatakana() })
+                                                                                }
+                                                                                add(ImeOverlayMenuItem("Chọn bàn phím khác") { onSwitchInputMethodPicker() })
+                                                                            }
+                                                                        )
+                                                                    )
                                                                 }
                                                             )
-                                                        )
+
+                                                        }
                                                     }
-                                                )
-
-                                            }
-
-                                            // Period key with 1:1 left-tracked slide-to-select punctuation / domain tray
-                                            if (showCommaPeriod) {
-                                                KeyButton(
-                                                    label = ".",
-                                                    secondaryHint = if (fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) ".com" else "!",
-                                                    slotHeight = slotHeight,
-                                                    corner = keyCorner,
-                                                    horizPad = keyHorizPad,
-                                                    vertPad = keyVertPad,
-                                                    fontFamily = keyFontFamily,
-                                                    fontWeight = keyFontWeight,
-                                                    fontScale = keyFontScale,
-                                                    isActionTint = true,
-                                                    flickEnabled = featurePrefs.flickKeysEnabled,
-                                                    showPopup = effectiveShowPopup,
-                                                    longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
-                                                    containerLeftInRoot = containerLeftInRoot,
-                                                    containerWidthPx = containerWidthPx,
-                                                    trayOptions = PopupTrays.optionsFor(".", null, false, fieldType),
-                                                    onPressFeedback = { fireKeyFeedback() },
-                                                    onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
-                                                    onPopupChange = { activePopup = it },
-                                                    onClick = { onPunctuationKey(".") },
-                                                    onTrayCommit = { onPunctuationKey(it) },
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-
-                                            // Adaptive Enter Pill + Long-Press quick menu (One-Handed / Emoji / Newline)
-                                            val enterIcon = when (imeAction) {
-                                                KeyboardImeAction.SEARCH -> Icons.Outlined.Search
-                                                KeyboardImeAction.SEND -> Icons.Outlined.ArrowUpward
-                                                KeyboardImeAction.GO, KeyboardImeAction.NEXT -> Icons.AutoMirrored.Outlined.ArrowForward
-                                                KeyboardImeAction.DONE -> Icons.Outlined.Check
-                                                KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
-                                            }
-                                            Box(modifier = Modifier.weight(EDGE_KEY_WEIGHT)) {
-                                                FastActionKey(
-                                                    slotHeight = slotHeight,
-                                                    corner = 99.dp,
-                                                    horizPad = keyHorizPad,
-                                                    vertPad = keyVertPad,
-                                                    background = tokens.accent,
-                                                    alwaysFilled = true,
-                                                    onPressFeedback = { fireKeyFeedback() },
-                                                    onClick = { onEnter() },
-                                                    onLongClick = {
-                                                        fireKeyFeedback()
-                                                        menu?.show(
-                                                            ImeOverlayMenuRequest(
-                                                                "Phím Enter",
-                                                                listOf(
-                                                                    ImeOverlayMenuItem("Xuống dòng", icon = Icons.AutoMirrored.Outlined.KeyboardReturn) { onPunctuationKey("\n") },
-                                                                    ImeOverlayMenuItem(
-                                                                        if (oneHanded == OneHandedMode.NONE) "Chế độ một tay" else "Tắt chế độ một tay",
-                                                                        icon = Icons.Outlined.StayCurrentPortrait
-                                                                    ) { onSetOneHanded(if (oneHanded == OneHandedMode.NONE) OneHandedMode.RIGHT else OneHandedMode.NONE) },
-                                                                    ImeOverlayMenuItem("Mở bảng emoji", icon = Icons.Outlined.EmojiEmotions) { onSelectPanel(KeyboardPanelMode.EMOJI) }
-                                                                )
+                                                    BottomKey.PERIOD -> {
+                                                        // Period key with 1:1 left-tracked slide-to-select punctuation / domain tray
+                                                            KeyButton(
+                                                                label = ".",
+                                                                secondaryHint = if (fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) ".com" else "!",
+                                                                slotHeight = slotHeight,
+                                                                corner = corners.function,
+                                                                horizPad = keyHorizPad,
+                                                                vertPad = keyVertPad,
+                                                                fontFamily = keyFontFamily,
+                                                                fontWeight = keyFontWeight,
+                                                                fontScale = keyFontScale,
+                                                                isActionTint = true,
+                                                                flickEnabled = featurePrefs.flickKeysEnabled,
+                                                                showPopup = effectiveShowPopup,
+                                                                longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
+                                                                containerLeftInRoot = containerLeftInRoot,
+                                                                containerWidthPx = containerWidthPx,
+                                                                trayOptions = PopupTrays.optionsFor(".", null, false, fieldType),
+                                                                onPressFeedback = { fireKeyFeedback() },
+                                                                onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
+                                                                onPopupChange = { activePopup = it },
+                                                                onClick = { onPunctuationKey(".") },
+                                                                onTrayCommit = { onPunctuationKey(it) },
+                                                                modifier = Modifier.weight(1f)
                                                             )
+                                                    }
+                                                    BottomKey.ENTER -> {
+                                                        // Adaptive Enter Pill + Long-Press quick menu (One-Handed / Emoji / Newline)
+                                                        val enterIcon = when (imeAction) {
+                                                            KeyboardImeAction.SEARCH -> Icons.Outlined.Search
+                                                            KeyboardImeAction.SEND -> Icons.Outlined.ArrowUpward
+                                                            KeyboardImeAction.GO, KeyboardImeAction.NEXT -> Icons.AutoMirrored.Outlined.ArrowForward
+                                                            KeyboardImeAction.DONE -> Icons.Outlined.Check
+                                                            KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
+                                                        }
+                                                        Box(modifier = Modifier.weight(EDGE_KEY_WEIGHT)) {
+                                                            FastActionKey(
+                                                                slotHeight = slotHeight,
+                                                                corner = corners.enter,
+                                                                horizPad = keyHorizPad,
+                                                                vertPad = keyVertPad,
+                                                                background = tokens.accent,
+                                                                alwaysFilled = tokens.style.enterBackground,
+                                                                onPressFeedback = { fireKeyFeedback() },
+                                                                onClick = { onEnter() },
+                                                                onLongClick = {
+                                                                    fireKeyFeedback()
+                                                                    menu?.show(
+                                                                        ImeOverlayMenuRequest(
+                                                                            "Phím Enter",
+                                                                            listOf(
+                                                                                ImeOverlayMenuItem("Xuống dòng", icon = Icons.AutoMirrored.Outlined.KeyboardReturn) { onPunctuationKey("\n") },
+                                                                                ImeOverlayMenuItem(
+                                                                                    if (oneHanded == OneHandedMode.NONE) "Chế độ một tay" else "Tắt chế độ một tay",
+                                                                                    icon = Icons.Outlined.StayCurrentPortrait
+                                                                                ) { onSetOneHanded(if (oneHanded == OneHandedMode.NONE) OneHandedMode.RIGHT else OneHandedMode.NONE) },
+                                                                                ImeOverlayMenuItem("Mở bảng emoji", icon = Icons.Outlined.EmojiEmotions) { onSelectPanel(KeyboardPanelMode.EMOJI) }
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                },
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .testTag("key_enter")
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = enterIcon,
+                                                                    contentDescription = "Xác nhận",
+                                                                    tint = if (tokens.style.enterBackground) tokens.onAccent else tokens.bareInk,
+                                                                    modifier = Modifier.size(22.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    else -> ExtraBottomKey(
+                                                            key = bottomKey, slotHeight = slotHeight, corner = corners.function,
+                                                            horizPad = keyHorizPad, vertPad = keyVertPad, listening = voiceState is VoiceInputState.Listening,
+                                                            onPressFeedback = { fireKeyFeedback() },
+                                                            onClick = {
+                                                                when (bottomKey) {
+                                                                    BottomKey.MIC -> onVoiceToggle()
+                                                                    BottomKey.CLIPBOARD -> onSelectPanel(KeyboardPanelMode.CLIPBOARD)
+                                                                    BottomKey.LEFT -> onCursorMove(-1)
+                                                                    else -> onCursorMove(1)
+                                                                }
+                                                            },
+                                                            modifier = Modifier.weight(1f)
                                                         )
-                                                    },
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .testTag("key_enter")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = enterIcon,
-                                                        contentDescription = "Xác nhận",
-                                                        tint = tokens.onAccent,
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
                                                 }
                                             }
                                         }
@@ -1579,6 +1619,7 @@ fun LuminaKeyboard(
                                         strokeWidthDp = featurePrefs.glideTrailThicknessDp.coerceIn(2f, 10f),
                                         modifier = Modifier.matchParentSize()
                                     )
+                                    PalmGuard(keys.palmMarginDp, Modifier.matchParentSize())
                                 }
 
                                 if (!isFloating && oneHanded == OneHandedMode.LEFT) {
@@ -1749,7 +1790,8 @@ fun LuminaKeyboard(
             popupProvider = { activePopup },
             containerLeftInRoot = containerLeftInRoot,
             containerTopInRoot = containerTopInRoot,
-            containerWidthPx = containerWidthPx
+            containerWidthPx = containerWidthPx,
+            scale = featurePrefs.look.popupScale.coerceIn(0.8f, 1.5f)
         )
     }
 }

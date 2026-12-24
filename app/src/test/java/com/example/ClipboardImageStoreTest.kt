@@ -45,9 +45,13 @@ class ClipboardImageStoreTest {
         assertNotNull("Second wallpaper save must succeed", secondPath)
         assertNotEquals("New wallpaper must use a fresh versioned path to invalidate UI cache", firstPath, secondPath)
         assertTrue(ClipboardImageStore.hasValidImageFile(secondPath))
+        // Ảnh cũ còn có thể nằm trong một giao diện đã lưu hoặc một bước hoàn tác, nên chỉ dọn theo danh sách đang dùng.
+        assertTrue(File(firstPath).exists())
+        ClipboardImageStore.keepOnlyWallpapers(context, setOf(secondPath!!))
         assertTrue("Old wallpaper file should be cleaned up", !File(firstPath).exists())
+        assertTrue(File(secondPath).exists())
 
         sourceFile.delete()
-        File(secondPath!!).delete()
+        File(secondPath).delete()
     }
 }

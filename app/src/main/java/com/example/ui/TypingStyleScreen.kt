@@ -1,5 +1,9 @@
 package com.example.ui
 
+import com.example.ui.options.saver
+import com.example.ui.options.OptionTiles
+import com.example.ui.options.OptionCatalog
+import com.example.ui.options.Choices
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,12 +15,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.InputMethodMode
-import com.example.data.LatinKeyboardLayout
 import com.example.engine.KeyboardLanguage
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.example.ui.components.LuminaCard
 import com.example.ui.components.SegmentedControl
-import com.example.ui.components.SettingRow
 import com.example.ui.components.SettingsTile
 import com.example.ui.components.SwitchRow
 import com.example.ui.components.ValueRow
@@ -24,7 +26,7 @@ import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.LuminaViewModel
 
 @Composable
-internal fun TypingStyleScreen(viewModel: LuminaViewModel, onOpenLanguages: () -> Unit) {
+internal fun TypingStyleScreen(viewModel: LuminaViewModel, focus: String?, onOpenLanguages: () -> Unit) {
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val methods = InputMethodMode.entries
@@ -38,45 +40,12 @@ internal fun TypingStyleScreen(viewModel: LuminaViewModel, onOpenLanguages: () -
                 modifier = Modifier.padding(10.dp).testTag("typing_method")
             )
         }
+        OptionTiles(OptionCatalog.of(SettingsGroup.TYPING), Choices(settings, prefs), viewModel.saver(), focus, moreTag = "typing_more")
         SettingsTile {
-            SwitchRow("Bỏ dấu kiểu mới", "hoà, thuý thay vì hòa, thúy", prefs.modernTonePlacement, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(modernTonePlacement = on) }
-            })
-            SwitchRow("Giữ nguyên từ tiếng Anh", "Gõ google, windows không bị biến dấu", prefs.autoRestoreEnglish, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(autoRestoreEnglish = on) }
-            })
-            SwitchRow("Sửa dấu từ đã gõ", "Đưa con trỏ về cuối từ rồi gõ thêm dấu", prefs.recomposeOnCursorReturn, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(recomposeOnCursorReturn = on) }
-            })
-            SwitchRow("Hiểu từ viết tắt", "Gợi ý ko thành không, dc thành được", prefs.vietnameseSlangExpandEnabled, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(vietnameseSlangExpandEnabled = on) }
-            })
             ValueRow(
                 "Ngôn ngữ",
                 prefs.enabledLanguages.map { KeyboardLanguage.fromCode(it).shortName() }.distinct().joinToString(", "),
                 onOpenLanguages
-            )
-        }
-        MoreOptions("typing_more") {
-            SwitchRow("Telex nhanh", "cc thành ch, nn thành ng, tt thành th", prefs.telexAdvancedEnabled, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(telexAdvancedEnabled = on) }
-            })
-            SwitchRow("Gõ tắt phụ âm", "f thành ph, j thành gi, w thành qu", prefs.consonantShorthandEnabled, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(consonantShorthandEnabled = on) }
-            })
-            SwitchRow("Thanh dấu", "Thêm hàng nút sắc, huyền, hỏi, ngã, nặng trên bàn phím", prefs.labanAccentBarEnabled, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(labanAccentBarEnabled = on) }
-            })
-            SwitchRow("Gạch chân từ đang gõ", "Từ chưa gõ xong có gạch chân", prefs.useComposingUnderline, { on ->
-                viewModel.updateGboardFeaturePrefs { it.copy(useComposingUnderline = on) }
-            })
-            val layouts = listOf(LatinKeyboardLayout.QWERTY, LatinKeyboardLayout.DVORAK, LatinKeyboardLayout.COLEMAK)
-            SettingRow("Bố cục chữ cái", "QWERTY là kiểu quen thuộc nhất")
-            SegmentedControl(
-                options = layouts.map { it.label },
-                selectedIndex = layouts.indexOfFirst { it.name == prefs.latinLayout },
-                onSelect = { index -> viewModel.updateGboardFeaturePrefs { it.copy(latinLayout = layouts[index].name) } },
-                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp)
             )
         }
     }
