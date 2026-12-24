@@ -415,7 +415,7 @@ class KeyboardRepository(
         } else {
             "#0E7490"
         }
-        val sanitizedPreset = settings.selectedPresetId.trim().take(64).ifEmpty { "arctic_crystal" }
+        val sanitizedPreset = settings.selectedPresetId.trim().take(64).ifEmpty { DEFAULT_THEME_ID }
         return settings.copy(
             userId = uid,
             inputMethod = InputMethodMode.fromRaw(settings.inputMethod).name,

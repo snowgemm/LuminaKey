@@ -188,7 +188,7 @@ data class GboardFeaturePrefs(
     val emojiFastAccessBar: Boolean = false,
     val showKeyBorders: Boolean = true,
     val showKeyPopupPreview: Boolean = true,
-    val showSecondaryHints: Boolean = true,
+    val showSecondaryHints: Boolean = false,
     val keypressSoundEnabled: Boolean = false,
     val longPressDelayMs: Int = 260,
     val showGlideTrail: Boolean = true,

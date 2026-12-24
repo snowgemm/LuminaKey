@@ -8,7 +8,6 @@ import android.graphics.Path as AndroidPath
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,13 +20,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -50,9 +48,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.LocalLumina
 
 /**
  * Handwriting canvas panel with AI recognition.
@@ -67,7 +64,7 @@ internal fun HandwritingCanvasPanel(
     onClose: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var lastGestureBanner by remember { mutableStateOf<String?>(null) }
@@ -134,8 +131,8 @@ internal fun HandwritingCanvasPanel(
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = glass.keySurface,
-            border = BorderStroke(1.dp, glass.specularBorderTop),
+            color = tokens.key,
+            border = BorderStroke(1.dp, tokens.hairline),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -224,11 +221,11 @@ internal fun HandwritingCanvasPanel(
             Surface(
                 onClick = onClose,
                 shape = RoundedCornerShape(14.dp),
-                color = glass.keyActionSurface,
+                color = tokens.fnKey,
                 modifier = Modifier.height(40.dp)
             ) {
                 Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    Text("ABC", style = MaterialTheme.typography.labelLarge, color = glass.keyActionContent)
+                    Text("ABC", style = MaterialTheme.typography.labelLarge, color = tokens.ink)
                 }
             }
             IconButton(
@@ -236,7 +233,7 @@ internal fun HandwritingCanvasPanel(
                 enabled = strokes.isNotEmpty()
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                    imageVector = Icons.AutoMirrored.Outlined.Undo,
                     contentDescription = "Hoàn tác nét",
                     tint = colors.onSurface,
                     modifier = Modifier.size(19.dp)
@@ -247,7 +244,7 @@ internal fun HandwritingCanvasPanel(
                 enabled = strokes.isNotEmpty()
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                    imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = "Xóa bảng vẽ",
                     tint = colors.onSurface,
                     modifier = Modifier.size(19.dp)
@@ -264,7 +261,7 @@ internal fun HandwritingCanvasPanel(
                     },
                     enabled = strokes.isNotEmpty(),
                     shape = RoundedCornerShape(14.dp),
-                    color = glass.keyActionSurface,
+                    color = tokens.fnKey,
                     modifier = Modifier.height(40.dp)
                 ) {
                     Row(
@@ -273,12 +270,12 @@ internal fun HandwritingCanvasPanel(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            imageVector = Icons.AutoMirrored.Outlined.Send,
                             contentDescription = null,
-                            tint = glass.keyActionContent,
+                            tint = tokens.ink,
                             modifier = Modifier.size(15.dp)
                         )
-                        Text("Gửi ảnh", style = MaterialTheme.typography.labelMedium, color = glass.keyActionContent)
+                        Text("Gửi ảnh", style = MaterialTheme.typography.labelMedium, color = tokens.ink)
                     }
                 }
             }
@@ -303,7 +300,7 @@ internal fun HandwritingCanvasPanel(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
+                            imageVector = Icons.Outlined.AutoAwesome,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )

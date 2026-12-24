@@ -24,21 +24,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloseFullscreen
-import androidx.compose.material.icons.rounded.Dialpad
-import androidx.compose.material.icons.rounded.Dock
-import androidx.compose.material.icons.rounded.EmojiEmotions
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.KeyboardCapslock
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.StayCurrentPortrait
-import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.SentimentSatisfiedAlt
+import androidx.compose.material.icons.outlined.CloseFullscreen
+import androidx.compose.material.icons.outlined.Dialpad
+import androidx.compose.material.icons.outlined.Dock
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.KeyboardCapslock
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.StayCurrentPortrait
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -62,7 +63,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,7 +87,6 @@ import com.example.data.ClipboardSmartChip
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.InputMethodMode
-import com.example.data.KeyShapeStyle
 import com.example.data.KeyboardFieldType
 import com.example.data.KeyboardImeAction
 import com.example.data.KeyboardSettings
@@ -97,12 +97,12 @@ import com.example.data.TextShortcut
 import com.example.engine.GlideTypingEngine
 import com.example.engine.KeyboardLanguage
 import com.example.engine.MultiLanguageLayouts
-import com.example.ui.theme.KeyboardOpticalBackdrop
-import com.example.ui.theme.LocalLiquidGlass
-import com.example.ui.theme.parseHexColor
+import com.example.ui.theme.KeyboardBed
+import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.keySp
+import com.example.ui.theme.resolveKeyCorner
 import com.example.ui.theme.resolveKeyFontFamily
 import com.example.ui.theme.resolveKeyFontWeight
-import com.example.ui.theme.resolveKeycapShape
 import com.example.viewmodel.AiAssistUiState
 import com.example.viewmodel.InlineTranslateState
 import com.example.viewmodel.KeyboardPanelMode
@@ -275,7 +275,7 @@ fun LiquidGlassKeyboard(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val hostView = LocalView.current
@@ -285,7 +285,6 @@ fun LiquidGlassKeyboard(
     val scale = settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
     val keyHeight = (46f * scale).dp
 
-    val shapeStyle = KeyShapeStyle.fromRaw(featurePrefs.keyShapeStyle)
     val keyFontFamily: FontFamily = remember(featurePrefs.keyFontStyle, featurePrefs.customFontPath) {
         resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
     }
@@ -295,33 +294,14 @@ fun LiquidGlassKeyboard(
     val keyFontScale = featurePrefs.keyFontScale.coerceIn(0.85f, 1.30f)
     val keyLetterSpacingSp = featurePrefs.keyLetterSpacingSp.coerceIn(-0.5f, 2.0f)
     val hintScale = featurePrefs.secondaryHintScale.coerceIn(0.75f, 1.30f)
-    val hintAlpha = featurePrefs.secondaryHintAlpha.coerceIn(0.25f, 0.85f)
+    val showHintLabels = featurePrefs.showSecondaryHints
 
-    val cornerRadius = when (shapeStyle) {
-        KeyShapeStyle.PILL -> 22.dp
-        KeyShapeStyle.FLAT -> 4.dp
-        KeyShapeStyle.CIRCLE -> 24.dp
-        KeyShapeStyle.SQUIRCLE -> (settings.keyCornerRadiusDp.toFloat() * 1.15f).coerceIn(10f, 22f).dp
-        KeyShapeStyle.ROUNDED -> settings.keyCornerRadiusDp.toFloat().coerceIn(6f, 20f).dp
-    }
-    val keycapShape: Shape = remember(shapeStyle, settings.keyCornerRadiusDp) {
-        resolveKeycapShape(shapeStyle, settings.keyCornerRadiusDp.toFloat())
-    }
-    val actionKeyShape: Shape = remember(featurePrefs.actionKeyCornerRadiusDp) {
-        val r = featurePrefs.actionKeyCornerRadiusDp.coerceIn(6f, 28f)
-        if (r >= 24f) RoundedCornerShape(50) else RoundedCornerShape(r.dp)
-    }
-    val keyHorizPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 0.45f).dp
-    val keyVertPad = (featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 0.48f).dp
-    val effectiveShowPopup = featurePrefs.showKeyPopupPreview && !isSensitiveField && !glass.litePerformanceMode
-    val customTextColor = remember(featurePrefs.customKeyTextHex) {
-        featurePrefs.customKeyTextHex.takeIf { it.isNotBlank() }?.let { parseHexColor(it, Color.Unspecified) }
-            ?.takeIf { it != Color.Unspecified }
-    }
-    val glideTrailColor = remember(featurePrefs.customGlideTrailHex, colors.primary) {
-        featurePrefs.customGlideTrailHex.takeIf { it.isNotBlank() }?.let { parseHexColor(it, colors.primary) }
-            ?: colors.primary
-    }
+    val keyCorner = resolveKeyCorner(settings, featurePrefs)
+    // Khe nằm trong vùng chạm của phím: 6 dp ngang và 7 dp dọc ở mức mặc định.
+    val keyHorizPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 2f / 3f).dp
+    val keyVertPad = (featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f).dp
+    val effectiveShowPopup = featurePrefs.showKeyPopupPreview && !isSensitiveField
+    val glideTrailColor = tokens.accent
     val latinLayout = runCatching { LatinKeyboardLayout.valueOf(featurePrefs.latinLayout) }
         .getOrDefault(LatinKeyboardLayout.QWERTY)
 
@@ -421,12 +401,7 @@ fun LiquidGlassKeyboard(
         topThree
     }
 
-    val containerCornerDp = featurePrefs.keyboardCornerRadiusDp.coerceIn(8f, 28f).dp
-    val containerShape = if (isFloating) {
-        RoundedCornerShape(containerCornerDp)
-    } else {
-        RoundedCornerShape(topStart = containerCornerDp, topEnd = containerCornerDp)
-    }
+    val containerShape = if (isFloating) RoundedCornerShape(12.dp) else RectangleShape
     val bottomLift = if (isFloating) 4.dp else safeBottomInsetDp + (4 + featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
 
     // Outer Box is UNCLIPPED so Row 1 / Number Row KeyPopupOverlay floats cleanly ABOVE the keyboard!
@@ -442,7 +417,6 @@ fun LiquidGlassKeyboard(
             }
             .testTag("lumina_keyboard_root")
     ) {
-        // Inner clipped keyboard surface with authentic 5-Layer Liquid Glass Optical Backdrop
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -450,14 +424,8 @@ fun LiquidGlassKeyboard(
                 .then(
                     if (isFloating) {
                         Modifier.border(
-                            width = if (isNearBottomDock) 2.dp else 1.1.dp,
-                            color = if (isNearBottomDock) colors.primary else glass.specularBorderTop,
-                            shape = containerShape
-                        )
-                    } else if (!glass.isGboardMaterialStyle) {
-                        Modifier.border(
-                            width = 0.85.dp,
-                            color = glass.specularBorderTop,
+                            width = if (isNearBottomDock) 2.dp else 1.dp,
+                            color = if (isNearBottomDock) tokens.ink else tokens.hairline,
                             shape = containerShape
                         )
                     } else {
@@ -465,19 +433,13 @@ fun LiquidGlassKeyboard(
                     }
                 )
         ) {
-            // Layer 1 Optical Backdrop: User Photo / Curated Wallpaper / Liquid Aurora Mesh + Real Blur
-            KeyboardOpticalBackdrop(
-                featurePrefs = featurePrefs,
-                modifier = Modifier.matchParentSize()
-            )
+            KeyboardBed(featurePrefs, Modifier.matchParentSize())
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = bottomLift),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // 1. Authentic 44dp Gboard M3 Expressive Top Strip
                 GboardTopStrip(
                     panelMode = panelMode,
                     showToolbarTools = mathResultChip == null && (isToolbarPinned || panelMode != KeyboardPanelMode.NONE),
@@ -649,7 +611,7 @@ fun LiquidGlassKeyboard(
                             recentEmojis = recentEmojis,
                             customStickers = customStickers,
                             customGifs = customGifs,
-                            litePerformanceMode = glass.litePerformanceMode,
+                            litePerformanceMode = tokens.lite,
                             globalEmojiSkinTone = featurePrefs.globalEmojiSkinTone,
                             emojiSizeScale = featurePrefs.emojiSizeScale,
                             emojiKitchenFavorites = emojiKitchenFavorites,
@@ -690,7 +652,7 @@ fun LiquidGlassKeyboard(
                         TextEditingPanel(
                             isSelectionActive = isSelectionActive,
                             keyHeight = keyHeight,
-                            cornerRadius = cornerRadius,
+                            cornerRadius = keyCorner,
                             onAction = {
                                 fireKeyFeedback()
                                 onTextEditAction(it)
@@ -706,12 +668,10 @@ fun LiquidGlassKeyboard(
                     KeyboardPanelMode.NUMPAD -> {
                         NumpadKeyboardPanel(
                             keyHeight = keyHeight,
-                            cornerRadius = cornerRadius,
-                            actionCornerRadius = featurePrefs.actionKeyCornerRadiusDp.coerceIn(6f, 28f).dp,
+                            cornerRadius = keyCorner,
                             fontFamily = keyFontFamily,
                             fontWeight = keyFontWeight,
                             fontScale = keyFontScale,
-                            customTextColor = customTextColor,
                             onSymbol = {
                                 fireKeyFeedback()
                                 onPunctuationKey(it)
@@ -802,7 +762,7 @@ fun LiquidGlassKeyboard(
                             }
                         } else {
                             // Main Keyboard Keys (Zero Dead-Zone Edges + optional user sideMarginDp)
-                            val sidePad = featurePrefs.sideMarginDp.coerceIn(0, 16).dp
+                            val sidePad = (featurePrefs.sideMarginDp.coerceIn(0, 16) - 1).coerceAtLeast(0).dp
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -925,7 +885,7 @@ fun LiquidGlassKeyboard(
                                             ),
                                         verticalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
-                                        val slotHeight = keyHeight + 6.dp
+                                        val slotHeight = keyHeight + keyVertPad * 2
                                         val isSplit = featurePrefs.splitKeyboardMode && !isFloating && oneHanded == OneHandedMode.NONE
                                         val splitGap = featurePrefs.splitGapDp.coerceIn(20, 96).dp
                                         val showNumRow = !isSymbolsLayer && (
@@ -947,8 +907,8 @@ fun LiquidGlassKeyboard(
                                                 GboardKeyButton(
                                                     label = num,
                                                     secondaryHint = null,
-                                                    slotHeight = (keyHeight.value * 0.84f + 5f).dp,
-                                                    keyShape = keycapShape,
+                                                    slotHeight = keyHeight * 0.86f + keyVertPad * 2,
+                                                    corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
                                                     fontFamily = keyFontFamily,
@@ -956,9 +916,8 @@ fun LiquidGlassKeyboard(
                                                     fontScale = keyFontScale,
                                                     letterSpacingSp = keyLetterSpacingSp,
                                                     hintScale = hintScale,
-                                                    hintAlpha = hintAlpha,
+                                                    showHint = showHintLabels,
                                                     rolloverController = rolloverController,
-                                                    customTextColor = customTextColor,
                                                     flickEnabled = false,
                                                     showPopup = effectiveShowPopup,
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -987,7 +946,7 @@ fun LiquidGlassKeyboard(
                                             }
                                         }
 
-                                        val showHints = featurePrefs.showSecondaryHints && !isSymbolsLayer &&
+                                        val showHints = !isSymbolsLayer &&
                                             (activeLanguage == KeyboardLanguage.VI || activeLanguage == KeyboardLanguage.EN)
 
                                         // Row 1
@@ -1006,7 +965,7 @@ fun LiquidGlassKeyboard(
                                                 label = display,
                                                 secondaryHint = sub,
                                                 slotHeight = slotHeight,
-                                                keyShape = keycapShape,
+                                                corner = keyCorner,
                                                 horizPad = keyHorizPad,
                                                 vertPad = keyVertPad,
                                                 fontFamily = keyFontFamily,
@@ -1014,9 +973,8 @@ fun LiquidGlassKeyboard(
                                                 fontScale = keyFontScale,
                                                 letterSpacingSp = keyLetterSpacingSp,
                                                 hintScale = hintScale,
-                                                hintAlpha = hintAlpha,
+                                                showHint = showHintLabels,
                                                 rolloverController = rolloverController,
-                                                customTextColor = customTextColor,
                                                 flickEnabled = featurePrefs.flickKeysEnabled,
                                                 showPopup = effectiveShowPopup,
                                                 longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -1047,7 +1005,7 @@ fun LiquidGlassKeyboard(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             val needsIndent = rows.row2.size == 9
-                                            if (needsIndent) Spacer(modifier = Modifier.weight(0.45f))
+                                            if (needsIndent) Spacer(modifier = Modifier.weight(0.5f))
                                             val splitAt = rows.row2.size / 2
                                             rows.row2.forEachIndexed { idx, raw ->
                                                 if (isSplit && idx == splitAt) {
@@ -1059,7 +1017,7 @@ fun LiquidGlassKeyboard(
                                                     label = display,
                                                     secondaryHint = sub,
                                                     slotHeight = slotHeight,
-                                                    keyShape = keycapShape,
+                                                    corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
                                                     fontFamily = keyFontFamily,
@@ -1067,9 +1025,8 @@ fun LiquidGlassKeyboard(
                                                     fontScale = keyFontScale,
                                                     letterSpacingSp = keyLetterSpacingSp,
                                                     hintScale = hintScale,
-                                                    hintAlpha = hintAlpha,
+                                                    showHint = showHintLabels,
                                                     rolloverController = rolloverController,
-                                                    customTextColor = customTextColor,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
                                                     showPopup = effectiveShowPopup,
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -1092,7 +1049,7 @@ fun LiquidGlassKeyboard(
                                                     modifier = Modifier.weight(1f)
                                                 )
                                             }
-                                            if (needsIndent) Spacer(modifier = Modifier.weight(0.45f))
+                                            if (needsIndent) Spacer(modifier = Modifier.weight(0.5f))
                                         }
 
                                         // Row 3: [Shift / =\< (Chording)] + letters + [Backspace (Progressive)]
@@ -1103,14 +1060,15 @@ fun LiquidGlassKeyboard(
                                         ) {
                                             GboardFastActionKey(
                                                 slotHeight = slotHeight,
-                                                keyShape = keycapShape,
+                                                corner = keyCorner,
                                                 horizPad = keyHorizPad,
                                                 vertPad = keyVertPad,
                                                 background = when {
-                                                    !isSymbolsLayer && isCapsLock -> colors.primary
-                                                    !isSymbolsLayer && isShifted -> colors.primaryContainer
-                                                    else -> glass.keyActionSurface
+                                                    !isSymbolsLayer && isCapsLock -> tokens.ink
+                                                    !isSymbolsLayer && isShifted -> tokens.key
+                                                    else -> tokens.fnKey
                                                 },
+                                                alwaysFilled = !isSymbolsLayer && isCapsLock,
                                                 chordingEnabled = featurePrefs.chordingEnabled && !isSymbolsLayer,
                                                 onChordStart = {
                                                     if (!isShifted && !isCapsLock) onShift()
@@ -1135,31 +1093,30 @@ fun LiquidGlassKeyboard(
                                                     }
                                                 },
                                                 modifier = Modifier
-                                                    .weight(1.45f)
+                                                    .weight(1.5f)
                                                     .testTag("key_shift")
                                             ) {
                                                 if (isSymbolsLayer) {
                                                     Text(
-                                                        text = if (symbolSubPage == 0) "=\\<" else "?123",
+                                                        text = if (symbolSubPage == 0) "=\\<" else "123",
                                                         fontFamily = keyFontFamily,
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = glass.keyActionContent
+                                                        fontSize = keySp(15f),
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = tokens.ink
                                                     )
                                                 } else {
                                                     Icon(
-                                                        imageVector = if (isCapsLock) Icons.Rounded.KeyboardCapslock else Icons.Rounded.KeyboardArrowUp,
+                                                        imageVector = if (isCapsLock) Icons.Outlined.KeyboardCapslock else Icons.Outlined.ArrowUpward,
                                                         contentDescription = when {
                                                             isCapsLock -> "Khóa chữ hoa"
                                                             isShifted -> "Chữ hoa"
                                                             else -> "Chữ thường"
                                                         },
                                                         tint = when {
-                                                            isCapsLock -> colors.onPrimary
-                                                            isShifted -> colors.onPrimaryContainer
-                                                            else -> glass.keyActionContent
+                                                            isCapsLock -> if (tokens.isPhoto) Color.Black else tokens.bed
+                                                            else -> tokens.ink
                                                         },
-                                                        modifier = Modifier.size(if (isCapsLock) 22.dp else 26.dp)
+                                                        modifier = Modifier.size(22.dp)
                                                     )
                                                 }
                                             }
@@ -1175,7 +1132,7 @@ fun LiquidGlassKeyboard(
                                                     label = display,
                                                     secondaryHint = sub,
                                                     slotHeight = slotHeight,
-                                                    keyShape = keycapShape,
+                                                    corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
                                                     fontFamily = keyFontFamily,
@@ -1183,9 +1140,8 @@ fun LiquidGlassKeyboard(
                                                     fontScale = keyFontScale,
                                                     letterSpacingSp = keyLetterSpacingSp,
                                                     hintScale = hintScale,
-                                                    hintAlpha = hintAlpha,
+                                                    showHint = showHintLabels,
                                                     rolloverController = rolloverController,
-                                                    customTextColor = customTextColor,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
                                                     showPopup = effectiveShowPopup,
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -1211,7 +1167,7 @@ fun LiquidGlassKeyboard(
 
                                             GboardBackspaceKey(
                                                 slotHeight = slotHeight,
-                                                keyShape = keycapShape,
+                                                corner = keyCorner,
                                                 horizPad = keyHorizPad,
                                                 vertPad = keyVertPad,
                                                 gestureDeleteEnabled = featurePrefs.gestureDeleteEnabled,
@@ -1239,7 +1195,7 @@ fun LiquidGlassKeyboard(
                                                         onDeleteWords(count)
                                                     }
                                                 },
-                                                modifier = Modifier.weight(1.45f)
+                                                modifier = Modifier.weight(1.5f)
                                             )
                                         }
 
@@ -1252,10 +1208,10 @@ fun LiquidGlassKeyboard(
                                             // ?123 / ABC pill (Supports Chording: hold ?123, slide to symbol, release → auto-return ABC!)
                                             GboardFastActionKey(
                                                 slotHeight = slotHeight,
-                                                keyShape = actionKeyShape,
+                                                corner = keyCorner,
                                                 horizPad = keyHorizPad,
                                                 vertPad = keyVertPad,
-                                                background = glass.keyActionSurface,
+                                                background = tokens.fnKey,
                                                 chordingEnabled = featurePrefs.chordingEnabled && !isSymbolsLayer,
                                                 onChordStart = {
                                                     if (!isSymbolsLayer) onToggleSymbols()
@@ -1274,25 +1230,25 @@ fun LiquidGlassKeyboard(
                                                 onPressFeedback = { fireKeyFeedback() },
                                                 onClick = { onToggleSymbols() },
                                                 modifier = Modifier
-                                                    .weight(1.45f)
+                                                    .weight(1.5f)
                                                     .testTag("key_symbols_toggle")
                                             ) {
                                                 Text(
-                                                    text = if (isSymbolsLayer) "ABC" else "?123",
+                                                    text = if (isSymbolsLayer) "ABC" else "123",
                                                     fontFamily = keyFontFamily,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = glass.keyActionContent
+                                                    fontSize = keySp(15f),
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = tokens.ink
                                                 )
                                             }
 
                                             // Left-middle key: Numpad in symbols layer, Emoji in ABC layer
                                             GboardFastActionKey(
                                                 slotHeight = slotHeight,
-                                                keyShape = keycapShape,
+                                                corner = keyCorner,
                                                 horizPad = keyHorizPad,
                                                 vertPad = keyVertPad,
-                                                background = glass.keyActionSurface,
+                                                background = tokens.fnKey,
                                                 onPressFeedback = { fireKeyFeedback() },
                                                 onClick = {
                                                     if (isSymbolsLayer) {
@@ -1302,14 +1258,14 @@ fun LiquidGlassKeyboard(
                                                     }
                                                 },
                                                 modifier = Modifier
-                                                    .weight(0.95f)
+                                                    .weight(1f)
                                                     .testTag("key_emoji_or_numpad")
                                             ) {
                                                 Icon(
-                                                    imageVector = if (isSymbolsLayer) Icons.Rounded.Dialpad else Icons.Rounded.EmojiEmotions,
+                                                    imageVector = if (isSymbolsLayer) Icons.Outlined.Dialpad else Icons.Outlined.SentimentSatisfiedAlt,
                                                     contentDescription = if (isSymbolsLayer) "Bàn phím số" else "Biểu tượng cảm xúc",
-                                                    tint = glass.keyActionContent,
-                                                    modifier = Modifier.size(20.dp)
+                                                    tint = tokens.ink,
+                                                    modifier = Modifier.size(22.dp)
                                                 )
                                             }
 
@@ -1317,22 +1273,22 @@ fun LiquidGlassKeyboard(
                                             if (featurePrefs.showGlobeKey) {
                                                 GboardFastActionKey(
                                                     slotHeight = slotHeight,
-                                                    keyShape = keycapShape,
+                                                    corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
-                                                    background = glass.keyActionSurface,
+                                                    background = tokens.fnKey,
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onClick = { onCycleLanguage() },
                                                     onLongClick = { onSwitchInputMethodPicker() },
                                                     modifier = Modifier
-                                                        .weight(0.92f)
+                                                        .weight(1f)
                                                         .testTag("key_globe_language")
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Rounded.Language,
+                                                        imageVector = Icons.Outlined.Language,
                                                         contentDescription = "Đổi ngôn ngữ hoặc bàn phím",
-                                                        tint = glass.keyActionContent,
-                                                        modifier = Modifier.size(20.dp)
+                                                        tint = tokens.ink,
+                                                        modifier = Modifier.size(22.dp)
                                                     )
                                                 }
                                             }
@@ -1354,13 +1310,12 @@ fun LiquidGlassKeyboard(
                                                     label = leftPunct,
                                                     secondaryHint = null,
                                                     slotHeight = slotHeight,
-                                                    keyShape = keycapShape,
+                                                    corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
                                                     fontFamily = keyFontFamily,
                                                     fontWeight = keyFontWeight,
                                                     fontScale = keyFontScale,
-                                                    customTextColor = customTextColor,
                                                     isActionTint = true,
                                                     flickEnabled = false,
                                                     showPopup = effectiveShowPopup,
@@ -1373,36 +1328,33 @@ fun LiquidGlassKeyboard(
                                                     onPopupChange = { activePopup = it },
                                                     onClick = { onPunctuationKey(leftPunct) },
                                                     onTrayCommit = { onPunctuationKey(it) },
-                                                    modifier = Modifier.weight(0.92f)
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                             }
 
                                             // Spacebar: Deadzone + Axis-Locked Cursor Trackpad + Long-press Language Switcher!
-                                            val spaceLabel = remember(activeLanguage, settings.inputMethod, featurePrefs.katakanaMode) {
+                                            val spaceLabel = remember(activeLanguage, featurePrefs.katakanaMode) {
                                                 when (activeLanguage) {
-                                                    KeyboardLanguage.VI -> {
-                                                        val method = InputMethodMode.fromRaw(settings.inputMethod).label
-                                                        "Tiếng Việt $method"
-                                                    }
+                                                    KeyboardLanguage.VI -> "Tiếng Việt"
                                                     KeyboardLanguage.JA -> {
-                                                        if (featurePrefs.katakanaMode) "日本語 • カタカナ" else "日本語 • ひらがな"
+                                                        if (featurePrefs.katakanaMode) "カタカナ" else "ひらがな"
                                                     }
                                                     else -> activeLanguage.spaceLabel
                                                 }
                                             }
 
                                             val spaceWeight = when {
-                                                !showCommaPeriod && !featurePrefs.showGlobeKey -> 5.65f
-                                                !showCommaPeriod -> 4.75f
-                                                featurePrefs.showGlobeKey -> 3.05f
-                                                else -> 3.85f
+                                                !showCommaPeriod && !featurePrefs.showGlobeKey -> 6.2f
+                                                !showCommaPeriod -> 5.2f
+                                                featurePrefs.showGlobeKey -> 3.2f
+                                                else -> 4.2f
                                             }
 
                                             Box(modifier = Modifier.weight(spaceWeight)) {
                                                 GboardSpacebarKey(
                                                     label = spaceLabel,
                                                     slotHeight = slotHeight,
-                                                    keyShape = actionKeyShape,
+                                                    corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
                                                     fontFamily = keyFontFamily,
@@ -1431,7 +1383,7 @@ fun LiquidGlassKeyboard(
                                                     enabledLangs.forEach { lang ->
                                                         DropdownMenuItem(
                                                             leadingIcon = {
-                                                                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                                Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(18.dp))
                                                             },
                                                             text = {
                                                                 Text(
@@ -1483,13 +1435,12 @@ fun LiquidGlassKeyboard(
                                                     label = ".",
                                                     secondaryHint = if (fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) ".com" else "!",
                                                     slotHeight = slotHeight,
-                                                    keyShape = keycapShape,
+                                                    corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
                                                     fontFamily = keyFontFamily,
                                                     fontWeight = keyFontWeight,
                                                     fontScale = keyFontScale,
-                                                    customTextColor = customTextColor,
                                                     isActionTint = true,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
                                                     showPopup = effectiveShowPopup,
@@ -1502,26 +1453,26 @@ fun LiquidGlassKeyboard(
                                                     onPopupChange = { activePopup = it },
                                                     onClick = { onPunctuationKey(".") },
                                                     onTrayCommit = { onPunctuationKey(it) },
-                                                    modifier = Modifier.weight(0.92f)
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                             }
 
                                             // Adaptive Gboard Enter Pill + Long-Press quick menu (One-Handed / Emoji / Newline)
                                             val enterIcon = when (imeAction) {
-                                                KeyboardImeAction.SEARCH -> Icons.Rounded.Search
-                                                KeyboardImeAction.SEND -> Icons.AutoMirrored.Rounded.Send
-                                                KeyboardImeAction.GO, KeyboardImeAction.NEXT -> Icons.AutoMirrored.Rounded.ArrowForward
-                                                KeyboardImeAction.DONE -> Icons.Rounded.Check
-                                                KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Rounded.KeyboardReturn
+                                                KeyboardImeAction.SEARCH -> Icons.Outlined.Search
+                                                KeyboardImeAction.SEND -> Icons.AutoMirrored.Outlined.Send
+                                                KeyboardImeAction.GO, KeyboardImeAction.NEXT -> Icons.AutoMirrored.Outlined.ArrowForward
+                                                KeyboardImeAction.DONE -> Icons.Outlined.Check
+                                                KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
                                             }
-                                            Box(modifier = Modifier.weight(1.45f)) {
+                                            Box(modifier = Modifier.weight(1.5f)) {
                                                 GboardFastActionKey(
                                                     slotHeight = slotHeight,
-                                                    keyShape = actionKeyShape,
+                                                    corner = keyCorner,
                                                     horizPad = keyHorizPad,
                                                     vertPad = keyVertPad,
-                                                    background = colors.primary,
-                                                    showBorder = false,
+                                                    background = tokens.accent,
+                                                    alwaysFilled = true,
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onClick = { onEnter() },
                                                     onLongClick = {
@@ -1535,8 +1486,8 @@ fun LiquidGlassKeyboard(
                                                     Icon(
                                                         imageVector = enterIcon,
                                                         contentDescription = "Xác nhận",
-                                                        tint = colors.onPrimary,
-                                                        modifier = Modifier.size(21.dp)
+                                                        tint = tokens.onAccent,
+                                                        modifier = Modifier.size(22.dp)
                                                     )
                                                 }
                                                 DropdownMenu(
@@ -1545,7 +1496,7 @@ fun LiquidGlassKeyboard(
                                                 ) {
                                                     DropdownMenuItem(
                                                         leadingIcon = {
-                                                            Icon(Icons.AutoMirrored.Rounded.KeyboardReturn, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                            Icon(Icons.AutoMirrored.Outlined.KeyboardReturn, contentDescription = null, modifier = Modifier.size(18.dp))
                                                         },
                                                         text = { Text("Xuống dòng") },
                                                         onClick = {
@@ -1555,7 +1506,7 @@ fun LiquidGlassKeyboard(
                                                     )
                                                     DropdownMenuItem(
                                                         leadingIcon = {
-                                                            Icon(Icons.Rounded.StayCurrentPortrait, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                            Icon(Icons.Outlined.StayCurrentPortrait, contentDescription = null, modifier = Modifier.size(18.dp))
                                                         },
                                                         text = { Text(if (oneHanded == OneHandedMode.NONE) "Chế độ một tay" else "Tắt chế độ một tay") },
                                                         onClick = {
@@ -1565,9 +1516,9 @@ fun LiquidGlassKeyboard(
                                                     )
                                                     DropdownMenuItem(
                                                         leadingIcon = {
-                                                            Icon(Icons.Rounded.EmojiEmotions, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                            Icon(Icons.Outlined.EmojiEmotions, contentDescription = null, modifier = Modifier.size(18.dp))
                                                         },
-                                                        text = { Text("Mở bảng emoji") },
+                                                        text = { Text("Mở bảng biểu tượng") },
                                                         onClick = {
                                                             showEnterMenu = false
                                                             onSelectPanel(KeyboardPanelMode.EMOJI)
@@ -1580,7 +1531,7 @@ fun LiquidGlassKeyboard(
 
                                     // Isolated Glide Trail Overlay (avoids recomposing keys on trail updates)
                                     GlideTrailOverlay(
-                                        visible = isGliding && featurePrefs.showGlideTrail && !glass.litePerformanceMode,
+                                        visible = isGliding && featurePrefs.showGlideTrail && !tokens.lite,
                                         pointsProvider = { glidePoints },
                                         trailColor = glideTrailColor.copy(alpha = 0.80f),
                                         strokeWidthDp = featurePrefs.glideTrailThicknessDp.coerceIn(2f, 10f),
@@ -1633,7 +1584,7 @@ fun LiquidGlassKeyboard(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.UnfoldMore,
+                                imageVector = Icons.Outlined.UnfoldMore,
                                 contentDescription = "Kéo góc trái để đổi chiều rộng",
                                 tint = colors.onSurfaceVariant,
                                 modifier = Modifier
@@ -1654,7 +1605,7 @@ fun LiquidGlassKeyboard(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Dock,
+                                    imageVector = Icons.Outlined.Dock,
                                     contentDescription = "Ghim lại đáy màn hình",
                                     tint = colors.onPrimaryContainer,
                                     modifier = Modifier.size(14.dp)
@@ -1733,7 +1684,7 @@ fun LiquidGlassKeyboard(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.UnfoldMore,
+                                imageVector = Icons.Outlined.UnfoldMore,
                                 contentDescription = "Kéo để đổi độ rộng phím nổi",
                                 tint = colors.onSurfaceVariant,
                                 modifier = Modifier
@@ -1766,7 +1717,7 @@ internal fun KeyRowWithOptionalSplit(
     showMergeIcon: Boolean = false,
     content: @Composable RowScope.(String) -> Unit
 ) {
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -1785,9 +1736,9 @@ internal fun KeyRowWithOptionalSplit(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.CloseFullscreen,
+                            imageVector = Icons.Outlined.CloseFullscreen,
                             contentDescription = "Gộp lại bàn phím thường",
-                            tint = glass.keyActionContent.copy(alpha = 0.78f),
+                            tint = tokens.ink.copy(alpha = 0.78f),
                             modifier = Modifier.size(16.dp)
                         )
                     }

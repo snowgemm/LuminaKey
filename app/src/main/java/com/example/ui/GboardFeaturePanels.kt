@@ -15,18 +15,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.LastPage
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.FirstPage
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.LastPage
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.FirstPage
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -47,8 +47,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.LiquidGlassCard
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.components.LuminaCard
+import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.TextEditAction
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -89,7 +89,7 @@ internal fun TextEditingPanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     EditPanelKey(
-                        icon = Icons.Rounded.FirstPage,
+                        icon = Icons.Outlined.FirstPage,
                         label = "Đầu",
                         height = rowH,
                         shape = tileShape,
@@ -97,7 +97,7 @@ internal fun TextEditingPanel(
                         onClick = { onAction(TextEditAction.HOME) }
                     )
                     EditPanelKey(
-                        icon = Icons.Rounded.KeyboardArrowUp,
+                        icon = Icons.Outlined.KeyboardArrowUp,
                         label = null,
                         height = rowH,
                         shape = tileShape,
@@ -107,7 +107,7 @@ internal fun TextEditingPanel(
                         onClick = { onAction(TextEditAction.UP) }
                     )
                     EditPanelKey(
-                        icon = Icons.AutoMirrored.Rounded.LastPage,
+                        icon = Icons.AutoMirrored.Outlined.LastPage,
                         label = "Cuối",
                         height = rowH,
                         shape = tileShape,
@@ -121,7 +121,7 @@ internal fun TextEditingPanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     EditPanelKey(
-                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
                         label = null,
                         height = rowH,
                         shape = tileShape,
@@ -142,7 +142,7 @@ internal fun TextEditingPanel(
                         onClick = { onAction(TextEditAction.TOGGLE_SELECT) }
                     )
                     EditPanelKey(
-                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                         label = null,
                         height = rowH,
                         shape = tileShape,
@@ -158,7 +158,7 @@ internal fun TextEditingPanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     EditPanelKey(
-                        icon = Icons.Rounded.Keyboard,
+                        icon = Icons.Outlined.Keyboard,
                         label = "ABC",
                         height = rowH,
                         shape = tileShape,
@@ -166,7 +166,7 @@ internal fun TextEditingPanel(
                         onClick = onClose
                     )
                     EditPanelKey(
-                        icon = Icons.Rounded.KeyboardArrowDown,
+                        icon = Icons.Outlined.KeyboardArrowDown,
                         label = null,
                         height = rowH,
                         shape = tileShape,
@@ -176,7 +176,7 @@ internal fun TextEditingPanel(
                         onClick = { onAction(TextEditAction.DOWN) }
                     )
                     EditPanelKey(
-                        icon = Icons.AutoMirrored.Rounded.Backspace,
+                        icon = Icons.AutoMirrored.Outlined.Backspace,
                         label = null,
                         height = rowH,
                         shape = tileShape,
@@ -192,7 +192,7 @@ internal fun TextEditingPanel(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 EditPanelKey(
-                    icon = Icons.Rounded.SelectAll,
+                    icon = Icons.Outlined.SelectAll,
                     label = "Chọn hết",
                     height = (rowH.value * 0.72f).dp,
                     shape = tileShape,
@@ -200,7 +200,7 @@ internal fun TextEditingPanel(
                     onClick = { onAction(TextEditAction.SELECT_ALL) }
                 )
                 EditPanelKey(
-                    icon = Icons.Rounded.ContentCopy,
+                    icon = Icons.Outlined.ContentCopy,
                     label = "Sao chép",
                     height = (rowH.value * 0.72f).dp,
                     shape = tileShape,
@@ -208,7 +208,7 @@ internal fun TextEditingPanel(
                     onClick = { onAction(TextEditAction.COPY) }
                 )
                 EditPanelKey(
-                    icon = Icons.Rounded.ContentCut,
+                    icon = Icons.Outlined.ContentCut,
                     label = "Cắt",
                     height = (rowH.value * 0.72f).dp,
                     shape = tileShape,
@@ -216,7 +216,7 @@ internal fun TextEditingPanel(
                     onClick = { onAction(TextEditAction.CUT) }
                 )
                 EditPanelKey(
-                    icon = Icons.Rounded.ContentPaste,
+                    icon = Icons.Outlined.ContentPaste,
                     label = "Dán",
                     height = (rowH.value * 0.72f).dp,
                     shape = tileShape,
@@ -242,7 +242,7 @@ internal fun EditPanelKey(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val scope = rememberCoroutineScope()
     val currentClick by rememberUpdatedState(onClick)
     var isPressed by remember { mutableStateOf(false) }
@@ -250,19 +250,19 @@ internal fun EditPanelKey(
     val bg = when {
         isPressed -> colors.primary.copy(alpha = 0.24f)
         highlighted -> colors.primaryContainer.copy(alpha = 0.92f)
-        elevated -> glass.keySurface
-        else -> glass.keyActionSurface
+        elevated -> tokens.key
+        else -> tokens.fnKey
     }
     val fg = when {
         highlighted -> colors.onPrimaryContainer
         elevated -> colors.onSurface
-        else -> glass.keyActionContent
+        else -> tokens.ink
     }
     if (holdToRepeat) {
         Surface(
             shape = shape,
             color = bg,
-            border = BorderStroke(1.dp, glass.specularBorderTop),
+            border = BorderStroke(1.dp, tokens.hairline),
             modifier = modifier
                 .height(height)
                 .pointerInput(Unit) {
@@ -320,7 +320,7 @@ internal fun EditPanelKey(
             onClick = onClick,
             shape = shape,
             color = bg,
-            border = BorderStroke(1.dp, glass.specularBorderTop),
+            border = BorderStroke(1.dp, tokens.hairline),
             modifier = modifier.height(height)
         ) {
             Row(
@@ -365,9 +365,7 @@ internal fun InlineResizeBar(
     onDone: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    LiquidGlassCard(
-        shape = RoundedCornerShape(16.dp),
-        elevated = true,
+    LuminaCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)

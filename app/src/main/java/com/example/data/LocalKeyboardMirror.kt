@@ -70,10 +70,10 @@ class LocalKeyboardMirror(context: Context) {
                 ?: InputMethodMode.TELEX.name,
             languageMode = prefs.getString(KEY_LANGUAGE_MODE, LanguageMode.VI_EN.name)
                 ?: LanguageMode.VI_EN.name,
-            themeMode = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM_DYNAMIC.name)
-                ?: ThemeMode.SYSTEM_DYNAMIC.name,
-            selectedPresetId = prefs.getString(KEY_PRESET_ID, "arctic_crystal")
-                ?: "arctic_crystal",
+            themeMode = prefs.getString(KEY_THEME_MODE, ThemeMode.PRESET.name)
+                ?: ThemeMode.PRESET.name,
+            selectedPresetId = prefs.getString(KEY_PRESET_ID, DEFAULT_THEME_ID)
+                ?: DEFAULT_THEME_ID,
             customAccentHex = prefs.getString(KEY_ACCENT_HEX, "#0E7490") ?: "#0E7490",
             glassOpacity = prefs.getFloat(KEY_GLASS_OPACITY, 0.72f).toDouble(),
             keyCornerRadiusDp = prefs.getFloat(KEY_CORNER_RADIUS, 12.0f).toDouble(),
@@ -892,7 +892,7 @@ class LocalKeyboardMirror(context: Context) {
             emojiFastAccessBar = prefs.getBoolean(KEY_EMOJI_FAST_BAR, false),
             showKeyBorders = prefs.getBoolean(KEY_KEY_BORDERS, true),
             showKeyPopupPreview = prefs.getBoolean(KEY_KEY_POPUP_PREVIEW, true),
-            showSecondaryHints = prefs.getBoolean(KEY_SECONDARY_HINTS, true),
+            showSecondaryHints = prefs.getBoolean(KEY_SECONDARY_HINTS, false),
             keypressSoundEnabled = prefs.getBoolean(KEY_KEYPRESS_SOUND, false),
             longPressDelayMs = prefs.getInt(KEY_LONG_PRESS_MS, 260).coerceIn(150, 600),
             showGlideTrail = prefs.getBoolean(KEY_GLIDE_TRAIL, true),

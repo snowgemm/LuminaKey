@@ -1,6 +1,5 @@
 package com.example.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -9,9 +8,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,12 +20,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -42,24 +37,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.ProgressiveBackspacePolicy
 import com.example.engine.SpacebarCursorController
-import com.example.ui.theme.LocalLiquidGlass
-import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.keySp
+import com.example.ui.theme.keySurface
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Zero-dead-zone fast-touch action key (Shift, ?123, Emoji, Globe, Enter)
- * with 5-layer Liquid Glass optics, optional long-press, and Chording (hold-slide-release).
+ * Phím chức năng (Shift, 123, biểu tượng, Enter): bấm, giữ, và giữ rồi trượt sang phím khác.
+ * Vùng chạm phủ cả khe giữa các phím.
  */
 @Composable
 internal fun GboardFastActionKey(
     slotHeight: Dp,
-    keyShape: Shape,
+    corner: Dp,
     horizPad: Dp = 2.dp,
     vertPad: Dp = 3.dp,
     background: Color,
-    showBorder: Boolean = true,
+    alwaysFilled: Boolean = false,
     chordingEnabled: Boolean = false,
     onChordStart: (() -> Unit)? = null,
     onChordReleaseAtRoot: ((Offset) -> Boolean)? = null,
@@ -69,7 +65,7 @@ internal fun GboardFastActionKey(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val currentClick by rememberUpdatedState(onClick)
@@ -149,21 +145,7 @@ internal fun GboardFastActionKey(
                 }
             }
             .padding(horizontal = horizPad, vertical = vertPad)
-            .then(
-                if (showBorder) {
-                    Modifier.liquidGlassSurface(
-                        shape = keyShape,
-                        tokens = glass,
-                        fillColor = background,
-                        isPressed = isPressed,
-                        isActionKey = true
-                    )
-                } else {
-                    Modifier
-                        .clip(keyShape)
-                        .background(if (isPressed) background.copy(alpha = 0.80f) else background)
-                }
-            ),
+            .keySurface(background, corner, isPressed, alwaysFilled),
         contentAlignment = Alignment.Center
     ) {
         content()
@@ -206,7 +188,7 @@ internal fun GboardKeyButton(
     label: String,
     secondaryHint: String?,
     slotHeight: Dp,
-    keyShape: Shape,
+    corner: Dp,
     horizPad: Dp = 2.dp,
     vertPad: Dp = 3.dp,
     fontFamily: FontFamily = FontFamily.SansSerif,
@@ -214,9 +196,8 @@ internal fun GboardKeyButton(
     fontScale: Float = 1.0f,
     letterSpacingSp: Float = 0f,
     hintScale: Float = 1.0f,
-    hintAlpha: Float = 0.48f,
+    showHint: Boolean = false,
     rolloverController: KeyRolloverController? = null,
-    customTextColor: Color? = null,
     isActionTint: Boolean = false,
     flickEnabled: Boolean = true,
     showPopup: Boolean = true,
@@ -232,8 +213,7 @@ internal fun GboardKeyButton(
     onTrayCommit: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -252,13 +232,7 @@ internal fun GboardKeyButton(
     var isPressed by remember { mutableStateOf(false) }
     var keyRect by remember { mutableStateOf(Rect.Zero) }
 
-    val bgColor = when {
-        isPressed -> colors.primary.copy(alpha = 0.34f)
-        isActionTint -> glass.keyActionSurface
-        else -> glass.keySurface
-    }
     val flickThresholdPx = with(density) { 26.dp.toPx() }
-    val scaleFactor = if (isPressed && !glass.litePerformanceMode) 0.94f else 1f
 
     Box(
         modifier = modifier
@@ -410,38 +384,31 @@ internal fun GboardKeyButton(
                 }
             }
             .padding(horizontal = horizPad, vertical = vertPad)
-            .graphicsLayer {
-                scaleX = scaleFactor
-                scaleY = scaleFactor
-            }
-            .liquidGlassSurface(
-                shape = keyShape,
-                tokens = glass,
-                fillColor = bgColor,
-                isPressed = isPressed,
-                isActionKey = isActionTint
-            )
+            .keySurface(if (isActionTint) tokens.fnKey else tokens.key, corner, isPressed)
     ) {
-        if (!secondaryHint.isNullOrBlank()) {
-            val hintTint = glass.secondaryHintColor ?: customTextColor ?: colors.onSurfaceVariant
+        if (showHint && !secondaryHint.isNullOrBlank()) {
             Text(
                 text = secondaryHint,
                 fontFamily = fontFamily,
-                fontSize = (8.5f * hintScale * fontScale.coerceAtMost(1.12f)).sp,
-                color = hintTint.copy(alpha = hintAlpha),
+                fontSize = keySp(10f * hintScale),
+                color = tokens.ink2,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 3.dp, end = 6.dp)
+                    .padding(top = 1.dp, end = 4.dp)
             )
         }
-        val baseSp = if (label.length > 2) 13f else 20f
+        val baseSp = when {
+            label.length > 2 -> 13f
+            label.length == 1 && label[0].isDigit() -> 18f
+            else -> 21f
+        }
         Text(
             text = label,
             fontFamily = fontFamily,
-            fontSize = (baseSp * fontScale).sp,
+            fontSize = keySp(baseSp * fontScale),
             letterSpacing = letterSpacingSp.sp,
             fontWeight = fontWeight,
-            color = customTextColor ?: if (isActionTint) glass.keyActionContent else colors.onSurface,
+            color = tokens.ink,
             maxLines = 1,
             modifier = Modifier.align(Alignment.Center)
         )
@@ -451,7 +418,7 @@ internal fun GboardKeyButton(
 @Composable
 internal fun GboardBackspaceKey(
     slotHeight: Dp,
-    keyShape: Shape,
+    corner: Dp,
     horizPad: Dp = 2.dp,
     vertPad: Dp = 3.dp,
     gestureDeleteEnabled: Boolean,
@@ -464,8 +431,7 @@ internal fun GboardBackspaceKey(
     onCommitSwipeDelete: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -572,20 +538,14 @@ internal fun GboardBackspaceKey(
                 }
             }
             .padding(horizontal = horizPad, vertical = vertPad)
-            .liquidGlassSurface(
-                shape = keyShape,
-                tokens = glass,
-                fillColor = if (isPressed) colors.errorContainer.copy(alpha = 0.78f) else glass.keyActionSurface,
-                isPressed = isPressed,
-                isActionKey = true
-            ),
+            .keySurface(tokens.fnKey, corner, isPressed),
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.Backspace,
+            imageVector = Icons.AutoMirrored.Outlined.Backspace,
             contentDescription = "Xóa",
-            tint = glass.keyActionContent,
-            modifier = Modifier.size(21.dp)
+            tint = tokens.ink,
+            modifier = Modifier.size(22.dp)
         )
     }
 }
@@ -594,7 +554,7 @@ internal fun GboardBackspaceKey(
 internal fun GboardSpacebarKey(
     label: String,
     slotHeight: Dp,
-    keyShape: Shape,
+    corner: Dp,
     horizPad: Dp = 2.dp,
     vertPad: Dp = 3.dp,
     fontFamily: FontFamily = FontFamily.SansSerif,
@@ -605,8 +565,7 @@ internal fun GboardSpacebarKey(
     onCursorStep2D: (Int, Int) -> Unit,
     onLongPressLanguageMenu: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -680,21 +639,15 @@ internal fun GboardSpacebarKey(
                 }
             }
             .padding(horizontal = horizPad, vertical = vertPad)
-            .liquidGlassSurface(
-                shape = keyShape,
-                tokens = glass,
-                fillColor = if (isPressed) colors.primaryContainer.copy(alpha = 0.78f) else glass.keySurface,
-                isPressed = isPressed,
-                isActionKey = false
-            )
+            .keySurface(tokens.key, corner, isPressed)
             .testTag("key_space"),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = if (isTrackingCursor) "◀  Con trỏ  ▶" else label,
             fontFamily = fontFamily,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isTrackingCursor) colors.primary else colors.onSurfaceVariant,
+            fontSize = keySp(13f),
+            color = if (isTrackingCursor) tokens.ink else tokens.ink2,
             fontWeight = if (isTrackingCursor) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

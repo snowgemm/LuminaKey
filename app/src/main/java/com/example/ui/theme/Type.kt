@@ -54,85 +54,21 @@ fun resolveKeyFontWeight(level: Int): FontWeight = when (level.coerceIn(0, 3)) {
     else -> FontWeight.Bold
 }
 
-/**
- * Unified dynamic Material 3 Typography built from the active keyboard/app font.
- * Eliminates the legacy JetBrainsMono clash on labelSmall ("Công cụ nhanh", chips, badges).
- */
-fun buildLuminaTypography(fontFamily: FontFamily = BeVietnamProFontFamily): Typography = Typography(
-    displaySmall = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.4).sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 23.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.2).sp
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 26.sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 15.5.sp,
-        lineHeight = 22.sp
-    ),
-    titleSmall = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.5.sp,
-        lineHeight = 18.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp
-    )
-)
+private fun style(family: FontFamily, weight: FontWeight, size: Float, line: Float) =
+    TextStyle(fontFamily = family, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
-val LuminaTypography: Typography by lazy { buildLuminaTypography(BeVietnamProFontFamily) }
+/** Dòng cao từ 1,4 lần cỡ chữ vì tiếng Việt có dấu chồng. */
+fun buildLuminaTypography(family: FontFamily = BeVietnamProFontFamily): Typography = Typography(
+    displaySmall = style(family, FontWeight.Bold, 28f, 40f).copy(letterSpacing = (-0.4).sp),
+    headlineMedium = style(family, FontWeight.Bold, 22f, 32f),
+    headlineSmall = style(family, FontWeight.Bold, 22f, 32f),
+    titleLarge = style(family, FontWeight.SemiBold, 17f, 25f),
+    titleMedium = style(family, FontWeight.Medium, 16f, 23f),
+    titleSmall = style(family, FontWeight.Medium, 15f, 21f),
+    bodyLarge = style(family, FontWeight.Normal, 16f, 24f),
+    bodyMedium = style(family, FontWeight.Normal, 15f, 22f),
+    bodySmall = style(family, FontWeight.Normal, 13.5f, 19f),
+    labelLarge = style(family, FontWeight.Medium, 14.5f, 21f),
+    labelMedium = style(family, FontWeight.Medium, 13.5f, 19f),
+    labelSmall = style(family, FontWeight.Medium, 12.5f, 18f)
+)

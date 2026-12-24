@@ -1,6 +1,5 @@
 package com.example.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,8 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.LocalLumina
 
 @Immutable
 data class ImeOverlayMenuItem(
@@ -75,7 +74,7 @@ fun ActiveImeOverlayMenu(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val colors = MaterialTheme.colorScheme
     val scrimInteraction = remember { MutableInteractionSource() }
 
@@ -83,7 +82,7 @@ fun ActiveImeOverlayMenu(
         modifier = modifier
             .fillMaxSize()
             .zIndex(95f)
-            .background(Color.Black.copy(alpha = if (glass.isDark) 0.48f else 0.30f))
+            .background(Color.Black.copy(alpha = if (tokens.isDark) 0.48f else 0.30f))
             .clickable(
                 interactionSource = scrimInteraction,
                 indication = null,
@@ -101,11 +100,10 @@ fun ActiveImeOverlayMenu(
                     indication = null,
                     onClick = {}
                 ),
-            shape = RoundedCornerShape(18.dp),
-            color = if (glass.isDark) Color(0xF5151B26) else Color(0xFAFFFFFF),
+            shape = RoundedCornerShape(12.dp),
+            color = colors.surface,
             contentColor = colors.onSurface,
-            border = BorderStroke(1.dp, glass.specularBorderTop.copy(alpha = 0.55f)),
-            shadowElevation = 10.dp
+            shadowElevation = 4.dp
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 Row(
@@ -126,7 +124,7 @@ fun ActiveImeOverlayMenu(
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = "Đóng menu",
                             modifier = Modifier.size(18.dp),
                             tint = colors.onSurfaceVariant
@@ -143,7 +141,7 @@ fun ActiveImeOverlayMenu(
                 ) {
                     request.items.forEach { item ->
                         val bg = if (item.selected) {
-                            colors.primaryContainer.copy(alpha = 0.55f)
+                            tokens.fnKey.copy(alpha = 1f)
                         } else {
                             Color.Transparent
                         }
@@ -199,7 +197,7 @@ fun ActiveImeOverlayMenu(
                                 }
                                 if (item.selected) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Check,
+                                        imageVector = Icons.Outlined.Check,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = colors.primary

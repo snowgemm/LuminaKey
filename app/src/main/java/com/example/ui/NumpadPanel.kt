@@ -1,6 +1,5 @@
 package com.example.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -18,8 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -36,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -44,7 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.LocalLumina
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -60,11 +58,9 @@ import kotlinx.coroutines.launch
 internal fun NumpadKeyboardPanel(
     keyHeight: Dp,
     cornerRadius: Dp,
-    actionCornerRadius: Dp = 24.dp,
     fontFamily: FontFamily = FontFamily.SansSerif,
     fontWeight: FontWeight = FontWeight.Medium,
     fontScale: Float = 1.0f,
-    customTextColor: Color? = null,
     onSymbol: (String) -> Unit,
     onSpace: () -> Unit,
     onBackspace: () -> Unit,
@@ -72,9 +68,8 @@ internal fun NumpadKeyboardPanel(
     onClose: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val numShape = RoundedCornerShape(cornerRadius)
-    val actionShape = if (actionCornerRadius >= 24.dp) RoundedCornerShape(50) else RoundedCornerShape(actionCornerRadius)
     val rowHeight = (keyHeight.value * 1.08f).dp
     val scope = rememberCoroutineScope()
     val currentBackspace by rememberUpdatedState(onBackspace)
@@ -91,9 +86,9 @@ internal fun NumpadKeyboardPanel(
     ) {
         // Row 1: [ 1 ] [ 2 ] [ 3 ] [ - / + ]
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumpadKey("1", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("1") }
-            NumpadKey("2", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("2") }
-            NumpadKey("3", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("3") }
+            NumpadKey("1", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("1") }
+            NumpadKey("2", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("2") }
+            NumpadKey("3", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("3") }
             Box(modifier = Modifier.weight(1f)) {
                 NumpadDualActionKey(
                     primary = "-",
@@ -119,20 +114,19 @@ internal fun NumpadKeyboardPanel(
         }
         // Row 2: [ 4 ] [ 5 ] [ 6 ] [ ␣ ]
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumpadKey("4", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("4") }
-            NumpadKey("5", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("5") }
-            NumpadKey("6", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("6") }
+            NumpadKey("4", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("4") }
+            NumpadKey("5", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("5") }
+            NumpadKey("6", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("6") }
             NumpadKey("␣", rowHeight, numShape, isNumber = false, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSpace() }
         }
         // Row 3: [ 7 ] [ 8 ] [ 9 ] [ ⌫ ]
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumpadKey("7", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("7") }
-            NumpadKey("8", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("8") }
-            NumpadKey("9", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("9") }
+            NumpadKey("7", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("7") }
+            NumpadKey("8", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("8") }
+            NumpadKey("9", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("9") }
             Surface(
                 shape = numShape,
-                color = if (isBackspacePressed) colors.primary.copy(alpha = 0.24f) else glass.keyActionSurface,
-                border = BorderStroke(1.dp, glass.specularBorderTop),
+                color = if (isBackspacePressed) tokens.pressed(tokens.fnKey) else tokens.fnKey,
                 modifier = Modifier
                     .weight(1f)
                     .height(rowHeight)
@@ -162,9 +156,9 @@ internal fun NumpadKeyboardPanel(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                        imageVector = Icons.AutoMirrored.Outlined.Backspace,
                         contentDescription = "Xóa",
-                        tint = glass.keyActionContent,
+                        tint = tokens.ink,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -172,8 +166,8 @@ internal fun NumpadKeyboardPanel(
         }
         // Row 4: [ ABC ] [ 0 ] [ . (,) ] [ ↵ ] — 0 dead-center under 8!
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumpadKey("ABC", rowHeight, actionShape, isNumber = false, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontScale = fontScale) { onClose() }
-            NumpadKey("0", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale, customTextColor = customTextColor) { onSymbol("0") }
+            NumpadKey("ABC", rowHeight, numShape, isNumber = false, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontScale = fontScale) { onClose() }
+            NumpadKey("0", rowHeight, numShape, isNumber = true, fontFamily = fontFamily, fontWeight = fontWeight, fontScale = fontScale) { onSymbol("0") }
             Box(modifier = Modifier.weight(1f)) {
                 NumpadDualActionKey(
                     primary = ".",
@@ -198,8 +192,8 @@ internal fun NumpadKeyboardPanel(
             }
             Surface(
                 onClick = onEnter,
-                shape = actionShape,
-                color = colors.primary,
+                shape = numShape,
+                color = tokens.accent,
                 modifier = Modifier
                     .weight(1f)
                     .height(rowHeight)
@@ -207,9 +201,9 @@ internal fun NumpadKeyboardPanel(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardReturn,
                         contentDescription = "Xác nhận",
-                        tint = colors.onPrimary,
+                        tint = tokens.onAccent,
                         modifier = Modifier.size(21.dp)
                     )
                 }
@@ -229,11 +223,10 @@ internal fun NumpadDualActionKey(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     Surface(
         shape = shape,
-        color = glass.keyActionSurface,
-        border = BorderStroke(1.dp, glass.specularBorderTop),
+        color = tokens.fnKey,
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
@@ -248,7 +241,7 @@ internal fun NumpadDualActionKey(
                 text = secondaryHint,
                 fontFamily = fontFamily,
                 fontSize = 10.sp,
-                color = glass.keyActionContent.copy(alpha = 0.55f),
+                color = tokens.ink.copy(alpha = 0.55f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 4.dp, end = 8.dp)
@@ -258,7 +251,7 @@ internal fun NumpadDualActionKey(
                 fontFamily = fontFamily,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = glass.keyActionContent,
+                color = tokens.ink,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
@@ -276,20 +269,18 @@ internal fun RowScope.NumpadKey(
     fontFamily: FontFamily = FontFamily.SansSerif,
     fontWeight: FontWeight = FontWeight.Medium,
     fontScale: Float = 1.0f,
-    customTextColor: Color? = null,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     Surface(
         onClick = onClick,
         shape = shape,
         color = when {
-            isAccent -> colors.primary
-            isNumber -> glass.keySurface
-            else -> glass.keyActionSurface
+            isAccent -> tokens.accent
+            isNumber -> tokens.key
+            else -> tokens.fnKey
         },
-        border = BorderStroke(1.dp, glass.specularBorderTop),
         modifier = Modifier
             .weight(weight)
             .height(height)
@@ -301,9 +292,9 @@ internal fun RowScope.NumpadKey(
                 fontSize = if (isNumber) (22f * fontScale).sp else if (label.length > 2) (13f * fontScale).sp else (18f * fontScale).sp,
                 fontWeight = if (isNumber) fontWeight else FontWeight.SemiBold,
                 color = when {
-                    isAccent -> colors.onPrimary
-                    isNumber -> customTextColor ?: colors.onSurface
-                    else -> glass.keyActionContent
+                    isAccent -> tokens.onAccent
+                    isNumber -> colors.onSurface
+                    else -> tokens.ink
                 }
             )
         }

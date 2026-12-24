@@ -18,17 +18,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.EmojiEmotions
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Spellcheck
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Spellcheck
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -55,7 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ai.OpenRouterClient
 import com.example.data.APP_OWNER_EMAIL
 import com.example.data.AiProviderMode
-import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.components.LuminaCard
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.LuminaViewModel
 import com.example.viewmodel.SettingsSectionId
@@ -74,15 +74,15 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.Spellcheck, "Sửa chữ và gợi ý")
+                    SectionHeader(Icons.Outlined.Spellcheck, "Sửa chữ và gợi ý")
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Spellcheck,
+                        icon = Icons.Outlined.Spellcheck,
                         title = "Thanh gợi ý và tính nhanh",
                         subtitle = "Hiện từ gợi ý và tính nhẩm (125*4= → 500) để bạn chạm khi cần. Không tự đổi chữ khi tắt Tự sửa lỗi",
                         checked = settings.autoSpellCheck,
@@ -90,7 +90,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Keyboard,
+                        icon = Icons.Outlined.Keyboard,
                         title = "Nhấn Xóa để trả lại từ gốc",
                         subtitle = "Bấm Xóa ngay sau khi máy tự sửa để lấy lại từ gốc",
                         checked = featurePrefs.undoAutoCorrectOnBackspace,
@@ -100,7 +100,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Tune,
+                        icon = Icons.Outlined.Tune,
                         title = "Tự viết hoa đầu câu",
                         subtitle = "Tự bật viết hoa sau dấu chấm, hỏi, than hoặc xuống dòng",
                         checked = featurePrefs.autoCapitalization,
@@ -110,7 +110,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Keyboard,
+                        icon = Icons.Outlined.Keyboard,
                         title = "Chạm 2 lần phím Cách để thêm dấu chấm",
                         subtitle = "Chạm đúp phím Cách để chấm câu nhanh",
                         checked = featurePrefs.doubleSpacePeriod,
@@ -120,7 +120,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Spellcheck,
+                        icon = Icons.Outlined.Spellcheck,
                         title = "Tự căn khoảng trắng dấu câu",
                         subtitle = "Tự bỏ dấu cách thừa trước dấu phẩy, chấm và tự cách sau dấu",
                         checked = featurePrefs.smartPunctuationSpacing,
@@ -130,7 +130,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Shield,
+                        icon = Icons.Outlined.Shield,
                         title = "Ẩn từ nhạy cảm",
                         subtitle = "Không hiện từ thô tục trên thanh gợi ý",
                         checked = featurePrefs.blockOffensiveWords,
@@ -140,7 +140,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = Icons.Outlined.AutoAwesome,
                         title = "Sửa lại từ trước theo ngữ cảnh",
                         subtitle = "Sửa từ đứng trước khi từ sau làm rõ nghĩa (vd: 'im going' → 'I'm going')",
                         checked = featurePrefs.postCorrectionEnabled,
@@ -150,7 +150,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Spellcheck,
+                        icon = Icons.Outlined.Spellcheck,
                         title = "Tự tách từ bị dính",
                         subtitle = "Gợi ý tách từ gõ liền, vd: camonban → cảm ơn bạn",
                         checked = featurePrefs.splitMissingSpaceEnabled,
@@ -194,22 +194,22 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Đặt lại mục sửa chữ")
                     }
                 }
             }
 
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.EmojiEmotions, "Emoji, sticker, GIF và Viết lại")
+                    SectionHeader(Icons.Outlined.EmojiEmotions, "Emoji, sticker, GIF và Viết lại")
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.EmojiEmotions,
+                        icon = Icons.Outlined.EmojiEmotions,
                         title = "Gợi ý emoji khi gõ",
                         subtitle = "Tự gợi ý 😂 ❤️ 🍜 ☕ khi gõ từ liên quan",
                         checked = featurePrefs.emojiSuggestionsEnabled,
@@ -219,7 +219,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     )
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.EmojiEmotions,
+                        icon = Icons.Outlined.EmojiEmotions,
                         title = "Hàng emoji dùng gần đây",
                         subtitle = "Hiện 10 emoji vừa dùng ngay phía trên bàn phím",
                         checked = featurePrefs.emojiFastAccessBar,
@@ -232,7 +232,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
                             text = "Dịch nhanh, Viết lại và đọc chữ viết tay đã sẵn sàng trên bàn phím (tự tắt ở ô mật khẩu và OTP).",
                             style = MaterialTheme.typography.bodySmall,
@@ -241,18 +241,36 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                     }
                 }
             }
-            // Hybrid AI Engine Card: Firebase AI Logic + OpenRouter Free (built-in shared key)
-            val openRouterTestState by viewModel.openRouterTestState.collectAsStateWithLifecycle()
-            val isTestingOpenRouter by viewModel.isTestingOpenRouter.collectAsStateWithLifecycle()
-            val currentAiMode = runCatching { AiProviderMode.valueOf(featurePrefs.aiProviderMode) }
-                .getOrDefault(AiProviderMode.AUTO_HYBRID)
 
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            PersonalLearnedWordsCard(viewModel)
+        }
+    }
+}
+
+/** Dịch và trợ lý viết. */
+@Composable
+internal fun WritingAssistantSection(viewModel: LuminaViewModel) {
+    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+    val openRouterTestState by viewModel.openRouterTestState.collectAsStateWithLifecycle()
+    val isTestingOpenRouter by viewModel.isTestingOpenRouter.collectAsStateWithLifecycle()
+    val currentAiMode = runCatching { AiProviderMode.valueOf(featurePrefs.aiProviderMode) }
+        .getOrDefault(AiProviderMode.AUTO_HYBRID)
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.AutoAwesome, "Nguồn AI: Firebase và OpenRouter")
+                    SectionHeader(Icons.Outlined.AutoAwesome, "Nguồn AI: Firebase và OpenRouter")
                     Text(
                         text = "Dùng sẵn OpenRouter miễn phí làm dự phòng khi Firebase bận hoặc cài bản APK ngoài, không cần nhập khóa.",
                         style = MaterialTheme.typography.bodySmall,
@@ -328,7 +346,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = if (hasOpenRouterKey) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
+                                imageVector = if (hasOpenRouterKey) Icons.Outlined.CloudDone else Icons.Outlined.CloudSync,
                                 contentDescription = null,
                                 tint = if (hasOpenRouterKey) ShieldEmerald else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -381,7 +399,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                             trailingIcon = {
                                 IconButton(onClick = { showOwnerKey = !showOwnerKey }) {
                                     Icon(
-                                        imageVector = if (showOwnerKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        imageVector = if (showOwnerKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                         contentDescription = if (showOwnerKey) "Ẩn khóa" else "Hiện khóa"
                                     )
                                 }
@@ -408,7 +426,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                                     .weight(1f)
                                     .testTag("owner_push_openrouter_firebase_button")
                             ) {
-                                Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Lưu lên Firebase")
                             }
@@ -445,7 +463,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Đang kiểm tra...")
                         } else {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Kiểm tra kết nối OpenRouter")
                         }

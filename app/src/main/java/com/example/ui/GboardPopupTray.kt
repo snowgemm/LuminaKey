@@ -1,6 +1,5 @@
 package com.example.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.data.KeyboardFieldType
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.LocalLumina
 import kotlin.math.roundToInt
 
 /**
@@ -204,7 +203,7 @@ internal fun KeyPopupOverlay(
 ) {
     val density = LocalDensity.current
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
 
     if (!state.isTrayExpanded || state.options.isEmpty()) {
         // Crisp single-key Gboard press preview pill
@@ -216,10 +215,9 @@ internal fun KeyPopupOverlay(
             .coerceAtLeast(-with(density) { 36.dp.toPx() })
 
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (glass.isDark) colors.surfaceContainerHighest else colors.surface,
-            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.48f)),
-            shadowElevation = if (glass.litePerformanceMode) 0.dp else 8.dp,
+            shape = RoundedCornerShape(10.dp),
+            color = colors.surface,
+            shadowElevation = if (tokens.lite) 1.dp else 4.dp,
             modifier = Modifier
                 .zIndex(80f)
                 .offset { IntOffset(localX.roundToInt(), localY.roundToInt()) }
@@ -254,10 +252,9 @@ internal fun KeyPopupOverlay(
             .coerceAtLeast(-with(density) { 36.dp.toPx() })
 
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (glass.isDark) colors.surfaceContainerHighest else colors.surface,
-            border = BorderStroke(1.2.dp, colors.primary.copy(alpha = 0.55f)),
-            shadowElevation = if (glass.litePerformanceMode) 0.dp else 10.dp,
+            shape = RoundedCornerShape(10.dp),
+            color = colors.surface,
+            shadowElevation = if (tokens.lite) 1.dp else 4.dp,
             modifier = Modifier
                 .zIndex(90f)
                 .offset { IntOffset(metrics.localX.roundToInt(), localY.roundToInt()) }
@@ -274,7 +271,7 @@ internal fun KeyPopupOverlay(
                         modifier = Modifier
                             .width(itemWidthDp)
                             .height(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(if (selected) colors.primary else colors.surface.copy(alpha = 0f)),
                         contentAlignment = Alignment.Center
                     ) {

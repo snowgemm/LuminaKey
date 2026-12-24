@@ -25,8 +25,7 @@ import com.example.data.configureAppCheck
 import com.example.data.currentFirebaseUser
 import com.example.data.firebaseAuthOrNull
 import com.example.ui.LuminaAppShell
-import com.example.ui.theme.LuminaKeyTheme
-import com.example.ui.theme.resolveEffectiveDark
+import com.example.ui.theme.LuminaAppTheme
 import com.example.viewmodel.LuminaViewModel
 import com.google.firebase.auth.FirebaseAuth
 
@@ -82,12 +81,9 @@ private fun LuminaKeyRoot(
         )
         // Keep settings listener subscribed; key(uid) detaches it on sign-in/out.
         viewModel.settingsState.collectAsStateWithLifecycle()
-        val activeSettings by viewModel.activeSettings.collectAsStateWithLifecycle()
-        val activeFeaturePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
-        val effectiveDark = resolveEffectiveDark(activeSettings, activeFeaturePrefs, systemDark)
-        SideEffect { onSystemBarThemeChanged(effectiveDark) }
+        SideEffect { onSystemBarThemeChanged(systemDark) }
 
-        LuminaKeyTheme(settings = activeSettings, featurePrefs = activeFeaturePrefs) {
+        LuminaAppTheme(dark = systemDark) {
             LuminaAppShell(viewModel = viewModel, onSignedOut = {})
         }
     }

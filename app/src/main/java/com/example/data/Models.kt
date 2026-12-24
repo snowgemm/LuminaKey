@@ -1,8 +1,6 @@
 package com.example.data
 
-import androidx.annotation.DrawableRes
 import androidx.annotation.Keep
-import com.example.R
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -30,7 +28,7 @@ enum class LanguageMode(val shortLabel: String, val displayLabel: String) {
 }
 
 enum class ThemeMode(val displayLabel: String) {
-    SYSTEM_DYNAMIC("Material You theo máy"),
+    SYSTEM_DYNAMIC("Theo máy"),
     PRESET("Chủ đề có sẵn"),
     CUSTOM("Tự phối màu");
 
@@ -64,7 +62,7 @@ enum class ShortcutCategory(val displayLabel: String) {
 }
 
 enum class CommunityThemeCategory(val displayLabel: String) {
-    LIQUID_GLASS("Trong mờ"),
+    LIQUID_GLASS("Nhiều màu"),
     AMOLED("AMOLED"),
     PASTEL("Pastel"),
     MINIMAL("Tối giản"),
@@ -76,69 +74,8 @@ enum class CommunityThemeCategory(val displayLabel: String) {
     }
 }
 
-data class BuiltInWallpaperPreset(
-    val id: String,
-    val name: String,
-    val subtitle: String,
-    @DrawableRes val drawableRes: Int?,
-    val isDark: Boolean,
-    val accentHex: String
-)
-
-object BuiltInWallpapers {
-    val all: List<BuiltInWallpaperPreset> = listOf(
-        BuiltInWallpaperPreset(
-            id = "",
-            name = "Không ảnh nền",
-            subtitle = "Nền trơn",
-            drawableRes = null,
-            isDark = false,
-            accentHex = "#0E7490"
-        ),
-        BuiltInWallpaperPreset(
-            id = "aurora_glass",
-            name = "Đêm lam tím",
-            subtitle = "Dải màu xanh tím trầm dịu mắt",
-            drawableRes = R.drawable.img_bg_aurora_glass_1797939628900,
-            isDark = true,
-            accentHex = "#38BDF8"
-        ),
-        BuiltInWallpaperPreset(
-            id = "sakura_mist",
-            name = "Sương mai anh đào",
-            subtitle = "Tông hồng nhạt trong sáng",
-            drawableRes = R.drawable.img_bg_sakura_mist_1797939627259,
-            isDark = false,
-            accentHex = "#DB2777"
-        ),
-        BuiltInWallpaperPreset(
-            id = "emerald_dusk",
-            name = "Hoàng hôn ngọc bích",
-            subtitle = "Núi sương chiều êm dịu",
-            drawableRes = R.drawable.img_bg_emerald_dusk_1797939628906,
-            isDark = true,
-            accentHex = "#34D399"
-        ),
-        BuiltInWallpaperPreset(
-            id = "obsidian_wave",
-            name = "Đêm đen bóng",
-            subtitle = "Nền tối sâu, dễ nhìn ban đêm",
-            drawableRes = R.drawable.img_glass_dark_backdrop_1797846484574,
-            isDark = true,
-            accentHex = "#6366F1"
-        ),
-        BuiltInWallpaperPreset(
-            id = "arctic_prism",
-            name = "Sắc băng trong",
-            subtitle = "Tông sáng trong, nhẹ mắt",
-            drawableRes = R.drawable.img_glass_hero_backdrop_1797846486248,
-            isDark = false,
-            accentHex = "#0EA5E9"
-        )
-    )
-
-    fun findById(id: String): BuiltInWallpaperPreset? = all.firstOrNull { it.id == id }
-}
+/** Chủ đề Đèn vàng, xem ui/theme/LuminaThemes.kt. */
+const val DEFAULT_THEME_ID = "den_vang"
 
 @Keep
 @IgnoreExtraProperties
@@ -147,8 +84,8 @@ data class KeyboardSettings(
     val userId: String = "",
     val inputMethod: String = InputMethodMode.TELEX.name,
     val languageMode: String = LanguageMode.VI_EN.name,
-    val themeMode: String = ThemeMode.SYSTEM_DYNAMIC.name,
-    val selectedPresetId: String = "arctic_crystal",
+    val themeMode: String = ThemeMode.PRESET.name,
+    val selectedPresetId: String = DEFAULT_THEME_ID,
     val customAccentHex: String = "#0E7490",
     val glassOpacity: Double = 0.72,
     val keyCornerRadiusDp: Double = 14.0,
@@ -208,7 +145,7 @@ data class CommunityTheme(
     val keyShapeStyle: String = KeyShapeStyle.SQUIRCLE.name,
     val keyMaterialStyle: String = KeyMaterialStyle.LIQUID_GLASS.name,
     val keyFontStyle: String = KeyFontStyle.BE_VIETNAM.name,
-    val wallpaperPresetId: String = "aurora_glass",
+    val wallpaperPresetId: String = "",
     val likesCount: Long = 0L,
     val downloadsCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -221,8 +158,8 @@ object CuratedCommunityThemes {
             id = "featured_aurora_liquid",
             authorUid = "luminakey_studio",
             authorName = "LuminaKey",
-            name = "Đêm lam tím trong suốt",
-            description = "Phím trong mờ trên nền xanh tím dịu mắt",
+            name = "Đêm lam",
+            description = "Nền xanh đêm, nút Enter xanh da trời",
             category = CommunityThemeCategory.LIQUID_GLASS.name,
             accentHex = "#38BDF8",
             tintHex = "#0B1220",
@@ -234,16 +171,15 @@ object CuratedCommunityThemes {
             keyShapeStyle = KeyShapeStyle.SQUIRCLE.name,
             keyMaterialStyle = KeyMaterialStyle.LIQUID_GLASS.name,
             keyFontStyle = KeyFontStyle.BE_VIETNAM.name,
-            wallpaperPresetId = "aurora_glass",
-            likesCount = 248,
-            downloadsCount = 910
+            wallpaperPresetId = "",
+            likesCount = 0
         ),
         CommunityTheme(
             id = "featured_sakura_crystal",
             authorUid = "luminakey_studio",
-            authorName = "Minh Anh",
-            name = "Sương mai anh đào",
-            description = "Nền sáng nhẹ, phím bo tròn màu pastel dịu mắt",
+            authorName = "LuminaKey",
+            name = "Anh đào",
+            description = "Nền hồng nhạt, phím trắng bo tròn",
             category = CommunityThemeCategory.PASTEL.name,
             accentHex = "#DB2777",
             tintHex = "#FFF1F7",
@@ -255,16 +191,15 @@ object CuratedCommunityThemes {
             keyShapeStyle = KeyShapeStyle.PILL.name,
             keyMaterialStyle = KeyMaterialStyle.LIQUID_GLASS.name,
             keyFontStyle = KeyFontStyle.NUNITO.name,
-            wallpaperPresetId = "sakura_mist",
-            likesCount = 192,
-            downloadsCount = 674
+            wallpaperPresetId = "",
+            likesCount = 0
         ),
         CommunityTheme(
             id = "featured_emerald_dusk",
             authorUid = "luminakey_studio",
-            authorName = "Đức Huy",
-            name = "Hoàng hôn ngọc bích",
-            description = "Nền núi sương chiều, phím trong mờ ánh xanh ngọc",
+            authorName = "LuminaKey",
+            name = "Ngọc bích",
+            description = "Nền xanh rêu đậm, nút Enter xanh ngọc",
             category = CommunityThemeCategory.ARTISTIC.name,
             accentHex = "#34D399",
             tintHex = "#091B17",
@@ -276,16 +211,15 @@ object CuratedCommunityThemes {
             keyShapeStyle = KeyShapeStyle.ROUNDED.name,
             keyMaterialStyle = KeyMaterialStyle.LIQUID_GLASS.name,
             keyFontStyle = KeyFontStyle.MONTSERRAT.name,
-            wallpaperPresetId = "emerald_dusk",
-            likesCount = 165,
-            downloadsCount = 520
+            wallpaperPresetId = "",
+            likesCount = 0
         ),
         CommunityTheme(
             id = "featured_cyber_amoled",
             authorUid = "luminakey_studio",
-            authorName = "Tuấn Kiệt",
-            name = "AMOLED Viền Sáng Neon",
-            description = "Nền đen than tiết kiệm pin, viền phím sáng nhẹ",
+            authorName = "LuminaKey",
+            name = "Đen xanh lơ",
+            description = "Nền đen hẳn, nút Enter xanh lơ",
             category = CommunityThemeCategory.AMOLED.name,
             accentHex = "#22D3EE",
             tintHex = "#000000",
@@ -298,15 +232,14 @@ object CuratedCommunityThemes {
             keyMaterialStyle = KeyMaterialStyle.LIQUID_GLASS.name,
             keyFontStyle = KeyFontStyle.LEXEND.name,
             wallpaperPresetId = "",
-            likesCount = 214,
-            downloadsCount = 785
+            likesCount = 0
         ),
         CommunityTheme(
             id = "featured_minimal_paper",
             authorUid = "luminakey_studio",
-            authorName = "Thảo Vy",
-            name = "Tối giản không viền",
-            description = "Bố cục thoáng sạch, chữ đậm dễ nhìn",
+            authorName = "LuminaKey",
+            name = "Không nền phím",
+            description = "Chữ nằm thẳng trên nền sáng",
             category = CommunityThemeCategory.MINIMAL.name,
             accentHex = "#2563EB",
             tintHex = "#F4F7FB",
@@ -318,16 +251,15 @@ object CuratedCommunityThemes {
             keyShapeStyle = KeyShapeStyle.ROUNDED.name,
             keyMaterialStyle = KeyMaterialStyle.BORDERLESS.name,
             keyFontStyle = KeyFontStyle.BE_VIETNAM.name,
-            wallpaperPresetId = "arctic_prism",
-            likesCount = 143,
-            downloadsCount = 490
+            wallpaperPresetId = "",
+            likesCount = 0
         ),
         CommunityTheme(
             id = "featured_dev_mono",
             authorUid = "luminakey_studio",
-            authorName = "Khánh Dev",
-            name = "Phím lập trình 3D",
-            description = "Phím 3D kiểu cơ kèm font JetBrains Mono cho dân code",
+            authorName = "LuminaKey",
+            name = "Gõ code",
+            description = "Nền tối, chữ đều nét JetBrains Mono",
             category = CommunityThemeCategory.AMOLED.name,
             accentHex = "#A78BFA",
             tintHex = "#0F101A",
@@ -339,9 +271,8 @@ object CuratedCommunityThemes {
             keyShapeStyle = KeyShapeStyle.SQUIRCLE.name,
             keyMaterialStyle = KeyMaterialStyle.LIQUID_GLASS.name,
             keyFontStyle = KeyFontStyle.JETBRAINS_MONO.name,
-            wallpaperPresetId = "obsidian_wave",
-            likesCount = 179,
-            downloadsCount = 612
+            wallpaperPresetId = "",
+            likesCount = 0
         )
     )
 }
@@ -372,114 +303,6 @@ data class CustomThemePreset(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
-
-data class CuratedGlassPreset(
-    val id: String,
-    val name: String,
-    val subtitle: String,
-    val accentHex: String,
-    val tintHex: String,
-    val glassOpacity: Double,
-    val darkSurface: Boolean,
-    val wallpaperPresetId: String = ""
-)
-
-object CuratedPresets {
-    val all: List<CuratedGlassPreset> = listOf(
-        CuratedGlassPreset(
-            id = "arctic_crystal",
-            name = "Băng trong",
-            subtitle = "Nền sáng trong, ánh xanh ngọc",
-            accentHex = "#0E7490",
-            tintHex = "#E0F2FE",
-            glassOpacity = 0.68,
-            darkSurface = false,
-            wallpaperPresetId = "arctic_prism"
-        ),
-        CuratedGlassPreset(
-            id = "obsidian_liquid",
-            name = "Đêm đen",
-            subtitle = "Nền tối sâu, viền ánh lam dịu",
-            accentHex = "#38BDF8",
-            tintHex = "#0F172A",
-            glassOpacity = 0.60,
-            darkSurface = true,
-            wallpaperPresetId = "aurora_glass"
-        ),
-        CuratedGlassPreset(
-            id = "aurora_prism",
-            name = "Ánh chàm ngọc",
-            subtitle = "Chuyển màu chàm sang xanh ngọc",
-            accentHex = "#6366F1",
-            tintHex = "#EEF2FF",
-            glassOpacity = 0.66,
-            darkSurface = false,
-            wallpaperPresetId = "aurora_glass"
-        ),
-        CuratedGlassPreset(
-            id = "jade_mist",
-            name = "Sương ngọc bích",
-            subtitle = "Tông xanh dịu mắt, dễ nhìn ban ngày",
-            accentHex = "#059669",
-            tintHex = "#ECFDF5",
-            glassOpacity = 0.70,
-            darkSurface = false,
-            wallpaperPresetId = "emerald_dusk"
-        ),
-        CuratedGlassPreset(
-            id = "amber_glass",
-            name = "Hổ phách đêm",
-            subtitle = "Ánh vàng ấm trên nền tối dịu mắt",
-            accentHex = "#F59E0B",
-            tintHex = "#1C1917",
-            glassOpacity = 0.65,
-            darkSurface = true,
-            wallpaperPresetId = "obsidian_wave"
-        ),
-        CuratedGlassPreset(
-            id = "tet_blossom",
-            name = "Tết hoa đào",
-            subtitle = "Sắc đỏ son và mai vàng ngày Tết",
-            accentHex = "#E11D48",
-            tintHex = "#FFF1F2",
-            glassOpacity = 0.72,
-            darkSurface = false,
-            wallpaperPresetId = "sakura_mist"
-        ),
-        CuratedGlassPreset(
-            id = "lotus_pink",
-            name = "Sen hồng Tây Hồ",
-            subtitle = "Tông hồng sen nhẹ nhàng, dịu mắt",
-            accentHex = "#DB2777",
-            tintHex = "#FDF2F8",
-            glassOpacity = 0.70,
-            darkSurface = false,
-            wallpaperPresetId = "sakura_mist"
-        ),
-        CuratedGlassPreset(
-            id = "hoian_lantern",
-            name = "Đèn lồng Hội An",
-            subtitle = "Đêm phố cổ ấm áp với ánh vàng đèn lồng",
-            accentHex = "#FBBF24",
-            tintHex = "#1E1612",
-            glassOpacity = 0.68,
-            darkSurface = true,
-            wallpaperPresetId = "emerald_dusk"
-        ),
-        CuratedGlassPreset(
-            id = "matcha_highland",
-            name = "Trà xanh Bảo Lộc",
-            subtitle = "Xanh lá nhẹ, gõ lâu đỡ mỏi mắt",
-            accentHex = "#15803D",
-            tintHex = "#F0FDF4",
-            glassOpacity = 0.72,
-            darkSurface = false,
-            wallpaperPresetId = "emerald_dusk"
-        )
-    )
-
-    fun findById(id: String): CuratedGlassPreset? = all.firstOrNull { it.id == id }
-}
 
 object DefaultVietnameseShortcuts {
     val seeds: List<Triple<String, String, ShortcutCategory>> = listOf(

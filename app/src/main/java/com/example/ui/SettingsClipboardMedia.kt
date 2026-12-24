@@ -24,11 +24,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.GifBox
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.GifBox
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -59,7 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ClipboardImageStore
-import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.components.LuminaCard
 import com.example.viewmodel.LuminaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -103,13 +103,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Pinned Images & Text Clipboard Manager
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.ContentPaste, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
                             text = "Bảng nhớ (${clipboardItems.size} mục)",
                             style = MaterialTheme.typography.titleMedium,
@@ -166,7 +166,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                                 .weight(1f)
                                 .testTag("pin_clipboard_image_button")
                         ) {
-                            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Ghim ảnh hoặc QR")
                         }
@@ -279,7 +279,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                                             )
                                             IconButton(onClick = { viewModel.togglePinClipboardItem(clip.id) }) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.PushPin,
+                                                    imageVector = Icons.Outlined.PushPin,
                                                     contentDescription = if (clip.isPinned) "Bỏ ghim" else "Ghim",
                                                     tint = if (clip.isPinned) {
                                                         MaterialTheme.colorScheme.primary
@@ -318,13 +318,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
             }
 
             // 2. Quét chữ từ ảnh (OCR)
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
                             text = "Quét chữ từ ảnh",
                             style = MaterialTheme.typography.titleMedium,
@@ -353,7 +353,7 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Đang đọc chữ...")
                         } else {
-                            Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Chọn ảnh để quét chữ")
                         }
@@ -377,13 +377,13 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel) {
             }
 
             // 3. Custom Stickers & Imported GIFs
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.GifBox, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.GifBox, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
                             text = "Sticker và GIF của bạn (${customStickers.size + customGifs.size})",
                             style = MaterialTheme.typography.titleMedium,

@@ -35,15 +35,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,7 +53,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,13 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.ShieldEmerald
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val CAM_TAG = "InImeCameraPanel"
@@ -109,7 +104,7 @@ internal fun InImeCameraPanel(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val scope = rememberCoroutineScope()
 
     var hasCameraPermission by remember {
@@ -175,14 +170,14 @@ internal fun InImeCameraPanel(
                     modifier = Modifier.testTag("camera_panel_back")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = "Quay lại bàn phím",
                         tint = colors.onSurface,
                         modifier = Modifier.size(20.dp)
                     )
                 }
                 Icon(
-                    imageVector = Icons.Rounded.DocumentScanner,
+                    imageVector = Icons.Outlined.DocumentScanner,
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.size(18.dp)
@@ -209,7 +204,7 @@ internal fun InImeCameraPanel(
                     modifier = Modifier.testTag("camera_panel_clear")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
+                        imageVector = Icons.Outlined.Refresh,
                         contentDescription = "Quét lại",
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(19.dp)
@@ -221,8 +216,8 @@ internal fun InImeCameraPanel(
         if (privacyBlocked) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = glass.keySurface,
-                border = BorderStroke(1.dp, glass.specularBorderTop),
+                color = tokens.key,
+                border = BorderStroke(1.dp, tokens.hairline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -243,8 +238,8 @@ internal fun InImeCameraPanel(
         } else if (!hasCameraPermission) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = glass.keySurface,
-                border = BorderStroke(1.dp, glass.specularBorderTop),
+                color = tokens.key,
+                border = BorderStroke(1.dp, tokens.hairline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -284,7 +279,7 @@ internal fun InImeCameraPanel(
                                 ) == PackageManager.PERMISSION_GRANTED
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = glass.keyActionSurface,
+                            color = tokens.fnKey,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Box(
@@ -294,7 +289,7 @@ internal fun InImeCameraPanel(
                                 Text(
                                     text = "Kiểm tra lại",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = glass.keyActionContent
+                                    color = tokens.ink
                                 )
                             }
                         }
@@ -465,7 +460,7 @@ internal fun InImeCameraPanel(
                         Text("Đang nhận diện...")
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.CameraAlt,
+                            imageVector = Icons.Outlined.CameraAlt,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -491,7 +486,7 @@ internal fun InImeCameraPanel(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Check,
+                                imageVector = Icons.Outlined.Check,
                                 contentDescription = null,
                                 tint = colors.onSecondaryContainer,
                                 modifier = Modifier.size(16.dp)

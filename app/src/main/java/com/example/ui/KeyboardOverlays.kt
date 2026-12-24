@@ -1,14 +1,11 @@
 package com.example.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,11 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.outlined.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.outlined.KeyboardDoubleArrowRight
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,10 +36,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.LocalLumina
 
 @Composable
 internal fun KeyPopupOverlayHost(
@@ -97,7 +89,7 @@ internal fun GlideTrailOverlay(
 internal fun LabanQuickAccentBar(
     onDirectAccent: (Char) -> Unit
 ) {
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -112,8 +104,7 @@ internal fun LabanQuickAccentBar(
             Surface(
                 onClick = { onDirectAccent(code) },
                 shape = RoundedCornerShape(10.dp),
-                color = glass.keyActionSurface,
-                border = BorderStroke(0.75.dp, glass.specularBorderTop),
+                color = tokens.fnKey,
                 modifier = Modifier.height(28.dp)
             ) {
                 Box(
@@ -124,7 +115,7 @@ internal fun LabanQuickAccentBar(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = glass.keyActionContent,
+                        color = tokens.ink,
                         maxLines = 1
                     )
                 }
@@ -140,7 +131,7 @@ internal fun LabanQuickAccentBar(
 internal fun ProgrammerUtilityBar(
     onKey: (String) -> Unit
 ) {
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val keys = remember {
         listOf("TAB", "ESC", "←", "↓", "↑", "→", "{", "}", "[", "]", "|", "~", "/", "\\")
     }
@@ -158,8 +149,7 @@ internal fun ProgrammerUtilityBar(
             Surface(
                 onClick = { onKey(k) },
                 shape = RoundedCornerShape(9.dp),
-                color = glass.keyActionSurface,
-                border = BorderStroke(0.75.dp, glass.specularBorderTop),
+                color = tokens.fnKey,
                 modifier = Modifier.height(28.dp)
             ) {
                 Box(
@@ -170,7 +160,7 @@ internal fun ProgrammerUtilityBar(
                         text = k,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = glass.keyActionContent
+                        color = tokens.ink
                     )
                 }
             }
@@ -194,7 +184,7 @@ internal fun OneHandedSideGutter(
     ) {
         IconButton(onClick = onExpand) {
             Icon(
-                imageVector = Icons.Rounded.OpenInFull,
+                imageVector = Icons.Outlined.OpenInFull,
                 contentDescription = "Mở rộng toàn màn hình",
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
@@ -202,7 +192,7 @@ internal fun OneHandedSideGutter(
         }
         IconButton(onClick = onFlip) {
             Icon(
-                imageVector = if (alignRight) Icons.Rounded.KeyboardDoubleArrowLeft else Icons.Rounded.KeyboardDoubleArrowRight,
+                imageVector = if (alignRight) Icons.Outlined.KeyboardDoubleArrowLeft else Icons.Outlined.KeyboardDoubleArrowRight,
                 contentDescription = "Đổi bên bàn phím một tay",
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)

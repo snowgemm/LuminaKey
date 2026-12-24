@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -24,39 +23,38 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.Shortcut
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Dialpad
-import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Height
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.OpenWith
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.StayCurrentPortrait
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Shortcut
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Dialpad
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.Height
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.MicNone
+import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.StayCurrentPortrait
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -82,9 +80,8 @@ import com.example.data.ClipboardSmartChip
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
-import com.example.data.TopStripStyle
-import com.example.ui.theme.LocalLiquidGlass
-import com.example.ui.theme.ShieldEmerald
+import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.keySp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.viewmodel.KeyboardPanelMode
@@ -99,35 +96,27 @@ internal data class GboardSuggestionSlot(
 )
 
 internal fun GboardToolId.icon(): ImageVector = when (this) {
-    GboardToolId.CLIPBOARD -> Icons.Rounded.ContentPaste
-    GboardToolId.TRANSLATE -> Icons.Rounded.Translate
-    GboardToolId.AI_ASSIST -> Icons.Rounded.AutoAwesome
-    GboardToolId.TEXT_EDIT -> Icons.Rounded.OpenWith
-    GboardToolId.OCR_SCAN -> Icons.Rounded.DocumentScanner
-    GboardToolId.UNDO -> Icons.AutoMirrored.Rounded.Undo
-    GboardToolId.REDO -> Icons.AutoMirrored.Rounded.Redo
-    GboardToolId.ONE_HANDED -> Icons.Rounded.StayCurrentPortrait
-    GboardToolId.FLOATING -> Icons.Rounded.PictureInPictureAlt
-    GboardToolId.SPLIT -> Icons.Rounded.VerticalSplit
-    GboardToolId.RESIZE -> Icons.Rounded.Height
-    GboardToolId.NUMPAD -> Icons.Rounded.Dialpad
-    GboardToolId.HANDWRITING -> Icons.Rounded.Draw
-    GboardToolId.QUICK_SHORTCUTS -> Icons.AutoMirrored.Rounded.Shortcut
-    GboardToolId.INCOGNITO -> Icons.Rounded.Shield
-    GboardToolId.SETTINGS -> Icons.Rounded.Settings
+    GboardToolId.CLIPBOARD -> Icons.Outlined.ContentPaste
+    GboardToolId.TRANSLATE -> Icons.Outlined.Translate
+    GboardToolId.AI_ASSIST -> Icons.Outlined.AutoAwesome
+    GboardToolId.TEXT_EDIT -> Icons.Outlined.OpenWith
+    GboardToolId.OCR_SCAN -> Icons.Outlined.DocumentScanner
+    GboardToolId.UNDO -> Icons.AutoMirrored.Outlined.Undo
+    GboardToolId.REDO -> Icons.AutoMirrored.Outlined.Redo
+    GboardToolId.ONE_HANDED -> Icons.Outlined.StayCurrentPortrait
+    GboardToolId.FLOATING -> Icons.Outlined.PictureInPictureAlt
+    GboardToolId.SPLIT -> Icons.Outlined.VerticalSplit
+    GboardToolId.RESIZE -> Icons.Outlined.Height
+    GboardToolId.NUMPAD -> Icons.Outlined.Dialpad
+    GboardToolId.HANDWRITING -> Icons.Outlined.Draw
+    GboardToolId.QUICK_SHORTCUTS -> Icons.AutoMirrored.Outlined.Shortcut
+    GboardToolId.INCOGNITO -> Icons.Outlined.Shield
+    GboardToolId.SETTINGS -> Icons.Outlined.Settings
 }
 
 /**
- * Authentic 44dp Gboard M3 Expressive Top Strip:
- * - Left: [⊞ Tools Grid] (or [← Back] when a drawer/grid is open)
- * - Center:
- *   • Multi-word swipe-delete warning banner (red pill)
- *   • OR Visual trash confirmation banner when long-pressing a suggestion
- *   • OR Android 11+ Inline Autofill suggestion chips (OTP / Passwords / Passkeys)
- *   • OR Smart OTP/Link/Image clipboard chip
- *   • OR 3-column hairline suggestion strip (+ Smart Compose continuation & 1-tap AI "Sửa ngay" pill)
- *   • OR 4 pinned Gboard toolbar tools
- * - Right: [Undo (long-press → Edit History)] + companion [Redo] OR [Mic / Stop]
+ * Thanh trên cao 44 dp: nút công cụ bên trái, gợi ý hoặc công cụ đã ghim ở giữa, mic hoặc hoàn tác bên phải.
+ * Ở giữa lần lượt ưu tiên: báo số từ sắp xóa, xác nhận ẩn gợi ý, nội dung vừa sao chép, tự điền, rồi gợi ý.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -166,14 +155,10 @@ internal fun GboardTopStrip(
     onVoiceToggle: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     var pendingBlockSuggestion by remember { mutableStateOf<String?>(null) }
     var showUndoHistoryMenu by remember { mutableStateOf(false) }
     var showClipboardDismissMenu by remember { mutableStateOf(false) }
-
-    val topStripStyle = remember(featurePrefs.topStripStyle) {
-        TopStripStyle.fromRaw(featurePrefs.topStripStyle)
-    }
 
     val isPanelOpen = panelMode != KeyboardPanelMode.NONE
     val pinnedTools = remember(featurePrefs.pinnedToolbarTools, showAiControls) {
@@ -191,22 +176,10 @@ internal fun GboardTopStrip(
             }
     }
 
-    val stripShape = RoundedCornerShape(22.dp)
     val stripModifier = Modifier
         .fillMaxWidth()
         .height(44.dp)
-        .padding(horizontal = 4.dp)
-        .then(
-            when (topStripStyle) {
-                TopStripStyle.PILL -> Modifier
-                    .clip(stripShape)
-                    .background(glass.keySurface.copy(alpha = 0.62f))
-                TopStripStyle.GLASS -> Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(glass.glassSurface.copy(alpha = 0.45f))
-                TopStripStyle.CLEAN -> Modifier
-            }
-        )
+        .padding(horizontal = 1.dp)
         .testTag("gboard_top_strip")
 
     Row(
@@ -219,16 +192,15 @@ internal fun GboardTopStrip(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(if (isPanelOpen) colors.primaryContainer.copy(alpha = 0.7f) else Color.Transparent)
                 .combinedClickable(onClick = onToggleToolsGrid)
                 .testTag("gboard_tools_grid_button"),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (isPanelOpen) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.GridView,
+                imageVector = if (isPanelOpen) Icons.AutoMirrored.Outlined.ArrowBack else Icons.Outlined.Widgets,
                 contentDescription = if (isPanelOpen) "Quay lại bàn phím" else "Bảng công cụ",
-                tint = if (isPanelOpen) colors.primary else colors.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                tint = tokens.ink2,
+                modifier = Modifier.size(22.dp)
             )
         }
 
@@ -242,7 +214,7 @@ internal fun GboardTopStrip(
             when {
                 swipeDeleteCount > 0 -> {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = colors.errorContainer,
                         modifier = Modifier.height(34.dp)
                     ) {
@@ -263,7 +235,7 @@ internal fun GboardTopStrip(
                 pendingBlockSuggestion != null -> {
                     val wordToBlock = pendingBlockSuggestion!!
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = colors.errorContainer,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -276,7 +248,7 @@ internal fun GboardTopStrip(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
+                                imageVector = Icons.Outlined.DeleteOutline,
                                 contentDescription = null,
                                 tint = colors.onErrorContainer,
                                 modifier = Modifier.size(16.dp)
@@ -340,13 +312,12 @@ internal fun GboardTopStrip(
                             ) {
                                 freshClipboardSmartChips.take(4).forEachIndexed { idx, chip ->
                                     Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = colors.secondaryContainer.copy(alpha = 0.88f),
-                                        border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.35f)),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = tokens.key,
                                         modifier = Modifier
                                             .height(32.dp)
                                             .widthIn(max = 176.dp)
-                                            .clip(RoundedCornerShape(18.dp))
+                                            .clip(RoundedCornerShape(10.dp))
                                             .combinedClickable(
                                                 onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
                                                 onLongClick = {
@@ -377,13 +348,12 @@ internal fun GboardTopStrip(
                             val label = freshClipboardSmartChips.firstOrNull()?.chipLabel
                                 ?: freshClipboardChip.orEmpty()
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = colors.secondaryContainer.copy(alpha = 0.88f),
-                                border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.35f)),
+                                shape = RoundedCornerShape(10.dp),
+                                color = tokens.key,
                                 modifier = Modifier
                                     .widthIn(min = 128.dp, max = 248.dp)
                                     .height(34.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .combinedClickable(
                                         onClick = {
                                             val smartPayload = freshClipboardSmartChips.firstOrNull()?.pastePayload
@@ -407,7 +377,7 @@ internal fun GboardTopStrip(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (freshClipboardIsImage) Icons.Rounded.Image else Icons.Rounded.ContentPaste,
+                                        imageVector = if (freshClipboardIsImage) Icons.Outlined.Image else Icons.Outlined.ContentPaste,
                                         contentDescription = "Dán từ bảng nhớ (nhấn giữ để ẩn)",
                                         tint = colors.onSecondaryContainer,
                                         modifier = Modifier.size(15.dp)
@@ -432,7 +402,7 @@ internal fun GboardTopStrip(
                                 DropdownMenuItem(
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            imageVector = Icons.Outlined.DeleteOutline,
                                             contentDescription = null,
                                             tint = colors.error,
                                             modifier = Modifier.size(18.dp)
@@ -491,7 +461,7 @@ internal fun GboardTopStrip(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(if (isActive) colors.primaryContainer else Color.Transparent)
+                                    .background(if (isActive) tokens.fnKey else Color.Transparent)
                                     .combinedClickable(onClick = { onInvokeTool(tool) })
                                     .testTag("pinned_tool_${tool.name.lowercase()}"),
                                 contentAlignment = Alignment.Center
@@ -499,12 +469,8 @@ internal fun GboardTopStrip(
                                 Icon(
                                     imageVector = tool.icon(),
                                     contentDescription = tool.label,
-                                    tint = when {
-                                        tool == GboardToolId.INCOGNITO && isActive -> ShieldEmerald
-                                        isActive -> colors.primary
-                                        else -> colors.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(20.dp)
+                                    tint = if (isActive) tokens.ink else tokens.ink2,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -542,10 +508,10 @@ internal fun GboardTopStrip(
                         if (showAiControls && !isSensitiveField && !incognitoMode && orderedThree[0] == null && orderedThree[2] == null) {
                             Surface(
                                 onClick = onQuickAiFix,
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.primaryContainer.copy(alpha = 0.72f),
+                                shape = RoundedCornerShape(10.dp),
+                                color = tokens.key,
                                 modifier = Modifier
-                                    .height(30.dp)
+                                    .height(32.dp)
                                     .padding(end = 4.dp)
                                     .testTag("gboard_quick_ai_fix_chip")
                             ) {
@@ -555,7 +521,7 @@ internal fun GboardTopStrip(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.AutoFixHigh,
+                                        imageVector = Icons.Outlined.AutoFixHigh,
                                         contentDescription = "Sửa nhanh AI",
                                         tint = colors.primary,
                                         modifier = Modifier.size(13.dp)
@@ -570,14 +536,6 @@ internal fun GboardTopStrip(
                             }
                         }
                         orderedThree.forEachIndexed { idx, slot ->
-                            if (idx > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .height(18.dp)
-                                        .background(colors.outlineVariant.copy(alpha = 0.45f))
-                                )
-                            }
                             val isCenter = idx == 1
                             val isSmartCompose = slot != null && slot.text == smartComposeChip
                             Box(
@@ -605,14 +563,14 @@ internal fun GboardTopStrip(
                                     ) {
                                         if (slot.isSpellFix) {
                                             Icon(
-                                                imageVector = Icons.Rounded.AutoFixHigh,
+                                                imageVector = Icons.Outlined.AutoFixHigh,
                                                 contentDescription = null,
                                                 tint = colors.primary,
                                                 modifier = Modifier.size(13.dp)
                                             )
                                         } else if (slot.isAi) {
                                             Icon(
-                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                imageVector = Icons.Outlined.AutoAwesome,
                                                 contentDescription = null,
                                                 tint = colors.primary,
                                                 modifier = Modifier.size(12.dp)
@@ -620,7 +578,7 @@ internal fun GboardTopStrip(
                                         }
                                         Text(
                                             text = slot.text,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontSize = keySp(16f),
                                             fontStyle = if (isSmartCompose) FontStyle.Italic else FontStyle.Normal,
                                             fontWeight = if (isCenter || slot.isSpellFix || slot.isShortcut) {
                                                 FontWeight.SemiBold
@@ -628,9 +586,8 @@ internal fun GboardTopStrip(
                                                 FontWeight.Normal
                                             },
                                             color = when {
-                                                slot.isSpellFix || slot.isShortcut || isSmartCompose -> colors.primary
-                                                isCenter -> colors.onSurface
-                                                else -> colors.onSurfaceVariant
+                                                isCenter || slot.isSpellFix || slot.isShortcut -> tokens.ink
+                                                else -> tokens.ink2
                                             },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -660,7 +617,6 @@ internal fun GboardTopStrip(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(colors.primaryContainer.copy(alpha = 0.65f))
                                 .combinedClickable(
                                     onClick = onUndo,
                                     onLongClick = {
@@ -673,10 +629,10 @@ internal fun GboardTopStrip(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                imageVector = Icons.AutoMirrored.Outlined.Undo,
                                 contentDescription = "Hoàn tác (nhấn giữ để xem lịch sử)",
-                                tint = colors.primary,
-                                modifier = Modifier.size(19.dp)
+                                tint = tokens.ink2,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         DropdownMenu(
@@ -687,7 +643,7 @@ internal fun GboardTopStrip(
                                 DropdownMenuItem(
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Rounded.History,
+                                            imageVector = Icons.Outlined.History,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -713,16 +669,15 @@ internal fun GboardTopStrip(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(colors.secondaryContainer.copy(alpha = 0.65f))
                             .combinedClickable(onClick = onRedo)
                             .testTag("gboard_redo_quick_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Redo,
+                            imageVector = Icons.AutoMirrored.Outlined.Redo,
                             contentDescription = "Làm lại",
-                            tint = colors.onSecondaryContainer,
-                            modifier = Modifier.size(19.dp)
+                            tint = tokens.ink2,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -739,10 +694,10 @@ internal fun GboardTopStrip(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                    imageVector = if (isListening) Icons.Outlined.Stop else Icons.Outlined.MicNone,
                     contentDescription = if (isListening) "Dừng nhập giọng nói" else "Nhập bằng giọng nói",
-                    tint = if (isListening) colors.error else colors.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (isListening) colors.error else tokens.ink2,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -785,7 +740,7 @@ internal fun EmojiFastAccessBar(
 /**
  * Authentic Gboard 2025/2026 M3 Expressive 2-Column Pill-Container Tools Drawer:
  * - Header with [✕ Close] and [✎ Chỉnh sửa / ✓ Xong] mode to pin/unpin the 4 top-bar slots.
- * - Full-pill cards with crisp contrast using glass.keyActionContent.
+ * - Full-pill cards with crisp contrast using tokens.ink.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -800,7 +755,7 @@ internal fun GboardToolsGridDrawer(
     onClose: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     var editPinMode by remember { mutableStateOf(false) }
 
     val availableTools = remember(showAiControls) {
@@ -852,7 +807,7 @@ internal fun GboardToolsGridDrawer(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        imageVector = if (editPinMode) Icons.Rounded.Check else Icons.Rounded.Edit,
+                        imageVector = if (editPinMode) Icons.Outlined.Check else Icons.Outlined.Edit,
                         contentDescription = null,
                         tint = if (editPinMode) colors.onPrimary else colors.onPrimaryContainer,
                         modifier = Modifier.size(14.dp)
@@ -879,31 +834,17 @@ internal fun GboardToolsGridDrawer(
                 val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode)
                 val isPinned = tool.name in featurePrefs.pinnedToolbarTools
 
-                val containerBg = when {
-                    tool == GboardToolId.INCOGNITO && isActive -> ShieldEmerald.copy(alpha = 0.22f)
-                    isActive -> colors.primaryContainer
-                    editPinMode && isPinned -> colors.secondaryContainer
-                    else -> glass.keyActionSurface
-                }
-                val contentTint = when {
-                    tool == GboardToolId.INCOGNITO && isActive -> ShieldEmerald
-                    isActive -> colors.onPrimaryContainer
-                    editPinMode && isPinned -> colors.onSecondaryContainer
-                    else -> glass.keyActionContent
-                }
+                val containerBg = if (isActive) tokens.ink else tokens.key
+                val contentTint = if (isActive) colors.surface else tokens.ink
 
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = containerBg,
-                    border = if (isPinned && editPinMode) {
-                        BorderStroke(1.2.dp, colors.primary)
-                    } else {
-                        BorderStroke(0.8.dp, glass.specularBorderTop)
-                    },
+                    border = if (isPinned && editPinMode) BorderStroke(1.5.dp, tokens.ink) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(
                             onClick = {
                                 if (editPinMode) onTogglePinTool(tool) else onInvokeTool(tool)
@@ -937,9 +878,9 @@ internal fun GboardToolsGridDrawer(
                         )
                         if (isPinned) {
                             Icon(
-                                imageVector = Icons.Rounded.PushPin,
+                                imageVector = Icons.Outlined.PushPin,
                                 contentDescription = "Đã ghim lên thanh trên",
-                                tint = colors.primary,
+                                tint = contentTint,
                                 modifier = Modifier.size(14.dp)
                             )
                         }

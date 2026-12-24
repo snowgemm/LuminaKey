@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -33,13 +32,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.GifBox
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.GifBox
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -72,7 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ClipboardImageStore
 import com.example.engine.EmojiCatalog
 import com.example.engine.RichMediaGenerator
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.LocalLumina
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,7 +118,7 @@ internal fun GboardExpressionDrawer(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
 
     var activeTab by remember { mutableStateOf(GboardExpressionTab.EMOJI) }
     var selectedCategoryId by remember { mutableStateOf("recent") }
@@ -199,7 +197,7 @@ internal fun GboardExpressionDrawer(
                     modifier = Modifier.testTag("expr_search_toggle")
                 ) {
                     Icon(
-                        imageVector = if (showQuickSearchChips) Icons.Rounded.Close else Icons.Rounded.Search,
+                        imageVector = if (showQuickSearchChips) Icons.Outlined.Close else Icons.Outlined.Search,
                         contentDescription = "Lọc nhanh biểu cảm",
                         tint = if (activeFilterQuery.isNotBlank()) colors.primary else colors.onSurfaceVariant,
                         modifier = Modifier.size(19.dp)
@@ -236,8 +234,8 @@ internal fun GboardExpressionDrawer(
                     Surface(
                         onClick = { activeFilterQuery = if (isSelected) "" else query },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) colors.primaryContainer else glass.keySurface,
-                        border = BorderStroke(1.dp, glass.specularBorderTop)
+                        color = if (isSelected) colors.primaryContainer else tokens.key,
+                        border = BorderStroke(1.dp, tokens.hairline)
                     ) {
                         Text(
                             text = label,
@@ -285,7 +283,7 @@ internal fun GboardExpressionDrawer(
                     }
                     IconButton(onClick = { skinToneTargetEmoji = null }) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = "Đóng chọn màu da",
                             tint = colors.onSurface,
                             modifier = Modifier.size(16.dp)
@@ -313,7 +311,7 @@ internal fun GboardExpressionDrawer(
                     modifier = Modifier.padding(start = 4.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
+                        imageVector = Icons.Outlined.AutoAwesome,
                         contentDescription = null,
                         tint = colors.primary,
                         modifier = Modifier.size(14.dp)
@@ -367,7 +365,7 @@ internal fun GboardExpressionDrawer(
                                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Rounded.Star,
+                                        imageVector = Icons.Outlined.Star,
                                         contentDescription = "Yêu thích (nhấn giữ để bỏ)",
                                         tint = colors.primary,
                                         modifier = Modifier.size(12.dp)
@@ -435,7 +433,7 @@ internal fun GboardExpressionDrawer(
                                             )
                                             Text(text = partner, fontSize = 16.sp)
                                             Icon(
-                                                imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                imageVector = if (isFav) Icons.Outlined.Star else Icons.Outlined.StarBorder,
                                                 contentDescription = "Lưu yêu thích",
                                                 tint = if (isFav) colors.primary else colors.onSurfaceVariant,
                                                 modifier = Modifier
@@ -531,8 +529,8 @@ internal fun GboardExpressionDrawer(
                                     onSendMedia?.invoke(File(gifPath), "image/gif", "GIF của bạn")
                                 },
                                 shape = RoundedCornerShape(14.dp),
-                                color = glass.keySurface,
-                                border = BorderStroke(1.dp, glass.specularBorderTop),
+                                color = tokens.key,
+                                border = BorderStroke(1.dp, tokens.hairline),
                                 modifier = Modifier.height(78.dp)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -615,8 +613,8 @@ internal fun GboardExpressionDrawer(
                                     onSendMedia?.invoke(File(path), "image/png", "Sticker ảnh")
                                 },
                                 shape = RoundedCornerShape(14.dp),
-                                color = glass.keySurface,
-                                border = BorderStroke(1.dp, glass.specularBorderTop),
+                                color = tokens.key,
+                                border = BorderStroke(1.dp, tokens.hairline),
                                 modifier = Modifier.height(74.dp)
                             ) {
                                 if (bmp != null && !bmp!!.isRecycled) {
@@ -659,11 +657,7 @@ internal fun GboardExpressionDrawer(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(Color(tpl.startColorHex), Color(tpl.endColorHex))
-                                            )
-                                        )
+                                        .background(Color(tpl.startColorHex))
                                         .padding(horizontal = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -718,7 +712,7 @@ internal fun GboardExpressionDrawer(
                                 Surface(
                                     onClick = { selectedKaomojiCat = cat.id },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (selectedKaomojiCat == cat.id) colors.primaryContainer else glass.keySurface
+                                    color = if (selectedKaomojiCat == cat.id) colors.primaryContainer else tokens.key
                                 ) {
                                     Text(
                                         text = cat.title,
@@ -744,8 +738,8 @@ internal fun GboardExpressionDrawer(
                                 Surface(
                                     onClick = { onEmojiSelected(kao) },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = glass.keySurface,
-                                    border = BorderStroke(1.dp, glass.specularBorderTop)
+                                    color = tokens.key,
+                                    border = BorderStroke(1.dp, tokens.hairline)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -779,7 +773,7 @@ internal fun GboardExpressionDrawer(
                                 Surface(
                                     onClick = { selectedSymbolCat = cat.id },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (selectedSymbolCat == cat.id) colors.primaryContainer else glass.keySurface
+                                    color = if (selectedSymbolCat == cat.id) colors.primaryContainer else tokens.key
                                 ) {
                                     Text(
                                         text = cat.title,
@@ -805,8 +799,8 @@ internal fun GboardExpressionDrawer(
                                 Surface(
                                     onClick = { onEmojiSelected(sym) },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = glass.keySurface,
-                                    border = BorderStroke(1.dp, glass.specularBorderTop)
+                                    color = tokens.key,
+                                    border = BorderStroke(1.dp, tokens.hairline)
                                 ) {
                                     Box(
                                         modifier = Modifier.height(42.dp),
@@ -833,7 +827,7 @@ internal fun GboardExpressionDrawer(
             Surface(
                 onClick = onClose,
                 shape = RoundedCornerShape(18.dp),
-                color = glass.keyActionSurface,
+                color = tokens.fnKey,
                 modifier = Modifier
                     .height(40.dp)
                     .testTag("expr_abc_return")
@@ -846,7 +840,7 @@ internal fun GboardExpressionDrawer(
                         text = "ABC",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = glass.keyActionContent
+                        color = tokens.ink
                     )
                 }
             }
@@ -886,7 +880,7 @@ internal fun GboardExpressionDrawer(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.GifBox,
+                            imageVector = Icons.Outlined.GifBox,
                             contentDescription = null,
                             tint = colors.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
@@ -940,7 +934,7 @@ internal fun GboardExpressionDrawer(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                    imageVector = Icons.AutoMirrored.Outlined.Backspace,
                     contentDescription = "Xóa",
                     tint = colors.onSurface,
                     modifier = Modifier.size(20.dp)

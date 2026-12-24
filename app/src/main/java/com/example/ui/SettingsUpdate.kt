@@ -18,12 +18,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,10 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.LuminaSwitch
 import com.example.BuildConfig
 import com.example.data.ApkDownloadState
 import com.example.data.UpdateCheckResult
-import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.components.LuminaCard
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.LuminaViewModel
 
@@ -82,7 +82,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -92,7 +92,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SystemUpdate,
+                            imageVector = Icons.Outlined.SystemUpdate,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(24.dp)
@@ -146,7 +146,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
+                                        imageVector = Icons.Outlined.CheckCircle,
                                         contentDescription = null,
                                         tint = ShieldEmerald
                                     )
@@ -363,7 +363,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                                             .fillMaxWidth()
                                                             .testTag("open_downloads_folder_button")
                                                     ) {
-                                                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                                         Spacer(modifier = Modifier.width(8.dp))
                                                         Text("Mở thư mục Tải xuống để cài")
                                                     }
@@ -395,7 +395,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                                 .fillMaxWidth()
                                                 .testTag("download_apk_direct_button")
                                         ) {
-                                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text("Tải APK v${res.latestVersion} trực tiếp")
                                         }
@@ -416,7 +416,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                             .fillMaxWidth()
                                             .testTag("open_release_download_button")
                                     ) {
-                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("Mở trang tải trên GitHub")
                                     }
@@ -453,7 +453,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                             .fillMaxWidth()
                             .testTag("check_updates_now_button")
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Kiểm tra cập nhật")
                     }
@@ -477,7 +477,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        LuminaSwitch(
                             checked = featurePrefs.autoCheckUpdates,
                             onCheckedChange = { checked ->
                                 viewModel.updateGboardFeaturePrefs { it.copy(autoCheckUpdates = checked) }
@@ -502,7 +502,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        LuminaSwitch(
                             checked = featurePrefs.includePreReleases,
                             onCheckedChange = { checked ->
                                 viewModel.updateGboardFeaturePrefs { it.copy(includePreReleases = checked) }

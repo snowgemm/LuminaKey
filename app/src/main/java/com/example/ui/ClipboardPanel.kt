@@ -23,16 +23,16 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
 import com.example.data.ClipboardSmartExtractor
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.LocalLumina
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -89,7 +89,7 @@ internal fun ClipboardKeyboardDrawer(
     onClose: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     var isEditMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -122,7 +122,7 @@ internal fun ClipboardKeyboardDrawer(
                         modifier = Modifier.testTag("clipboard_exit_edit_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = "Thoát chọn nhiều",
                             tint = colors.onSurface,
                             modifier = Modifier.size(20.dp)
@@ -147,7 +147,7 @@ internal fun ClipboardKeyboardDrawer(
                         modifier = Modifier.testTag("clipboard_bulk_pin_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.PushPin,
+                            imageVector = Icons.Outlined.PushPin,
                             contentDescription = "Ghim các mục đã chọn",
                             tint = if (selectedIds.isNotEmpty()) colors.primary else colors.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
@@ -165,7 +165,7 @@ internal fun ClipboardKeyboardDrawer(
                         modifier = Modifier.testTag("clipboard_bulk_delete_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
+                            imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = "Xóa các mục đã chọn",
                             tint = if (selectedIds.isNotEmpty()) colors.error else colors.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
@@ -191,7 +191,7 @@ internal fun ClipboardKeyboardDrawer(
                         modifier = Modifier.testTag("clipboard_back_button")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "Quay lại bàn phím",
                             tint = colors.onSurface,
                             modifier = Modifier.size(20.dp)
@@ -224,7 +224,7 @@ internal fun ClipboardKeyboardDrawer(
                             modifier = Modifier.testTag("clipboard_edit_mode_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Edit,
+                                imageVector = Icons.Outlined.Edit,
                                 contentDescription = "Chọn nhiều mục để ghim hoặc xóa",
                                 tint = colors.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp)
@@ -243,7 +243,7 @@ internal fun ClipboardKeyboardDrawer(
                             modifier = Modifier.testTag("clipboard_add_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PushPin,
+                                imageVector = Icons.Outlined.PushPin,
                                 contentDescription = "Ghim nhanh chữ đang chọn hoặc mục vừa chép",
                                 tint = colors.primary,
                                 modifier = Modifier.size(20.dp)
@@ -256,7 +256,7 @@ internal fun ClipboardKeyboardDrawer(
                             modifier = Modifier.testTag("clipboard_clear_unpinned_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
+                                imageVector = Icons.Outlined.DeleteSweep,
                                 contentDescription = "Xóa mục chưa ghim",
                                 tint = colors.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
@@ -382,7 +382,7 @@ internal fun ClipboardGridCard(
     onDelete: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
 
     // Off-main-thread thumbnail decoding with recycled-bitmap safety
     val thumb by produceState<Bitmap?>(initialValue = null, key1 = item.imagePath) {
@@ -408,11 +408,11 @@ internal fun ClipboardGridCard(
             color = when {
                 isSelected -> colors.primaryContainer.copy(alpha = 0.72f)
                 item.isPinned -> colors.primaryContainer.copy(alpha = 0.45f)
-                else -> glass.keySurface
+                else -> tokens.key
             },
             border = BorderStroke(
                 width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) colors.primary else glass.specularBorderTop
+                color = if (isSelected) colors.primary else tokens.hairline
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -449,7 +449,7 @@ internal fun ClipboardGridCard(
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Image,
+                                imageVector = Icons.Outlined.Image,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(11.dp)
@@ -464,7 +464,7 @@ internal fun ClipboardGridCard(
                     }
                     if (isEditMode) {
                         Icon(
-                            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                             contentDescription = null,
                             tint = if (isSelected) colors.primary else Color.White,
                             modifier = Modifier
@@ -497,7 +497,7 @@ internal fun ClipboardGridCard(
                         )
                         if (isEditMode) {
                             Icon(
-                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                                 contentDescription = null,
                                 tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
                                 modifier = Modifier
@@ -553,7 +553,7 @@ internal fun ClipboardGridCard(
                     )
                     if (item.isPinned) {
                         Icon(
-                            imageVector = Icons.Rounded.PushPin,
+                            imageVector = Icons.Outlined.PushPin,
                             contentDescription = "Đã ghim",
                             tint = colors.primary,
                             modifier = Modifier.size(13.dp)
@@ -569,7 +569,7 @@ internal fun ClipboardGridCard(
         ) {
             DropdownMenuItem(
                 leadingIcon = {
-                    Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 text = { Text(if (item.isPinned) "Bỏ ghim" else "Ghim mục này") },
                 onClick = {
@@ -580,7 +580,7 @@ internal fun ClipboardGridCard(
             DropdownMenuItem(
                 leadingIcon = {
                     Icon(
-                        Icons.Rounded.DeleteOutline,
+                        Icons.Outlined.DeleteOutline,
                         contentDescription = null,
                         tint = colors.error,
                         modifier = Modifier.size(18.dp)

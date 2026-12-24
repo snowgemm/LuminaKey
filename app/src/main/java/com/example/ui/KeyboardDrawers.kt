@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,16 +22,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.automirrored.rounded.Shortcut
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.Shortcut
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,8 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.mutableStateOf
@@ -65,8 +62,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import com.example.ai.AiAssistAction
 import com.example.data.TextShortcut
-import com.example.ui.theme.LiquidGlassCard
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.components.LuminaCard
+import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.AiAssistUiState
 
@@ -104,7 +101,7 @@ internal fun AiKeyboardDrawer(
     onOpenAiSettings: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     var showPromptClearMenu by remember { mutableStateOf(false) }
 
     val cursorBlink = if (isAiPromptActive) {
@@ -120,9 +117,7 @@ internal fun AiKeyboardDrawer(
         false
     }
 
-    LiquidGlassCard(
-        shape = RoundedCornerShape(18.dp),
-        elevated = true,
+    LuminaCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
@@ -142,7 +137,7 @@ internal fun AiKeyboardDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
+                        imageVector = Icons.Outlined.AutoAwesome,
                         contentDescription = null,
                         tint = colors.primary,
                         modifier = Modifier.size(16.dp)
@@ -175,10 +170,10 @@ internal fun AiKeyboardDrawer(
                     Surface(
                         onClick = { onRunAction(action) },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isHighlight) colors.primaryContainer else glass.keyActionSurface,
+                        color = if (isHighlight) colors.primaryContainer else tokens.fnKey,
                         border = BorderStroke(
                             1.dp,
-                            if (isHighlight) colors.primary.copy(alpha = 0.45f) else glass.specularBorderTop
+                            if (isHighlight) colors.primary.copy(alpha = 0.45f) else tokens.hairline
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -188,7 +183,7 @@ internal fun AiKeyboardDrawer(
                             text = action.badge,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isHighlight) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isHighlight) colors.onPrimaryContainer else glass.keyActionContent,
+                            color = if (isHighlight) colors.onPrimaryContainer else tokens.ink,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
@@ -237,8 +232,8 @@ internal fun AiKeyboardDrawer(
                         Surface(
                             onClick = { onRunCustomEdit(prompt) },
                             shape = RoundedCornerShape(12.dp),
-                            color = glass.keySurface,
-                            border = BorderStroke(1.dp, glass.specularBorderTop),
+                            color = tokens.key,
+                            border = BorderStroke(1.dp, tokens.hairline),
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Text(
@@ -259,10 +254,10 @@ internal fun AiKeyboardDrawer(
                     Box(modifier = Modifier.weight(1f)) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isAiPromptActive) colors.primaryContainer.copy(alpha = 0.35f) else glass.keySurface,
+                            color = if (isAiPromptActive) colors.primaryContainer.copy(alpha = 0.35f) else tokens.key,
                             border = BorderStroke(
                                 width = if (isAiPromptActive) 1.5.dp else 1.dp,
-                                color = if (isAiPromptActive) colors.primary else glass.specularBorderTop
+                                color = if (isAiPromptActive) colors.primary else tokens.hairline
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -307,7 +302,7 @@ internal fun AiKeyboardDrawer(
                             DropdownMenuItem(
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        imageVector = Icons.Outlined.DeleteOutline,
                                         contentDescription = null,
                                         tint = colors.error,
                                         modifier = Modifier.size(18.dp)
@@ -330,7 +325,7 @@ internal fun AiKeyboardDrawer(
                         },
                         enabled = aiPromptText.isNotBlank(),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (aiPromptText.isNotBlank()) colors.primary else glass.keyActionSurface,
+                        color = if (aiPromptText.isNotBlank()) colors.primary else tokens.fnKey,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .height(42.dp)
@@ -341,9 +336,9 @@ internal fun AiKeyboardDrawer(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                imageVector = Icons.AutoMirrored.Outlined.Send,
                                 contentDescription = "Gửi cho AI",
-                                tint = if (aiPromptText.isNotBlank()) colors.onPrimary else glass.keyActionContent,
+                                tint = if (aiPromptText.isNotBlank()) colors.onPrimary else tokens.ink,
                                 modifier = Modifier.size(17.dp)
                             )
                         }
@@ -425,7 +420,7 @@ internal fun AiKeyboardDrawer(
                                 modifier = Modifier.testTag("ai_copy_result_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
+                                    imageVector = Icons.Outlined.ContentCopy,
                                     contentDescription = null,
                                     modifier = Modifier.size(15.dp)
                                 )
@@ -438,7 +433,7 @@ internal fun AiKeyboardDrawer(
                                     modifier = Modifier.testTag("ai_regenerate_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Refresh,
+                                        imageVector = Icons.Outlined.Refresh,
                                         contentDescription = null,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -457,7 +452,7 @@ internal fun AiKeyboardDrawer(
                                 modifier = Modifier.testTag("ai_apply_result_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
+                                    imageVector = Icons.Outlined.Check,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -511,7 +506,7 @@ internal fun QuickShortcutsDrawer(
     onClose: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     val activeShortcuts = remember(shortcuts) { shortcuts.filter { it.enabled } }
 
     Column(
@@ -531,7 +526,7 @@ internal fun QuickShortcutsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Shortcut,
+                    imageVector = Icons.AutoMirrored.Outlined.Shortcut,
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.size(18.dp)
@@ -544,7 +539,7 @@ internal fun QuickShortcutsDrawer(
             }
             IconButton(onClick = onClose) {
                 Icon(
-                    imageVector = Icons.Rounded.Keyboard,
+                    imageVector = Icons.Outlined.Keyboard,
                     contentDescription = "Quay lại bàn phím chữ",
                     tint = colors.primary,
                     modifier = Modifier.size(20.dp)
@@ -578,8 +573,8 @@ internal fun QuickShortcutsDrawer(
                     Surface(
                         onClick = { onInsertShortcut(item.expansion) },
                         shape = RoundedCornerShape(14.dp),
-                        color = glass.keySurface,
-                        border = BorderStroke(1.dp, glass.specularBorderTop)
+                        color = tokens.key,
+                        border = BorderStroke(1.dp, tokens.hairline)
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

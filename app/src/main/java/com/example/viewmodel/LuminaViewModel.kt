@@ -408,13 +408,16 @@ class LuminaViewModel(
     private var deepAssistJob: Job? = null
     private var inlineTranslateJob: Job? = null
     private var settingsSaveJob: Job? = null
+
+    /** Có thay đổi chưa ghi xuống máy: bản trên máy đang cũ, không được nạp đè lên. */
+    private var hasUnsavedSettings = false
     private var lastSyncedSystemClip: String? = null
     private var lastAiAction: AiAssistAction = AiAssistAction.SPELL_GRAMMAR_CHECK
     private var lastAiCustomInstruction: String? = null
 
     private val localPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         val latestSettings = repository.loadLocalSettingsFallback()
-        if (_localSettings.value != latestSettings) {
+        if (!hasUnsavedSettings && _localSettings.value != latestSettings) {
             _localSettings.value = latestSettings
         }
         val latestFeaturePrefs = repository.loadGboardFeaturePrefs()
@@ -590,6 +593,7 @@ class LuminaViewModel(
     fun updateSettings(transform: (KeyboardSettings) -> KeyboardSettings) {
         val updated = transform(_localSettings.value)
         _localSettings.value = updated
+        hasUnsavedSettings = true
         if (updated.incognitoMode || updated.offlinePrivacyMode) {
             suggestionJob?.cancel()
             inlineTranslateJob?.cancel()
@@ -601,6 +605,7 @@ class LuminaViewModel(
         settingsSaveJob?.cancel()
         settingsSaveJob = viewModelScope.launch {
             delay(280L)
+            hasUnsavedSettings = false
             val result = repository.saveSettings(updated)
             result.onFailure { err ->
                 _snackbarMessage.value = err.localizedMessage ?: "Chưa đồng bộ được cài đặt. Thử lại sau nhé."
@@ -1705,6 +1710,7 @@ class LuminaViewModel(
         darkSurface: Boolean
     ) {
         settingsSaveJob?.cancel()
+        hasUnsavedSettings = false
         val optimisticSettings = _localSettings.value.copy(
             themeMode = ThemeMode.CUSTOM.name,
             customAccentHex = accentHex,
@@ -2152,14 +2158,9 @@ class LuminaViewModel(
         }
         updateGboardFeaturePrefs {
             it.copy(
-                visualStyle = if (theme.wallpaperPresetId.isNotBlank()) {
-                    KeyboardVisualStyle.CUSTOM_WALLPAPER.name
-                } else {
-                    KeyboardVisualStyle.LIQUID_GLASS.name
-                },
+                visualStyle = KeyboardVisualStyle.LIQUID_GLASS.name,
                 customThemeDarkSurface = theme.darkSurface,
                 wallpaperPresetId = theme.wallpaperPresetId,
-                wallpaperImagePath = if (theme.wallpaperPresetId.isNotBlank()) "" else it.wallpaperImagePath,
                 wallpaperTintHex = theme.tintHex,
                 glassBlurDp = theme.glassBlurDp.toFloat().coerceIn(0f, 28f),
                 keyShapeStyle = KeyShapeStyle.fromRaw(theme.keyShapeStyle).name,
@@ -2182,7 +2183,7 @@ class LuminaViewModel(
             }
         }
         _snackbarMessage.value = if (openForRemix) {
-            "Đã mở \"${theme.name}\" trong Giao diện để bạn sửa tiếp."
+            "Đã mở \"${theme.name}\" để bạn sửa tiếp."
         } else {
             "Đã áp dụng chủ đề \"${theme.name}\"."
         }

@@ -22,11 +22,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,8 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ai.TranslateLanguage
 import com.example.ai.TranslateTone
-import com.example.ui.theme.LiquidGlassCard
-import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.components.LuminaCard
+import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.InlineTranslateState
 
@@ -73,14 +73,12 @@ internal fun InlineTranslateBar(
     onClose: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
+    val tokens = LocalLumina.current
     var showSourceMenu by remember { mutableStateOf(false) }
     var showTargetMenu by remember { mutableStateOf(false) }
     var showClearMenu by remember { mutableStateOf(false) }
 
-    LiquidGlassCard(
-        shape = RoundedCornerShape(16.dp),
-        elevated = true,
+    LuminaCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
@@ -102,7 +100,7 @@ internal fun InlineTranslateBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Translate,
+                        imageVector = Icons.Outlined.Translate,
                         contentDescription = null,
                         tint = colors.primary,
                         modifier = Modifier.size(16.dp)
@@ -111,12 +109,12 @@ internal fun InlineTranslateBar(
                         Surface(
                             onClick = { showSourceMenu = true },
                             shape = RoundedCornerShape(10.dp),
-                            color = glass.keyActionSurface
+                            color = tokens.fnKey
                         ) {
                             Text(
                                 text = state.sourceLang.displayLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = glass.keyActionContent,
+                                color = tokens.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
@@ -143,7 +141,7 @@ internal fun InlineTranslateBar(
                         modifier = Modifier.testTag("translate_swap_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SwapHoriz,
+                            imageVector = Icons.Outlined.SwapHoriz,
                             contentDescription = "Đổi chiều dịch",
                             tint = colors.primary,
                             modifier = Modifier.size(18.dp)
@@ -187,7 +185,7 @@ internal fun InlineTranslateBar(
                     modifier = Modifier.testTag("translate_close_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = "Quay lại bàn phím",
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -213,10 +211,10 @@ internal fun InlineTranslateBar(
                     Surface(
                         onClick = { onSelectTone(tone) },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (selected) colors.primaryContainer else glass.keySurface,
+                        color = if (selected) colors.primaryContainer else tokens.key,
                         border = BorderStroke(
                             1.dp,
-                            if (selected) colors.primary.copy(alpha = 0.55f) else glass.specularBorderTop
+                            if (selected) colors.primary.copy(alpha = 0.55f) else tokens.hairline
                         ),
                         modifier = Modifier.testTag("translate_tone_${tone.name.lowercase()}")
                     ) {
@@ -290,7 +288,7 @@ internal fun InlineTranslateBar(
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    imageVector = Icons.Outlined.DeleteOutline,
                                     contentDescription = null,
                                     tint = colors.error,
                                     modifier = Modifier.size(18.dp)
@@ -366,7 +364,7 @@ internal fun InlineTranslateBar(
                         ),
                         modifier = Modifier.testTag("translate_insert_button")
                     ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Chèn", style = MaterialTheme.typography.labelMedium)
                     }

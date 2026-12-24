@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/img_luminakey_icon_1797846485154"
-        android:gravity="center" />
-</layer-list>
+<!-- Chữ L ghép từ ba phím; phím rộng ở dưới là phím Enter đang sáng. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="56" android:scaleX="0.86" android:scaleY="0.86" android:translateY="-2">
+        <path
+            android:fillColor="#EDF1F4"
+            android:pathData="M36,30h12a4,4 0,0 1,4 4v8a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-8a4,4 0,0 1,4 -4z" />
+        <path
+            android:fillColor="#EDF1F4"
+            android:pathData="M36,48h12a4,4 0,0 1,4 4v8a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-8a4,4 0,0 1,4 -4z" />
+        <path
+            android:fillColor="#F6B81A"
+            android:pathData="M36,66h36a4,4 0,0 1,4 4v8a4,4 0,0 1,-4 4h-36a4,4 0,0 1,-4 -4v-8a4,4 0,0 1,4 -4z" />
+    </group>
+</vector>

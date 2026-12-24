@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,25 +20,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Shortcut
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Shortcut
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,10 +56,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.clip
+import com.example.ui.components.LuminaSwitch
 import com.example.data.ShortcutCategory
 import com.example.data.TextShortcut
-import com.example.ui.theme.LiquidGlassCard
-import com.example.ui.theme.LiquidGlassPill
+import com.example.ui.components.LuminaCard
+import com.example.ui.components.LuminaPill
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
@@ -100,7 +98,7 @@ fun ShortcutsTab(
                 Column {
                     Text(
                         text = "Gõ tắt",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.displaySmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
@@ -110,14 +108,14 @@ fun ShortcutsTab(
                     )
                 }
                 if (com.example.data.currentFirebaseUser() != null) {
-                    LiquidGlassPill(selected = true) {
+                    LuminaPill {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CloudDone,
+                                imageVector = Icons.Outlined.CloudDone,
                                 contentDescription = "Đã đồng bộ",
                                 tint = ShieldEmerald,
                                 modifier = Modifier.size(15.dp)
@@ -138,7 +136,7 @@ fun ShortcutsTab(
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Tìm từ viết tắt hoặc nội dung...") },
                 leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null)
+                    Icon(Icons.Outlined.Search, contentDescription = null)
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
@@ -186,8 +184,7 @@ fun ShortcutsTab(
                 }
 
                 is DataUiState.Error -> {
-                    LiquidGlassCard(
-                        shape = RoundedCornerShape(20.dp),
+                    LuminaCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -219,8 +216,7 @@ fun ShortcutsTab(
                                 .weight(1f),
                             contentAlignment = Alignment.Center
                         ) {
-                            LiquidGlassCard(
-                                shape = RoundedCornerShape(24.dp),
+                            LuminaCard(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -231,7 +227,7 @@ fun ShortcutsTab(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.Shortcut,
+                                        imageVector = Icons.AutoMirrored.Outlined.Shortcut,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(36.dp)
@@ -309,7 +305,7 @@ fun ShortcutsTab(
                 .padding(20.dp)
                 .testTag("add_shortcut_fab")
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Thêm gõ tắt")
+            Icon(Icons.Outlined.Add, contentDescription = "Thêm gõ tắt")
         }
     }
 
@@ -354,8 +350,7 @@ private fun ShortcutCard(
     var showMenu by remember(shortcut.id) { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxWidth()) {
-        LiquidGlassCard(
-            shape = RoundedCornerShape(20.dp),
+        LuminaCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
@@ -378,7 +373,7 @@ private fun ShortcutCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).padding(end = 12.dp)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -394,7 +389,7 @@ private fun ShortcutCard(
                             )
                         }
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
@@ -409,7 +404,7 @@ private fun ShortcutCard(
                         )
                     }
 
-                    Switch(
+                    LuminaSwitch(
                         checked = shortcut.enabled,
                         onCheckedChange = onToggle
                     )
@@ -436,7 +431,7 @@ private fun ShortcutCard(
 
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
             DropdownMenuItem(
-                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                 text = { Text("Sửa gõ tắt") },
                 onClick = {
                     showMenu = false
@@ -444,7 +439,7 @@ private fun ShortcutCard(
                 }
             )
             DropdownMenuItem(
-                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                 text = { Text("Xóa gõ tắt", color = MaterialTheme.colorScheme.error) },
                 onClick = {
                     showMenu = false

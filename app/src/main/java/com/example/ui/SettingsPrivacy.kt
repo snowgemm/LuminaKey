@@ -22,19 +22,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Screenshot
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,8 +63,7 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.onGoogleSignInClicked
 import com.example.data.signOutUser
-import com.example.ui.theme.EcoAmber
-import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.components.LuminaCard
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.LuminaViewModel
 
@@ -129,18 +127,18 @@ internal fun PrivacyPerformanceDetailSection(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Privacy, Smart Clipboard, Recent Screenshots & Hardware Permissions Card
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     SectionHeader(
-                        icon = Icons.Rounded.Shield,
+                        icon = Icons.Outlined.Shield,
                         title = "Riêng tư, bảng nhớ và quyền",
                         tint = ShieldEmerald
                     )
                     SettingSwitchRow(
-                        icon = Icons.Rounded.ContentPaste,
+                        icon = Icons.Outlined.ContentPaste,
                         title = "Lưu lịch sử bảng nhớ",
                         subtitle = "Chỉ lưu trên máy, tự tách OTP, link, địa chỉ (${clipboardItems.size} mục)",
                         checked = featurePrefs.clipboardHistoryEnabled,
@@ -165,7 +163,7 @@ internal fun PrivacyPerformanceDetailSection(
                         }
 
                         SettingSwitchRow(
-                            icon = Icons.Rounded.Screenshot,
+                            icon = Icons.Outlined.Screenshot,
                             title = "Hiện ảnh chụp màn hình trong bảng nhớ",
                             subtitle = if (featurePrefs.screenshotsTreeUri.isNotBlank()) {
                                 "Đã chọn thư mục ảnh chụp màn hình"
@@ -188,7 +186,7 @@ internal fun PrivacyPerformanceDetailSection(
                                 .fillMaxWidth()
                                 .testTag("pick_screenshots_folder_button")
                         ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 if (featurePrefs.screenshotsTreeUri.isBlank()) "Chọn thư mục ảnh chụp màn hình"
@@ -198,14 +196,14 @@ internal fun PrivacyPerformanceDetailSection(
                     }
 
                     SettingSwitchRow(
-                        icon = Icons.Rounded.VisibilityOff,
+                        icon = Icons.Outlined.VisibilityOff,
                         title = "Chế độ ẩn danh",
                         subtitle = "Không học từ mới, không lưu bảng nhớ và tắt AI",
                         checked = settings.incognitoMode,
                         onCheckedChange = { checked -> viewModel.updateSettings { it.copy(incognitoMode = checked) } }
                     )
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Shield,
+                        icon = Icons.Outlined.Shield,
                         title = "Tự ẩn danh ở tab riêng tư và mật khẩu",
                         subtitle = "Tự bật ẩn danh khi bạn mở tab riêng tư trên trình duyệt",
                         checked = featurePrefs.autoIncognitoPrivateBrowser,
@@ -214,7 +212,7 @@ internal fun PrivacyPerformanceDetailSection(
                         }
                     )
                     SettingSwitchRow(
-                        icon = Icons.Rounded.WifiOff,
+                        icon = Icons.Outlined.WifiOff,
                         title = "Không dùng mạng",
                         subtitle = "Tắt mọi tính năng cần mạng, chỉ dùng bộ gõ và từ điển trên máy",
                         checked = settings.offlinePrivacyMode,
@@ -230,7 +228,7 @@ internal fun PrivacyPerformanceDetailSection(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Quyền micro")
                         }
@@ -241,7 +239,7 @@ internal fun PrivacyPerformanceDetailSection(
                                 .weight(1f)
                                 .testTag("grant_camera_permission_button")
                         ) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Quyền máy ảnh")
                         }
@@ -257,7 +255,7 @@ internal fun PrivacyPerformanceDetailSection(
                             .fillMaxWidth()
                             .testTag("open_backup_restore_button")
                     ) {
-                        Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Sao lưu và khôi phục cài đặt")
                     }
@@ -269,7 +267,7 @@ internal fun PrivacyPerformanceDetailSection(
                             .fillMaxWidth()
                             .testTag("clear_all_learned_data_button")
                     ) {
-                        Icon(Icons.Rounded.AccessibilityNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.AccessibilityNew, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Xóa từ đã học")
                     }
@@ -281,7 +279,7 @@ internal fun PrivacyPerformanceDetailSection(
                             .fillMaxWidth()
                             .testTag("clear_local_cache_button")
                     ) {
-                        Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Xóa ảnh tạm và bảng nhớ")
                     }
@@ -352,12 +350,12 @@ internal fun PrivacyPerformanceDetailSection(
 
             // Cloud Account Card: ẩn hẳn khi bản cài không có Firebase
             if (com.example.data.firebaseAuthOrNull() != null)
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LuminaCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.CloudDone, "Tài khoản đồng bộ")
+                    SectionHeader(Icons.Outlined.CloudDone, "Tài khoản đồng bộ")
                     if (currentUser != null) {
                         Text(
                             text = currentUser.email ?: currentUser.displayName ?: "Đã kết nối tài khoản Google",
@@ -402,7 +400,7 @@ internal fun PrivacyPerformanceDetailSection(
                                 .fillMaxWidth()
                                 .testTag("sign_out_button")
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Đăng xuất tài khoản Google")
                         }
