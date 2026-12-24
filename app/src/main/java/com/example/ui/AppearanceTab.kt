@@ -48,7 +48,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.CommunityTheme
+import com.example.ui.community.CommunityDockedPage
+import com.example.ui.community.PublishForm
+import com.example.viewmodel.UseAs
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.example.data.currentFirebaseUser
 import com.example.ui.components.CompactRow
 import com.example.ui.components.LuminaSheet
@@ -97,7 +101,6 @@ internal fun AppearanceTab(
     var saved by remember { mutableStateOf(active) }
     var history by remember { mutableStateOf(LookHistory(active)) }
     val look = history.now
-    var community by remember { mutableStateOf<CommunityTheme?>(null) }
     var page by rememberSaveable { mutableStateOf(AppearancePage.MAIN) }
     var sheet by remember { mutableStateOf<AppearanceSheet?>(null) }
     var editorTab by rememberSaveable { mutableStateOf(EditorTab.COLOR) }
@@ -127,17 +130,14 @@ internal fun AppearanceTab(
     val pickPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     val change = { next: KeyboardLook ->
         history = history.push("pick", next, 0L)
-        community = community?.takeIf { it.id == next.p.activeCommunityThemeId }
     }
-    val apply = {
-        val theme = community
-        if (theme != null) viewModel.applyCommunityTheme(theme)
-        viewModel.updateSettings { look.applyTo(it) }
-        viewModel.updateGboardFeaturePrefs { look.applyTo(it).let { next -> next.copy(keys = next.keys.copy(dayNightMode = DayNightMode.OFF.name)) } }
+    val use = { next: KeyboardLook ->
+        viewModel.updateSettings { next.applyTo(it) }
+        viewModel.updateGboardFeaturePrefs { next.applyTo(it).let { next -> next.copy(keys = next.keys.copy(dayNightMode = DayNightMode.OFF.name)) } }
         if (DayNightMode.fromRaw(prefs.keys.dayNightMode) != DayNightMode.OFF) viewModel.showSnackbar("Đã tắt tự đổi ngày đêm để giữ giao diện bạn vừa chọn.")
-        saved = look
-        community = null
+        saved = next
     }
+    val apply = { use(look) }
     val applyButton: @Composable (Modifier) -> Unit = { place ->
         val changed = look != active
         // Nút mang màu nhấn của giao diện đang xem thử, không phải của giao diện đang dùng.
@@ -147,6 +147,7 @@ internal fun AppearanceTab(
         }
     }
     val signedIn = remember { currentFirebaseUser() != null }
+    val community = remember(viewModel) { viewModel.community(context) }
 
     if (page != AppearancePage.MAIN) BackHandler { page = AppearancePage.MAIN } else if (onBack != null) BackHandler(onBack = onBack)
 
@@ -179,23 +180,24 @@ internal fun AppearanceTab(
         }
     } else if (page == AppearancePage.EDIT) {
         LookEditor(
-            viewModel, history, { history = it; community = null }, Choices(settings, prefs), { resolveKeyboardTokens(it.s, it.p, dark, dynamic) },
+            viewModel, history, { history = it }, Choices(settings, prefs), { resolveKeyboardTokens(it.s, it.p, dark, dynamic) },
             editorTab, { editorTab = it; editorFocus = null }, editorFocus,
             changed = look != active, onApply = apply, onSave = { sheet = AppearanceSheet.SAVE }, onBack = { page = AppearancePage.MAIN }, modifier = modifier
         )
     } else {
         val shownSettings = remember(settings, look) { look.applyTo(settings).docked() }
         val shownPrefs = remember(prefs, look) { look.applyTo(prefs).docked() }
-        DockedPage(page.title, { page = AppearancePage.MAIN }, applyButton, { KeyboardPreview(shownSettings, shownPrefs, it) }, modifier) {
-            if (page == AppearancePage.OWN) {
-                SavedLooksPage(viewModel, look, Choices(settings, prefs), { it.tokens(dark, dynamic) }, change)
-                AccountThemes(viewModel, look, signedIn, dark, change)
-            } else {
-                CommunityThemes(viewModel, look, onPreview = { theme ->
-                    community = theme
-                    history = history.push("community_${theme.id}", look.withCommunity(theme), 0L)
-                })
-            }
+        if (page == AppearancePage.COMMUNITY) {
+            CommunityDockedPage(
+                viewModel, look, { it.tokens(dark, dynamic) }, { page = AppearancePage.MAIN }, modifier,
+                onUse = { next, how ->
+                    history = history.push("community", next, 0L)
+                    if (how == UseAs.EDIT) page = AppearancePage.EDIT else use(next)
+                }
+            )
+        } else DockedPage(page.title, { page = AppearancePage.MAIN }, applyButton, { KeyboardPreview(shownSettings, shownPrefs, it) }, modifier) {
+            SavedLooksPage(viewModel, look, Choices(settings, prefs), { it.tokens(dark, dynamic) }, change)
+            AccountThemes(viewModel, look, signedIn, dark, change)
         }
     }
 
@@ -205,7 +207,7 @@ internal fun AppearanceTab(
             CompactRow(AppearancePage.EDIT.title, null, Icons.Outlined.TextFields, { open(AppearancePage.EDIT) }, Modifier.testTag("appearance_edit"))
             CompactRow(AppearancePage.OWN.title, null, Icons.Outlined.BookmarkBorder, { open(AppearancePage.OWN) })
             CompactRow(AppearancePage.COMMUNITY.title, null, Icons.Outlined.Groups, { open(AppearancePage.COMMUNITY) })
-            if (signedIn && look == active && look.choice == ThemeChoice.Custom) {
+            if (signedIn && community.configured && look == active) {
                 CompactRow("Chia sẻ lên cộng đồng", null, Icons.Outlined.Share, { sheet = AppearanceSheet.PUBLISH })
             }
             CompactRow("Về giao diện ban đầu", null, Icons.Outlined.RestartAlt, { sheet = null; change(look.reset()) })
@@ -214,27 +216,36 @@ internal fun AppearanceTab(
             viewModel.savedLooks.save(name, look.s, look.p)
             sheet = null
         }
-        AppearanceSheet.PUBLISH -> PublishThemeSheet({ sheet = null }) { name, note, category ->
-            viewModel.publishCurrentThemeToCommunity(name, note, category)
-            sheet = null
+        AppearanceSheet.PUBLISH -> LuminaSheet("Chia sẻ lên cộng đồng", { sheet = null }) {
+            val state by community.state.collectAsStateWithLifecycle()
+            PublishForm(state.publishing) { name, note, category ->
+                community.publish(name, note, category, currentFirebaseUser()?.displayName.orEmpty(), settings, prefs) { sheet = null }
+            }
         }
         null -> Unit
     }
 }
 
 /** Trang con: nội dung cuộn ở trên, nút lưu và bàn phím thật đứng yên ở đáy. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DockedPage(
+internal fun DockedPage(
     title: String,
     onBack: () -> Unit,
     applyButton: @Composable (Modifier) -> Unit,
     keyboard: @Composable (bottomInset: androidx.compose.ui.unit.Dp) -> Unit,
     modifier: Modifier,
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         ScreenTitle(title, onBack = onBack)
-        ScrollScreen(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars), bottomSpace = 8.dp, content = content)
+        val scroll: @Composable (Modifier) -> Unit = { place ->
+            ScrollScreen(place.consumeWindowInsets(WindowInsets.navigationBars), bottomSpace = 8.dp, content = content)
+        }
+        if (onRefresh == null) scroll(Modifier.weight(1f))
+        else PullToRefreshBox(refreshing, onRefresh, Modifier.weight(1f)) { scroll(Modifier.fillMaxSize()) }
         applyButton(Modifier.widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 10.dp))
         keyboard(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
     }

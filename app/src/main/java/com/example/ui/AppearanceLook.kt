@@ -102,6 +102,21 @@ internal data class KeyboardLook private constructor(val p: GboardFeaturePrefs, 
         )
     }
 
+    /** "Chỉ lấy màu và phím": giữ ảnh nền, font và hiệu ứng đang dùng. */
+    fun withColorsAndKeys(o: KeyboardLook) = with(
+        s.copy(themeMode = o.s.themeMode, selectedPresetId = o.s.selectedPresetId, customAccentHex = o.s.customAccentHex, keyCornerRadiusDp = o.s.keyCornerRadiusDp),
+        p.copy(
+            wallpaperTintHex = o.p.wallpaperTintHex, customKeyFillHex = o.p.customKeyFillHex, customKeyTextHex = o.p.customKeyTextHex,
+            customThemeDarkSurface = o.p.customThemeDarkSurface, showKeyBorders = o.p.showKeyBorders, keyMaterialStyle = o.p.keyMaterialStyle,
+            keyShapeStyle = o.p.keyShapeStyle, keyGapDp = o.p.keyGapDp, keyVerticalGapDp = o.p.keyVerticalGapDp, activeCommunityThemeId = "",
+            look = o.p.look.copy(
+                photoAdjusted = p.look.photoAdjusted, photoTintHex = p.look.photoTintHex, labelCase = p.look.labelCase,
+                labelOffsetDp = p.look.labelOffsetDp, hintStrength = p.look.hintStrength, pressEffect = p.look.pressEffect,
+                pressSpeed = p.look.pressSpeed, popupScale = p.look.popupScale
+            )
+        )
+    )
+
     fun withSaved(saved: SavedLook) = with(s.withLookOf(saved.settings), p.withLookOf(saved.prefs))
 
     fun wears(saved: SavedLook): Boolean = withSaved(saved) == this

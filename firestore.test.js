@@ -459,3 +459,119 @@ test("Shared /appConfig/openrouter enforces verified admin writes, signed-in sin
   await assertFails(aliceDb.collection("appConfig").doc("openrouter").delete());
 });
 
+
+// --- Cộng đồng ---
+const firebase = require("firebase/compat/app");
+require("firebase/compat/firestore");
+
+const CAROL_UID = "carol_vn_789";
+const DAN_UID = "dan_vn_000";
+const now = () => firebase.firestore.FieldValue.serverTimestamp();
+const plus = (n) => firebase.firestore.FieldValue.increment(n);
+const bytes = (n) => firebase.firestore.Blob.fromUint8Array(new Uint8Array(n));
+const dbOf = (uid, token) => testEnv.authenticatedContext(uid, token).firestore();
+const adminDb = () => dbOf("admin_owner", { email: "sn2429490@gmail.com", email_verified: true });
+const look = (db, id = "look_1") => db.collection("communityThemes").doc(id);
+const photo = (db, i, id = "look_1") => db.collection("communityPhotos").doc(id).collection("parts").doc(String(i));
+const mark = (db, kind, uid, id = "look_1") => look(db, id).collection(kind).doc(uid);
+
+function oldLook(uid, extra = {}) {
+  return {
+    authorUid: uid, authorName: "Lan", name: "Biển", description: "", category: "PASTEL",
+    accentHex: "#0E7490", tintHex: "#E0F2FE", keyFillHex: "#FFFFFF", keyTextHex: "#0F172A",
+    glassOpacity: 0.7, glassBlurDp: 10, darkSurface: false, keyShapeStyle: "SQUIRCLE",
+    keyMaterialStyle: "LIQUID_GLASS", keyFontStyle: "BE_VIETNAM", wallpaperPresetId: "",
+    likesCount: 0, downloadsCount: 0, createdAt: now(), updatedAt: now(), ...extra,
+  };
+}
+const newLook = (uid, extra = {}) =>
+  oldLook(uid, { look: "{}", photoBytes: 1000, photoParts: 1, sizeBytes: 1002, reportsCount: 0, ...extra });
+
+function publish(db, uid, extra = {}, parts = 1, size = 1000) {
+  const batch = db.batch().set(look(db), newLook(uid, { photoParts: parts, ...extra }));
+  for (let i = 0; i < parts; i++) batch.set(photo(db, i), { data: bytes(size) });
+  return batch.commit();
+}
+const count = (db, uid, field, kind, by = 1) =>
+  db.batch().set(mark(db, kind, uid), { at: now() }).update(look(db), field, plus(by)).commit();
+const seed = (fn) => testEnv.withSecurityRulesDisabled((c) => fn(c.firestore()));
+
+test("Community: publish with photo; oversized, foreign and unknown data refused", async () => {
+  const alice = dbOf(ALICE_UID);
+  await assertFails(publish(alice, BOB_UID));
+  await assertFails(publish(alice, ALICE_UID, { secret: "x" }));
+  await assertFails(publish(alice, ALICE_UID, { look: "a".repeat(16001) }));
+  await assertFails(publish(alice, ALICE_UID, { photoBytes: 614401 }));
+  await assertFails(publish(alice, ALICE_UID, { photoParts: 7 }, 7));
+  await assertFails(publish(alice, ALICE_UID, {}, 1, 102401));
+  await assertFails(publish(alice, ALICE_UID, { likesCount: 5 }));
+  await assertFails(publish(alice, ALICE_UID, { reportsCount: 1 }));
+  await assertSucceeds(publish(alice, ALICE_UID, {}, 6, 102400));
+  await assertSucceeds(photo(dbOf(BOB_UID), 0).get());
+  await assertFails(photo(testEnv.unauthenticatedContext().firestore(), 0).get());
+  await assertFails(photo(dbOf(BOB_UID), 0).set({ data: bytes(10) }));
+  await assertFails(photo(alice, 0).set({ data: bytes(10) }));
+  await assertSucceeds(dbOf(BOB_UID).collection("communityThemes").get());
+});
+
+test("Community: one like and one download per account, counters cannot jump", async () => {
+  await publish(dbOf(ALICE_UID), ALICE_UID);
+  const bob = dbOf(BOB_UID);
+  await assertFails(look(bob).update("likesCount", plus(1)));
+  await assertFails(mark(bob, "likes", BOB_UID).set({ at: now() }));
+  await assertFails(count(bob, BOB_UID, "likesCount", "likes", 2));
+  await assertFails(count(bob, CAROL_UID, "likesCount", "likes"));
+  await assertSucceeds(count(bob, BOB_UID, "likesCount", "likes"));
+  await assertFails(count(bob, BOB_UID, "likesCount", "likes"));
+  await assertFails(look(bob).update("likesCount", plus(1)));
+  await assertFails(mark(bob, "likes", BOB_UID).delete());
+  await assertFails(look(bob).update("likesCount", plus(-1)));
+  await assertSucceeds(bob.batch().delete(mark(bob, "likes", BOB_UID)).update(look(bob), "likesCount", plus(-1)).commit());
+  await assertSucceeds(count(bob, BOB_UID, "downloadsCount", "downloads"));
+  await assertFails(count(bob, BOB_UID, "downloadsCount", "downloads"));
+  await assertFails(mark(bob, "downloads", BOB_UID).delete());
+  await assertFails(look(bob).update("name", "Của Bob"));
+  await assertFails(look(dbOf(ALICE_UID)).update("downloadsCount", 999));
+  await assertFails(look(dbOf(ALICE_UID)).update("reportsCount", 0.0 + 5));
+});
+
+test("Community: three reports hide the photo until the owner clears them; delete", async () => {
+  const alice = dbOf(ALICE_UID);
+  await publish(alice, ALICE_UID);
+  for (const uid of [BOB_UID, CAROL_UID]) await count(dbOf(uid), uid, "reportsCount", "reports");
+  await assertFails(count(dbOf(BOB_UID), BOB_UID, "reportsCount", "reports"));
+  await assertSucceeds(photo(dbOf(DAN_UID), 0).get());
+  await assertSucceeds(count(dbOf(DAN_UID), DAN_UID, "reportsCount", "reports"));
+  await assertFails(photo(dbOf("eve_1"), 0).get());
+  await assertSucceeds(photo(alice, 0).get());
+  await assertFails(look(alice).update("reportsCount", 0));
+  await assertSucceeds(look(adminDb()).update("reportsCount", 0));
+  await assertSucceeds(photo(dbOf("eve_1"), 0).get());
+  await assertFails(look(dbOf(BOB_UID)).delete());
+  await assertFails(photo(dbOf(BOB_UID), 0).delete());
+  await assertSucceeds(alice.batch().delete(photo(alice, 0)).delete(look(alice)).commit());
+});
+
+test("Community: looks published by older apps still open and can be liked and reported", async () => {
+  await seed((db) => look(db).set(oldLook(ALICE_UID, { createdAt: new Date(), updatedAt: new Date() })));
+  const bob = dbOf(BOB_UID);
+  await assertSucceeds(look(bob).get());
+  await assertSucceeds(count(bob, BOB_UID, "likesCount", "likes"));
+  await assertSucceeds(count(bob, BOB_UID, "reportsCount", "reports"));
+});
+
+test("Community: a user marks themselves active at most once a day, with no extra fields", async () => {
+  const alice = dbOf(ALICE_UID);
+  const doc = alice.collection("communityUsers").doc(ALICE_UID);
+  await assertFails(doc.set({ joinedAt: now(), lastActive: now(), name: "A" }));
+  await assertFails(doc.set({ joinedAt: new Date(0), lastActive: now() }));
+  await assertFails(dbOf(BOB_UID).collection("communityUsers").doc(ALICE_UID).set({ joinedAt: now(), lastActive: now() }));
+  await assertSucceeds(doc.set({ joinedAt: now(), lastActive: now() }));
+  await assertFails(doc.update({ lastActive: now() }));
+  await assertFails(doc.delete());
+  const old = new Date(Date.now() - 22 * 3600 * 1000);
+  await seed((db) => db.collection("communityUsers").doc(ALICE_UID).set({ joinedAt: old, lastActive: old }));
+  await assertFails(doc.update({ joinedAt: now(), lastActive: now() }));
+  await assertSucceeds(doc.update({ lastActive: now() }));
+  await assertSucceeds(dbOf(BOB_UID).collection("communityUsers").get());
+});

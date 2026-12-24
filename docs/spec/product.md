@@ -47,5 +47,8 @@ Size limits, checked fully before anything is stored; a bad file gives one plain
 ## Removed (code and settings; stored values are ignored)
 Morse, ASL sign reading, seasonal, particle and drawn backgrounds, gradient builder, theme JSON text, "Cấu hình nhanh" profiles, performance tiers other than "Chế độ nhẹ", stylus gestures.
 
+## Community
+Signed-in users share a whole look: background photo (WebP, longest side 1440, at most 600 KB, no camera data), colours, key style, font name, effects. Never the user's own font or sound file. Each look shows downloads, likes and size; the page shows users, users active in 24 hours, downloads and MB of looks shared, read on opening and pull to refresh, hidden when unreadable. A look can be used whole, for colours and keys only, or edited. One like, download and report per account; three reports hide a look until the owner clears `reportsCount` or deletes it in the Firebase console. Data: `communityThemes` (+ `likes`, `downloads`, `reports`), `communityPhotos/{id}/parts`, `communityUsers`. Emulator test: `CommunityEmulatorTest`.
+
 ## Not planned
 live community counters, barcode scanner and DeX modes, a second admin account.

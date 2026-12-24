@@ -20,9 +20,6 @@ import com.example.data.ApkDownloadState
 import com.example.data.AppUpdateDownloader
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
-import com.example.data.CommunityTheme
-import com.example.data.CommunityThemeCategory
-import com.example.data.CuratedCommunityThemes
 import com.example.data.CustomFontEntry
 import com.example.data.CustomFontStore
 import com.example.data.CustomThemePreset
@@ -371,22 +368,16 @@ class LuminaViewModel(
     private val _customFonts = MutableStateFlow<List<CustomFontEntry>>(emptyList())
     val customFonts: StateFlow<List<CustomFontEntry>> = _customFonts.asStateFlow()
 
-    private val _likedCommunityThemeIds = MutableStateFlow<Set<String>>(emptySet())
-    val likedCommunityThemeIds: StateFlow<Set<String>> = _likedCommunityThemeIds.asStateFlow()
+    private var communityController: CommunityController? = null
 
-    val communityThemes: StateFlow<List<CommunityTheme>> = repository.observeCommunityThemes()
-        .map { remote ->
-            val seenIds = remote.mapTo(HashSet()) { it.id }
-            remote + CuratedCommunityThemes.featured.filter { it.id !in seenIds }
-        }
-        .catch {
-            emit(CuratedCommunityThemes.featured)
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = CuratedCommunityThemes.featured
-        )
+    /** Một bộ cho cả màn hình, nên đang tải vẫn tiếp tục khi chuyển trang. */
+    fun community(context: android.content.Context): CommunityController = communityController ?: context.applicationContext.let { app ->
+        CommunityController(
+            repository.communityStore, viewModelScope, online = { isOnline(app) },
+            savePhoto = { bytes -> writeDownloadedPhoto(app.cacheDir, { ClipboardImageStore.adoptWallpaper(app, it) }, bytes) },
+            say = { _snackbarMessage.value = it }
+        ).also { communityController = it }
+    }
 
     private val _cloudAiConfigStatus = MutableStateFlow("Chưa đồng bộ khóa OpenRouter")
     val cloudAiConfigStatus: StateFlow<String> = _cloudAiConfigStatus.asStateFlow()
@@ -2059,101 +2050,6 @@ class LuminaViewModel(
     // --- Pro Theme Studio JSON Export / Import ---
 
 
-
-    // --- Community Theme Gallery Actions ---
-
-    fun applyCommunityTheme(theme: CommunityTheme, openForRemix: Boolean = false) {
-        updateSettings {
-            it.copy(
-                themeMode = ThemeMode.CUSTOM.name,
-                customAccentHex = theme.accentHex,
-                glassOpacity = theme.glassOpacity.coerceIn(0.15, 0.95)
-            )
-        }
-        updateGboardFeaturePrefs {
-            it.copy(
-                visualStyle = KeyboardVisualStyle.LIQUID_GLASS.name,
-                customThemeDarkSurface = theme.darkSurface,
-                wallpaperPresetId = theme.wallpaperPresetId,
-                wallpaperTintHex = theme.tintHex,
-                glassBlurDp = theme.glassBlurDp.toFloat().coerceIn(0f, 28f),
-                keyShapeStyle = KeyShapeStyle.fromRaw(theme.keyShapeStyle).name,
-                keyMaterialStyle = KeyMaterialStyle.fromRaw(theme.keyMaterialStyle).name,
-                keyFontStyle = KeyFontStyle.fromRaw(theme.keyFontStyle).name,
-                customFontPath = "",
-                customKeyFillHex = theme.keyFillHex,
-                customKeyTextHex = theme.keyTextHex,
-                activeCommunityThemeId = theme.id
-            )
-        }
-        if (!theme.id.startsWith("featured_")) {
-            viewModelScope.launch {
-                repository.updateCommunityThemeCounter(
-                    themeId = theme.id,
-                    nextLikesCount = theme.likesCount,
-                    nextDownloadsCount = theme.downloadsCount + 1L
-                )
-            }
-        }
-        _snackbarMessage.value = if (openForRemix) {
-            "Đã mở \"${theme.name}\" để bạn sửa tiếp."
-        } else {
-            "Đã áp dụng chủ đề \"${theme.name}\"."
-        }
-    }
-
-    fun publishCurrentThemeToCommunity(
-        title: String,
-        description: String,
-        category: CommunityThemeCategory
-    ) {
-        val settings = _localSettings.value
-        val prefs = _gboardFeaturePrefs.value
-        viewModelScope.launch {
-            repository.publishCommunityTheme(
-                name = title.trim(),
-                description = description.trim(),
-                category = category,
-                settings = settings,
-                featurePrefs = prefs
-            )
-                .onSuccess {
-                    _snackbarMessage.value = "Đã đăng chủ đề \"$title\" lên cộng đồng."
-                }
-                .onFailure { err ->
-                    _snackbarMessage.value = err.localizedMessage ?: "Chưa đăng được chủ đề. Bạn đăng nhập Google trước nhé."
-                }
-        }
-    }
-
-    fun toggleLikeCommunityTheme(theme: CommunityTheme) {
-        val alreadyLiked = theme.id in _likedCommunityThemeIds.value
-        _likedCommunityThemeIds.update { set ->
-            if (alreadyLiked) set - theme.id else set + theme.id
-        }
-        if (!theme.id.startsWith("featured_")) {
-            viewModelScope.launch {
-                repository.updateCommunityThemeCounter(
-                    themeId = theme.id,
-                    nextLikesCount = (theme.likesCount + if (alreadyLiked) -1L else 1L).coerceAtLeast(0L),
-                    nextDownloadsCount = theme.downloadsCount
-                )
-            }
-        }
-    }
-
-    fun deleteCommunityTheme(themeId: String) {
-        viewModelScope.launch {
-            repository.deleteCommunityTheme(themeId)
-                .onSuccess {
-                    if (_gboardFeaturePrefs.value.activeCommunityThemeId == themeId) {
-                        updateGboardFeaturePrefs { it.copy(activeCommunityThemeId = "") }
-                    }
-                    _snackbarMessage.value = "Đã xóa chủ đề khỏi cộng đồng."
-                }
-                .onFailure { err -> _snackbarMessage.value = err.localizedMessage ?: "Chưa xóa được chủ đề. Bạn thử lại nhé." }
-        }
-    }
 
     // --- Emoji Kitchen Favorites ---
 

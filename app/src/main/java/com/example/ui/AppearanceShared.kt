@@ -1,18 +1,12 @@
 package com.example.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,15 +14,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.CommunityTheme
-import com.example.data.CommunityThemeCategory
-import com.example.data.currentFirebaseUser
 import com.example.data.firebaseAuthOrNull
-import com.example.ui.components.ChoiceChip
 import com.example.ui.components.LuminaSheet
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SecondaryButton
@@ -62,53 +51,6 @@ internal fun AccountThemes(viewModel: LuminaViewModel, look: KeyboardLook, signe
     }
 }
 
-/** Mục Cộng đồng. Chạm để xem thử, bấm tim để thích. */
-@Composable
-internal fun CommunityThemes(viewModel: LuminaViewModel, look: KeyboardLook, onPreview: (CommunityTheme) -> Unit) {
-    val themes by viewModel.communityThemes.collectAsStateWithLifecycle()
-    val liked by viewModel.likedCommunityThemeIds.collectAsStateWithLifecycle()
-    val myUid = remember { currentFirebaseUser()?.uid }
-    val current = themes.firstOrNull { it.id == look.p.activeCommunityThemeId }
-
-    ThemeTileGrid(themes.map { theme ->
-        ThemeTileData(theme.id, theme.name, look.withCommunity(theme).tokens(false), theme == current) { onPreview(theme) }
-    })
-    if (current == null) {
-        PageNote(null, "Chạm một giao diện để xem thử trên bàn phím bên dưới.")
-        return
-    }
-    val builtIn = current.id.startsWith("featured_")
-    val tokens = LocalLumina.current
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(current.name, style = MaterialTheme.typography.titleMedium, color = tokens.ink)
-            Text(
-                current.description.ifBlank { "Chưa có lời giới thiệu" },
-                style = MaterialTheme.typography.bodySmall, color = tokens.ink2
-            )
-            Text(
-                if (builtIn) "Có sẵn từ LuminaKey" else "${current.authorName} chia sẻ, ${current.likesCount} lượt thích",
-                style = MaterialTheme.typography.bodySmall, color = tokens.ink2
-            )
-        }
-        if (!builtIn) {
-            val isLiked = current.id in liked
-            IconButton(onClick = { viewModel.toggleLikeCommunityTheme(current) }) {
-                Icon(
-                    if (isLiked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = if (isLiked) "Bỏ thích" else "Thích", tint = tokens.ink
-                )
-            }
-        }
-    }
-    if (!builtIn && myUid != null && current.authorUid == myUid) {
-        SecondaryButton(
-            "Gỡ khỏi cộng đồng", { viewModel.deleteCommunityTheme(current.id) },
-            Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-        )
-    }
-}
-
 @Composable
 internal fun SaveThemeSheet(onDismiss: () -> Unit, title: String = "Lưu thành giao diện mới", start: String = "", onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(start) }
@@ -116,27 +58,6 @@ internal fun SaveThemeSheet(onDismiss: () -> Unit, title: String = "Lưu thành 
         SheetBody {
             PlainField(name, { name = it.take(40) }, "Tên, ví dụ: Xanh đi học", singleLine = true)
             PrimaryButton("Lưu", { onSave(name.trim()) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank())
-        }
-    }
-}
-
-@Composable
-internal fun PublishThemeSheet(onDismiss: () -> Unit, onPublish: (String, String, CommunityThemeCategory) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(CommunityThemeCategory.LIQUID_GLASS) }
-    LuminaSheet("Chia sẻ lên cộng đồng", onDismiss) {
-        SheetBody {
-            Text(
-                "Người khác sẽ thấy tên tài khoản Google của bạn cùng giao diện này.",
-                style = MaterialTheme.typography.bodyMedium, color = LocalLumina.current.ink2
-            )
-            PlainField(name, { name = it.take(48) }, "Tên giao diện", singleLine = true)
-            PlainField(note, { note = it.take(160) }, "Lời giới thiệu ngắn")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CommunityThemeCategory.entries.forEach { ChoiceChip(it.displayLabel, it == category, { category = it }) }
-            }
-            PrimaryButton("Chia sẻ", { onPublish(name.trim(), note.trim(), category) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank())
         }
     }
 }
