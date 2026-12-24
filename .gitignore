@@ -20,3 +20,8 @@ debug.keystore
 my-upload-key.jks
 .android-preview/
 *-debug.log
+
+/google-services.json
+app/google-services.json
+build/
+.claude/settings.local.json

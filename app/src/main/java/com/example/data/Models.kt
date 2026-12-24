@@ -254,7 +254,7 @@ object CuratedCommunityThemes {
             darkSurface = false,
             keyShapeStyle = KeyShapeStyle.PILL.name,
             keyMaterialStyle = KeyMaterialStyle.FROSTED_CRYSTAL.name,
-            keyFontStyle = KeyFontStyle.OUTFIT.name,
+            keyFontStyle = KeyFontStyle.NUNITO.name,
             wallpaperPresetId = "sakura_mist",
             likesCount = 192,
             downloadsCount = 674
@@ -275,7 +275,7 @@ object CuratedCommunityThemes {
             darkSurface = true,
             keyShapeStyle = KeyShapeStyle.ROUNDED.name,
             keyMaterialStyle = KeyMaterialStyle.LIQUID_GLASS.name,
-            keyFontStyle = KeyFontStyle.PLUS_JAKARTA.name,
+            keyFontStyle = KeyFontStyle.MONTSERRAT.name,
             wallpaperPresetId = "emerald_dusk",
             likesCount = 165,
             downloadsCount = 520
@@ -296,7 +296,7 @@ object CuratedCommunityThemes {
             darkSurface = true,
             keyShapeStyle = KeyShapeStyle.FLAT.name,
             keyMaterialStyle = KeyMaterialStyle.LUMINOUS_OUTLINE.name,
-            keyFontStyle = KeyFontStyle.SPACE_GROTESK.name,
+            keyFontStyle = KeyFontStyle.LEXEND.name,
             wallpaperPresetId = "",
             likesCount = 214,
             downloadsCount = 785

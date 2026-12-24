@@ -4,29 +4,23 @@ import android.graphics.Bitmap
 import android.graphics.Rect as AndroidRect
 import android.os.Build
 import android.view.View
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,17 +35,13 @@ import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardCapslock
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,10 +51,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,19 +61,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -97,7 +78,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ai.AiAssistAction
 import com.example.ai.TranslateLanguage
 import com.example.ai.TranslateTone
@@ -118,11 +98,8 @@ import com.example.data.TextShortcut
 import com.example.engine.GlideTypingEngine
 import com.example.engine.KeyboardLanguage
 import com.example.engine.MultiLanguageLayouts
-import com.example.engine.ProgressiveBackspacePolicy
-import com.example.engine.SpacebarCursorController
 import com.example.ui.theme.KeyboardOpticalBackdrop
 import com.example.ui.theme.LocalLiquidGlass
-import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.parseHexColor
 import com.example.ui.theme.resolveKeyFontFamily
 import com.example.ui.theme.resolveKeyFontWeight
@@ -135,24 +112,22 @@ import com.example.voice.VoiceInputState
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-private val ROW_NUMBERS = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
-private val ROW_1_SUB = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
-private val ROW_2_SUB = listOf("@", "#", "₫", "_", "&", "-", "+", "(", ")")
-private val ROW_3_SUB = listOf("*", "\"", "'", ":", ";", "!", "?")
+internal val ROW_NUMBERS = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+internal val ROW_1_SUB = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+internal val ROW_2_SUB = listOf("@", "#", "₫", "_", "&", "-", "+", "(", ")")
+internal val ROW_3_SUB = listOf("*", "\"", "'", ":", ";", "!", "?")
 
 // Authentic Gboard Symbols 1 & 2 (complete with '/' and '\' and '%')
-private val SYM1_ROW_1 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
-private val SYM1_ROW_2 = listOf("@", "#", "₫", "_", "&", "-", "+", "(", ")", "/")
-private val SYM1_ROW_3 = listOf("*", "\"", "'", ":", ";", "!", "?")
+internal val SYM1_ROW_1 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+internal val SYM1_ROW_2 = listOf("@", "#", "₫", "_", "&", "-", "+", "(", ")", "/")
+internal val SYM1_ROW_3 = listOf("*", "\"", "'", ":", ";", "!", "?")
 
-private val SYM2_ROW_1 = listOf("~", "`", "|", "•", "√", "π", "÷", "×", "§", "Δ")
-private val SYM2_ROW_2 = listOf("£", "¢", "€", "¥", "^", "°", "=", "{", "}", "\\")
-private val SYM2_ROW_3 = listOf("%", "©", "®", "™", "✓", "[", "]")
+internal val SYM2_ROW_1 = listOf("~", "`", "|", "•", "√", "π", "÷", "×", "§", "Δ")
+internal val SYM2_ROW_2 = listOf("£", "¢", "€", "¥", "^", "°", "=", "{", "}", "\\")
+internal val SYM2_ROW_3 = listOf("%", "©", "®", "™", "✓", "[", "]")
 
-private val LABAN_ACCENT_BAR_KEYS: List<Pair<String, Char>> = listOf(
+internal val LABAN_ACCENT_BAR_KEYS: List<Pair<String, Char>> = listOf(
     "´ sắc" to 's',
     "` huyền" to 'f',
     "ˀ hỏi" to 'r',
@@ -1832,245 +1807,7 @@ fun LiquidGlassKeyboard(
 }
 
 @Composable
-private fun KeyPopupOverlayHost(
-    popupProvider: () -> KeyPopupOverlayState?,
-    containerLeftInRoot: Float,
-    containerTopInRoot: Float,
-    containerWidthPx: Float
-) {
-    val popup = popupProvider() ?: return
-    KeyPopupOverlay(
-        state = popup,
-        containerLeftInRoot = containerLeftInRoot,
-        containerTopInRoot = containerTopInRoot,
-        containerWidthPx = containerWidthPx
-    )
-}
-
-@Composable
-private fun GlideTrailOverlay(
-    visible: Boolean,
-    pointsProvider: () -> List<Offset>,
-    trailColor: Color,
-    strokeWidthDp: Float = 5.0f,
-    rainbow: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    if (!visible) return
-    val points = pointsProvider()
-    if (points.size < 2) return
-    Canvas(modifier = modifier) {
-        val path = Path().apply {
-            moveTo(points[0].x, points[0].y)
-            for (i in 1 until points.size) {
-                lineTo(points[i].x, points[i].y)
-            }
-        }
-        val strokePx = strokeWidthDp.dp.toPx()
-        if (rainbow) {
-            drawPath(
-                path = path,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF38BDF8),
-                        Color(0xFFA855F7),
-                        Color(0xFFEC4899),
-                        Color(0xFFF59E0B)
-                    )
-                ),
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        } else {
-            drawPath(
-                path = path,
-                color = trailColor,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        }
-    }
-}
-
-/**
- * Laban Key 1-Tap Quick Vietnamese Accent & Modifier Bar above QWERTY.
- */
-@Composable
-private fun LabanQuickAccentBar(
-    onDirectAccent: (Char) -> Unit
-) {
-    val glass = LocalLiquidGlass.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp)
-            .testTag("laban_quick_accent_bar"),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LABAN_ACCENT_BAR_KEYS.forEach { (label, code) ->
-            Surface(
-                onClick = { onDirectAccent(code) },
-                shape = RoundedCornerShape(10.dp),
-                color = glass.keyActionSurface,
-                border = BorderStroke(0.75.dp, glass.specularBorderTop),
-                modifier = Modifier.height(28.dp)
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = glass.keyActionContent,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Gboard-style Morse Code 2-Button Accessibility Keyboard (Dot • / Dash —).
- */
-@Composable
-private fun MorseAccessibilityKeyboard(
-    keyHeight: Dp,
-    cornerRadius: Dp,
-    onDot: () -> Unit,
-    onDash: () -> Unit,
-    onSpace: () -> Unit,
-    onBackspace: () -> Unit,
-    onEnter: () -> Unit,
-    onToggleSymbols: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
-    val shape = RoundedCornerShape(cornerRadius)
-    val padHeight = (keyHeight.value * 2.5f).dp
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-            .testTag("morse_accessibility_keyboard"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                onClick = onDot,
-                shape = shape,
-                color = glass.keySurface,
-                border = BorderStroke(1.dp, glass.specularBorderTop),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(padHeight)
-                    .testTag("morse_dot_button")
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("•", fontSize = 44.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Text("Chấm (Dot)", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                }
-            }
-            Surface(
-                onClick = onDash,
-                shape = shape,
-                color = glass.keySurface,
-                border = BorderStroke(1.dp, glass.specularBorderTop),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(padHeight)
-                    .testTag("morse_dash_button")
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("—", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Text("Gạch (Dash)", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Surface(
-                onClick = onToggleSymbols,
-                shape = RoundedCornerShape(50),
-                color = glass.keyActionSurface,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(keyHeight)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("?123", style = MaterialTheme.typography.labelLarge, color = glass.keyActionContent)
-                }
-            }
-            Surface(
-                onClick = onSpace,
-                shape = shape,
-                color = colors.primaryContainer,
-                modifier = Modifier
-                    .weight(2.2f)
-                    .height(keyHeight)
-                    .testTag("morse_space_button")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("Xác nhận ký tự / Cách", style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
-                }
-            }
-            Surface(
-                onClick = onBackspace,
-                shape = shape,
-                color = glass.keyActionSurface,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(keyHeight)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                        contentDescription = "Xóa",
-                        tint = glass.keyActionContent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Surface(
-                onClick = onEnter,
-                shape = RoundedCornerShape(50),
-                color = colors.primary,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(keyHeight)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
-                        contentDescription = "Xuống dòng",
-                        tint = colors.onPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeyRowWithOptionalSplit(
+internal fun KeyRowWithOptionalSplit(
     splitMode: Boolean,
     splitGap: Dp = 36.dp,
     keys: List<String>,
@@ -2113,7 +1850,7 @@ private fun KeyRowWithOptionalSplit(
     }
 }
 
-private fun formatKeyLabel(
+internal fun formatKeyLabel(
     raw: String,
     isSymbolsLayer: Boolean,
     upper: Boolean,
@@ -2124,743 +1861,9 @@ private fun formatKeyLabel(
     return if (upper) raw.uppercase() else raw
 }
 
-private fun findKeyAt(bounds: Map<Char, Rect>, point: Offset): Char? {
+internal fun findKeyAt(bounds: Map<Char, Rect>, point: Offset): Char? {
     for ((ch, rect) in bounds) {
         if (rect.contains(point)) return ch
     }
     return null
-}
-
-/**
- * Per-App Programmer Utility Row (Termux, SSH, Code Editors, IDEs).
- */
-@Composable
-private fun ProgrammerUtilityBar(
-    onKey: (String) -> Unit
-) {
-    val glass = LocalLiquidGlass.current
-    val keys = remember {
-        listOf("TAB", "ESC", "←", "↓", "↑", "→", "{", "}", "[", "]", "|", "~", "/", "\\")
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp)
-            .testTag("programmer_utility_bar"),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        keys.forEach { k ->
-            Surface(
-                onClick = { onKey(k) },
-                shape = RoundedCornerShape(9.dp),
-                color = glass.keyActionSurface,
-                border = BorderStroke(0.75.dp, glass.specularBorderTop),
-                modifier = Modifier.height(28.dp)
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = k,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = glass.keyActionContent
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Zero-dead-zone fast-touch action key (Shift, ?123, Emoji, Globe, Enter)
- * with 5-layer Liquid Glass optics, optional long-press, and Chording (hold-slide-release).
- */
-@Composable
-private fun GboardFastActionKey(
-    slotHeight: Dp,
-    keyShape: Shape,
-    horizPad: Dp = 2.dp,
-    vertPad: Dp = 3.dp,
-    background: Color,
-    showBorder: Boolean = true,
-    chordingEnabled: Boolean = false,
-    onChordStart: (() -> Unit)? = null,
-    onChordReleaseAtRoot: ((Offset) -> Boolean)? = null,
-    onPressFeedback: () -> Unit,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    val glass = LocalLiquidGlass.current
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val currentClick by rememberUpdatedState(onClick)
-    val currentLongClick by rememberUpdatedState(onLongClick)
-    val currentFeedback by rememberUpdatedState(onPressFeedback)
-    val currentChordEnabled by rememberUpdatedState(chordingEnabled)
-    val currentChordStart by rememberUpdatedState(onChordStart)
-    val currentChordRelease by rememberUpdatedState(onChordReleaseAtRoot)
-    var isPressed by remember { mutableStateOf(false) }
-    var keyOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    val chordThresholdPx = with(density) { 28.dp.toPx() }
-
-    Box(
-        modifier = modifier
-            .height(slotHeight)
-            .onGloballyPositioned { coords ->
-                keyOriginInRoot = coords.positionInRoot()
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val startPos = down.position
-                    isPressed = true
-                    currentFeedback()
-                    var cancelled = false
-                    var firedLong = false
-                    var enteredChording = false
-                    var lastPos = startPos
-
-                    val longJob = if (currentLongClick != null) {
-                        scope.launch {
-                            delay(420L)
-                            if (isPressed && !cancelled && !enteredChording) {
-                                firedLong = true
-                                currentLongClick?.invoke()
-                            }
-                        }
-                    } else {
-                        null
-                    }
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            lastPos = change.position
-                            if (!change.pressed) break
-                            if (change.isConsumed && !enteredChording) {
-                                cancelled = true
-                                break
-                            }
-                            if (currentChordEnabled && !enteredChording && !firedLong &&
-                                (change.position - startPos).getDistance() > chordThresholdPx
-                            ) {
-                                enteredChording = true
-                                longJob?.cancel()
-                                currentChordStart?.invoke()
-                            }
-                            if (enteredChording) {
-                                change.consume()
-                            }
-                        }
-                    } finally {
-                        longJob?.cancel()
-                        isPressed = false
-                    }
-                    if (!cancelled && !firedLong) {
-                        if (enteredChording) {
-                            val rootRelease = Offset(
-                                keyOriginInRoot.x + lastPos.x,
-                                keyOriginInRoot.y + lastPos.y
-                            )
-                            currentChordRelease?.invoke(rootRelease)
-                        } else {
-                            currentClick()
-                        }
-                    }
-                }
-            }
-            .padding(horizontal = horizPad, vertical = vertPad)
-            .then(
-                if (showBorder) {
-                    Modifier.liquidGlassSurface(
-                        shape = keyShape,
-                        tokens = glass,
-                        fillColor = background,
-                        isPressed = isPressed,
-                        isActionKey = true
-                    )
-                } else {
-                    Modifier
-                        .clip(keyShape)
-                        .background(if (isPressed) background.copy(alpha = 0.80f) else background)
-                }
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        content()
-    }
-}
-
-/**
- * Ultra-fast 2-thumb N-Key Rollover tracker:
- * When Finger 2 presses a new key while Finger 1 is still held down (and not in long-press tray),
- * immediately commits Finger 1 on Finger 2's ACTION_DOWN for <16ms typing cadence!
- */
-private class KeyRolloverController {
-    private var activeToken: Long = 0L
-    private var pendingCommit: (() -> Unit)? = null
-    var lastKeyDownMs: Long = 0L
-        private set
-
-    fun onKeyDown(commitPreviousCandidate: () -> Unit): Pair<Long, Boolean> {
-        val now = android.os.SystemClock.uptimeMillis()
-        val isRapidBurst = (now - lastKeyDownMs) in 1L..165L
-        lastKeyDownMs = now
-        val prevCommit = pendingCommit
-        pendingCommit = null
-        prevCommit?.invoke()
-        val token = activeToken + 1L
-        activeToken = token
-        pendingCommit = commitPreviousCandidate
-        return token to isRapidBurst
-    }
-
-    fun clearPending(token: Long) {
-        if (activeToken == token) {
-            pendingCommit = null
-        }
-    }
-}
-
-@Composable
-private fun GboardKeyButton(
-    label: String,
-    secondaryHint: String?,
-    slotHeight: Dp,
-    keyShape: Shape,
-    horizPad: Dp = 2.dp,
-    vertPad: Dp = 3.dp,
-    fontFamily: FontFamily = FontFamily.SansSerif,
-    fontWeight: FontWeight = FontWeight.Normal,
-    fontScale: Float = 1.0f,
-    letterSpacingSp: Float = 0f,
-    hintScale: Float = 1.0f,
-    hintAlpha: Float = 0.48f,
-    pressFxStyle: KeyPressFxStyle = KeyPressFxStyle.GLASS_GLOW,
-    rolloverController: KeyRolloverController? = null,
-    customTextColor: Color? = null,
-    isActionTint: Boolean = false,
-    flickEnabled: Boolean = true,
-    showPopup: Boolean = true,
-    longPressDelayMs: Long = 280L,
-    containerLeftInRoot: Float = 0f,
-    containerWidthPx: Float = 1080f,
-    trayOptions: List<String> = emptyList(),
-    onBoundsChanged: ((Rect) -> Unit)? = null,
-    onPressFeedback: () -> Unit = {},
-    onTrayTickFeedback: () -> Unit = {},
-    onPopupChange: (KeyPopupOverlayState?) -> Unit,
-    onClick: () -> Unit,
-    onTrayCommit: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-
-    val currentClick by rememberUpdatedState(onClick)
-    val currentTrayCommit by rememberUpdatedState(onTrayCommit)
-    val currentTrayOptions by rememberUpdatedState(trayOptions)
-    val currentLabel by rememberUpdatedState(label)
-    val currentHint by rememberUpdatedState(secondaryHint)
-    val currentFlickEnabled by rememberUpdatedState(flickEnabled)
-    val currentShowPopup by rememberUpdatedState(showPopup)
-    val currentFeedback by rememberUpdatedState(onPressFeedback)
-    val currentTrayTick by rememberUpdatedState(onTrayTickFeedback)
-    val currentContainerLeft by rememberUpdatedState(containerLeftInRoot)
-    val currentContainerWidth by rememberUpdatedState(containerWidthPx)
-
-    var isPressed by remember { mutableStateOf(false) }
-    var keyRect by remember { mutableStateOf(Rect.Zero) }
-
-    val bgColor = when {
-        isPressed && (pressFxStyle == KeyPressFxStyle.GLASS_GLOW || pressFxStyle == KeyPressFxStyle.NEON_RIM) -> colors.primary.copy(alpha = 0.34f)
-        isPressed && pressFxStyle != KeyPressFxStyle.MINIMAL -> colors.primaryContainer.copy(alpha = 0.86f)
-        isActionTint -> glass.keyActionSurface
-        else -> glass.keySurface
-    }
-    val flickThresholdPx = with(density) { 26.dp.toPx() }
-    val scaleFactor = if (isPressed && (pressFxStyle == KeyPressFxStyle.SCALE || pressFxStyle == KeyPressFxStyle.GLASS_GLOW) && !glass.litePerformanceMode) 0.94f else 1f
-
-    Box(
-        modifier = modifier
-            .height(slotHeight)
-            .onGloballyPositioned { coords ->
-                val r = coords.boundsInRoot()
-                keyRect = r
-                onBoundsChanged?.invoke(r)
-            }
-            .pointerInput(longPressDelayMs) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val startPos = down.position
-                    isPressed = true
-                    currentFeedback()
-                    var trayOpen = false
-                    var selectedIdx = 0
-                    var trayMetrics: PopupTrayMetrics? = null
-                    var flickCommitted = false
-                    var committedByRollover = false
-
-                    val rolloverPair = rolloverController?.onKeyDown {
-                        if (!committedByRollover && !trayOpen && !flickCommitted) {
-                            committedByRollover = true
-                            onPopupChange(null)
-                            currentClick()
-                        }
-                    }
-                    val rolloverToken = rolloverPair?.first ?: 0L
-                    val isRapidBurst = rolloverPair?.second == true
-
-                    // Suppress floating popup bubble during ultra-fast bursts (>6 keys/sec) for zero UI jank
-                    if (currentShowPopup && !isRapidBurst) {
-                        onPopupChange(
-                            KeyPopupOverlayState(
-                                primaryLabel = currentLabel,
-                                options = currentTrayOptions,
-                                isTrayExpanded = false,
-                                centerXInRoot = keyRect.center.x,
-                                topYInRoot = keyRect.top
-                            )
-                        )
-                    }
-
-                    val longPressJob = scope.launch {
-                        delay(longPressDelayMs)
-                        if (isPressed && !flickCommitted && !committedByRollover && currentTrayOptions.isNotEmpty()) {
-                            rolloverController?.clearPending(rolloverToken)
-                            val metrics = computePopupTrayMetrics(
-                                options = currentTrayOptions,
-                                centerXInRoot = keyRect.center.x,
-                                containerLeftInRoot = currentContainerLeft,
-                                containerWidthPx = currentContainerWidth,
-                                density = density
-                            )
-                            trayMetrics = metrics
-                            trayOpen = true
-                            selectedIdx = metrics.defaultIndex
-                            currentTrayTick()
-                            onPopupChange(
-                                KeyPopupOverlayState(
-                                    primaryLabel = currentLabel,
-                                    options = currentTrayOptions,
-                                    selectedOptionIndex = selectedIdx,
-                                    isTrayExpanded = true,
-                                    centerXInRoot = keyRect.center.x,
-                                    topYInRoot = keyRect.top
-                                )
-                            )
-                        }
-                    }
-
-                    var cancelled = false
-
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                break
-                            }
-                            if (trayOpen && currentTrayOptions.isNotEmpty()) {
-                                change.consume()
-                                val metrics = trayMetrics ?: computePopupTrayMetrics(
-                                    options = currentTrayOptions,
-                                    centerXInRoot = keyRect.center.x,
-                                    containerLeftInRoot = currentContainerLeft,
-                                    containerWidthPx = currentContainerWidth,
-                                    density = density
-                                )
-                                val fingerXInRoot = keyRect.left + change.position.x
-                                val nextIdx = resolveTrayOptionIndex(
-                                    metrics = metrics,
-                                    optionCount = currentTrayOptions.size,
-                                    fingerXInRoot = fingerXInRoot,
-                                    containerLeftInRoot = currentContainerLeft
-                                )
-                                if (nextIdx != selectedIdx) {
-                                    selectedIdx = nextIdx
-                                    currentTrayTick()
-                                    onPopupChange(
-                                        KeyPopupOverlayState(
-                                            primaryLabel = currentLabel,
-                                            options = currentTrayOptions,
-                                            selectedOptionIndex = selectedIdx,
-                                            isTrayExpanded = true,
-                                            centerXInRoot = keyRect.center.x,
-                                            topYInRoot = keyRect.top
-                                        )
-                                    )
-                                }
-                            } else if (change.isConsumed) {
-                                cancelled = true
-                                rolloverController?.clearPending(rolloverToken)
-                                break
-                            } else if (currentFlickEnabled && !currentHint.isNullOrBlank() && !committedByRollover) {
-                                // Gboard Flick-Down Quick Symbol: rapid downward drag commits secondaryHint!
-                                val dy = change.position.y - startPos.y
-                                val dx = abs(change.position.x - startPos.x)
-                                if (dy > flickThresholdPx && dy > dx * 1.4f) {
-                                    change.consume()
-                                    rolloverController?.clearPending(rolloverToken)
-                                    flickCommitted = true
-                                    break
-                                }
-                            }
-                        }
-                    } finally {
-                        longPressJob.cancel()
-                        rolloverController?.clearPending(rolloverToken)
-                        isPressed = false
-                        onPopupChange(null)
-                    }
-
-                    if (!cancelled && !committedByRollover) {
-                        when {
-                            flickCommitted && !currentHint.isNullOrBlank() -> {
-                                currentTrayTick()
-                                currentTrayCommit(currentHint!!)
-                            }
-                            trayOpen && currentTrayOptions.isNotEmpty() -> {
-                                currentTrayCommit(currentTrayOptions[selectedIdx.coerceIn(0, currentTrayOptions.lastIndex)])
-                            }
-                            else -> {
-                                currentClick()
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(horizontal = horizPad, vertical = vertPad)
-            .graphicsLayer {
-                scaleX = scaleFactor
-                scaleY = scaleFactor
-            }
-            .liquidGlassSurface(
-                shape = keyShape,
-                tokens = glass,
-                fillColor = bgColor,
-                isPressed = isPressed,
-                isActionKey = isActionTint
-            )
-    ) {
-        if (!secondaryHint.isNullOrBlank()) {
-            val hintTint = glass.secondaryHintColor ?: customTextColor ?: colors.onSurfaceVariant
-            Text(
-                text = secondaryHint,
-                fontFamily = fontFamily,
-                fontSize = (8.5f * hintScale * fontScale.coerceAtMost(1.12f)).sp,
-                color = hintTint.copy(alpha = hintAlpha),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 3.dp, end = 6.dp)
-            )
-        }
-        val baseSp = if (label.length > 2) 13f else 20f
-        Text(
-            text = label,
-            fontFamily = fontFamily,
-            fontSize = (baseSp * fontScale).sp,
-            letterSpacing = letterSpacingSp.sp,
-            fontWeight = fontWeight,
-            color = customTextColor ?: if (isActionTint) glass.keyActionContent else colors.onSurface,
-            maxLines = 1,
-            modifier = Modifier.align(Alignment.Center)
-        )
-    }
-}
-
-@Composable
-private fun GboardBackspaceKey(
-    slotHeight: Dp,
-    keyShape: Shape,
-    horizPad: Dp = 2.dp,
-    vertPad: Dp = 3.dp,
-    gestureDeleteEnabled: Boolean,
-    progressiveEnabled: Boolean = true,
-    onPressFeedback: () -> Unit,
-    onTapDelete: () -> Unit,
-    onRepeatDelete: () -> Unit,
-    onRepeatDeleteWord: () -> Unit = onRepeatDelete,
-    onSwipeCountChanged: (Int) -> Unit,
-    onCommitSwipeDelete: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-
-    val currentFeedback by rememberUpdatedState(onPressFeedback)
-    val currentTap by rememberUpdatedState(onTapDelete)
-    val currentRepeat by rememberUpdatedState(onRepeatDelete)
-    val currentRepeatWord by rememberUpdatedState(onRepeatDeleteWord)
-    val currentProgressive by rememberUpdatedState(progressiveEnabled)
-    val currentSwipeChanged by rememberUpdatedState(onSwipeCountChanged)
-    val currentCommitSwipe by rememberUpdatedState(onCommitSwipeDelete)
-
-    var isPressed by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = modifier
-            .height(slotHeight)
-            .testTag("key_backspace")
-            .pointerInput(gestureDeleteEnabled) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    isPressed = true
-                    currentFeedback()
-
-                    var enteredSwipeMode = false
-                    var swipingWords = 0
-                    var didRepeat = false
-                    val wordStepPx = with(density) { 46.dp.toPx() }
-                    val swipeEngagePx = with(density) { 38.dp.toPx() }
-                    val startX = down.position.x
-
-                    val firedImmediateDown = !gestureDeleteEnabled
-                    if (firedImmediateDown) {
-                        currentTap()
-                    }
-
-                    val repeatJob = scope.launch {
-                        delay(300L)
-                        if (isPressed && !enteredSwipeMode) {
-                            didRepeat = true
-                            val holdStartMs = System.currentTimeMillis()
-                            if (!firedImmediateDown) {
-                                currentTap()
-                            } else {
-                                currentRepeat()
-                            }
-                            while (isPressed && !enteredSwipeMode) {
-                                val elapsed = System.currentTimeMillis() - holdStartMs
-                                val step = ProgressiveBackspacePolicy.nextStep(elapsed, currentProgressive)
-                                delay(step.nextDelayMs)
-                                if (!isPressed || enteredSwipeMode) break
-                                if (step.deleteWholeWord) {
-                                    currentRepeatWord()
-                                } else {
-                                    currentRepeat()
-                                }
-                            }
-                        }
-                    }
-
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-
-                            if (gestureDeleteEnabled && !didRepeat) {
-                                val leftDrag = startX - change.position.x
-                                if (!enteredSwipeMode && leftDrag > swipeEngagePx) {
-                                    enteredSwipeMode = true
-                                    repeatJob.cancel()
-                                }
-                                if (enteredSwipeMode) {
-                                    change.consume()
-                                    val count = if (leftDrag < swipeEngagePx * 0.45f) {
-                                        0
-                                    } else {
-                                        ((leftDrag - swipeEngagePx * 0.35f) / wordStepPx).toInt().coerceIn(1, 14)
-                                    }
-                                    if (count != swipingWords) {
-                                        swipingWords = count
-                                        currentSwipeChanged(count)
-                                    }
-                                }
-                            }
-                        }
-                    } finally {
-                        repeatJob.cancel()
-                        isPressed = false
-                        if (swipingWords > 0) {
-                            currentSwipeChanged(0)
-                        }
-                    }
-
-                    when {
-                        enteredSwipeMode -> {
-                            if (swipingWords > 0) {
-                                currentCommitSwipe(swipingWords)
-                            }
-                        }
-                        !didRepeat && !firedImmediateDown -> {
-                            currentTap()
-                        }
-                    }
-                }
-            }
-            .padding(horizontal = horizPad, vertical = vertPad)
-            .liquidGlassSurface(
-                shape = keyShape,
-                tokens = glass,
-                fillColor = if (isPressed) colors.errorContainer.copy(alpha = 0.78f) else glass.keyActionSurface,
-                isPressed = isPressed,
-                isActionKey = true
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.Backspace,
-            contentDescription = "Xóa",
-            tint = glass.keyActionContent,
-            modifier = Modifier.size(21.dp)
-        )
-    }
-}
-
-@Composable
-private fun GboardSpacebarKey(
-    label: String,
-    slotHeight: Dp,
-    keyShape: Shape,
-    horizPad: Dp = 2.dp,
-    vertPad: Dp = 3.dp,
-    fontFamily: FontFamily = FontFamily.SansSerif,
-    cursorTrackpadEnabled: Boolean,
-    sensitivity: Float = 1.0f,
-    onPressFeedback: () -> Unit,
-    onTapSpace: () -> Unit,
-    onCursorStep2D: (Int, Int) -> Unit,
-    onLongPressLanguageMenu: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-
-    val currentFeedback by rememberUpdatedState(onPressFeedback)
-    val currentTap by rememberUpdatedState(onTapSpace)
-    val currentStep2D by rememberUpdatedState(onCursorStep2D)
-    val currentLongPress by rememberUpdatedState(onLongPressLanguageMenu)
-    val currentSensitivity by rememberUpdatedState(sensitivity)
-
-    var isPressed by remember { mutableStateOf(false) }
-    var isTrackingCursor by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(slotHeight)
-            .pointerInput(cursorTrackpadEnabled) {
-                val controller = SpacebarCursorController(
-                    deadzonePx = with(density) { 10.dp.toPx() },
-                    baseStepPx = with(density) { 16.dp.toPx() }
-                )
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    controller.reset()
-                    isPressed = true
-                    currentFeedback()
-                    var didMoveCursor = false
-                    var didOpenMenu = false
-                    var lastX = down.position.x
-                    var lastY = down.position.y
-
-                    val menuJob = scope.launch {
-                        delay(460L)
-                        if (isPressed && !didMoveCursor && !controller.isActive) {
-                            didOpenMenu = true
-                            currentLongPress()
-                        }
-                    }
-
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            if (cursorTrackpadEnabled && !didOpenMenu) {
-                                val dx = change.position.x - lastX
-                                val dy = change.position.y - lastY
-                                lastX = change.position.x
-                                lastY = change.position.y
-                                val stepsX = controller.onDrag(dx, dy, currentSensitivity)
-                                if (controller.isActive) {
-                                    menuJob.cancel()
-                                    isTrackingCursor = true
-                                }
-                                if (stepsX != 0) {
-                                    change.consume()
-                                    didMoveCursor = true
-                                    currentStep2D(stepsX, 0)
-                                }
-                            }
-                        }
-                    } finally {
-                        menuJob.cancel()
-                        controller.reset()
-                        isPressed = false
-                        isTrackingCursor = false
-                    }
-                    if (!didMoveCursor && !didOpenMenu) {
-                        currentTap()
-                    }
-                }
-            }
-            .padding(horizontal = horizPad, vertical = vertPad)
-            .liquidGlassSurface(
-                shape = keyShape,
-                tokens = glass,
-                fillColor = if (isPressed) colors.primaryContainer.copy(alpha = 0.78f) else glass.keySurface,
-                isPressed = isPressed,
-                isActionKey = false
-            )
-            .testTag("key_space"),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = if (isTrackingCursor) "◀  Con trỏ  ▶" else label,
-            fontFamily = fontFamily,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isTrackingCursor) colors.primary else colors.onSurfaceVariant,
-            fontWeight = if (isTrackingCursor) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun OneHandedSideGutter(
-    alignRight: Boolean,
-    onExpand: () -> Unit,
-    onFlip: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .width(52.dp)
-            .padding(horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        IconButton(onClick = onExpand) {
-            Icon(
-                imageVector = Icons.Rounded.OpenInFull,
-                contentDescription = "Mở rộng toàn màn hình",
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        IconButton(onClick = onFlip) {
-            Icon(
-                imageVector = if (alignRight) Icons.Rounded.KeyboardDoubleArrowLeft else Icons.Rounded.KeyboardDoubleArrowRight,
-                contentDescription = "Chuyển bên bàn phím một tay",
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
 }

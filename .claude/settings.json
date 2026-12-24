@@ -1,0 +1,53 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/docs/phases/archive/**)",
+      "Read(/legacy/**)",
+      "Read(/dist/**)",
+      "Read(/package-lock.json)",
+      "Read(.env)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git clean *)",
+      "Read(/docs/strings/**)",
+      "Read(/app/build/**)",
+      "Read(/gradle/wrapper/**)"
+    ]
+  },
+  "outputStyle": "Concise",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/on-start.sh"
+            ],
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/on-stop.sh"
+            ],
+            "timeout": 400
+          }
+        ]
+      }
+    ]
+  },
+  "env": {
+    "PYTHONUTF8": "1",
+    "PYTHONIOENCODING": "utf-8"
+  }
+}

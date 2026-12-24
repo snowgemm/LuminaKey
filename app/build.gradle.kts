@@ -50,9 +50,8 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // Có debug.keystore ở gốc repo thì ký bằng nó (cài đè được bản AI Studio), không có thì dùng khóa debug mặc định.
+      if (rootProject.file("debug.keystore").exists()) signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
   compileOptions {

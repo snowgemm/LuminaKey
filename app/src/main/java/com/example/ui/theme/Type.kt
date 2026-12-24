@@ -10,78 +10,40 @@ import com.example.R
 import com.example.data.CustomFontStore
 import com.example.data.KeyFontStyle
 
-private fun singleWeightFamily(resId: Int): FontFamily = FontFamily(
-    Font(resId, FontWeight.Light),
-    Font(resId, FontWeight.Normal),
-    Font(resId, FontWeight.Medium),
-    Font(resId, FontWeight.SemiBold),
-    Font(resId, FontWeight.Bold)
+private fun twoWeightFamily(regular: Int, semibold: Int): FontFamily = FontFamily(
+    Font(regular, FontWeight.Normal),
+    Font(semibold, FontWeight.SemiBold)
 )
 
-/**
- * Lazy-loaded 24 bundled Vietnamese Google Fonts.
- * Only the active font is loaded into RAM at IME startup, minimizing memory
- * usage on low-RAM Android devices.
- */
-val BeVietnamProFontFamily by lazy { singleWeightFamily(R.font.be_vietnam_pro) }
-val RobotoFontFamily by lazy { singleWeightFamily(R.font.roboto) }
-val InterFontFamily by lazy { singleWeightFamily(R.font.inter) }
-val PlusJakartaSansFontFamily by lazy { singleWeightFamily(R.font.plus_jakarta_sans) }
-val NotoSansFontFamily by lazy { singleWeightFamily(R.font.noto_sans) }
-val OpenSansFontFamily by lazy { singleWeightFamily(R.font.open_sans) }
-val SourceSans3FontFamily by lazy { singleWeightFamily(R.font.source_sans_3) }
-val IbmPlexSansFontFamily by lazy { singleWeightFamily(R.font.ibm_plex_sans) }
-
-val NunitoFontFamily by lazy { singleWeightFamily(R.font.nunito) }
-val QuicksandFontFamily by lazy { singleWeightFamily(R.font.quicksand) }
-val OutfitFontFamily by lazy { singleWeightFamily(R.font.outfit) }
-val LexendFontFamily by lazy { singleWeightFamily(R.font.lexend) }
-val Baloo2FontFamily by lazy { singleWeightFamily(R.font.baloo_2) }
-val FredokaFontFamily by lazy { singleWeightFamily(R.font.fredoka) }
-
-val ManropeFontFamily by lazy { singleWeightFamily(R.font.manrope) }
-val MontserratFontFamily by lazy { singleWeightFamily(R.font.montserrat) }
-val SpaceGroteskFontFamily by lazy { singleWeightFamily(R.font.space_grotesk) }
-val JosefinSansFontFamily by lazy { singleWeightFamily(R.font.josefin_sans) }
-val ComfortaaFontFamily by lazy { singleWeightFamily(R.font.comfortaa) }
-
-val PlayfairDisplayFontFamily by lazy { singleWeightFamily(R.font.playfair_display) }
-val MerriweatherFontFamily by lazy { singleWeightFamily(R.font.merriweather) }
-val LoraFontFamily by lazy { singleWeightFamily(R.font.lora) }
-
-val JetBrainsMonoFontFamily by lazy { singleWeightFamily(R.font.jetbrains_mono) }
-val FiraCodeFontFamily by lazy { singleWeightFamily(R.font.fira_code) }
+/** Mọi font trong res/font đều đủ 134 chữ có dấu. Font chỉ nạp khi được dùng. */
+val BeVietnamProFontFamily by lazy {
+    FontFamily(
+        Font(R.font.be_vietnam_pro_regular, FontWeight.Normal),
+        Font(R.font.be_vietnam_pro_medium, FontWeight.Medium),
+        Font(R.font.be_vietnam_pro_semibold, FontWeight.SemiBold),
+        Font(R.font.be_vietnam_pro_bold, FontWeight.Bold)
+    )
+}
+private val LexendFontFamily by lazy { twoWeightFamily(R.font.lexend_regular, R.font.lexend_semibold) }
+private val MontserratFontFamily by lazy { twoWeightFamily(R.font.montserrat_regular, R.font.montserrat_semibold) }
+private val NunitoFontFamily by lazy { twoWeightFamily(R.font.nunito_regular, R.font.nunito_semibold) }
+private val Baloo2FontFamily by lazy { twoWeightFamily(R.font.baloo_2_regular, R.font.baloo_2_semibold) }
+private val LoraFontFamily by lazy { twoWeightFamily(R.font.lora_regular, R.font.lora_semibold) }
+private val JetBrainsMonoFontFamily by lazy { twoWeightFamily(R.font.jetbrains_mono_regular, R.font.jetbrains_mono_semibold) }
 
 fun resolveKeyFontFamily(styleRaw: String, customFontPath: String = ""): FontFamily {
     if (customFontPath.isNotBlank()) {
         CustomFontStore.loadFontFamily(customFontPath)?.let { return it }
     }
     return when (KeyFontStyle.fromRaw(styleRaw)) {
-        KeyFontStyle.BE_VIETNAM -> BeVietnamProFontFamily
-        KeyFontStyle.ROBOTO -> RobotoFontFamily
-        KeyFontStyle.INTER -> InterFontFamily
-        KeyFontStyle.PLUS_JAKARTA -> PlusJakartaSansFontFamily
-        KeyFontStyle.NOTO_SANS -> NotoSansFontFamily
-        KeyFontStyle.OPEN_SANS -> OpenSansFontFamily
-        KeyFontStyle.SOURCE_SANS_3 -> SourceSans3FontFamily
-        KeyFontStyle.IBM_PLEX_SANS -> IbmPlexSansFontFamily
-        KeyFontStyle.NUNITO -> NunitoFontFamily
-        KeyFontStyle.QUICKSAND -> QuicksandFontFamily
-        KeyFontStyle.OUTFIT -> OutfitFontFamily
+        KeyFontStyle.BE_VIETNAM, KeyFontStyle.CUSTOM_UPLOADED -> BeVietnamProFontFamily
+        KeyFontStyle.ROBOTO -> FontFamily.Default
         KeyFontStyle.LEXEND -> LexendFontFamily
-        KeyFontStyle.BALOO_2 -> Baloo2FontFamily
-        KeyFontStyle.FREDOKA -> FredokaFontFamily
-        KeyFontStyle.MANROPE -> ManropeFontFamily
         KeyFontStyle.MONTSERRAT -> MontserratFontFamily
-        KeyFontStyle.SPACE_GROTESK -> SpaceGroteskFontFamily
-        KeyFontStyle.JOSEFIN_SANS -> JosefinSansFontFamily
-        KeyFontStyle.COMFORTAA -> ComfortaaFontFamily
-        KeyFontStyle.PLAYFAIR -> PlayfairDisplayFontFamily
-        KeyFontStyle.MERRIWEATHER -> MerriweatherFontFamily
+        KeyFontStyle.NUNITO -> NunitoFontFamily
+        KeyFontStyle.BALOO_2 -> Baloo2FontFamily
         KeyFontStyle.LORA -> LoraFontFamily
         KeyFontStyle.JETBRAINS_MONO -> JetBrainsMonoFontFamily
-        KeyFontStyle.FIRA_CODE -> FiraCodeFontFamily
-        KeyFontStyle.CUSTOM_UPLOADED -> BeVietnamProFontFamily
     }
 }
 
