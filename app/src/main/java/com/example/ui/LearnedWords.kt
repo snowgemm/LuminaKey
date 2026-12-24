@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.ChoiceChip
 import com.example.ui.components.SettingRow
-import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.LuminaViewModel
 
 /** Từ bàn phím đã học và từ được giữ nguyên. Chạm một từ để gỡ. */

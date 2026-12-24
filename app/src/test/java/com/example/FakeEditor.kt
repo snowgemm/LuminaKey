@@ -86,6 +86,14 @@ class FakeEditor(private val habit: EditorHabit, private val echoDelayMs: Long =
     override fun beginBatchEdit() = true
     override fun endBatchEdit() = true
 
+    /** Ứng dụng đổi chữ mà không báo con trỏ. */
+    fun silentlyReplaceAll(next: String) {
+        content.clear()
+        content.append(next)
+        previous = next
+        reported = next.length
+    }
+
     /** Người dùng hoặc ứng dụng tự đổi nội dung. */
     fun replaceAll(next: String) {
         val old = content.length
@@ -114,19 +122,23 @@ class TypingRig(val editor: FakeEditor) {
     }
 
     fun type(keys: String, everyMs: Long = 30L) = keys.forEach { key ->
-        when (key) {
-            ' ' -> call("handleSpace")
-            '<' -> call("handleBackspace", false)
-            else -> call("handleCharKey", key, false)
-        }
+        typeWithoutIdle(key)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(everyMs))
+    }
+
+    fun typeWithoutIdle(key: Char) = when (key) {
+        ' ' -> call("handleSpace")
+        '<' -> call("handleBackspace", false)
+        else -> call("handleCharKey", key, false)
     }
 
     fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
 
     private fun call(name: String, vararg args: Any) {
         val method: Method = methods.getOrPut(name) {
-            service.javaClass.declaredMethods.first { it.name.substringBefore('$') == name && !it.name.endsWith("\$default") }.apply { isAccessible = true }
+            service.javaClass.declaredMethods.first {
+                (it.name == name || it.name.startsWith("$name\$app")) && !it.name.endsWith("\$default") && !java.lang.reflect.Modifier.isStatic(it.modifiers)
+            }.apply { isAccessible = true }
         }
         method.invoke(service, *args.take(method.parameterCount).toTypedArray())
     }

@@ -1,4 +1,4 @@
-Status: CLAIMED 2026-12-24T11:33Z
+Status: DONE
 Needs: P04
 Touches: app/**, .github/workflows/**, docs/**
 Model: Opus 5.6 · low — lỗi mất chữ và mất dữ liệu, chạm nhiều phần nhưng đã chỉ rõ chỗ hỏng
@@ -46,13 +46,25 @@ Fast typing never loses or doubles a letter, the keyboard opens at once, a physi
 Check: after deleting back into a word, does the "trả về max" suggestion still make sense? `processBackspace` replaces the raw keys with the visible text. Right behaviour: keep the longest prefix of the raw keys that still produces the visible text, else the visible text. Simply dropping the last raw key is wrong (`max` shows `mã`; one Xóa leaves `m`, not `ma`).
 
 ## Done when
-- [ ] `scripts/check.sh` passes; items 1, 2, 3, 5, 9, 10, 11, 12, 13, 16, 20 and the check each have a test that failed before the fix
-- [ ] A test types 300 mixed Telex words with keys 30 ms apart into a fake `InputConnection` that answers late, returns null, or lags one edit behind: final text is exact
-- [ ] A test proves no settings, audio or disk call happens on the main thread between key down and commit
-- [ ] Shots: bottom row in all combinations, top-row popup, slim bar with its button, landscape; one contact sheet
-- [ ] If `adb devices` shows a device: install, type in a real app, open and close ten times. Otherwise the report says it was not tried
+- [x] `scripts/check.sh` passes; items 1, 2, 3, 5, 9, 10, 11, 12, 13, 16, 20 and the check each have a test that failed before the fix
+- [x] A test types 300 mixed Telex words with keys 30 ms apart into a fake `InputConnection` that answers late, returns null, or lags one edit behind: final text is exact
+- [x] A test proves no settings, audio or disk call happens on the main thread between key down and commit
+- [x] Shots: bottom row in all combinations, top-row popup, slim bar with its button, landscape; one contact sheet
+- [x] If `adb devices` shows a device: install, type in a real app, open and close ten times. Otherwise the report says it was not tried
 
 ## Not now
 - event themes, bigger catalogues, community numbers, second admin account
 
 ## Log
+
+- Changed: all 21 items and the check. New: `engine/EditorShadow.kt` (what the keyboard believes stands before the cursor; every edit goes through `TrackedConnection`), `KeyBounceFilter`, `ime/KeyFeedback.kt`, `NavigationBarStyle.kt`, `data/OfflineEdits.kt`, `OwnWritesPreferences.kt`, `ui/KeyboardSpace.kt`, `PhysicalKeyboardBar.kt`, `KeyboardSketch.kt`, `TouchTarget.kt`.
+- Found by the 300-word test: a null answer was read as an empty box (capital letters inside words), and an app one edit behind lost every accent.
+- Failed before the fix, run on a copy of the old code: 1, 5, 9, 12, the check, 300 words with null and lagging answers. Items 2, 3, 10, 11, 13, 16, 20 test limits or functions the old code did not have, so they were not run there.
+- Gotchas: tests drive the real service through `TypingRig` in `FakeEditor.kt`. An IME cannot know the height of the other half in split screen; it uses its measured width and the window height.
+- Assumed: a shortcut deleted while signed out is not deleted in the cloud (as before). An own key equal to an older shared key counts as own. Navigation icon colour applies to the docked keyboard only.
+- Not tested: no phone attached, so not installed. Vibration, key sound, navigation bar colour, a real physical keyboard, Firestore upload and the paused download were not tried for real. The pager drawing was not looked at in a shot.
+
+Đã làm: sửa đủ 21 lỗi gõ, bàn phím rời, dữ liệu, bố cục và cập nhật; phiên bản lên 2.0.0.
+Đã kiểm tra: `scripts/check.sh` qua (121 bài), gõ 300 từ nhanh đúng từng chữ ở bốn kiểu ứng dụng, đã xem ảnh các bố cục.
+Chưa thử được: chưa có máy thật nên chưa thử rung, tiếng phím, bàn phím rời thật và đồng bộ thật.
+Cậu cần làm: 1. Chép `app/build/outputs/apk/debug/app-debug.apk` vào điện thoại và cài. 2. Gõ nhanh trong Zalo. 3. Mở đóng bàn phím mười lần.

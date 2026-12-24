@@ -1,7 +1,6 @@
 package com.example.ime
 
 import android.Manifest
-import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -111,7 +110,6 @@ import com.example.data.KeyboardSettings
 import com.example.data.KeyboardStore
 import com.example.data.LandscapeLayoutMode
 import com.example.data.LanguageMode
-import com.example.data.LatinKeyboardLayout
 import com.example.data.LocalKeyboardMirror
 import com.example.data.OneHandedMode
 import com.example.data.PerformanceTier

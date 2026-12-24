@@ -67,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -847,9 +846,9 @@ fun LuminaKeyboard(
                     }
                 } else {
                     run {
-if (slimBar) {
+                        if (slimBar) {
                             PhysicalKeyboardBar(
-                                typing = "Bàn phím rời: ${activeLanguage.spaceLabel}, ${InputMethodMode.fromRaw(settings.inputMethod).label}",
+                                typing = if (activeLanguage == KeyboardLanguage.VI) "Gõ ${InputMethodMode.fromRaw(settings.inputMethod).label}" else activeLanguage.spaceLabel,
                                 keysShown = showKeysWithPhysicalKeyboard,
                                 onToggleInputMethod = onToggleInputMethod,
                                 onToggleKeys = onToggleKeysWithPhysicalKeyboard

@@ -36,7 +36,6 @@ import com.example.data.KeyboardRepository
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
 import com.example.data.LanguageMode
-import com.example.data.LatinKeyboardLayout
 import com.example.data.LocalKeyboardMirror
 import com.example.data.OneHandedMode
 import com.example.data.ShortcutCategory
