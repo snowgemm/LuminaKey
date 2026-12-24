@@ -120,6 +120,9 @@ import com.example.data.PerformanceTier
 import com.example.data.RecentScreenshotsScanner
 import com.example.data.TextShortcut
 import com.example.data.WallpaperBitmapCache
+import com.example.engine.HardwareKey
+import com.example.engine.TypingAssists
+import com.example.engine.AmountChip
 import com.example.engine.ActiveInputTarget
 import com.example.engine.ChinesePinyinEngine
 import com.example.engine.ComposingBufferRecovery
@@ -237,6 +240,10 @@ class LuminaInputMethodService :
 
     // Composition states across engines + Minimal-Delta tracking
     private var viState = VietnameseCompositionState()
+    private var keepRawWords: Set<String> = emptySet()
+    private var rawKeysChip by mutableStateOf<String?>(null)
+    private var amountChip: AmountChip? = null
+    private val consumedHardwareKeys = mutableSetOf<Int>()
     private var composingWord by mutableStateOf("")
     private var isMinimalDeltaWordActive: Boolean = false
     private var suggestionRefreshJob: Job? = null
@@ -434,6 +441,66 @@ class LuminaInputMethodService :
         }
     }
 
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        // Gõ bằng bàn phím rời thì khung phím không mở, nên phải nhận diện ô nhập ngay ở đây.
+        if (!restarting) {
+            reloadLocalConfig()
+            resetAllComposingStates()
+            lastAutoCorrectionPair = null
+            isSensitiveField = detectSensitiveInput(attribute)
+            editorQuirks = InputConnectionQuirks.analyze(attribute)
+            fieldType = detectFieldType(attribute)
+        }
+    }
+
+    override fun onFinishInput() {
+        resetAllComposingStates()
+        super.onFinishInput()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (event != null && handleHardwareKey(keyCode, event)) {
+            consumedHardwareKeys.add(keyCode)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean =
+        consumedHardwareKeys.remove(keyCode) || super.onKeyUp(keyCode, event)
+
+    /** Telex/VNI cho bàn phím rời, đi chung đường với chạm. Tổ hợp Ctrl, Alt, Meta trả nguyên cho ứng dụng. */
+    private fun handleHardwareKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.device?.isVirtual != false || KeyEvent.isModifierKey(keyCode)) return false
+        if (currentInputConnection == null || editorQuirks.isTypeNullRawKeyMode) return false
+        if (isSensitiveField || fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) return false
+        if (activeLanguage != KeyboardLanguage.VI) return false
+        val unicode = event.unicodeChar
+        val isBackspace = keyCode == KeyEvent.KEYCODE_DEL
+        val route = TypingAssists.routeHardware(
+            unicodeChar = if (unicode > 0) unicode else 0,
+            isBackspace = isBackspace,
+            command = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
+            composing = composingWord.isNotEmpty() || (isBackspace && lastAutoCorrectionPair != null),
+            vni = InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.VNI
+        )
+        val inPanel = panelMode != KeyboardPanelMode.NONE
+        if (inPanel) return false
+        when (route) {
+            HardwareKey.LETTER -> handleCharKey(unicode.toChar(), keepCase = true)
+            HardwareKey.SYMBOL -> handlePunctuation(unicode.toChar().toString())
+            HardwareKey.SPACE -> handleSpace()
+            HardwareKey.BACKSPACE -> handleBackspace()
+            HardwareKey.PASS -> {
+                commitComposingRaw()
+                lastAutoCorrectionPair = null
+                return false
+            }
+        }
+        return true
+    }
 
     private fun resolveDisplayBoundsPx(): Pair<Int, Int> {
         val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
@@ -706,6 +773,7 @@ class LuminaInputMethodService :
             aiSuggestions = emptyList(),
             spellFix = spellFix,
             matchingShortcutExpansion = matchingShortcut,
+            rawKeysChoice = rawKeysChip,
             mathResultChip = mathResultChip,
             emojiPrediction = emojiPrediction,
             smartComposeChip = smartComposeChip,
@@ -1192,6 +1260,7 @@ class LuminaInputMethodService :
         emojiKitchenFavorites = mirror.loadEmojiKitchenFavorites()
         clipboardItems = mirror.loadClipboardItems()
         learnedWords = mirror.loadLearnedWords()
+        keepRawWords = mirror.loadKeepRawWords()
         personalBigrams = mirror.loadPersonalBigrams().toWeightedBigrams()
         blockedSuggestions = mirror.loadBlockedSuggestions()
         customStickers = mirror.loadCustomStickers()
@@ -1569,7 +1638,7 @@ class LuminaInputMethodService :
         isShifted = shiftState.isUppercaseActive
     }
 
-    private fun handleCharKey(rawChar: Char) {
+    private fun handleCharKey(rawChar: Char, keepCase: Boolean = false) {
         lastDeletedWordUndo = null
         lastAutoCorrectionPair = null
         lastAutoSpaceInserted = false
@@ -1616,7 +1685,11 @@ class LuminaInputMethodService :
 
         when (activeLanguage) {
             KeyboardLanguage.VI -> {
-                val ch = if (isShifted || isCapsLock) rawChar.uppercaseChar() else rawChar.lowercaseChar()
+                val ch = when {
+                    keepCase -> rawChar
+                    isShifted || isCapsLock -> rawChar.uppercaseChar()
+                    else -> rawChar.lowercaseChar()
+                }
                 val mode = InputMethodMode.fromRaw(settings.inputMethod)
                 val langMode = LanguageMode.fromRaw(settings.languageMode)
                 val prevWord = composingWord
@@ -1630,7 +1703,7 @@ class LuminaInputMethodService :
                     telexAdvancedEnabled = featurePrefs.telexAdvancedEnabled,
                     consonantShorthandEnabled = featurePrefs.consonantShorthandEnabled
                 )
-                composingWord = viState.displayText
+                composingWord = TypingAssists.shownWord(viState.displayText, viState.rawKeys, keepRawWords)
                 updateActiveWordInEditor(ic, prevWord, composingWord)
             }
 
@@ -1786,7 +1859,7 @@ class LuminaInputMethodService :
         if (!selected.isNullOrEmpty() || hasTrackedSelection) {
             if (!selected.isNullOrEmpty()) {
                 pushUndo(selected, label = "Xóa chọn")
-                lastDeletedWordUndo = selected.take(64)
+                lastDeletedWordUndo = selected.takeUnless { isSensitiveField }
             }
             resetAllComposingStates()
             lastAutoCorrectionPair = null
@@ -1820,7 +1893,7 @@ class LuminaInputMethodService :
             when (activeLanguage) {
                 KeyboardLanguage.VI -> {
                     viState = VietnameseInputEngine.processBackspace(viState)
-                    composingWord = viState.displayText
+                    composingWord = TypingAssists.shownWord(viState.displayText, viState.rawKeys, keepRawWords)
                 }
                 KeyboardLanguage.KO -> {
                     composingWord = Hangul2BeolsikEngine.processBackspace(composingWord)
@@ -1856,7 +1929,7 @@ class LuminaInputMethodService :
                 ic.deleteSurroundingText(glidedCopy.length, 0)
                 ic.endBatchEdit()
                 pushUndo(glidedCopy, label = "Lướt chữ")
-                lastDeletedWordUndo = glidedCopy.trim().take(64)
+                lastDeletedWordUndo = glidedCopy.trim().takeUnless { isSensitiveField }
                 updateAutoCapitalization()
                 refreshSuggestions()
                 return
@@ -1865,7 +1938,9 @@ class LuminaInputMethodService :
 
         // 3. Undo Auto-Correct on single-tap Backspace (Gboard "Never Fight the User" behavior)
         val autoFix = lastAutoCorrectionPair
-        if (!isRepeat && autoFix != null && featurePrefs.undoAutoCorrectOnBackspace) {
+        if (!isRepeat && autoFix != null &&
+            (featurePrefs.undoAutoCorrectOnBackspace || shortcuts.any { it.expansion == autoFix.second })
+        ) {
             val (rawTyped, correctedOut) = autoFix
             val expectedSuffix = "$correctedOut "
             val before = getTextBeforeCursorCompat(ic, expectedSuffix.length + 2)
@@ -1976,7 +2051,7 @@ class LuminaInputMethodService :
         val totalDeleted = removed.toString()
         if (totalDeleted.isNotEmpty()) {
             pushUndo(totalDeleted)
-            lastDeletedWordUndo = totalDeleted.take(64)
+            lastDeletedWordUndo = totalDeleted.takeUnless { isSensitiveField }
         }
         updateAutoCapitalization()
         refreshSuggestions()
@@ -2040,6 +2115,8 @@ class LuminaInputMethodService :
                 rawWord
             }
             var suggestionAlts = emptyList<String>()
+            val keptRaw = rawWord.lowercase(Locale.ROOT) in keepRawWords
+            if (keptRaw) out = rawWord
             val dynamicMacro = resolveDynamicDateMacro(out)
             if (dynamicMacro != null) {
                 out = dynamicMacro
@@ -2049,7 +2126,7 @@ class LuminaInputMethodService :
                 if (sc != null) {
                     out = sc.expansion
                     lastAutoCorrectionPair = rawWord to out
-                } else if (settings.autoSpellCheck && featurePrefs.autocorrectLevel >= 2) {
+                } else if (!keptRaw && settings.autoSpellCheck && featurePrefs.autocorrectLevel >= 2) {
                     val decoded = OnDeviceDecoderEngine.decode(
                         typedWord = out,
                         previousWord = lastCommittedWordForBigram.ifEmpty { null },
@@ -2424,6 +2501,33 @@ class LuminaInputMethodService :
         lastGlidedCandidates = emptyList()
 
 
+        // Gợi ý giữ nguyên phím đã gõ: trả chữ gốc và nhớ từ này trên máy
+        if (word == rawKeysChip && composingWord.isNotEmpty()) {
+            keepRawWords = mirror.addKeepRawWord(word)
+            updateActiveWordInEditor(ic, composingWord, word)
+            composingWord = word
+            commitComposingRaw()
+            ic.commitText(" ", 1)
+            rawKeysChip = null
+            lastAutoSpaceInserted = true
+            lastDeletedWordUndo = null
+            refreshSuggestions()
+            return
+        }
+        // Số tiền viết đầy đủ: thay đúng cụm vừa gõ, không thêm dấu cách
+        val amount = amountChip
+        if (amount != null && word == amount.formatted) {
+            commitComposingRaw()
+            if (getTextBeforeCursorCompat(ic, amount.typed.length).endsWith(amount.typed)) {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(amount.typed.length, 0)
+                ic.commitText(amount.formatted, 1)
+                ic.endBatchEdit()
+            }
+            refreshSuggestions()
+            return
+        }
+
         // 1. Inline Math Result Chip (e.g., "= 500") -> commit clean numeric result after '='
         if (word.startsWith("= ")) {
             val numericResult = word.removePrefix("= ").trim()
@@ -2534,7 +2638,7 @@ class LuminaInputMethodService :
     // --- Undo / Redo Stack + Edit History Log ---
 
     private fun pushUndo(text: String, label: String = "Đã xóa") {
-        if (text.isEmpty()) return
+        if (text.isEmpty() || isSensitiveField) return
         undoStack.addLast(text)
         while (undoStack.size > 15) undoStack.removeFirst()
         redoStack.clear()
@@ -3277,6 +3381,8 @@ class LuminaInputMethodService :
     }
 
     private fun refreshSuggestions() {
+        rawKeysChip = null
+        amountChip = null
         if (isSensitiveField) {
             localSuggestions = emptyList()
             spellFix = null
@@ -3311,6 +3417,14 @@ class LuminaInputMethodService :
         val beforeText = getTextBeforeCursorCompat(currentInputConnection, 48)
         val evaluatedMath = VietnameseDictionary.evaluateInlineMath(beforeText + composingWord)
         mathResultChip = evaluatedMath?.let { "= $it" }
+        if (fieldType == KeyboardFieldType.NORMAL) {
+            val typed = if (composingWord.isNotEmpty() && !beforeText.endsWith(composingWord)) beforeText + composingWord else beforeText
+            amountChip = TypingAssists.amount(typed)
+            if (mathResultChip == null) mathResultChip = amountChip?.formatted
+        }
+        if (activeLanguage == KeyboardLanguage.VI) {
+            rawKeysChip = TypingAssists.rawKeysChoice(composingWord, viState.rawKeys)
+        }
 
         if (activeLanguage == KeyboardLanguage.ZH && composingWord.isNotEmpty()) {
             localSuggestions = ChinesePinyinEngine.getCandidates(composingWord)

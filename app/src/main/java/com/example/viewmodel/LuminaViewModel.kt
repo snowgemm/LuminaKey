@@ -423,6 +423,7 @@ class LuminaViewModel(
         }
         _clipboardItems.value = repository.loadClipboardItems()
         _learnedWords.value = repository.loadLearnedWords()
+        _keepRawWords.value = repository.loadKeepRawWords()
         _recentEmojis.value = repository.loadRecentEmojis()
         _emojiKitchenFavorites.value = repository.loadEmojiKitchenFavorites()
     }
@@ -1753,6 +1754,9 @@ class LuminaViewModel(
     private val _updateCheckResult = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
     val updateCheckResult: StateFlow<UpdateCheckResult> = _updateCheckResult.asStateFlow()
 
+    private val _keepRawWords = MutableStateFlow(repository.loadKeepRawWords())
+    val keepRawWords: StateFlow<Set<String>> = _keepRawWords.asStateFlow()
+
     private val _learnedWords = MutableStateFlow(repository.loadLearnedWords())
     val learnedWords: StateFlow<Map<String, Int>> = _learnedWords.asStateFlow()
 
@@ -1867,6 +1871,10 @@ class LuminaViewModel(
             val list = if (langCode in prefs.enabledLanguages) prefs.enabledLanguages else prefs.enabledLanguages + langCode
             prefs.copy(enabledLanguages = list, activeLanguageCode = langCode)
         }
+    }
+
+    fun removeKeepRawWord(word: String) {
+        _keepRawWords.value = repository.removeKeepRawWord(word)
     }
 
     fun removeLearnedWord(word: String) {

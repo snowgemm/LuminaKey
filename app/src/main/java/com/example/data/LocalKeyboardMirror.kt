@@ -460,6 +460,18 @@ class LocalKeyboardMirror(context: Context) {
         return decayed
     }
 
+    /** Từ người dùng chọn giữ nguyên, không bỏ dấu (chỉ lưu trên máy). */
+    fun loadKeepRawWords(): Set<String> = prefs.getStringSet("keep_raw_words", emptySet()).orEmpty().toSet()
+
+    fun addKeepRawWord(word: String): Set<String> = saveKeepRawWords(loadKeepRawWords() + word.lowercase())
+
+    fun removeKeepRawWord(word: String): Set<String> = saveKeepRawWords(loadKeepRawWords() - word.lowercase())
+
+    private fun saveKeepRawWords(words: Set<String>): Set<String> {
+        prefs.edit().putStringSet("keep_raw_words", words).apply()
+        return words
+    }
+
     fun removeLearnedWord(word: String): Map<String, Int> {
         val current = loadLearnedWords().toMutableMap()
         current.remove(word)
@@ -591,6 +603,7 @@ class LocalKeyboardMirror(context: Context) {
     fun clearAllLearnedData() {
         prefs.edit()
             .remove(KEY_LEARNED_WORDS)
+            .remove("keep_raw_words")
             .remove(KEY_LEARNED_TIMESTAMPS)
             .remove(KEY_PERSONAL_BIGRAMS)
             .remove(KEY_BLOCKED_SUGGESTIONS)
@@ -1150,6 +1163,7 @@ class LocalKeyboardMirror(context: Context) {
             .remove(KEY_SHORTCUTS_JSON)
             .remove(KEY_CLIPBOARD_JSON)
             .remove(KEY_LEARNED_WORDS)
+            .remove("keep_raw_words")
             .remove(KEY_LEARNED_TIMESTAMPS)
             .remove(KEY_PERSONAL_BIGRAMS)
             .remove(KEY_BLOCKED_SUGGESTIONS)

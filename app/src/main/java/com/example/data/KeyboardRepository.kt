@@ -107,6 +107,10 @@ class KeyboardRepository(
 
     fun loadLearnedWords(): Map<String, Int> = localMirror.loadLearnedWords()
 
+    fun loadKeepRawWords(): Set<String> = localMirror.loadKeepRawWords()
+
+    fun removeKeepRawWord(word: String): Set<String> = localMirror.removeKeepRawWord(word)
+
     fun removeLearnedWord(word: String): Map<String, Int> = localMirror.removeLearnedWord(word)
 
     fun loadCustomStickers(): List<String> = localMirror.loadCustomStickers()

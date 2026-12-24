@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.material3.TextButton
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -230,11 +231,12 @@ internal fun KeyboardAppearanceCustomizerCard(viewModel: LuminaViewModel) {
 @Composable
 internal fun PersonalLearnedWordsCard(viewModel: LuminaViewModel) {
     val learnedWords by viewModel.learnedWords.collectAsStateWithLifecycle()
+    val keepRawWords by viewModel.keepRawWords.collectAsStateWithLifecycle()
     val sorted = remember(learnedWords) {
         learnedWords.entries.sortedByDescending { it.value }.take(24)
     }
 
-    if (sorted.isEmpty()) return
+    if (sorted.isEmpty() && keepRawWords.isEmpty()) return
 
     var expanded by rememberSaveable { mutableStateOf(sorted.size <= 6) }
 
@@ -268,6 +270,15 @@ internal fun PersonalLearnedWordsCard(viewModel: LuminaViewModel) {
                 )
             }
             if (expanded) {
+                if (keepRawWords.isNotEmpty()) {
+                    Text("Giữ nguyên, không bỏ dấu (chạm để gỡ):", style = MaterialTheme.typography.labelSmall)
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        keepRawWords.sorted().forEach { word ->
+                            TextButton(onClick = { viewModel.removeKeepRawWord(word) }) { Text(word) }
+                        }
+                    }
+                }
                 Text(
                     text = "Nhấn giữ một từ để quên khỏi từ điển cá nhân.",
                     style = MaterialTheme.typography.labelSmall,

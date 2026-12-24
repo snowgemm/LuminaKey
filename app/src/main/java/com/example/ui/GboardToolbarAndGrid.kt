@@ -94,7 +94,8 @@ internal data class GboardSuggestionSlot(
     val text: String,
     val isShortcut: Boolean = false,
     val isSpellFix: Boolean = false,
-    val isAi: Boolean = false
+    val isAi: Boolean = false,
+    val isRaw: Boolean = false
 )
 
 internal fun GboardToolId.icon(): ImageVector = when (this) {
@@ -523,7 +524,11 @@ internal fun GboardTopStrip(
                         when (effectiveSlots.size) {
                             0 -> listOf(null, null, null)
                             1 -> listOf(null, effectiveSlots[0], null)
-                            2 -> listOf(effectiveSlots[1], effectiveSlots[0], null)
+                            2 -> if (effectiveSlots[1].isRaw) {
+                                listOf(null, effectiveSlots[0], effectiveSlots[1])
+                            } else {
+                                listOf(effectiveSlots[1], effectiveSlots[0], null)
+                            }
                             else -> listOf(effectiveSlots[1], effectiveSlots[0], effectiveSlots[2])
                         }
                     }

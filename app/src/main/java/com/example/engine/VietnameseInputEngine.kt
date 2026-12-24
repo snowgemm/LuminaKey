@@ -351,6 +351,12 @@ object VietnameseInputEngine {
     private fun isProtectedVietnameseShorthand(transformed: String, rawLower: String): Boolean {
         if (transformed.isEmpty() || rawLower in VietnameseDictionary.englishWordSet) return false
         val lower = transformed.lowercase(Locale.ROOT)
+        // Viết tắt bỏ chữ n cuối: đag, khôg, cũg, ôg. "org", "arg" là chữ tiếng Anh, không giữ.
+        if (lower.endsWith("g") && lower.any { it.code > 127 } && rawLower !in setOf("org", "arg", "erg") &&
+            isValidVietnameseSyllable(lower.dropLast(1) + "ng")
+        ) {
+            return true
+        }
         if (!lower.contains('đ')) return false
         if (lower.length !in 1..5) return false
         val hasForeign = lower.any { it == 'f' || it == 'j' || it == 'w' || it == 'z' }

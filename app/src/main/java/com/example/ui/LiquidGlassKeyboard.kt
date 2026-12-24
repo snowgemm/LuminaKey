@@ -166,6 +166,7 @@ fun LiquidGlassKeyboard(
     spellFix: String?,
     matchingShortcutExpansion: String?,
     mathResultChip: String? = null,
+    rawKeysChoice: String? = null,
     emojiPrediction: String? = null,
     freshClipboardChip: String? = null,
     freshClipboardSmartChips: List<ClipboardSmartChip> = emptyList(),
@@ -379,7 +380,7 @@ fun LiquidGlassKeyboard(
 
     // Build authentic 3-slot Gboard suggestion model
     val mergedSuggestions = remember(
-        composingWord, suggestions, aiSuggestions, spellFix, matchingShortcutExpansion, mathResultChip, emojiPrediction
+        composingWord, suggestions, aiSuggestions, spellFix, matchingShortcutExpansion, mathResultChip, emojiPrediction, rawKeysChoice
     ) {
         val list = mutableListOf<GboardSuggestionSlot>()
         if (!mathResultChip.isNullOrBlank()) {
@@ -410,6 +411,12 @@ fun LiquidGlassKeyboard(
             } else {
                 topThree.add(GboardSuggestionSlot(emojiPrediction))
             }
+        }
+        // Phím gốc luôn là gợi ý cuối
+        if (!rawKeysChoice.isNullOrBlank()) {
+            topThree.removeAll { it.text == rawKeysChoice }
+            while (topThree.size > 2) topThree.removeAt(topThree.lastIndex)
+            topThree.add(GboardSuggestionSlot(rawKeysChoice, isRaw = true))
         }
         topThree
     }
