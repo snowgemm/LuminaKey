@@ -88,4 +88,9 @@ object WallpaperBitmapCache {
     fun trim() {
         cache.evictAll()
     }
+
+    /** Bỏ mọi ảnh trừ ảnh đang dùng, để lần mở bàn phím sau không phải giải mã lại. */
+    fun trimExcept(photo: BedImage?) {
+        cache.snapshot().forEach { (key, value) -> if (value !== photo) cache.remove(key) }
+    }
 }

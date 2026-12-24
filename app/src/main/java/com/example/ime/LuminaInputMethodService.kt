@@ -15,15 +15,9 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Rect as AndroidRect
 import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.provider.Settings
 import android.text.InputType
 import android.util.Size
 import android.view.Gravity
@@ -72,6 +66,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -99,19 +94,21 @@ import com.example.ai.AiStreamEvent
 import com.example.ai.LuminaAiService
 import com.example.ai.TranslateLanguage
 import com.example.data.AiProviderMode
+import com.example.data.BedImage
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
 import com.example.data.ClipboardSmartChip
 import com.example.data.ClipboardSmartExtractor
 import com.example.data.CustomFontStore
 import com.example.data.DevicePerformanceInspector
+import com.example.data.activeOpenRouterKey
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.InputMethodMode
-import com.example.data.KeySoundProfile
 import com.example.data.KeyboardFieldType
 import com.example.data.KeyboardImeAction
 import com.example.data.KeyboardSettings
+import com.example.data.KeyboardStore
 import com.example.data.LandscapeLayoutMode
 import com.example.data.LanguageMode
 import com.example.data.LatinKeyboardLayout
@@ -128,26 +125,30 @@ import com.example.engine.ChinesePinyinEngine
 import com.example.engine.ComposingBufferRecovery
 import com.example.engine.CursorSyncGuard
 import com.example.engine.EditorQuirksProfile
+import com.example.engine.EditorShadow
 import com.example.engine.Hangul2BeolsikEngine
-import com.example.engine.HapticThrottleGuard
 import com.example.engine.HardwareKey
 import com.example.engine.InputConnectionQuirks
 import com.example.engine.InternalBufferEditor
 import com.example.engine.InternalBufferState
 import com.example.engine.JapaneseRomajiEngine
+import com.example.engine.KeyBounceFilter
 import com.example.engine.KeyboardLanguage
 import com.example.engine.MinimalDeltaCommit
 import com.example.engine.OnDeviceDecoderEngine
 import com.example.engine.PersonalizedSpatialModel
 import com.example.engine.PhantomSpaceController
+import com.example.engine.SelectionEcho
 import com.example.engine.ShiftState
 import com.example.engine.ShiftStateMachine
+import com.example.engine.TrackedConnection
 import com.example.engine.TypingAssists
 import com.example.engine.VietnameseCompositionState
 import com.example.engine.VietnameseDictionary
 import com.example.engine.VietnameseInputEngine
 import com.example.ui.InImeCameraMode
 import com.example.ui.LuminaKeyboard
+import com.example.ui.usesLowLayout
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.ui.theme.resolveKeyboardTokens
 import com.example.viewmodel.AiAssistUiState
@@ -169,6 +170,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -204,9 +206,10 @@ class LuminaInputMethodService :
     private lateinit var mirror: LocalKeyboardMirror
     private lateinit var voiceController: VoiceInputController
     private val aiService = LuminaAiService()
-    private var audioManager: AudioManager? = null
-    private var vibrator: Vibrator? = null
-    private var toneGenerator: ToneGenerator? = null
+    private lateinit var keyFeedback: KeyFeedback
+    private val bounceFilter = KeyBounceFilter()
+    /** Học từ chạy lần lượt ở luồng riêng, không chen vào lúc gõ. */
+    private val historyDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     private var settings by mutableStateOf(KeyboardSettings())
     private var featurePrefs by mutableStateOf(GboardFeaturePrefs())
@@ -234,8 +237,9 @@ class LuminaInputMethodService :
     private var activeInputTarget by mutableStateOf(ActiveInputTarget.HOST_APP)
     private var shiftState by mutableStateOf(ShiftState.AUTO_SHIFT)
     private val cursorSyncGuard = CursorSyncGuard()
+    private val editorShadow = EditorShadow(SystemClock::uptimeMillis)
+    private var trackedConnection: TrackedConnection? = null
     private val phantomSpace = PhantomSpaceController()
-    private val hapticThrottleGuard = HapticThrottleGuard(minIntervalMs = 18L)
     private val spatialModel = PersonalizedSpatialModel()
     private var translateBuffer = InternalBufferState()
     private var aiPromptBuffer by mutableStateOf(InternalBufferState())
@@ -265,6 +269,8 @@ class LuminaInputMethodService :
     private var isSensitiveField by mutableStateOf(false)
     private var isSelectionActive by mutableStateOf(false)
     private var isPhysicalKeyboardAttached by mutableStateOf(false)
+    /** Người dùng bấm hiện phím ảo dù đang cắm bàn phím rời; nhớ tới khi rút ra. */
+    private var showKeysWithPhysical by mutableStateOf(false)
     private var currentSelStart: Int = -1
     private var currentSelEnd: Int = -1
 
@@ -319,6 +325,7 @@ class LuminaInputMethodService :
     private var floatingWidthFraction by mutableFloatStateOf(0.84f)
     private var isNearBottomDock by mutableStateOf(false)
     private var floatingWindowRect: AndroidRect = AndroidRect()
+    private var keyboardSpace = DpSize(360.dp, 780.dp)
     private var lastWindowWidthPx: Float = 1080f
     private var lastWindowHeightPx: Float = 2200f
     private var lastFloatingLayoutRequestMs: Long = 0L
@@ -330,10 +337,21 @@ class LuminaInputMethodService :
             syncSystemClipboardIfAllowed()
         }
     }
-    private val prefsChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        imeScope.launch {
-            reloadLocalConfig()
+    private val pendingStores = mutableSetOf<KeyboardStore>()
+    private var storeReloadJob: Job? = null
+    private var clipboardRetryJob: Job? = null
+    private val prefsChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        val stores = mirror.storesToReload(key)
+        if (stores.isNotEmpty()) {
+            pendingStores += stores
+            scheduleStoreReload()
         }
+    }
+
+    override fun getCurrentInputConnection(): InputConnection? {
+        val raw = super.getCurrentInputConnection() ?: return null
+        trackedConnection?.let { if (it.raw === raw) return it }
+        return TrackedConnection(raw, editorShadow).also { trackedConnection = it }
     }
 
     override fun onCreate() {
@@ -344,13 +362,7 @@ class LuminaInputMethodService :
 
         mirror = LocalKeyboardMirror(applicationContext)
         mirror.registerChangeListener(prefsChangeListener)
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
+        keyFeedback = KeyFeedback(applicationContext).also { it.start() }
         clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also { cm ->
             runCatching { cm.addPrimaryClipChangedListener(primaryClipChangedListener) }
         }
@@ -414,29 +426,38 @@ class LuminaInputMethodService :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        isPhysicalKeyboardAttached = newConfig.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        updatePhysicalKeyboard(newConfig)
+    }
+
+    private fun updatePhysicalKeyboard(config: Configuration) {
+        isPhysicalKeyboardAttached = config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        if (!isPhysicalKeyboardAttached) showKeysWithPhysical = false
     }
 
     override fun onWindowShown() {
         super.onWindowShown()
-        isPhysicalKeyboardAttached =
-            resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        updatePhysicalKeyboard(resources.configuration)
         applyFloatingWindowLayout(featurePrefs.floatingKeyboardMode)
         syncSystemClipboardIfAllowed()
         scanRecentScreenshotsIfEnabled()
         // Android 10-15 clipboard focus gate retry after IME window gains focus
-        imeScope.launch {
+        clipboardRetryJob?.cancel()
+        clipboardRetryJob = imeScope.launch {
             delay(180L)
             syncSystemClipboardIfAllowed()
         }
     }
 
+    override fun onWindowHidden() {
+        clipboardRetryJob?.cancel()
+        super.onWindowHidden()
+    }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        editorShadow.startAt(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
         // Gõ bằng bàn phím rời thì khung phím không mở, nên phải nhận diện ô nhập ngay ở đây.
         if (!restarting) {
-            reloadLocalConfig()
             resetAllComposingStates()
             lastAutoCorrectionPair = null
             isSensitiveField = detectSensitiveInput(attribute)
@@ -461,23 +482,46 @@ class LuminaInputMethodService :
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean =
         consumedHardwareKeys.remove(keyCode) || super.onKeyUp(keyCode, event)
 
+    /** Đang gõ vào ô của chính bàn phím (Dịch, yêu cầu viết), không phải ô của ứng dụng. */
+    private fun isTypingInOwnField(): Boolean =
+        panelMode == KeyboardPanelMode.TRANSLATE || activeInputTarget == ActiveInputTarget.TRANSLATE_BAR ||
+            (panelMode == KeyboardPanelMode.AI && activeInputTarget == ActiveInputTarget.AI_CUSTOM_PROMPT)
+
     /** Telex/VNI cho bàn phím rời, đi chung đường với chạm. Tổ hợp Ctrl, Alt, Meta trả nguyên cho ứng dụng. */
     private fun handleHardwareKey(keyCode: Int, event: KeyEvent): Boolean {
         if (event.device?.isVirtual != false || KeyEvent.isModifierKey(keyCode)) return false
-        if (currentInputConnection == null || editorQuirks.isTypeNullRawKeyMode) return false
-        if (isSensitiveField || fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) return false
-        if (activeLanguage != KeyboardLanguage.VI) return false
-        val unicode = event.unicodeChar
+        return routeHardwareKey(keyCode, event)
+    }
+
+    internal fun routeHardwareKey(keyCode: Int, event: KeyEvent): Boolean {
+        val command = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
+        if (!command && event.repeatCount == 0 && !bounceFilter.accept(keyCode, event.eventTime)) return true
+        val unicode = event.unicodeChar.coerceAtLeast(0)
         val isBackspace = keyCode == KeyEvent.KEYCODE_DEL
+        val ownField = isTypingInOwnField()
+        if (ownField && !command && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            handleEnter()
+            return true
+        }
+        if (!ownField) {
+            // Bảng khác đang che phím: gõ chữ là đóng bảng rồi gõ luôn.
+            if (panelMode != KeyboardPanelMode.NONE && fieldType != KeyboardFieldType.NUMBER_PHONE &&
+                !command && unicode > 0 && unicode.toChar().isLetter()
+            ) {
+                panelMode = KeyboardPanelMode.NONE
+                activeInputTarget = ActiveInputTarget.HOST_APP
+            }
+            if (currentInputConnection == null || editorQuirks.isTypeNullRawKeyMode) return false
+            if (isSensitiveField || fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) return false
+            if (activeLanguage != KeyboardLanguage.VI) return false
+        }
         val route = TypingAssists.routeHardware(
-            unicodeChar = if (unicode > 0) unicode else 0,
+            unicodeChar = unicode,
             isBackspace = isBackspace,
-            command = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
-            composing = composingWord.isNotEmpty() || (isBackspace && lastAutoCorrectionPair != null),
+            command = command,
+            composing = ownField || composingWord.isNotEmpty() || (isBackspace && lastAutoCorrectionPair != null),
             vni = InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.VNI
         )
-        val inPanel = panelMode != KeyboardPanelMode.NONE
-        if (inPanel) return false
         when (route) {
             HardwareKey.LETTER -> handleCharKey(unicode.toChar(), keepCase = true)
             HardwareKey.SYMBOL -> handlePunctuation(unicode.toChar().toString())
@@ -561,6 +605,13 @@ class LuminaInputMethodService :
         }
     }
 
+    /** Chỗ cửa sổ bàn phím thật sự có, đúng cả khi chia đôi màn hình. */
+    private fun measuredSpace(maxWidth: Dp, maxHeight: Dp): DpSize {
+        val (_, heightPx) = resolveDisplayBoundsPx()
+        val screenHeight = (heightPx / resources.displayMetrics.density).dp
+        return DpSize(maxWidth, if (maxHeight > 200.dp) minOf(maxHeight, screenHeight) else screenHeight)
+    }
+
     private fun computeSafeBottomInsetDp(reportedInsetPx: Int): Dp {
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -591,6 +642,7 @@ class LuminaInputMethodService :
         window?.window?.let { imeWindow ->
             imeWindow.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
             WindowCompat.setDecorFitsSystemWindows(imeWindow, false)
+            imeWindow.makeNavigationBarTransparent()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 imeWindow.attributes = imeWindow.attributes.apply {
                     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -698,11 +750,14 @@ class LuminaInputMethodService :
                         }
                     } else {
                         // Layer 2: Paint Liquid Glass edge-to-edge; apply safeBottomInsetDp inside LuminaKeyboard
-                        Box(
+                        NavigationBarIcons(window?.window)
+                        BoxWithConstraints(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.BottomCenter
                         ) {
-                            KeyboardContent(voiceState = voiceState, showAi = showAi)
+                            val space = measuredSpace(maxWidth, maxHeight)
+                            keyboardSpace = space
+                            KeyboardContent(voiceState = voiceState, showAi = showAi, space = space)
                         }
                     }
                 }
@@ -745,9 +800,11 @@ class LuminaInputMethodService :
     @androidx.compose.runtime.Composable
     private fun KeyboardContent(
         voiceState: VoiceInputState,
-        showAi: Boolean
+        showAi: Boolean,
+        space: DpSize? = null
     ) {
         LuminaKeyboard(
+            availableSpace = space,
             settings = settings,
             featurePrefs = featurePrefs,
             activeLanguage = activeLanguage,
@@ -801,6 +858,8 @@ class LuminaInputMethodService :
             showAiControls = showAi,
             isNearBottomDock = isNearBottomDock,
             isPhysicalKeyboardAttached = isPhysicalKeyboardAttached,
+            showKeysWithPhysicalKeyboard = showKeysWithPhysical,
+            onToggleKeysWithPhysicalKeyboard = { showKeysWithPhysical = !showKeysWithPhysical },
             showProgrammerRow = editorQuirks.isTerminalOrIde && featurePrefs.perAppProgrammerRowEnabled,
             safeBottomInsetDp = if (featurePrefs.floatingKeyboardMode) 0.dp else safeBottomInsetDp,
             onCharKey = ::handleCharKey,
@@ -900,8 +959,13 @@ class LuminaInputMethodService :
             onVoiceToggle = ::handleVoiceToggle,
             onSuggestionClick = ::handleSuggestionPicked,
             onBlockSuggestion = { word ->
-                blockedSuggestions = mirror.blockSuggestion(word)
+                blockedSuggestions = blockedSuggestions + word.trim()
                 refreshSuggestions()
+                imeScope.launch {
+                    val blocked = withContext(historyDispatcher + NonCancellable) { mirror.blockSuggestion(word) to mirror.loadLearnedWords() }
+                    blockedSuggestions = blocked.first
+                    learnedWords = blocked.second
+                }
             },
             onEmojiClick = ::handleEmojiSelected,
             onSendMedia = ::sendRichMediaFile,
@@ -1023,8 +1087,8 @@ class LuminaInputMethodService :
                 activeInputTarget = ActiveInputTarget.HOST_APP
             },
             onProgrammerKey = ::handleProgrammerKey,
-            onPlayKeySound = ::playCustomKeySound,
-            onTriggerHaptic = ::triggerCustomHaptic
+            onPlayKeySound = { keyFeedback.playSound(featurePrefs) },
+            onTriggerHaptic = { light -> keyFeedback.vibrate(settings.hapticFeedback, featurePrefs, light) }
         )
     }
 
@@ -1033,7 +1097,6 @@ class LuminaInputMethodService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
-        reloadLocalConfig()
         resetAllComposingStates()
 
         val editorKey = "${editorInfo?.packageName.orEmpty()}:${editorInfo?.fieldId ?: 0}"
@@ -1069,8 +1132,7 @@ class LuminaInputMethodService :
         if (editorQuirks.isPrivateIncognitoFlag && featurePrefs.autoIncognitoPrivateBrowser) {
             isSensitiveField = true
         }
-        isPhysicalKeyboardAttached =
-            resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        updatePhysicalKeyboard(resources.configuration)
         activeInputTarget = ActiveInputTarget.HOST_APP
         cursorSyncGuard.reset()
         phantomSpace.clear()
@@ -1101,12 +1163,14 @@ class LuminaInputMethodService :
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // 1. Tin trễ của chính các phím vừa gõ không được làm mất từ đang gõ dở.
+        val echo = editorShadow.onSelection(newSelStart, newSelEnd)
+        if (echo == SelectionEcho.STALE) return
         currentSelStart = newSelStart
         currentSelEnd = newSelEnd
         isSelectionActive = newSelStart != newSelEnd
-
-        // 1. Cursor Sync Guard: ignore stale async echoes from our own recent composing transaction!
-        if (cursorSyncGuard.shouldIgnoreStaleSelectionUpdate(
+        if (echo == SelectionEcho.LATEST && composingWord.isNotEmpty()) return
+        if (echo == SelectionEcho.UNKNOWN && cursorSyncGuard.shouldIgnoreStaleSelectionUpdate(
                 composingWord = composingWord,
                 candidatesStart = candidatesStart,
                 candidatesEnd = candidatesEnd,
@@ -1156,7 +1220,8 @@ class LuminaInputMethodService :
             ) {
                 tryRecoverComposingWordAtCursor(newSelStart)
             }
-            updateAutoCapitalization()
+            // Vừa bấm Shift ngay sau dấu cách thì tin trễ không được tắt chữ hoa.
+            if (echo != SelectionEcho.LATEST || shiftState != ShiftState.MANUAL_SHIFT) updateAutoCapitalization()
             scheduleSuggestionsRefresh()
         }
     }
@@ -1202,12 +1267,9 @@ class LuminaInputMethodService :
         suggestionRefreshJob?.cancel()
         commitComposingRaw()
         inlineSuggestionViews = emptyList()
-        ClipboardImageStore.trimMemory()
-        WallpaperBitmapCache.trim()
-        CustomFontStore.trimCache()
         // Periodic Dynamic User History LM time decay while keyboard goes idle
-        imeScope.launch(Dispatchers.IO) {
-            runCatching { mirror.applyHistoryTimeDecay() }
+        imeScope.launch {
+            withContext(historyDispatcher) { runCatching { mirror.applyHistoryTimeDecay() }.getOrNull() }?.let { learnedWords = it }
         }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
@@ -1215,29 +1277,30 @@ class LuminaInputMethodService :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        ClipboardImageStore.trimMemory()
-        WallpaperBitmapCache.trim()
-        CustomFontStore.trimCache()
+        @Suppress("DEPRECATION")
+        if (level == TRIM_MEMORY_UI_HIDDEN) {
+            // Bàn phím vừa ẩn: giữ ảnh và chữ đang dùng để lần mở sau hiện ngay.
+            ClipboardImageStore.trimMemory()
+            WallpaperBitmapCache.trimExcept(currentBedImage())
+            CustomFontStore.trimCache(keepPath = featurePrefs.customFontPath)
+        } else {
+            releaseImageCaches()
+        }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        ClipboardImageStore.trimMemory()
-        WallpaperBitmapCache.trim()
-        CustomFontStore.trimCache()
+        releaseImageCaches()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         runCatching { mirror.unregisterChangeListener(prefsChangeListener) }
         runCatching { clipboardManager?.removePrimaryClipChangedListener(primaryClipChangedListener) }
-        runCatching { toneGenerator?.release() }
-        toneGenerator = null
+        keyFeedback.stop()
         imeScope.cancel()
         voiceController.release()
-        ClipboardImageStore.trimMemory()
-        WallpaperBitmapCache.trim()
-        CustomFontStore.trimCache()
+        releaseImageCaches()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
     }
@@ -1249,74 +1312,70 @@ class LuminaInputMethodService :
         imeScope.launch(Dispatchers.IO) { photo.decode(applicationContext, width) }
     }
 
-    private fun reloadLocalConfig() {
-        settings = mirror.loadSettings()
-        featurePrefs = mirror.loadGboardFeaturePrefs()
-        ClipboardImageStore.setLiteModeCap(featurePrefs.litePerformanceMode)
-        activeLanguage = KeyboardLanguage.fromCode(featurePrefs.activeLanguageCode)
-        floatingXFraction = featurePrefs.floatingXFraction
-        floatingYFraction = featurePrefs.floatingYFraction
-        floatingWidthFraction = featurePrefs.floatingWidthFraction.coerceIn(0.68f, 0.96f)
-        shortcuts = mirror.loadShortcuts()
-        recentEmojis = mirror.loadRecentEmojis()
-        emojiKitchenFavorites = mirror.loadEmojiKitchenFavorites()
-        clipboardItems = mirror.loadClipboardItems()
-        learnedWords = mirror.loadLearnedWords()
-        keepRawWords = mirror.loadKeepRawWords()
-        personalBigrams = mirror.loadPersonalBigrams().toWeightedBigrams()
-        blockedSuggestions = mirror.loadBlockedSuggestions()
-        customStickers = mirror.loadCustomStickers()
-        customGifs = mirror.loadCustomGifs()
+    private fun releaseImageCaches() {
+        ClipboardImageStore.trimMemory()
+        WallpaperBitmapCache.trim()
+        CustomFontStore.trimCache()
     }
 
-    private fun triggerCustomHaptic(isLightTick: Boolean) {
-        val ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
-        // Máy đã tắt rung khi chạm thì bàn phím cũng không rung.
-        @Suppress("DEPRECATION")
-        if (Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
-        if (!hapticThrottleGuard.shouldVibrate(settings.hapticFeedback, ringerMode)) return
-        val strength = featurePrefs.vibrationStrength.coerceIn(0.05f, 1.0f)
-        val baseDur = featurePrefs.vibrationDurationMs.coerceIn(5, 40).toLong()
-        val vib = vibrator ?: return
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isLightTick) {
-                vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val durationMs = if (isLightTick) 8L else baseDur
-                val amplitude = (strength * if (isLightTick) 130f else 235f).roundToInt().coerceIn(1, 255)
-                vib.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
-            } else {
-                @Suppress("DEPRECATION")
-                vib.vibrate(if (isLightTick) 8L else baseDur)
+    private fun currentBedImage(): BedImage? {
+        val tokens = resolveKeyboardTokens(settings, featurePrefs, systemDark = true)
+        val photo = tokens.photo ?: return null
+        val screen = resources.displayMetrics.widthPixels
+        val width = WallpaperBitmapCache.widthFor(if (tokens.lite) screen.coerceAtMost(540) else screen)
+        val baked = tokens.lite || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        return photo.cached(width, if (baked) photo.blurDp.toInt() else 0)
+    }
+
+    /** Đọc hết một lần lúc khởi tạo; sau đó chỉ đọc lại kho có thay đổi. */
+    private fun reloadLocalConfig() = readStores(KeyboardStore.entries.toSet()).forEach { it() }
+
+    private fun scheduleStoreReload() {
+        storeReloadJob?.cancel()
+        storeReloadJob = imeScope.launch {
+            delay(40L)
+            while (pendingStores.isNotEmpty()) {
+                val stores = pendingStores.toSet()
+                val writesBefore = mirror.writeCount
+                val apply = withContext(Dispatchers.IO) { readStores(stores) }
+                // Bàn phím vừa tự ghi trong lúc đọc thì bản đọc được đã cũ, đọc lại.
+                if (mirror.writeCount != writesBefore) continue
+                pendingStores -= stores
+                apply.forEach { it() }
+                refreshSuggestions()
             }
         }
     }
 
-    private fun playCustomKeySound() {
-        if (!featurePrefs.keypressSoundEnabled) return
-        val am = audioManager ?: return
-        if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        val volume = featurePrefs.keypressVolume.coerceIn(0.05f, 1.0f)
-        val profile = runCatching { KeySoundProfile.valueOf(featurePrefs.keySoundProfile) }
-            .getOrDefault(KeySoundProfile.SYSTEM)
-        runCatching {
-            when (profile) {
-                KeySoundProfile.SYSTEM -> am.playSoundEffect(AudioManager.FX_KEY_CLICK, volume)
-                KeySoundProfile.MECHANICAL -> {
-                    am.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, volume)
-                }
-                KeySoundProfile.WOOD -> {
-                    am.playSoundEffect(AudioManager.FX_KEYPRESS_SPACEBAR, volume)
-                }
-                KeySoundProfile.BUBBLE -> {
-                    val tg = toneGenerator ?: ToneGenerator(
-                        AudioManager.STREAM_SYSTEM,
-                        (volume * 45f).roundToInt().coerceIn(5, 50)
-                    ).also { toneGenerator = it }
-                    tg.startTone(ToneGenerator.TONE_PROP_BEEP, 18)
-                }
-            }
+    /** Đọc kho (chạy được ngoài luồng chính), trả về các bước gán để chạy trên luồng chính. */
+    private fun readStores(stores: Set<KeyboardStore>): List<() -> Unit> = stores.map { store ->
+        when (store) {
+            KeyboardStore.SETTINGS -> mirror.loadSettings().let { { settings = it } }
+            KeyboardStore.FEATURES -> mirror.loadGboardFeaturePrefs().let { { applyFeaturePrefs(it) } }
+            KeyboardStore.SHORTCUTS -> mirror.loadShortcuts().let { { shortcuts = it } }
+            KeyboardStore.RECENT_EMOJIS -> mirror.loadRecentEmojis().let { { recentEmojis = it } }
+            KeyboardStore.KITCHEN_FAVORITES -> mirror.loadEmojiKitchenFavorites().let { { emojiKitchenFavorites = it } }
+            KeyboardStore.CLIPBOARD -> mirror.loadClipboardItems().let { { clipboardItems = it } }
+            KeyboardStore.LEARNED_WORDS -> mirror.loadLearnedWords().let { { learnedWords = it } }
+            KeyboardStore.KEEP_RAW_WORDS -> mirror.loadKeepRawWords().let { { keepRawWords = it } }
+            KeyboardStore.BIGRAMS -> mirror.loadPersonalBigrams().toWeightedBigrams().let { { personalBigrams = it } }
+            KeyboardStore.BLOCKED -> mirror.loadBlockedSuggestions().let { { blockedSuggestions = it } }
+            KeyboardStore.STICKERS -> mirror.loadCustomStickers().let { { customStickers = it } }
+            KeyboardStore.GIFS -> mirror.loadCustomGifs().let { { customGifs = it } }
         }
+    }
+
+    private fun applyFeaturePrefs(prefs: GboardFeaturePrefs) {
+        val language = KeyboardLanguage.fromCode(prefs.activeLanguageCode)
+        if (language != activeLanguage) commitComposingRaw()
+        val floatingChanged = prefs.floatingKeyboardMode != featurePrefs.floatingKeyboardMode
+        featurePrefs = prefs
+        activeLanguage = language
+        ClipboardImageStore.setLiteModeCap(prefs.litePerformanceMode)
+        floatingXFraction = prefs.floatingXFraction
+        floatingYFraction = prefs.floatingYFraction
+        floatingWidthFraction = prefs.floatingWidthFraction.coerceIn(0.68f, 0.96f)
+        if (floatingChanged && rootComposeView != null) applyFloatingWindowLayout(prefs.floatingKeyboardMode)
     }
 
     private fun toggleFloatingMode() {
@@ -1378,7 +1437,7 @@ class LuminaInputMethodService :
             }
             GboardToolId.SPLIT -> {
                 // Xoay ngang có kiểu bố cục riêng ("Khi xoay ngang").
-                val landscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                val landscapeNow = usesLowLayout(keyboardSpace)
                 featurePrefs = if (landscapeNow) {
                     val split = LandscapeLayoutMode.fromRaw(featurePrefs.landscapeLayout) == LandscapeLayoutMode.SPLIT_THUMB
                     val next = if (split) LandscapeLayoutMode.CENTERED_COMPACT else LandscapeLayoutMode.SPLIT_THUMB
@@ -1646,12 +1705,33 @@ class LuminaInputMethodService :
 
     // --- Core Character, Multi-Language & Laban Key Handling ---
 
+    private fun processVietnameseKey(state: VietnameseCompositionState, ch: Char): VietnameseCompositionState =
+        VietnameseInputEngine.processKey(
+            state = state,
+            typedChar = ch,
+            mode = InputMethodMode.fromRaw(settings.inputMethod),
+            languageMode = LanguageMode.fromRaw(settings.languageMode),
+            modernTonePlacement = featurePrefs.modernTonePlacement,
+            autoRestoreEnglish = featurePrefs.autoRestoreEnglish,
+            telexAdvancedEnabled = featurePrefs.telexAdvancedEnabled,
+            consonantShorthandEnabled = featurePrefs.consonantShorthandEnabled
+        )
+
+    /** Lấy vị trí con trỏ theo những gì vừa gõ, vì tin của ứng dụng về trễ. */
+    private fun followCursor() {
+        if (editorShadow.cursor < 0 || editorShadow.hasSelection) return
+        currentSelStart = editorShadow.cursor
+        currentSelEnd = editorShadow.cursor
+        isSelectionActive = false
+    }
+
     private fun syncShiftBooleansFromState() {
         isCapsLock = shiftState == ShiftState.CAPS_LOCK
         isShifted = shiftState.isUppercaseActive
     }
 
-    private fun handleCharKey(rawChar: Char, keepCase: Boolean = false) {
+    internal fun handleCharKey(rawChar: Char, keepCase: Boolean = false) {
+        followCursor()
         lastDeletedWordUndo = null
         lastAutoCorrectionPair = null
         lastAutoSpaceInserted = false
@@ -1665,11 +1745,11 @@ class LuminaInputMethodService :
         // Route cleanly into unified InternalBufferEditor for Translate & AI Custom Prompt
         // (ZERO broken BasicTextField inside IME window!)
         if (panelMode == KeyboardPanelMode.TRANSLATE || activeInputTarget == ActiveInputTarget.TRANSLATE_BAR) {
-            handleTranslateChar(rawChar)
+            handleTranslateChar(rawChar, keepCase)
             return
         }
         if (panelMode == KeyboardPanelMode.AI && activeInputTarget == ActiveInputTarget.AI_CUSTOM_PROMPT) {
-            handleAiPromptChar(rawChar)
+            handleAiPromptChar(rawChar, keepCase)
             return
         }
 
@@ -1703,21 +1783,10 @@ class LuminaInputMethodService :
                     isShifted || isCapsLock -> rawChar.uppercaseChar()
                     else -> rawChar.lowercaseChar()
                 }
-                val mode = InputMethodMode.fromRaw(settings.inputMethod)
-                val langMode = LanguageMode.fromRaw(settings.languageMode)
                 val prevWord = composingWord
-                viState = VietnameseInputEngine.processKey(
-                    state = viState,
-                    typedChar = ch,
-                    mode = mode,
-                    languageMode = langMode,
-                    modernTonePlacement = featurePrefs.modernTonePlacement,
-                    autoRestoreEnglish = featurePrefs.autoRestoreEnglish,
-                    telexAdvancedEnabled = featurePrefs.telexAdvancedEnabled,
-                    consonantShorthandEnabled = featurePrefs.consonantShorthandEnabled
-                )
+                viState = processVietnameseKey(viState, ch)
                 composingWord = TypingAssists.shownWord(viState.displayText, viState.rawKeys, keepRawWords)
-                updateActiveWordInEditor(ic, prevWord, composingWord)
+                updateActiveWordInEditor(ic, prevWord, composingWord, typed = ch.toString())
             }
 
             KeyboardLanguage.KO -> {
@@ -1764,7 +1833,7 @@ class LuminaInputMethodService :
                 }
                 val prevWord = composingWord
                 composingWord += ch
-                updateActiveWordInEditor(ic, prevWord, composingWord)
+                updateActiveWordInEditor(ic, prevWord, composingWord, typed = ch.toString())
             }
         }
 
@@ -1795,11 +1864,11 @@ class LuminaInputMethodService :
     }
 
 
-    private fun handleTranslateChar(rawChar: Char) {
+    private fun handleTranslateChar(rawChar: Char, keepCase: Boolean) {
         translateBuffer = InternalBufferEditor.typeChar(
             state = translateBuffer,
             rawChar = rawChar,
-            uppercase = isShifted || isCapsLock,
+            uppercase = if (keepCase) rawChar.isUpperCase() else isShifted || isCapsLock,
             isVietnamese = activeLanguage == KeyboardLanguage.VI,
             inputMethod = InputMethodMode.fromRaw(settings.inputMethod),
             languageMode = LanguageMode.fromRaw(settings.languageMode),
@@ -1816,11 +1885,11 @@ class LuminaInputMethodService :
         triggerInlineTranslateDebounced()
     }
 
-    private fun handleAiPromptChar(rawChar: Char) {
+    private fun handleAiPromptChar(rawChar: Char, keepCase: Boolean) {
         aiPromptBuffer = InternalBufferEditor.typeChar(
             state = aiPromptBuffer,
             rawChar = rawChar,
-            uppercase = isShifted || isCapsLock,
+            uppercase = if (keepCase) rawChar.isUpperCase() else isShifted || isCapsLock,
             isVietnamese = activeLanguage == KeyboardLanguage.VI,
             inputMethod = InputMethodMode.fromRaw(settings.inputMethod),
             languageMode = LanguageMode.fromRaw(settings.languageMode),
@@ -1841,7 +1910,8 @@ class LuminaInputMethodService :
      * 5. Unicode Grapheme-safe deleteSurroundingTextInCodePoints + Composing Buffer Recovery when
      *    backspacing trailing space back into a Vietnamese word!
      */
-    private fun handleBackspace(isRepeat: Boolean = false) {
+    internal fun handleBackspace(isRepeat: Boolean = false) {
+        followCursor()
         if (panelMode == KeyboardPanelMode.TRANSLATE || activeInputTarget == ActiveInputTarget.TRANSLATE_BAR) {
             translateBuffer = InternalBufferEditor.backspace(
                 state = translateBuffer,
@@ -1905,7 +1975,9 @@ class LuminaInputMethodService :
             val prevWord = composingWord
             when (activeLanguage) {
                 KeyboardLanguage.VI -> {
-                    viState = VietnameseInputEngine.processBackspace(viState)
+                    viState = TypingAssists.backspace(viState.rawKeys, composingWord) { raw ->
+                        raw.fold(VietnameseCompositionState()) { state, ch -> processVietnameseKey(state, ch) }
+                    }
                     composingWord = TypingAssists.shownWord(viState.displayText, viState.rawKeys, keepRawWords)
                 }
                 KeyboardLanguage.KO -> {
@@ -1921,7 +1993,14 @@ class LuminaInputMethodService :
                     composingWord = composingWord.dropLast(1)
                 }
             }
-            updateActiveWordInEditor(ic, prevWord, composingWord)
+            if (!updateActiveWordInEditor(ic, prevWord, composingWord)) {
+                // Chữ trước con trỏ đã khác: xóa đúng một ký tự đang có ở đó.
+                val before = getTextBeforeCursorCompat(ic, 24)
+                if (before.isEmpty() || !InputConnectionQuirks.deletePreviousGraphemeSafe(ic, before)) {
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                }
+                rebuildComposingFromEditor(ic)
+            }
             if (composingWord.isEmpty()) {
                 isMinimalDeltaWordActive = false
             }
@@ -2070,7 +2149,8 @@ class LuminaInputMethodService :
         refreshSuggestions()
     }
 
-    private fun handleSpace() {
+    internal fun handleSpace() {
+        followCursor()
         if (panelMode == KeyboardPanelMode.TRANSLATE || activeInputTarget == ActiveInputTarget.TRANSLATE_BAR) {
             translateBuffer = InternalBufferEditor.typeSpace(translateBuffer)
             inlineTranslateState = inlineTranslateState.copy(
@@ -2196,7 +2276,7 @@ class LuminaInputMethodService :
                     ic.commitText("$postFix $out ", 1)
                 } else if (isMinimalDeltaWordActive) {
                     if (out != rawWord) {
-                        MinimalDeltaCommit.applyAtomicDelta(ic, rawWord, out, verifyTail = true)
+                        if (!MinimalDeltaCommit.applyAtomicDelta(ic, rawWord, out, verifyTail = true)) lastAutoCorrectionPair = null
                     }
                     ic.commitText(" ", 1)
                 } else {
@@ -2210,7 +2290,8 @@ class LuminaInputMethodService :
                 }
             } else if (isMinimalDeltaWordActive) {
                 if (out != rawWord) {
-                    MinimalDeltaCommit.applyAtomicDelta(ic, rawWord, out, verifyTail = true)
+                    // Không khớp thì giữ nguyên chữ đang có, dấu cách vẫn được gõ.
+                    if (!MinimalDeltaCommit.applyAtomicDelta(ic, rawWord, out, verifyTail = true)) lastAutoCorrectionPair = null
                 }
                 ic.commitText(" ", 1)
             } else {
@@ -2267,7 +2348,8 @@ class LuminaInputMethodService :
         refreshSuggestions()
     }
 
-    private fun handlePunctuation(symbol: String) {
+    internal fun handlePunctuation(symbol: String) {
+        followCursor()
         if (panelMode == KeyboardPanelMode.TRANSLATE || activeInputTarget == ActiveInputTarget.TRANSLATE_BAR) {
             translateBuffer = InternalBufferEditor.typePunctuation(translateBuffer, symbol)
             inlineTranslateState = inlineTranslateState.copy(
@@ -2427,9 +2509,10 @@ class LuminaInputMethodService :
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
             }
+        } else if (ic is TrackedConnection) {
+            ic.sendNewlineKey()
         } else {
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            InputConnectionQuirks.sendRawKey(ic, KeyEvent.KEYCODE_ENTER)
         }
 
         if (isSymbolsLayer && featurePrefs.autoReturnFromSymbols) {
@@ -2517,8 +2600,9 @@ class LuminaInputMethodService :
         // Gợi ý giữ nguyên phím đã gõ: trả chữ gốc và nhớ từ này trên máy
         if (word == rawKeysChip && composingWord.isNotEmpty()) {
             keepRawWords = mirror.addKeepRawWord(word)
-            updateActiveWordInEditor(ic, composingWord, word)
+            val prevWord = composingWord
             composingWord = word
+            updateActiveWordInEditor(ic, prevWord, word, typed = word)
             commitComposingRaw()
             ic.commitText(" ", 1)
             rawKeysChip = null
@@ -2587,8 +2671,10 @@ class LuminaInputMethodService :
         val finalWord = resolveDynamicDateMacro(word) ?: word
         if (isMinimalDeltaWordActive && composingWord.isNotEmpty()) {
             ic.beginBatchEdit()
-            if (finalWord != composingWord) {
-                MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalWord, verifyTail = true)
+            if (finalWord != composingWord &&
+                !MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalWord, verifyTail = true)
+            ) {
+                ic.commitText(finalWord, 1)
             }
             ic.commitText(" ", 1)
             ic.endBatchEdit()
@@ -2884,7 +2970,7 @@ class LuminaInputMethodService :
                     targetLang = inlineTranslateState.targetLang,
                     tone = inlineTranslateState.tone,
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = featurePrefs.openRouterApiKey,
+                    openRouterApiKey = featurePrefs.activeOpenRouterKey,
                     openRouterModel = featurePrefs.openRouterModel
                 )
                 inlineTranslateState = inlineTranslateState.copy(
@@ -2988,7 +3074,7 @@ class LuminaInputMethodService :
                     action = action,
                     languageMode = LanguageMode.fromRaw(settings.languageMode),
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = featurePrefs.openRouterApiKey,
+                    openRouterApiKey = featurePrefs.activeOpenRouterKey,
                     openRouterModel = featurePrefs.openRouterModel
                 ).collect { event ->
                     aiAssistState = when (event) {
@@ -3035,7 +3121,7 @@ class LuminaInputMethodService :
                         userPrompt = cleanInstruction,
                         languageMode = LanguageMode.fromRaw(settings.languageMode),
                         providerMode = currentAiProviderMode(),
-                        openRouterApiKey = featurePrefs.openRouterApiKey,
+                        openRouterApiKey = featurePrefs.activeOpenRouterKey,
                         openRouterModel = featurePrefs.openRouterModel
                     )
                 } else {
@@ -3044,7 +3130,7 @@ class LuminaInputMethodService :
                         customInstruction = cleanInstruction,
                         languageMode = LanguageMode.fromRaw(settings.languageMode),
                         providerMode = currentAiProviderMode(),
-                        openRouterApiKey = featurePrefs.openRouterApiKey,
+                        openRouterApiKey = featurePrefs.activeOpenRouterKey,
                         openRouterModel = featurePrefs.openRouterModel
                     )
                 }
@@ -3104,7 +3190,7 @@ class LuminaInputMethodService :
                     contextText = ctx,
                     languageMode = LanguageMode.fromRaw(settings.languageMode),
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = featurePrefs.openRouterApiKey,
+                    openRouterApiKey = featurePrefs.activeOpenRouterKey,
                     openRouterModel = featurePrefs.openRouterModel
                 )
             }.onSuccess { replies ->
@@ -3149,7 +3235,7 @@ class LuminaInputMethodService :
                     bitmap = bitmap,
                     isHandwriting = true,
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = featurePrefs.openRouterApiKey,
+                    openRouterApiKey = featurePrefs.activeOpenRouterKey,
                     openRouterModel = featurePrefs.openRouterModel
                 )
                 if (text.isNotBlank()) {
@@ -3203,7 +3289,7 @@ class LuminaInputMethodService :
                     bitmap = bitmap,
                     isHandwriting = false,
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = featurePrefs.openRouterApiKey,
+                    openRouterApiKey = featurePrefs.activeOpenRouterKey,
                     openRouterModel = featurePrefs.openRouterModel
                 )
                 val lines = raw
@@ -3244,21 +3330,21 @@ class LuminaInputMethodService :
 
     // --- Helpers ---
 
-    private fun getTextBeforeCursorCompat(ic: InputConnection?, length: Int): String {
-        if (ic == null || length <= 0) return ""
+    private fun getTextBeforeCursorCompat(ic: InputConnection?, length: Int): String =
+        textBeforeCursorOrNull(ic, length).orEmpty()
+
+    /** null: ứng dụng không trả lời và bàn phím cũng không biết, khác với ô đang trống. */
+    private fun textBeforeCursorOrNull(ic: InputConnection?, length: Int): String? {
+        if (ic == null || length <= 0) return null
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val surrounding = ic.getSurroundingText(length, 0, 0)
-                if (surrounding != null) {
-                    val end = surrounding.selectionStart.coerceIn(0, surrounding.text.length)
-                    surrounding.text.subSequence(0, end).toString()
-                } else {
-                    ic.getTextBeforeCursor(length, 0)?.toString().orEmpty()
-                }
+            val surrounding = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ic.getSurroundingText(length, 0, 0) else null
+            if (surrounding != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val end = surrounding.selectionStart.coerceIn(0, surrounding.text.length)
+                surrounding.text.subSequence(0, end).toString()
             } else {
-                ic.getTextBeforeCursor(length, 0)?.toString().orEmpty()
+                ic.getTextBeforeCursor(length, 0)?.toString()
             }
-        }.getOrDefault("")
+        }.getOrNull()
     }
 
     private fun getTextAfterCursorCompat(ic: InputConnection?, length: Int): String {
@@ -3291,9 +3377,13 @@ class LuminaInputMethodService :
     private fun recordLearnedAndBigram(word: String) {
         val clean = word.trim()
         if (isSensitiveField || settings.incognitoMode || clean.length < 2) return
-        learnedWords = mirror.recordLearnedWord(clean)
-        if (lastCommittedWordForBigram.isNotEmpty() && !clean.contains(' ')) {
-            personalBigrams = mirror.recordPersonalBigram(lastCommittedWordForBigram, clean).toWeightedBigrams()
+        val previous = lastCommittedWordForBigram.takeIf { it.isNotEmpty() && !clean.contains(' ') }
+        imeScope.launch {
+            val (words, bigrams) = withContext(historyDispatcher + NonCancellable) {
+                mirror.recordLearnedWord(clean) to previous?.let { mirror.recordPersonalBigram(it, clean).toWeightedBigrams() }
+            }
+            learnedWords = words
+            if (bigrams != null) personalBigrams = bigrams
         }
         lastCommittedWordForBigram = clean.substringAfterLast(' ')
     }
@@ -3311,7 +3401,20 @@ class LuminaInputMethodService :
             activeLanguage != KeyboardLanguage.ZH
     }
 
-    private fun updateActiveWordInEditor(ic: InputConnection, prevWord: String, newWord: String) {
+    /** Dựng lại từ đang gõ theo đúng chữ đang nằm trước con trỏ. */
+    private fun rebuildComposingFromEditor(ic: InputConnection) {
+        val word = ComposingBufferRecovery.extractWordAtCursor(getTextBeforeCursorCompat(ic, 32), "")?.word.orEmpty()
+        viState = VietnameseCompositionState(rawKeys = word, displayText = word)
+        composingWord = word
+        isMinimalDeltaWordActive = word.isNotEmpty()
+    }
+
+    /**
+     * Thay từ đang gõ trong ứng dụng. Trả về false khi chữ trước con trỏ không còn khớp:
+     * lúc đó [typed] được chèn nguyên để không mất phím, và từ đang gõ được dựng lại.
+     */
+    private fun updateActiveWordInEditor(ic: InputConnection, prevWord: String, newWord: String, typed: String = ""): Boolean {
+        var applied = true
         val expectedEnd = if (currentSelEnd >= 0) {
             (currentSelEnd - prevWord.length + newWord.length).coerceAtLeast(0)
         } else {
@@ -3320,7 +3423,11 @@ class LuminaInputMethodService :
         if (isMinimalDeltaEnabledForCurrentLang()) {
             isMinimalDeltaWordActive = newWord.isNotEmpty()
             cursorSyncGuard.onBeforeImeEdit(newWord, expectedCursorEnd = expectedEnd)
-            MinimalDeltaCommit.applyAtomicDelta(ic, prevWord, newWord, verifyTail = true)
+            applied = MinimalDeltaCommit.applyAtomicDelta(ic, prevWord, newWord, verifyTail = true)
+            if (!applied) {
+                if (typed.isNotEmpty()) ic.commitText(typed, 1)
+                rebuildComposingFromEditor(ic)
+            }
             cursorSyncGuard.onAfterImeEdit()
         } else {
             isMinimalDeltaWordActive = false
@@ -3335,6 +3442,7 @@ class LuminaInputMethodService :
             ic.endBatchEdit()
             cursorSyncGuard.onAfterImeEdit()
         }
+        return applied
     }
 
     private fun scheduleSuggestionsRefresh() {
@@ -3388,12 +3496,12 @@ class LuminaInputMethodService :
             syncShiftBooleansFromState()
             return
         }
-        val before = getTextBeforeCursorCompat(currentInputConnection, 4)
-        val shouldCap = before.isEmpty() ||
+        val before = textBeforeCursorOrNull(currentInputConnection, 4)
+        val shouldCap = before != null && (before.isEmpty() ||
             before.endsWith("\n") ||
             before.endsWith(". ") ||
             before.endsWith("! ") ||
-            before.endsWith("? ")
+            before.endsWith("? "))
         shiftState = if (shouldCap) ShiftState.AUTO_SHIFT else ShiftState.OFF
         syncShiftBooleansFromState()
     }

@@ -6,11 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
 import com.example.data.LandscapeLayoutMode
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect as AndroidRect
 import android.os.Build
@@ -81,11 +79,14 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.dp
 import com.example.ai.AiAssistAction
 import com.example.ai.TranslateLanguage
@@ -103,6 +104,7 @@ import com.example.data.LatinKeyboardLayout
 import com.example.data.OneHandedMode
 import com.example.data.TextShortcut
 import com.example.engine.GlideTypingEngine
+import com.example.engine.KeyBounceFilter
 import com.example.engine.KeyboardLanguage
 import com.example.engine.MultiLanguageLayouts
 import com.example.ui.theme.KeyboardBed
@@ -201,6 +203,8 @@ fun LuminaKeyboard(
     showAiControls: Boolean = true,
     isNearBottomDock: Boolean = false,
     isPhysicalKeyboardAttached: Boolean = false,
+    showKeysWithPhysicalKeyboard: Boolean = false,
+    onToggleKeysWithPhysicalKeyboard: () -> Unit = {},
     showProgrammerRow: Boolean = false,
     safeBottomInsetDp: Dp = 0.dp,
     onCharKey: (Char) -> Unit,
@@ -280,6 +284,8 @@ fun LuminaKeyboard(
     onProgrammerKey: (String) -> Unit = { onPunctuationKey(it) },
     onPlayKeySound: () -> Unit = {},
     onTriggerHaptic: ((Boolean) -> Unit)? = null,
+    /** Chỗ cửa sổ thật sự có. Null thì lấy theo cửa sổ đang chứa bàn phím. */
+    availableSpace: DpSize? = null,
     /** Nền thay thế, dùng khi bàn phím nằm trên tấm ảnh lớn ở tab Giao diện. */
     bed: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -294,16 +300,15 @@ fun LuminaKeyboard(
     val isFloating = featurePrefs.floatingKeyboardMode
     val oneHanded = OneHandedMode.fromRaw(settings.oneHandedMode)
     val scale = settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
-    val configuration = LocalConfiguration.current
+    val space = availableSpace ?: with(density) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
     val cutout = WindowInsets.displayCutout.asPaddingValues()
     // Xoay ngang: ô Dịch và ô yêu cầu viết thu thành một hàng, đứng thay thanh gợi ý.
     val compactBar = panelMode == KeyboardPanelMode.TRANSLATE || (panelMode == KeyboardPanelMode.AI && isAiPromptActive)
-    val landscape = if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && !isFloating) {
+    val landscape = if (!isFloating && usesLowLayout(space)) {
         AdaptiveKeyboardMetricsCalculator.compute(
-            widthDp = configuration.screenWidthDp.toFloat(),
-            viewportHeightDp = configuration.screenHeightDp.toFloat(),
-            // Hàng số mặc định tắt khi xoay ngang để màn hình còn chỗ.
-            wantNumberRow = false,
+            widthDp = space.width.value,
+            viewportHeightDp = space.height.value,
+            wantNumberRow = lowLayoutWantsNumberRow(space, settings.showNumberRow),
             heightScale = scale,
             rowGapDp = featurePrefs.keyVerticalGapDp,
             sideMarginDp = featurePrefs.sideMarginDp.toFloat(),
@@ -351,7 +356,7 @@ fun LuminaKeyboard(
     var containerHeightPx by remember { mutableFloatStateOf(640f) }
 
     // Non-observable HashMap for zero-recomposition layout bounds + 2-thumb <16ms Rollover Controller
-    val keyBoundsMap = remember { HashMap<Char, Rect>(40) }
+    val keyBoundsMap = remember { KeyBoundsMap() }
     val rolloverController = remember { KeyRolloverController() }
     val glidePoints = remember { mutableStateListOf<Offset>() }
     val glideLetters = remember { mutableStateListOf<Char>() }
@@ -437,6 +442,9 @@ fun LuminaKeyboard(
     val containerShape = if (isFloating) RoundedCornerShape(26.dp) else RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     val bottomLift = if (isFloating) 4.dp else safeBottomInsetDp + (4 + if (landscape != null) 0 else featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
 
+    val slimBar = isPhysicalKeyboardAttached && panelMode == KeyboardPanelMode.NONE
+    val keysHidden = slimBar && !showKeysWithPhysicalKeyboard
+
     // Bảng thay chỗ cả thanh gợi ý và hàng phím. Viết lại chỉ thu về thanh nhỏ khi đang gõ yêu cầu.
     val toolPrefs = if (landscape == null) featurePrefs else featurePrefs.copy(
         splitKeyboardMode = LandscapeLayoutMode.fromRaw(featurePrefs.landscapeLayout) == LandscapeLayoutMode.SPLIT_THUMB
@@ -449,7 +457,7 @@ fun LuminaKeyboard(
     }
     // Bảng công cụ giữ lại thanh gợi ý ở trên.
     val keepStrip = panelMode == KeyboardPanelMode.TOOLS_GRID && landscape == null
-    var gridHeightPx by remember(configuration.orientation) { mutableIntStateOf(0) }
+    var gridHeightPx by remember(space) { mutableIntStateOf(0) }
     val stripHeight = landscape?.topStripHeightDp ?: 54f
     val aiPanel: @Composable () -> Unit = {
         AiKeyboardDrawer(
@@ -477,7 +485,8 @@ fun LuminaKeyboard(
         ImeOverlayMenuController(show = { menuRequest = it }, dismiss = { menuRequest = null })
     }
 
-    CompositionLocalProvider(LocalImeOverlayMenuController provides menuController) {
+    val bounceFilter = remember { KeyBounceFilter() }
+    CompositionLocalProvider(LocalImeOverlayMenuController provides menuController, LocalKeyBounceFilter provides bounceFilter) {
     // Outer Box is UNCLIPPED so Row 1 / Number Row KeyPopupOverlay floats cleanly ABOVE the keyboard!
     Box(
         modifier = modifier
@@ -509,7 +518,7 @@ fun LuminaKeyboard(
         ) {
             // Bốn hàng phím nằm dưới cùng; mọi thứ phía trên là chữ nằm thẳng trên ảnh.
             val keysHeight = (keyHeight + keyVertPad * 2) * 4 + bottomLift + if (isFloating) 40.dp else 0.dp
-            val keysHeightPx = if (fullPanel || keepStrip) 0f else with(density) { keysHeight.toPx() }
+            val keysHeightPx = if (fullPanel || keepStrip || keysHidden) 0f else with(density) { keysHeight.toPx() }
             if (bed != null) {
                 bed(Modifier.matchParentSize())
             } else {
@@ -626,7 +635,7 @@ fun LuminaKeyboard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .onSizeChanged { if (panelMode == KeyboardPanelMode.NONE) gridHeightPx = it.height }
+                        .onSizeChanged { if (panelMode == KeyboardPanelMode.NONE && !keysHidden) gridHeightPx = it.height }
                 ) {
                 // Per-App Programmer Quick Bar (Termux / IDE / Code Editors)
                 if (landscape == null && showProgrammerRow && featurePrefs.perAppProgrammerRowEnabled && panelMode == KeyboardPanelMode.NONE) {
@@ -669,7 +678,7 @@ fun LuminaKeyboard(
                 // 4. Full-Height Panel Replacements OR Main Keyboard Grid
                 if (fullPanel) {
                     val measured = if (gridHeightPx > 0) with(density) { gridHeightPx.toDp() } else {
-                        val rows = if (settings.showNumberRow && landscape == null) 4f + AdaptiveKeyboardMetricsCalculator.NUMBER_ROW_RATIO else 4f
+                        val rows = if (settings.showNumberRow && landscape?.showNumberRow != false) 4f + AdaptiveKeyboardMetricsCalculator.NUMBER_ROW_RATIO else 4f
                         keyHeight * rows + keyVertPad * (if (rows > 4f) 10 else 8)
                     }
                     Box(
@@ -695,7 +704,8 @@ fun LuminaKeyboard(
 
                     KeyboardPanelMode.TOOLS_GRID -> {
                         ToolsPanel(
-                            featurePrefs = toolPrefs,
+                            low = landscape != null,
+                                    featurePrefs = toolPrefs,
                             panelMode = panelMode,
                             oneHandedMode = oneHanded,
                             incognitoMode = settings.incognitoMode,
@@ -837,36 +847,15 @@ fun LuminaKeyboard(
                     }
                 } else {
                     run {
-                        if (isPhysicalKeyboardAttached && panelMode == KeyboardPanelMode.NONE) {
-                            // Physical Keyboard Ultra-Slim Companion Bar (zero wasted screen space!)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Bàn phím rời: ${activeLanguage.spaceLabel}, ${InputMethodMode.fromRaw(settings.inputMethod).label}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Surface(
-                                    onClick = onToggleInputMethod,
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = colors.primaryContainer.copy(alpha = 0.72f)
-                                ) {
-                                    Text(
-                                        text = "Đổi Telex/VNI",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        } else {
+if (slimBar) {
+                            PhysicalKeyboardBar(
+                                typing = "Bàn phím rời: ${activeLanguage.spaceLabel}, ${InputMethodMode.fromRaw(settings.inputMethod).label}",
+                                keysShown = showKeysWithPhysicalKeyboard,
+                                onToggleInputMethod = onToggleInputMethod,
+                                onToggleKeys = onToggleKeysWithPhysicalKeyboard
+                            )
+                        }
+                        if (!keysHidden) {
                             // Main Keyboard Keys (Zero Dead-Zone Edges + optional user sideMarginDp)
                             val sidePad = (featurePrefs.sideMarginDp.coerceIn(0, 16) - 1).coerceAtLeast(0).dp
                             Row(
@@ -919,7 +908,7 @@ fun LuminaKeyboard(
                                                                 startPos.x + containerLeftInRoot,
                                                                 startPos.y + containerTopInRoot
                                                             )
-                                                            val startKey = findKeyAt(keyBoundsMap, startRoot)
+                                                            val startKey = keyBoundsMap.keyAt(startRoot)
                                                             if (startKey == null) return@awaitEachGesture
 
                                                             glidePoints.clear()
@@ -943,7 +932,7 @@ fun LuminaKeyboard(
                                                                         pos.x + containerLeftInRoot,
                                                                         pos.y + containerTopInRoot
                                                                     )
-                                                                    findKeyAt(keyBoundsMap, rootPt)?.let { ch ->
+                                                                    keyBoundsMap.keyAt(rootPt)?.let { ch ->
                                                                         if (glideLetters.lastOrNull() != ch) {
                                                                             glideLetters.add(ch)
                                                                         }
@@ -1019,7 +1008,7 @@ fun LuminaKeyboard(
                                                 splitIndex = 5,
                                                 onMergeSplit = onMergeSplitKeyboard,
                                                 showMergeIcon = true
-                                            ) { num ->
+                                            ) { _, num ->
                                                 KeyButton(
                                                     label = num,
                                                     bare = true,
@@ -1063,6 +1052,7 @@ fun LuminaKeyboard(
                                             }
                                         }
 
+                                        val boundsLayout = listOf(activeLanguage, latinLayout, isSymbolsLayer, symbolSubPage, space, containerWidthPx, isSplit)
                                         val showHints = !isSymbolsLayer &&
                                             (activeLanguage == KeyboardLanguage.VI || activeLanguage == KeyboardLanguage.EN)
 
@@ -1074,8 +1064,7 @@ fun LuminaKeyboard(
                                             splitIndex = rows.row1.size / 2,
                                             onMergeSplit = onMergeSplitKeyboard,
                                             showMergeIcon = !showNumRow
-                                        ) { raw ->
-                                            val idx = rows.row1.indexOf(raw)
+                                        ) { idx, raw ->
                                             val sub = if (showHints && !showNumRow) ROW_1_SUB.getOrNull(idx) else null
                                             val display = formatKeyLabel(raw, isSymbolsLayer, isShifted || isCapsLock, activeLanguage)
                                             KeyButton(
@@ -1100,7 +1089,7 @@ fun LuminaKeyboard(
                                                 trayOptions = PopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
                                                 onBoundsChanged = { rect ->
                                                     if (raw.length == 1) {
-                                                        keyBoundsMap[raw[0].lowercaseChar()] = rect
+                                                        keyBoundsMap.put(boundsLayout, raw[0].lowercaseChar(), rect)
                                                     }
                                                 },
                                                 onPressFeedback = { fireKeyFeedback() },
@@ -1152,7 +1141,7 @@ fun LuminaKeyboard(
                                                     trayOptions = PopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
                                                     onBoundsChanged = { rect ->
                                                         if (raw.length == 1) {
-                                                            keyBoundsMap[raw[0].lowercaseChar()] = rect
+                                                            keyBoundsMap.put(boundsLayout, raw[0].lowercaseChar(), rect)
                                                         }
                                                     },
                                                     onPressFeedback = { fireKeyFeedback() },
@@ -1191,7 +1180,7 @@ fun LuminaKeyboard(
                                                     if (!isShifted && !isCapsLock) onShift()
                                                 },
                                                 onChordReleaseAtRoot = { rootPt ->
-                                                    val target = findKeyAt(keyBoundsMap, rootPt)
+                                                    val target = keyBoundsMap.keyAt(rootPt)
                                                     if (target != null) {
                                                         fireKeyFeedback()
                                                         onCharKey(target.uppercaseChar())
@@ -1210,7 +1199,7 @@ fun LuminaKeyboard(
                                                     }
                                                 },
                                                 modifier = Modifier
-                                                    .weight(1.5f)
+                                                    .weight(EDGE_KEY_WEIGHT)
                                                     .testTag("key_shift")
                                             ) {
                                                 if (isSymbolsLayer) {
@@ -1267,7 +1256,7 @@ fun LuminaKeyboard(
                                                     trayOptions = PopupTrays.optionsFor(raw, sub, isShifted || isCapsLock, fieldType),
                                                     onBoundsChanged = { rect ->
                                                         if (raw.length == 1) {
-                                                            keyBoundsMap[raw[0].lowercaseChar()] = rect
+                                                            keyBoundsMap.put(boundsLayout, raw[0].lowercaseChar(), rect)
                                                         }
                                                     },
                                                     onPressFeedback = { fireKeyFeedback() },
@@ -1312,7 +1301,7 @@ fun LuminaKeyboard(
                                                         onDeleteWords(count)
                                                     }
                                                 },
-                                                modifier = Modifier.weight(1.5f)
+                                                modifier = Modifier.weight(EDGE_KEY_WEIGHT)
                                             )
                                         }
 
@@ -1334,7 +1323,7 @@ fun LuminaKeyboard(
                                                     if (!isSymbolsLayer) onToggleSymbols()
                                                 },
                                                 onChordReleaseAtRoot = { rootPt ->
-                                                    val target = findKeyAt(keyBoundsMap, rootPt)
+                                                    val target = keyBoundsMap.keyAt(rootPt)
                                                     if (target != null && isSymbolsLayer) {
                                                         fireKeyFeedback()
                                                         onPunctuationKey(target.toString())
@@ -1347,7 +1336,7 @@ fun LuminaKeyboard(
                                                 onPressFeedback = { fireKeyFeedback() },
                                                 onClick = { onToggleSymbols() },
                                                 modifier = Modifier
-                                                    .weight(1.5f)
+                                                    .weight(EDGE_KEY_WEIGHT)
                                                     .testTag("key_symbols_toggle")
                                             ) {
                                                 Text(
@@ -1460,12 +1449,7 @@ fun LuminaKeyboard(
                                                 }
                                             }
 
-                                            val spaceWeight = when {
-                                                !showCommaPeriod && !featurePrefs.showGlobeKey -> 6.2f
-                                                !showCommaPeriod -> 5.2f
-                                                featurePrefs.showGlobeKey -> 2.95f
-                                                else -> 3.95f
-                                            }
+                                            val spaceWeight = spaceBarWeight(commaAndPeriod = showCommaPeriod, globe = featurePrefs.showGlobeKey)
 
                                             Box(modifier = Modifier.weight(spaceWeight)) {
                                                 SpacebarKey(
@@ -1547,7 +1531,7 @@ fun LuminaKeyboard(
                                                 KeyboardImeAction.DONE -> Icons.Outlined.Check
                                                 KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
                                             }
-                                            Box(modifier = Modifier.weight(1.85f)) {
+                                            Box(modifier = Modifier.weight(EDGE_KEY_WEIGHT)) {
                                                 FastActionKey(
                                                     slotHeight = slotHeight,
                                                     corner = 99.dp,
@@ -1780,7 +1764,7 @@ internal fun KeyRowWithOptionalSplit(
     splitIndex: Int,
     onMergeSplit: () -> Unit = {},
     showMergeIcon: Boolean = false,
-    content: @Composable RowScope.(String) -> Unit
+    content: @Composable RowScope.(Int, String) -> Unit
 ) {
     val tokens = LocalLumina.current
     Row(
@@ -1811,7 +1795,7 @@ internal fun KeyRowWithOptionalSplit(
                     Spacer(modifier = Modifier.width(splitGap))
                 }
             }
-            content(key)
+            content(idx, key)
         }
     }
 }
@@ -1825,11 +1809,4 @@ internal fun formatKeyLabel(
     if (isSymbolsLayer) return raw
     if (language == KeyboardLanguage.KO || language == KeyboardLanguage.TH) return raw
     return if (upper) raw.uppercase() else raw
-}
-
-internal fun findKeyAt(bounds: Map<Char, Rect>, point: Offset): Char? {
-    for ((ch, rect) in bounds) {
-        if (rect.contains(point)) return ch
-    }
-    return null
 }

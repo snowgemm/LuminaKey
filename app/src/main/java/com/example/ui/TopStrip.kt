@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -226,18 +227,12 @@ internal fun TopStrip(
 
                 pendingBlockSuggestion != null -> {
                     val wordToBlock = pendingBlockSuggestion.orEmpty()
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.errorContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(36.dp)
-                            .testTag("gboard_block_suggestion_confirm")
-                    ) {
+                    Box(Modifier.fillMaxSize().testTag("gboard_block_suggestion_confirm"), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().height(36.dp).background(colors.errorContainer, CircleShape))
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(start = 10.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.DeleteOutline,
@@ -252,15 +247,14 @@ internal fun TopStrip(
                                 color = colors.onErrorContainer,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.padding(start = 4.dp).weight(1f)
                             )
-                            Surface(
+                            TouchTarget(
                                 onClick = {
                                     onBlockSuggestion(wordToBlock)
                                     pendingBlockSuggestion = null
                                 },
-                                shape = CircleShape,
-                                color = colors.error
+                                visual = Modifier.background(colors.error)
                             ) {
                                 Text(
                                     text = "Xóa",
@@ -270,10 +264,9 @@ internal fun TopStrip(
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
-                            Surface(
+                            TouchTarget(
                                 onClick = { pendingBlockSuggestion = null },
-                                shape = CircleShape,
-                                color = colors.surface.copy(alpha = 0.72f)
+                                visual = Modifier.background(colors.surface.copy(alpha = 0.72f))
                             ) {
                                 Text(
                                     text = "Hủy",
@@ -303,16 +296,9 @@ internal fun TopStrip(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 freshClipboardSmartChips.take(4).forEachIndexed { idx, chip ->
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = tokens.key,
-                                        modifier = Modifier
-                                            .height(32.dp)
-                                            .widthIn(max = 176.dp)
-                                            .clip(CircleShape)
-                                            .combinedClickable(
-                                                onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
-                                                onLongClick = {
+                                    TouchTarget(
+                                        onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
+                                        onLongClick = {
                                                     if (onDismissFreshClipboard != null) {
                                                         menu?.show(
                                                             ImeOverlayMenuRequest(
@@ -325,9 +311,9 @@ internal fun TopStrip(
                                                             )
                                                         )
                                                     }
-                                                }
-                                            )
-                                            .testTag("gboard_smart_clip_chip_$idx")
+                                                },
+                                        modifier = Modifier.testTag("gboard_smart_clip_chip_$idx"),
+                                        visual = Modifier.height(32.dp).widthIn(max = 176.dp).background(tokens.key)
                                     ) {
                                         Box(
                                             modifier = Modifier.padding(horizontal = 10.dp),
@@ -348,15 +334,8 @@ internal fun TopStrip(
                         } else {
                             val label = freshClipboardSmartChips.firstOrNull()?.chipLabel
                                 ?: freshClipboardChip.orEmpty()
-                            Surface(
-                                shape = CircleShape,
-                                color = tokens.key,
-                                modifier = Modifier
-                                    .widthIn(max = 220.dp)
-                                    .height(34.dp)
-                                    .clip(CircleShape)
-                                    .combinedClickable(
-                                        onClick = {
+                            TouchTarget(
+                                    onClick = {
                                             val smartPayload = freshClipboardSmartChips.firstOrNull()?.pastePayload
                                             if (!freshClipboardIsImage && smartPayload != null && onPasteSmartClipboardPayload != null) {
                                                 onPasteSmartClipboardPayload(smartPayload)
@@ -364,7 +343,7 @@ internal fun TopStrip(
                                                 onPasteFreshClipboard()
                                             }
                                         },
-                                        onLongClick = {
+                                    onLongClick = {
                                             if (onDismissFreshClipboard != null) {
                                                 menu?.show(
                                                     ImeOverlayMenuRequest(
@@ -377,10 +356,10 @@ internal fun TopStrip(
                                                     )
                                                 )
                                             }
-                                        }
-                                    )
-                                    .testTag("gboard_fresh_clipboard_chip")
-                            ) {
+                                        },
+                                    modifier = Modifier.testTag("gboard_fresh_clipboard_chip"),
+                                    visual = Modifier.widthIn(max = 220.dp).height(34.dp).background(tokens.key)
+                                ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -439,14 +418,10 @@ internal fun TopStrip(
                     ) {
                         pinnedTools.forEach { tool ->
                             val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode)
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isActive) tokens.round else Color.Transparent)
-                                    .combinedClickable(onClick = { onInvokeTool(tool) })
-                                    .testTag("pinned_tool_${tool.name.lowercase()}"),
-                                contentAlignment = Alignment.Center
+                            TouchTarget(
+                                onClick = { onInvokeTool(tool) },
+                                modifier = Modifier.testTag("pinned_tool_${tool.name.lowercase()}"),
+                                visual = Modifier.size(44.dp).background(if (isActive) tokens.round else Color.Transparent)
                             ) {
                                 Icon(
                                     imageVector = tool.icon(),
@@ -488,14 +463,10 @@ internal fun TopStrip(
                     ) {
                         // Quick 1-tap AI "Sửa ngay" chip when AI is enabled and user is typing
                         if (showAiControls && !isSensitiveField && !incognitoMode && orderedThree[0] == null && orderedThree[2] == null) {
-                            Surface(
+                            TouchTarget(
                                 onClick = onQuickAiFix,
-                                shape = CircleShape,
-                                color = tokens.key,
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .padding(end = 4.dp)
-                                    .testTag("gboard_quick_ai_fix_chip")
+                                modifier = Modifier.padding(end = 4.dp).testTag("gboard_quick_ai_fix_chip"),
+                                visual = Modifier.height(32.dp).background(tokens.key)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp),
@@ -595,14 +566,9 @@ internal fun TopStrip(
         if (!lastDeletedWordUndo.isNullOrBlank() || (canUndo && !featurePrefs.voiceButtonEnabled) || canRedo) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (canUndo || !lastDeletedWordUndo.isNullOrBlank()) {
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = onUndo,
-                                    onLongClick = {
+                    TouchTarget(
+                            onClick = onUndo,
+                            onLongClick = {
                                         if (undoHistoryEntries.isNotEmpty()) {
                                             menu?.show(
                                                 ImeOverlayMenuRequest(
@@ -613,10 +579,9 @@ internal fun TopStrip(
                                                 )
                                             )
                                         }
-                                    }
-                                )
-                                .testTag("gboard_undo_quick_button"),
-                            contentAlignment = Alignment.Center
+                                    },
+                            modifier = Modifier.testTag("gboard_undo_quick_button"),
+                            visual = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.Undo,
@@ -625,17 +590,13 @@ internal fun TopStrip(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-                    }
                 }
                 if (canRedo) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .combinedClickable(onClick = onRedo)
-                            .testTag("gboard_redo_quick_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    TouchTarget(
+                            onClick = onRedo,
+                            modifier = Modifier.testTag("gboard_redo_quick_button"),
+                            visual = Modifier.size(38.dp)
+                        ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Redo,
                             contentDescription = "Làm lại",

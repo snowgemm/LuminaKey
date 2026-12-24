@@ -6,11 +6,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -51,20 +54,33 @@ internal fun WritingAssistantSection(viewModel: LuminaViewModel) {
                 viewModel.updateGboardFeaturePrefs { it.copy(openRouterModel = model) }
             }
             var key by remember(prefs.openRouterApiKey) { mutableStateOf(prefs.openRouterApiKey) }
+            val saveKey = {
+                val clean = OpenRouterClient.sanitizeApiKey(key)
+                if (clean != viewModel.gboardFeaturePrefs.value.openRouterApiKey) {
+                    viewModel.updateGboardFeaturePrefs { it.copy(openRouterApiKey = clean) }
+                }
+            }
+            val saveOnLeave by rememberUpdatedState(saveKey)
+            var typing by remember { mutableStateOf(false) }
+            DisposableEffect(Unit) { onDispose { if (typing) saveOnLeave() } }
             OutlinedTextField(
                 value = key,
-                onValueChange = { typed ->
-                    key = typed
-                    viewModel.updateGboardFeaturePrefs { it.copy(openRouterApiKey = OpenRouterClient.sanitizeApiKey(typed)) }
-                },
+                onValueChange = { key = it },
                 label = { Text("Khóa OpenRouter của bạn") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = button
+                modifier = button.onFocusChanged {
+                    if (typing && !it.isFocused) saveKey()
+                    typing = it.isFocused
+                }
             )
             NoteText("Không bắt buộc. Khóa chỉ lưu trên máy này.")
-            SecondaryButton(if (testing) "Đang kiểm tra…" else "Kiểm tra kết nối", { viewModel.testOpenRouterConnection() }, button, enabled = !testing)
+            SecondaryButton("Lưu", saveKey, button, enabled = OpenRouterClient.sanitizeApiKey(key) != prefs.openRouterApiKey)
+            SecondaryButton(if (testing) "Đang kiểm tra…" else "Kiểm tra kết nối", {
+                saveKey()
+                viewModel.testOpenRouterConnection()
+            }, button, enabled = !testing)
             testState?.takeIf { it.isNotBlank() }?.let { NoteText(it) }
             val user = remember { com.example.data.currentFirebaseUser() }
             if (user?.email?.equals(APP_OWNER_EMAIL, ignoreCase = true) == true) {
@@ -72,7 +88,7 @@ internal fun WritingAssistantSection(viewModel: LuminaViewModel) {
                 val status by viewModel.cloudAiConfigStatus.collectAsStateWithLifecycle()
                 SecondaryButton("Lưu khóa này cho mọi máy", {
                     viewModel.saveSharedOpenRouterConfigToFirebase(apiKey = OpenRouterClient.sanitizeApiKey(key), model = prefs.openRouterModel)
-                }, button)
+                }, button, enabled = key.isNotBlank())
                 NoteText(status)
             }
         }

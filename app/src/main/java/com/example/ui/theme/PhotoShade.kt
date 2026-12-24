@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.example.data.BedImage
 import com.example.data.PhotoPixels
 import kotlin.math.pow
 
@@ -86,4 +87,20 @@ private fun alphaFor(pixel: Int, ink: Color, surface: Color, veil: Float, base: 
         alpha += 0.02f
     }
     return alpha
+}
+
+/** Phần dưới cùng của bàn phím, nơi nằm thanh điều hướng, có đủ sáng để dùng biểu tượng đậm không. */
+fun bottomStripIsLight(tokens: LuminaTokens, image: BedImage?, viewWidth: Float, viewHeight: Float): Boolean {
+    val photo = tokens.photo
+    val bed = tokens.bed.toArgb()
+    val average = if (photo == null || image == null) {
+        luminance(photo?.average?.toArgb() ?: bed)
+    } else {
+        val crop = photoCrop(image.image.width, image.image.height, viewWidth, viewHeight, photo.vertical, photo.zoom)
+        pixelsBetween(image.pixels, crop, 0.9f, 1f).map { luminance(it) }.average().toFloat()
+    }
+    val veil = if (tokens.isDark) 0f else 1f
+    val shade = photo?.scrimBottom ?: 0f
+    val shown = average * (1f - shade) + veil * shade
+    return ratio(shown, 0f) >= ratio(shown, 1f)
 }

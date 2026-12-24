@@ -48,7 +48,7 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                     if (result.releaseNotes.isNotBlank()) NoteText(result.releaseNotes.replace(Regex("[*`#]+"), ""))
                     when (val state = download) {
                         is ApkDownloadState.Downloading -> {
-                            NoteText("Đang tải ${state.fileName}…")
+                            NoteText(if (state.waitingForNetwork) "Đang chờ mạng, đã tải ${state.sizeLabel}" else "Đang tải ${state.sizeLabel}")
                             SecondaryButton("Hủy tải", { viewModel.cancelApkDownload(context) }, button)
                         }
                         is ApkDownloadState.Completed -> {

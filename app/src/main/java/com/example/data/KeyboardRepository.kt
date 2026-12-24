@@ -11,8 +11,16 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -55,6 +63,12 @@ class KeyboardRepository(
 
     @Volatile
     private var settingsProfileExists: Boolean? = null
+
+    private val uploadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val offlineUploader = OfflineEditsUploader(localMirror)
+
+    /** Tăng sau mỗi lượt đưa lên, để màn hình thôi dùng bản trên máy. */
+    private val uploadRounds = MutableStateFlow(0)
 
     private fun requireUserId(): String {
         return cloudUid
@@ -136,14 +150,16 @@ class KeyboardRepository(
             emit(localMirror.loadSettings())
             return@flow
         }
-        uploadOfflineEdits(uid)
+        startOfflineUpload(uid)
         val path = "users/$uid/settings/profile"
         emitAll(
             db.collection("users").document(uid)
                 .collection("settings").document("profile")
                 .snapshots()
-                .map { snapshot ->
+                .combine(uploadRounds) { snapshot, _ ->
                     settingsProfileExists = snapshot.exists()
+                    // Thay đổi trên máy chưa lên mạng thì không để bản cũ trên mạng đè mất.
+                    if (localMirror.hasOfflineEdits) return@combine localMirror.loadSettings()
                     val settings = snapshot.toObject(
                         KeyboardSettings::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
@@ -174,7 +190,7 @@ class KeyboardRepository(
             emitAll(localShortcuts().map { list -> list.filter { it.enabled }.take(limit.toInt()) })
             return@flow
         }
-        uploadOfflineEdits(uid)
+        startOfflineUpload(uid)
         val path = "users/$uid/shortcuts"
         val boundedLimit = limit.coerceIn(1L, MAX_RULE_QUERY_LIMIT)
         emitAll(
@@ -184,7 +200,10 @@ class KeyboardRepository(
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(boundedLimit)
                 .snapshots()
-                .map { snapshot ->
+                .combine(uploadRounds) { snapshot, _ ->
+                    if (localMirror.hasOfflineEdits) {
+                        return@combine localMirror.loadShortcuts().filter { it.enabled }.take(boundedLimit.toInt())
+                    }
                     val list = snapshot.toObjects(
                         TextShortcut::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
@@ -463,7 +482,7 @@ class KeyboardRepository(
     suspend fun saveSettings(settings: KeyboardSettings): Result<Unit> {
         if (cloudUid == null) {
             localMirror.saveSettings(normalizeSettings("", settings))
-            localMirror.hasOfflineEdits = true
+            localMirror.markOfflineEdits(setOf(OFFLINE_SETTINGS))
             return Result.success(Unit)
         }
         var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/settings/profile"
@@ -682,7 +701,7 @@ class KeyboardRepository(
             val local = normalizeSettings("", currentSettings.copy(themeMode = ThemeMode.CUSTOM.name,
                 customAccentHex = accentHex, glassOpacity = glassOpacity))
             localMirror.saveSettings(local)
-            localMirror.hasOfflineEdits = true
+            localMirror.markOfflineEdits(setOf(OFFLINE_SETTINGS))
             return Result.success(local)
         }
         var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/themes"
@@ -776,85 +795,6 @@ class KeyboardRepository(
 
     // --- Owner-Only OpenRouter AI Config Sync (/users/{userId}/aiConfig/openrouter) ---
 
-    fun observeUserAiConfig(): Flow<UserAiConfig?> = flow {
-        val uid = cloudUid ?: run {
-            emit(null)
-            return@flow
-        }
-        val path = "users/$uid/aiConfig/openrouter"
-        emitAll(
-            db.collection("users").document(uid)
-                .collection("aiConfig").document("openrouter")
-                .snapshots()
-                .map { snapshot ->
-                    if (!snapshot.exists()) return@map null
-                    val cfg = snapshot.toObject(
-                        UserAiConfig::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
-                    if (cfg != null) {
-                        val current = localMirror.loadGboardFeaturePrefs()
-                        if (current.openRouterCloudSyncEnabled) {
-                            val updated = current.copy(
-                                openRouterApiKey = cfg.openRouterApiKey.trim().ifBlank { current.openRouterApiKey },
-                                openRouterModel = cfg.openRouterModel.trim().ifBlank { current.openRouterModel },
-                                aiProviderMode = cfg.aiProviderMode.ifBlank { current.aiProviderMode }
-                            )
-                            if (updated != current) {
-                                localMirror.saveGboardFeaturePrefs(updated)
-                            }
-                        }
-                    }
-                    cfg
-                }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
-                    }
-                    emit(null)
-                }
-        )
-    }
-
-    suspend fun saveUserAiConfig(
-        openRouterApiKey: String,
-        openRouterModel: String,
-        aiProviderMode: String
-    ): Result<Unit> {
-        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/aiConfig/openrouter"
-        return try {
-            val uid = requireUserId()
-            val cleanKey = openRouterApiKey.trim().take(256)
-            val cleanModel = openRouterModel.trim().ifBlank { LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL }.take(128)
-            val cleanMode = runCatching { AiProviderMode.valueOf(aiProviderMode).name }
-                .getOrDefault(AiProviderMode.AUTO_HYBRID.name)
-            val docRef = db.collection("users").document(uid)
-                .collection("aiConfig").document("openrouter")
-            docPath = docRef.path
-            docRef.set(
-                mapOf(
-                    "userId" to uid,
-                    "openRouterApiKey" to cleanKey,
-                    "openRouterModel" to cleanModel,
-                    "aiProviderMode" to cleanMode,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, docPath)
-            Result.failure(e)
-        }
-    }
-
     // --- Shared App-Wide OpenRouter Free Config (/appConfig/openrouter) ---
 
     fun observeSharedOpenRouterConfig(): Flow<SharedOpenRouterConfig?> = flow {
@@ -876,8 +816,7 @@ class KeyboardRepository(
                         val current = localMirror.loadGboardFeaturePrefs()
                         val effectiveKey = if (cfg.enabled) cfg.openRouterApiKey.trim() else ""
                         val effectiveModel = cfg.defaultModel.trim().ifBlank { current.openRouterModel }
-                        val updated = current.copy(
-                            openRouterApiKey = effectiveKey,
+                        val updated = current.withSharedOpenRouterKey(effectiveKey).copy(
                             openRouterModel = current.openRouterModel.ifBlank { effectiveModel }
                         )
                         if (updated != current) {
@@ -922,8 +861,7 @@ class KeyboardRepository(
                 )
                 .await()
             val current = localMirror.loadGboardFeaturePrefs()
-            val updated = current.copy(
-                openRouterApiKey = if (enabled) cleanKey else "",
+            val updated = current.withSharedOpenRouterKey(if (enabled) cleanKey else "").copy(
                 openRouterModel = cleanModel
             )
             localMirror.saveGboardFeaturePrefs(updated)
@@ -1108,34 +1046,52 @@ class KeyboardRepository(
     }
 
     private fun editLocalShortcuts(edit: (List<TextShortcut>) -> List<TextShortcut>): Result<Unit> = runCatching {
-        localMirror.saveShortcuts(edit(localMirror.loadShortcuts()))
-        localMirror.hasOfflineEdits = true
+        val before = localMirror.loadShortcuts()
+        val after = edit(before)
+        localMirror.saveShortcuts(after)
+        localMirror.markOfflineEdits((after - before.toSet()).map { it.id }.toSet())
     }
 
-    /** Không await: Firestore tự giữ lệnh ghi khi mất mạng, và listener thấy ngay bản trong bộ đệm. */
-    private fun uploadOfflineEdits(uid: String) {
+    /** Chạy nền để màn hình có dữ liệu ngay; xong thì các luồng đang nghe tự lấy bản trên mạng. */
+    private fun startOfflineUpload(uid: String) {
         if (!localMirror.hasOfflineEdits) return
-        val user = db.collection("users").document(uid)
-        user.collection("settings").document("profile").set(
-            buildSettingsCreatePayload(uid, normalizeSettings(uid, localMirror.loadSettings()))
-        )
-        localMirror.loadShortcuts().forEach { item ->
-            if (!item.id.startsWith("local_")) return@forEach
-            val key = item.id.removePrefix("local_")
-            val docId = if (key.toIntOrNull() != null) "seed_$key" else item.id
-            user.collection("shortcuts").document(docId).set(
+        uploadScope.launch {
+            offlineUploader.upload(firestoreRemote(uid)).onFailure { e ->
+                if (e is Exception) handleFirestoreError(e, OperationType.WRITE, "users/$uid (thay đổi khi chưa đăng nhập)")
+            }
+            uploadRounds.update { it + 1 }
+        }
+    }
+
+    private fun firestoreRemote(uid: String) = object : OfflineRemote {
+        private val user = db.collection("users").document(uid)
+        private val profile = user.collection("settings").document("profile")
+
+        override suspend fun hasSettings() = profile.get(Source.SERVER).await().exists()
+
+        override suspend fun hasShortcut(docId: String) =
+            user.collection("shortcuts").document(docId).get(Source.SERVER).await().exists()
+
+        override suspend fun write(change: OfflineWrite) {
+            val item = change.shortcut
+            val doc = if (item == null) profile else user.collection("shortcuts").document(change.docId)
+            val fields: Map<String, Any> = if (item == null) {
+                buildSettingsUpdatePayload(normalizeSettings(uid, localMirror.loadSettings()))
+            } else {
                 mapOf(
-                    "userId" to uid,
                     "trigger" to item.trigger,
                     "expansion" to item.expansion,
                     "category" to item.category,
                     "enabled" to item.enabled,
-                    "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )
+            }
+            if (change.create) {
+                doc.set(fields + mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp())).await()
+            } else {
+                doc.update(fields).await()
+            }
         }
-        localMirror.hasOfflineEdits = false
     }
 
     fun exportBackupJson(): String = localMirror.exportBackupJson()

@@ -1,6 +1,5 @@
 package com.example.ui
 
-import android.content.res.Configuration
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +62,7 @@ private val TOOL_ORDER = listOf(
 /** Bảng công cụ: mục vừa chép, rồi bốn cột nút. Nhấn giữ hoặc bấm "Sắp xếp" để ghim tối đa bốn nút lên thanh trên. */
 @Composable
 internal fun ToolsPanel(
+    low: Boolean,
     featurePrefs: GboardFeaturePrefs,
     panelMode: KeyboardPanelMode,
     oneHandedMode: OneHandedMode,
@@ -76,21 +75,20 @@ internal fun ToolsPanel(
     onClose: () -> Unit
 ) {
     var editing by remember { mutableStateOf(false) }
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val tools = remember(showAiControls) {
         TOOL_ORDER.filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
     }
 
     Column(Modifier.fillMaxSize().testTag("gboard_tools_grid_drawer")) {
-        if (landscape) PanelHeader("Công cụ", onClose)
+        if (low) PanelHeader("Công cụ", onClose)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(if (landscape) 8 else 4),
+            columns = GridCells.Fixed(if (low) 8 else 4),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            if (lastCopied != null && !editing && !landscape) {
+            if (lastCopied != null && !editing && !low) {
                 item(span = { GridItemSpan(maxLineSpan) }) { CopiedCard(lastCopied) { onPasteCopied(lastCopied) } }
             }
             if (editing) {

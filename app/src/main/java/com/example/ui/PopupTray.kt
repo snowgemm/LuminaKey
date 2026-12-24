@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -208,11 +209,12 @@ internal fun KeyPopupOverlay(
     if (!state.isTrayExpanded || state.options.isEmpty()) {
         // Crisp single-key press preview pill
         val pillWidthPx = with(density) { 48.dp.toPx() }
-        val pillHeightPx = with(density) { 54.dp.toPx() }
+        val keyTop = state.topYInRoot - containerTopInRoot
+        // Hàng trên cùng không đủ chỗ cho ô 54 dp: ô thấp lại chứ không chui ra ngoài cửa sổ.
+        val pillHeightPx = with(density) { (keyTop - 4.dp.toPx()).coerceIn(40.dp.toPx(), 54.dp.toPx()) }
         val localX = (state.centerXInRoot - containerLeftInRoot - pillWidthPx / 2f)
             .coerceIn(4f, (containerWidthPx - pillWidthPx - 4f).coerceAtLeast(4f))
-        val localY = (state.topYInRoot - containerTopInRoot - pillHeightPx - with(density) { 4.dp.toPx() })
-            .coerceAtLeast(-with(density) { 36.dp.toPx() })
+        val localY = (keyTop - pillHeightPx - with(density) { 4.dp.toPx() }).coerceAtLeast(0f)
 
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -222,7 +224,8 @@ internal fun KeyPopupOverlay(
                 .zIndex(80f)
                 .offset { IntOffset(localX.roundToInt(), localY.roundToInt()) }
                 .widthIn(min = 48.dp)
-                .height(54.dp)
+                .height(with(density) { pillHeightPx.toDp() })
+                .testTag("key_popup")
         ) {
             Box(
                 modifier = Modifier.padding(horizontal = 10.dp),
@@ -249,7 +252,7 @@ internal fun KeyPopupOverlay(
         val isCompactItem = itemWidthDp < 30.dp
         val trayHeightPx = with(density) { 48.dp.toPx() }
         val localY = (state.topYInRoot - containerTopInRoot - trayHeightPx - with(density) { 8.dp.toPx() })
-            .coerceAtLeast(-with(density) { 36.dp.toPx() })
+            .coerceAtLeast(0f)
 
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -259,6 +262,7 @@ internal fun KeyPopupOverlay(
                 .zIndex(90f)
                 .offset { IntOffset(metrics.localX.roundToInt(), localY.roundToInt()) }
                 .height(48.dp)
+                .testTag("key_popup")
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),

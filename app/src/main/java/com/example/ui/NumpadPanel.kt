@@ -21,8 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,6 +70,7 @@ internal fun NumpadKeyboardPanel(
     val menu = LocalImeOverlayMenuController.current
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
+    val bounceFilter = LocalKeyBounceFilter.current
     val numShape = RoundedCornerShape(cornerRadius)
     val scope = rememberCoroutineScope()
     val currentBackspace by rememberUpdatedState(onBackspace)
@@ -126,7 +125,8 @@ internal fun NumpadKeyboardPanel(
                     .testTag("numpad_backspace")
                     .pointerInput(Unit) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (!bounceFilter.accept("numpad_backspace", down.uptimeMillis)) return@awaitEachGesture
                             isBackspacePressed = true
                             currentBackspace()
                             val repeatJob = scope.launch {
@@ -185,6 +185,7 @@ internal fun NumpadKeyboardPanel(
                 modifier = Modifier
                     .weight(1f)
                     .height(rowHeight)
+                    .ignoreBounce("numpad_enter")
                     .testTag("numpad_enter")
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -221,6 +222,7 @@ internal fun NumpadDualActionKey(
             .fillMaxWidth()
             .height(height)
             .clip(shape)
+            .ignoreBounce(primary)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -274,6 +276,7 @@ internal fun RowScope.NumpadKey(
         modifier = Modifier
             .weight(weight)
             .height(height)
+            .ignoreBounce(label)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(

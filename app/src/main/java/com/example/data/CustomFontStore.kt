@@ -198,8 +198,8 @@ object CustomFontStore {
         return family
     }
 
-    fun trimCache() {
-        fontCache.evictAll()
+    fun trimCache(keepPath: String? = null) {
+        fontCache.snapshot().keys.forEach { if (it != keepPath) fontCache.remove(it) }
     }
 
     private fun queryDisplayName(context: Context, uri: Uri): String? {

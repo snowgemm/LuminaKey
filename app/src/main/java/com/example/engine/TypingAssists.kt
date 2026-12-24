@@ -37,6 +37,24 @@ object TypingAssists {
     fun shownWord(display: String, rawKeys: String, exceptions: Set<String>): String =
         if (rawKeys.lowercase() in exceptions) rawKeys else display
 
+    /**
+     * Xóa một chữ của từ đang gõ. Giữ chuỗi phím dài nhất mà gõ lại vẫn ra đúng chữ còn trên màn hình,
+     * để gợi ý "trả về phím gốc" vẫn đúng; không có chuỗi nào thì lấy chính chữ còn lại.
+     */
+    fun backspace(
+        rawKeys: String,
+        shown: String,
+        replay: (String) -> VietnameseCompositionState
+    ): VietnameseCompositionState {
+        val left = shown.dropLast(1)
+        if (left.isEmpty()) return VietnameseCompositionState()
+        for (length in rawKeys.length downTo 1) {
+            val state = replay(rawKeys.take(length))
+            if (state.displayText == left) return state
+        }
+        return VietnameseCompositionState(rawKeys = left, displayText = left)
+    }
+
     fun routeHardware(
         unicodeChar: Int,
         isBackspace: Boolean,

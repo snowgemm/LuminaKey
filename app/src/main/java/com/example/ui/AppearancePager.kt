@@ -1,6 +1,5 @@
 package com.example.ui
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,12 +36,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
@@ -92,13 +93,13 @@ internal fun LookPager(
                     .clip(RoundedCornerShape(30.dp))
                     .background(card.tokens.bed)
                     .clearAndSetSemantics { contentDescription = "Xem thử ${card.spoken}" }
-            ) { LookCardBody(card, settings, prefs) }
+            ) { LookCardBody(card, settings, prefs, live = page == state.settledPage) }
         }
     }
 }
 
 @Composable
-private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: GboardFeaturePrefs) {
+private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: GboardFeaturePrefs, live: Boolean) {
     val density = LocalDensity.current
     val tokens = card.tokens
     tokens.photo?.let { photo ->
@@ -106,21 +107,24 @@ private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: Gboa
     }
     val shownSettings = remember(settings, card.look) { card.look.applyTo(settings).docked() }
     val shownPrefs = remember(prefs, card.look) { card.look.applyTo(prefs).docked() }
-    val screen = LocalConfiguration.current
-    val upright = remember(screen) {
-        Configuration(screen).apply {
-            orientation = Configuration.ORIENTATION_PORTRAIT
-            screenWidthDp = KEYBOARD_WIDTH_DP
-            screenHeightDp = 780
-        }
-    }
-    CompositionLocalProvider(LocalConfiguration provides upright, LocalDensity provides Density(density.density, 1f)) {
+    val bed: (@Composable (Modifier) -> Unit)? =
+        if (tokens.photo == null) null else ({ slot -> Box(slot.background(tokens.bed.copy(alpha = 0.58f))) })
+    CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            KeyboardPreview(
-                shownSettings, shownPrefs, bottomInset = 4.dp,
-                modifier = Modifier.shrinkToFit(),
-                bed = if (tokens.photo == null) null else ({ slot -> Box(slot.background(tokens.bed.copy(alpha = 0.58f))) })
-            )
+            // Chỉ thẻ đang đứng yên mới là bàn phím thật, các thẻ bên cạnh là hình vẽ nên vuốt không giật.
+            if (live) {
+                KeyboardPreview(
+                    shownSettings, shownPrefs, bottomInset = 4.dp,
+                    modifier = Modifier.shrinkToFit(),
+                    space = DpSize(KEYBOARD_WIDTH_DP.dp, 780.dp),
+                    bed = bed
+                )
+            } else {
+                Box(Modifier.shrinkToFit().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).testTag("appearance_sketch")) {
+                    bed?.invoke(Modifier.matchParentSize())
+                    KeyboardSketch(shownSettings, shownPrefs, tokens)
+                }
+            }
         }
     }
     // Lớp che để vuốt trên bàn phím nhỏ vẫn là vuốt đổi thẻ.

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,8 +24,15 @@ sealed interface ApkDownloadState {
         val fileName: String,
         val progressPercent: Int,
         val downloadedBytes: Long,
-        val totalBytes: Long
-    ) : ApkDownloadState
+        val totalBytes: Long,
+        val waitingForNetwork: Boolean = false
+    ) : ApkDownloadState {
+        /** "12,4 / 36,4 MB", hoặc chỉ phần đã tải khi chưa biết tổng. */
+        val sizeLabel: String
+            get() = if (totalBytes > 0L) "${megabytes(downloadedBytes)} / ${megabytes(totalBytes)} MB" else "${megabytes(downloadedBytes)} MB"
+
+        private fun megabytes(bytes: Long) = String.format(Locale.forLanguageTag("vi"), "%.1f", bytes / 1_000_000.0)
+    }
     data class Completed(
         val downloadId: Long,
         val fileName: String
@@ -171,7 +179,8 @@ object AppUpdateDownloader {
                                     fileName = fileName,
                                     progressPercent = percent,
                                     downloadedBytes = downloaded,
-                                    totalBytes = total
+                                    totalBytes = total,
+                                    waitingForNetwork = status == DownloadManager.STATUS_PAUSED
                                 )
                                 false
                             }

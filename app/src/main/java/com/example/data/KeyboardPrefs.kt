@@ -229,7 +229,10 @@ data class GboardFeaturePrefs(
     val labanAccentBarEnabled: Boolean = false,
     val vietnameseSlangExpandEnabled: Boolean = true,
     val aiProviderMode: String = AiProviderMode.AUTO_HYBRID.name,
+    /** Khóa người dùng tự nhập, chỉ nằm trên máy. */
     val openRouterApiKey: String = "",
+    /** Khóa chủ app chia sẻ, dùng khi người dùng không có khóa riêng. */
+    val sharedOpenRouterApiKey: String = "",
     val openRouterModel: String = LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL,
     // Deep Liquid Glass Optics & Studio
     val glassBlurDp: Float = 14f,
@@ -299,4 +302,14 @@ data class GboardFeaturePrefs(
     val glideTrailThicknessDp: Float = 4.5f,
     val activeCommunityThemeId: String = "",
     val customFontDisplayName: String = ""
+)
+
+/** Khóa dùng để gọi OpenRouter: khóa riêng trước, không có mới dùng khóa chung. */
+val GboardFeaturePrefs.activeOpenRouterKey: String
+    get() = openRouterApiKey.ifBlank { sharedOpenRouterApiKey }
+
+/** Nhận khóa chung. Khóa đang lưu trùng khóa chung là do bản cũ chép vào, không phải khóa riêng. */
+fun GboardFeaturePrefs.withSharedOpenRouterKey(shared: String): GboardFeaturePrefs = copy(
+    openRouterApiKey = if (openRouterApiKey == shared) "" else openRouterApiKey,
+    sharedOpenRouterApiKey = shared
 )

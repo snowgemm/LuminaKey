@@ -101,18 +101,6 @@ data class KeyboardSettings(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
-@Keep
-@IgnoreExtraProperties
-data class UserAiConfig(
-    @DocumentId val id: String = "openrouter",
-    val userId: String = "",
-    val openRouterApiKey: String = "",
-    val openRouterModel: String = LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL,
-    val aiProviderMode: String = AiProviderMode.AUTO_HYBRID.name,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
 const val APP_OWNER_EMAIL = "sn2429490@gmail.com"
 
 @Keep

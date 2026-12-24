@@ -13,7 +13,7 @@ import java.io.File
  * with time-decay + negative feedback, 2D spatial offsets, Emoji Kitchen favorites,
  * and JSON backup/restore.
  */
-class LocalKeyboardMirror(context: Context) {
+class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     private val appContext = context.applicationContext
     private val storageContext: Context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -31,10 +31,29 @@ class LocalKeyboardMirror(context: Context) {
         appContext
     }
 
-    private val prefs: SharedPreferences = storageContext.getSharedPreferences(
-        PREFS_NAME,
-        Context.MODE_PRIVATE
-    )
+    private val prefs = OwnWritesPreferences(storageContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    /** Tăng sau mỗi lần chính đối tượng này ghi. */
+    val writeCount: Int get() = prefs.writeCount
+
+    /** Kho phải đọc lại khi [key] đổi; rỗng nếu do chính đối tượng này ghi hoặc bàn phím không dùng. */
+    fun storesToReload(key: String?): Set<KeyboardStore> = when (key) {
+        null -> KeyboardStore.entries.toSet()
+        in SETTINGS_KEYS -> setOf(KeyboardStore.SETTINGS)
+        KEY_SHORTCUTS_JSON -> setOf(KeyboardStore.SHORTCUTS)
+        KEY_RECENT_EMOJIS -> setOf(KeyboardStore.RECENT_EMOJIS)
+        KEY_EMOJI_KITCHEN_FAVS -> setOf(KeyboardStore.KITCHEN_FAVORITES)
+        KEY_CLIPBOARD_JSON -> setOf(KeyboardStore.CLIPBOARD)
+        KEY_CLIPBOARD_TTL_MINUTES -> setOf(KeyboardStore.CLIPBOARD, KeyboardStore.FEATURES)
+        KEY_LEARNED_WORDS -> setOf(KeyboardStore.LEARNED_WORDS)
+        KEY_KEEP_RAW_WORDS -> setOf(KeyboardStore.KEEP_RAW_WORDS)
+        KEY_PERSONAL_BIGRAMS -> setOf(KeyboardStore.BIGRAMS)
+        KEY_BLOCKED_SUGGESTIONS -> setOf(KeyboardStore.BLOCKED)
+        KEY_CUSTOM_STICKERS -> setOf(KeyboardStore.STICKERS)
+        KEY_CUSTOM_GIFS -> setOf(KeyboardStore.GIFS)
+        in UNUSED_BY_KEYBOARD -> emptySet()
+        else -> setOf(KeyboardStore.FEATURES)
+    }.let { if (key != null && prefs.isOwnValue(key)) emptySet() else it }
 
     fun registerChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -90,9 +109,21 @@ class LocalKeyboardMirror(context: Context) {
     }
 
     /** Đã sửa khi chưa đăng nhập: lần đăng nhập sau phải đẩy lên trước khi nghe máy chủ. */
-    var hasOfflineEdits: Boolean
-        get() = prefs.getBoolean("offline_edits_pending", false)
-        set(value) = prefs.edit().putBoolean("offline_edits_pending", value).apply()
+    override var hasOfflineEdits: Boolean
+        get() = prefs.getBoolean(KEY_OFFLINE_EDITS, false)
+        set(value) = prefs.edit().putBoolean(KEY_OFFLINE_EDITS, value).apply()
+
+    override var offlineEditIds: Set<String>
+        get() = prefs.getStringSet(KEY_OFFLINE_EDIT_IDS, null)?.toSet().orEmpty()
+        set(value) = prefs.edit().putStringSet(KEY_OFFLINE_EDIT_IDS, value).apply()
+
+    fun markOfflineEdits(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        // Đang có cờ cũ không kèm danh sách nghĩa là cài đặt cũng chưa đưa lên.
+        val before = if (hasOfflineEdits && offlineEditIds.isEmpty()) setOf(OFFLINE_SETTINGS) else offlineEditIds
+        offlineEditIds = before + ids
+        hasOfflineEdits = true
+    }
 
     fun saveShortcuts(shortcuts: List<TextShortcut>) {
         val arr = JSONArray()
@@ -110,7 +141,7 @@ class LocalKeyboardMirror(context: Context) {
         prefs.edit().putString(KEY_SHORTCUTS_JSON, arr.toString()).apply()
     }
 
-    fun loadShortcuts(): List<TextShortcut> {
+    override fun loadShortcuts(): List<TextShortcut> {
         val raw = prefs.getString(KEY_SHORTCUTS_JSON, null)
         if (raw.isNullOrBlank()) {
             return DefaultVietnameseShortcuts.seeds.mapIndexed { idx, (trigger, expansion, cat) ->
@@ -461,14 +492,14 @@ class LocalKeyboardMirror(context: Context) {
     }
 
     /** Từ người dùng chọn giữ nguyên, không bỏ dấu (chỉ lưu trên máy). */
-    fun loadKeepRawWords(): Set<String> = prefs.getStringSet("keep_raw_words", emptySet()).orEmpty().toSet()
+    fun loadKeepRawWords(): Set<String> = prefs.getStringSet(KEY_KEEP_RAW_WORDS, emptySet()).orEmpty().toSet()
 
     fun addKeepRawWord(word: String): Set<String> = saveKeepRawWords(loadKeepRawWords() + word.lowercase())
 
     fun removeKeepRawWord(word: String): Set<String> = saveKeepRawWords(loadKeepRawWords() - word.lowercase())
 
     private fun saveKeepRawWords(words: Set<String>): Set<String> {
-        prefs.edit().putStringSet("keep_raw_words", words).apply()
+        prefs.edit().putStringSet(KEY_KEEP_RAW_WORDS, words).apply()
         return words
     }
 
@@ -603,7 +634,7 @@ class LocalKeyboardMirror(context: Context) {
     fun clearAllLearnedData() {
         prefs.edit()
             .remove(KEY_LEARNED_WORDS)
-            .remove("keep_raw_words")
+            .remove(KEY_KEEP_RAW_WORDS)
             .remove(KEY_LEARNED_TIMESTAMPS)
             .remove(KEY_PERSONAL_BIGRAMS)
             .remove(KEY_BLOCKED_SUGGESTIONS)
@@ -945,6 +976,7 @@ class LocalKeyboardMirror(context: Context) {
             aiProviderMode = prefs.getString(KEY_AI_PROVIDER_MODE, AiProviderMode.AUTO_HYBRID.name)
                 ?: AiProviderMode.AUTO_HYBRID.name,
             openRouterApiKey = prefs.getString(KEY_OPENROUTER_API_KEY, "") ?: "",
+            sharedOpenRouterApiKey = prefs.getString(KEY_OPENROUTER_SHARED_KEY, "") ?: "",
             openRouterModel = prefs.getString(KEY_OPENROUTER_MODEL, DEFAULT_OPENROUTER_MODEL)
                 ?.ifBlank { DEFAULT_OPENROUTER_MODEL } ?: DEFAULT_OPENROUTER_MODEL,
             // Deep Liquid Glass Optics & Studio
@@ -1092,6 +1124,7 @@ class LocalKeyboardMirror(context: Context) {
             .putBoolean(KEY_VI_SLANG_EXPAND, featurePrefs.vietnameseSlangExpandEnabled)
             .putString(KEY_AI_PROVIDER_MODE, featurePrefs.aiProviderMode)
             .putString(KEY_OPENROUTER_API_KEY, featurePrefs.openRouterApiKey.trim())
+            .putString(KEY_OPENROUTER_SHARED_KEY, featurePrefs.sharedOpenRouterApiKey.trim())
             .putString(KEY_OPENROUTER_MODEL, featurePrefs.openRouterModel.trim().ifBlank { DEFAULT_OPENROUTER_MODEL })
             // Deep Liquid Glass Optics & Studio
             .putFloat(KEY_GLASS_BLUR_DP, featurePrefs.glassBlurDp)
@@ -1171,7 +1204,7 @@ class LocalKeyboardMirror(context: Context) {
             .remove(KEY_SHORTCUTS_JSON)
             .remove(KEY_CLIPBOARD_JSON)
             .remove(KEY_LEARNED_WORDS)
-            .remove("keep_raw_words")
+            .remove(KEY_KEEP_RAW_WORDS)
             .remove(KEY_LEARNED_TIMESTAMPS)
             .remove(KEY_PERSONAL_BIGRAMS)
             .remove(KEY_BLOCKED_SUGGESTIONS)
@@ -1200,6 +1233,9 @@ class LocalKeyboardMirror(context: Context) {
         private const val KEY_ECO_BATTERY = "eco_battery"
         private const val KEY_INCOGNITO = "incognito"
         private const val KEY_OFFLINE_PRIVACY = "offline_privacy"
+        private const val KEY_KEEP_RAW_WORDS = "keep_raw_words"
+        private const val KEY_OFFLINE_EDITS = "offline_edits_pending"
+        private const val KEY_OFFLINE_EDIT_IDS = "offline_edit_ids"
         private const val KEY_SHORTCUTS_JSON = "shortcuts_json"
         private const val KEY_RECENT_EMOJIS = "recent_emojis"
         private const val KEY_EMOJI_KITCHEN_FAVS = "emoji_kitchen_favs_json"
@@ -1272,6 +1308,7 @@ class LocalKeyboardMirror(context: Context) {
         private const val KEY_VI_SLANG_EXPAND = "laban_vi_slang_expand"
         private const val KEY_AI_PROVIDER_MODE = "ai_provider_mode"
         private const val KEY_OPENROUTER_API_KEY = "openrouter_local_api_key"
+        private const val KEY_OPENROUTER_SHARED_KEY = "openrouter_shared_api_key"
         private const val KEY_OPENROUTER_MODEL = "openrouter_model"
 
         // Deep Liquid Glass & Theme Studio keys
@@ -1353,6 +1390,15 @@ class LocalKeyboardMirror(context: Context) {
             GboardToolId.TEXT_EDIT.name
         )
 
+        private val SETTINGS_KEYS = setOf(
+            KEY_INPUT_METHOD, KEY_LANGUAGE_MODE, KEY_THEME_MODE, KEY_PRESET_ID, KEY_ACCENT_HEX, KEY_GLASS_OPACITY,
+            KEY_CORNER_RADIUS, KEY_HEIGHT_SCALE, KEY_ONE_HANDED, KEY_NUMBER_ROW, KEY_AUTO_SPELL, KEY_HAPTIC,
+            KEY_ECO_BATTERY, KEY_INCOGNITO, KEY_OFFLINE_PRIVACY
+        )
+        private val UNUSED_BY_KEYBOARD = setOf(
+            KEY_LEARNED_TIMESTAMPS, KEY_LAST_DECAY_MS, KEY_NEGATIVE_FEEDBACK, KEY_SPATIAL_OFFSETS,
+            KEY_OFFLINE_EDITS, KEY_OFFLINE_EDIT_IDS, KEY_DIRECT_BOOT_MIGRATED
+        )
         val DEFAULT_ENABLED_LANGUAGES = listOf("vi", "en")
         const val LEGACY_UPDATE_REPO = "LuminaKey/LuminaKey"
         const val DEFAULT_UPDATE_REPO = "snowgemm/LuminaKey"

@@ -26,6 +26,7 @@ import com.example.data.CuratedCommunityThemes
 import com.example.data.CustomFontEntry
 import com.example.data.CustomFontStore
 import com.example.data.CustomThemePreset
+import com.example.data.activeOpenRouterKey
 import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
 import com.example.data.KeyFontStyle
@@ -43,7 +44,7 @@ import com.example.data.TextShortcut
 import com.example.data.ThemeMode
 import com.example.data.UpdateCheckResult
 import com.example.data.UpdateChecker
-import com.example.data.UserAiConfig
+import com.example.data.withSharedOpenRouterKey
 import com.example.engine.OnDeviceDecoderEngine
 import com.example.engine.VietnameseInputEngine
 import kotlinx.coroutines.Dispatchers
@@ -444,8 +445,7 @@ class LuminaViewModel(
                     if (remoteCfg != null) {
                         val effectiveKey = if (remoteCfg.enabled) remoteCfg.openRouterApiKey.trim() else ""
                         val current = _gboardFeaturePrefs.value
-                        val updated = current.copy(
-                            openRouterApiKey = effectiveKey,
+                        val updated = current.withSharedOpenRouterKey(effectiveKey).copy(
                             openRouterModel = current.openRouterModel.ifBlank {
                                 remoteCfg.defaultModel.ifBlank { LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL }
                             }
@@ -1292,7 +1292,7 @@ class LuminaViewModel(
                     targetLang = tState.targetLang,
                     tone = tState.tone,
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = fPrefs.openRouterApiKey,
+                    openRouterApiKey = fPrefs.activeOpenRouterKey,
                     openRouterModel = fPrefs.openRouterModel
                 )
                 _inlineTranslateState.update {
@@ -1474,7 +1474,7 @@ class LuminaViewModel(
                     currentWord = state.composingWord,
                     languageMode = LanguageMode.fromRaw(settings.languageMode),
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = fPrefs.openRouterApiKey,
+                    openRouterApiKey = fPrefs.activeOpenRouterKey,
                     openRouterModel = fPrefs.openRouterModel
                 )
                 _playground.update { current ->
@@ -1525,7 +1525,7 @@ class LuminaViewModel(
                     action = action,
                     languageMode = LanguageMode.fromRaw(settings.languageMode),
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = fPrefs.openRouterApiKey,
+                    openRouterApiKey = fPrefs.activeOpenRouterKey,
                     openRouterModel = fPrefs.openRouterModel
                 ).collect { event ->
                     when (event) {
@@ -1580,7 +1580,7 @@ class LuminaViewModel(
                     customInstruction = cleanInst,
                     languageMode = LanguageMode.fromRaw(settings.languageMode),
                     providerMode = currentAiProviderMode(),
-                    openRouterApiKey = fPrefs.openRouterApiKey,
+                    openRouterApiKey = fPrefs.activeOpenRouterKey,
                     openRouterModel = fPrefs.openRouterModel
                 ).collect { event ->
                     when (event) {
@@ -1792,7 +1792,7 @@ class LuminaViewModel(
             _isTestingOpenRouter.value = true
             _openRouterTestState.value = null
             val result = aiService.testOpenRouterConnection(
-                openRouterApiKey = prefs.openRouterApiKey,
+                openRouterApiKey = prefs.activeOpenRouterKey,
                 openRouterModel = prefs.openRouterModel
             )
             result.onSuccess { message ->
@@ -1994,7 +1994,7 @@ class LuminaViewModel(
                         bitmap = bmp,
                         isHandwriting = false,
                         providerMode = currentAiProviderMode(),
-                        openRouterApiKey = fPrefs.openRouterApiKey,
+                        openRouterApiKey = fPrefs.activeOpenRouterKey,
                         openRouterModel = fPrefs.openRouterModel
                     )
                 } finally {
@@ -2019,45 +2019,7 @@ class LuminaViewModel(
         }
     }
 
-    // --- Firebase OpenRouter Key Sync (Owner-only Firestore) ---
-
-    fun saveOpenRouterConfig(
-        apiKey: String,
-        model: String,
-        syncToCloud: Boolean = _gboardFeaturePrefs.value.openRouterCloudSyncEnabled
-    ) {
-        val cleanKey = apiKey.trim()
-        val cleanModel = model.trim()
-        updateGboardFeaturePrefs {
-            it.copy(
-                openRouterApiKey = cleanKey,
-                openRouterModel = cleanModel,
-                openRouterCloudSyncEnabled = syncToCloud
-            )
-        }
-        if (syncToCloud) {
-            viewModelScope.launch {
-                repository.saveUserAiConfig(
-                    openRouterApiKey = cleanKey,
-                    openRouterModel = cleanModel,
-                    aiProviderMode = _gboardFeaturePrefs.value.aiProviderMode
-                ).onSuccess {
-                    _cloudAiConfigStatus.value = if (cleanKey.isNotBlank()) {
-                        "Đã lưu và đồng bộ khóa OpenRouter lên Firebase"
-                    } else {
-                        "Đã xóa khóa OpenRouter trên Firebase"
-                    }
-                    _snackbarMessage.value = "Đã đồng bộ khóa OpenRouter lên Firebase."
-                }.onFailure { err ->
-                    _cloudAiConfigStatus.value = "Đã lưu trên máy (chưa đồng bộ Firebase)"
-                    _snackbarMessage.value = err.localizedMessage ?: "Đã lưu trên máy. Đăng nhập Google để đồng bộ lên Firebase."
-                }
-            }
-        } else {
-            _cloudAiConfigStatus.value = "Chỉ lưu trên máy"
-            _snackbarMessage.value = "Đã lưu khóa OpenRouter trên máy."
-        }
-    }
+    // --- Khóa OpenRouter dùng chung, chỉ chủ app lưu được ---
 
     fun saveSharedOpenRouterConfigToFirebase(
         apiKey: String,

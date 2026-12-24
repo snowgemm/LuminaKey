@@ -19,11 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.engine.KeyBounceFilter
 import com.example.engine.ProgressiveBackspacePolicy
 import com.example.engine.SpacebarCursorController
 import com.example.ui.theme.LocalLumina
@@ -45,6 +48,9 @@ import com.example.ui.theme.photoTextStyle
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Một bộ lọc nảy phím dùng chung cho mọi phím của bàn phím. */
+internal val LocalKeyBounceFilter = staticCompositionLocalOf { KeyBounceFilter() }
 
 /**
  * Phím chức năng (Shift, 123, biểu tượng, Enter): bấm, giữ, và giữ rồi trượt sang phím khác.
@@ -68,6 +74,8 @@ internal fun FastActionKey(
     content: @Composable () -> Unit
 ) {
     val tokens = LocalLumina.current
+    val bounceFilter = LocalKeyBounceFilter.current
+    val keyId = remember { Any() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val currentClick by rememberUpdatedState(onClick)
@@ -89,6 +97,7 @@ internal fun FastActionKey(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
                     val startPos = down.position
                     isPressed = true
                     currentFeedback()
@@ -218,6 +227,8 @@ internal fun KeyButton(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalLumina.current
+    val bounceFilter = LocalKeyBounceFilter.current
+    val keyId = remember { Any() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -249,6 +260,7 @@ internal fun KeyButton(
             .pointerInput(longPressDelayMs) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
                     val startPos = down.position
                     isPressed = true
                     currentFeedback()
@@ -437,6 +449,8 @@ internal fun BackspaceKey(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalLumina.current
+    val bounceFilter = LocalKeyBounceFilter.current
+    val keyId = remember { Any() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -457,6 +471,7 @@ internal fun BackspaceKey(
             .pointerInput(gestureDeleteEnabled) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
                     isPressed = true
                     currentFeedback()
 
@@ -571,6 +586,8 @@ internal fun SpacebarKey(
     onLongPressLanguageMenu: () -> Unit
 ) {
     val tokens = LocalLumina.current
+    val bounceFilter = LocalKeyBounceFilter.current
+    val keyId = remember { Any() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -594,6 +611,7 @@ internal fun SpacebarKey(
                 )
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
                     controller.reset()
                     isPressed = true
                     currentFeedback()
@@ -657,5 +675,22 @@ internal fun SpacebarKey(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/** Chặn lần chạm nảy cho phím dùng onClick thường. */
+@Composable
+internal fun Modifier.ignoreBounce(key: Any): Modifier {
+    val filter = LocalKeyBounceFilter.current
+    return pointerInput(key, filter) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (filter.accept(key, down.uptimeMillis)) return@awaitEachGesture
+            down.consume()
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
     }
 }

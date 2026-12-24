@@ -181,6 +181,9 @@ object MinimalDeltaCommit {
     }
 }
 
+/** Tin con trỏ của chính bàn phím có thể về trễ tới mức này. */
+const val STALE_ECHO_MS = 240L
+
 /**
  * Position-aware guard that protects live composing state from stale asynchronous Android
  * onUpdateSelection() echoes fired right after IME edits, while NEVER swallowing real cursor
@@ -241,7 +244,7 @@ class CursorSyncGuard {
         // Never swallow chat-app Send clearing the input box back to 0 while a word was buffered
         if (newSelStart == 0 && composingWord.isNotEmpty()) return false
 
-        val isRecentEdit = (nowMs - lastEditTimestampMs) < 140L
+        val isRecentEdit = (nowMs - lastEditTimestampMs) < STALE_ECHO_MS
         if (!isRecentEdit) {
             pendingTransactions = 0
             return false

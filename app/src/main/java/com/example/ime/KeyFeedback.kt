@@ -1,0 +1,125 @@
+package com.example.ime
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import com.example.data.GboardFeaturePrefs
+import com.example.data.KeySoundProfile
+import com.example.engine.HapticThrottleGuard
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+/**
+ * Rung và tiếng phím. Cài đặt của máy chỉ đọc một lần rồi theo dõi thay đổi;
+ * rung và phát tiếng chạy ở luồng riêng để không chen vào giữa lúc chạm và lúc chữ hiện ra.
+ */
+internal class KeyFeedback(private val context: Context) {
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "key-feedback").apply { isDaemon = true } }
+    private val throttle = HapticThrottleGuard(minIntervalMs = 18L)
+    private var toneGenerator: ToneGenerator? = null
+
+    @Volatile private var ringerMode = AudioManager.RINGER_MODE_NORMAL
+    @Volatile private var touchVibration = true
+    @Volatile private var touchSounds = true
+
+    private val settingsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) = refresh()
+        override fun onChange(selfChange: Boolean) = refresh()
+    }
+    private val ringerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = refresh()
+    }
+
+    @Suppress("DEPRECATION")
+    fun start() {
+        for (name in listOf(Settings.System.HAPTIC_FEEDBACK_ENABLED, Settings.System.SOUND_EFFECTS_ENABLED)) {
+            context.contentResolver.registerContentObserver(Settings.System.getUriFor(name), false, settingsObserver)
+        }
+        ContextCompat.registerReceiver(
+            context, ringerReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        refresh()
+    }
+
+    fun stop() {
+        runCatching { context.contentResolver.unregisterContentObserver(settingsObserver) }
+        runCatching { context.unregisterReceiver(ringerReceiver) }
+        worker.execute {
+            runCatching { toneGenerator?.release() }
+            toneGenerator = null
+        }
+        worker.shutdown()
+    }
+
+    private fun refresh() = onWorker {
+        ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+        touchVibration = systemSwitch(Settings.System.HAPTIC_FEEDBACK_ENABLED)
+        touchSounds = systemSwitch(Settings.System.SOUND_EFFECTS_ENABLED)
+    }
+
+    private fun systemSwitch(name: String) = Settings.System.getInt(context.contentResolver, name, 1) != 0
+
+    private fun onWorker(action: () -> Unit) {
+        runCatching { worker.execute { runCatching(action) } }
+    }
+
+    fun vibrate(enabled: Boolean, prefs: GboardFeaturePrefs, isLightTick: Boolean) {
+        // Máy đã tắt rung khi chạm thì bàn phím cũng không rung.
+        if (!touchVibration || !throttle.shouldVibrate(enabled, ringerMode)) return
+        val vib = vibrator ?: return
+        val strength = prefs.vibrationStrength.coerceIn(0.05f, 1.0f)
+        val baseDur = prefs.vibrationDurationMs.coerceIn(5, 40).toLong()
+        onWorker {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isLightTick) {
+                vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val durationMs = if (isLightTick) 8L else baseDur
+                val amplitude = (strength * if (isLightTick) 130f else 235f).roundToInt().coerceIn(1, 255)
+                vib.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(if (isLightTick) 8L else baseDur)
+            }
+        }
+    }
+
+    fun playSound(prefs: GboardFeaturePrefs) {
+        if (!prefs.keypressSoundEnabled || !touchSounds || ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        val am = audioManager ?: return
+        val volume = prefs.keypressVolume.coerceIn(0.05f, 1.0f)
+        val profile = runCatching { KeySoundProfile.valueOf(prefs.keySoundProfile) }.getOrDefault(KeySoundProfile.SYSTEM)
+        onWorker {
+            when (profile) {
+                KeySoundProfile.SYSTEM -> am.playSoundEffect(AudioManager.FX_KEY_CLICK, volume)
+                KeySoundProfile.MECHANICAL -> am.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, volume)
+                KeySoundProfile.WOOD -> am.playSoundEffect(AudioManager.FX_KEYPRESS_SPACEBAR, volume)
+                KeySoundProfile.BUBBLE -> {
+                    val tone = toneGenerator ?: ToneGenerator(
+                        AudioManager.STREAM_SYSTEM, (volume * 45f).roundToInt().coerceIn(5, 50)
+                    ).also { toneGenerator = it }
+                    tone.startTone(ToneGenerator.TONE_PROP_BEEP, 18)
+                }
+            }
+        }
+    }
+}
