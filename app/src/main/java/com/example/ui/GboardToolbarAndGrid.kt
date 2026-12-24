@@ -48,7 +48,6 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.SignLanguage
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
@@ -84,7 +83,6 @@ import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
 import com.example.data.TopStripStyle
-import com.example.engine.MorseCodeEngine
 import com.example.ui.theme.LocalLiquidGlass
 import com.example.ui.theme.ShieldEmerald
 import androidx.compose.foundation.layout.widthIn
@@ -105,7 +103,6 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
     GboardToolId.AI_ASSIST -> Icons.Rounded.AutoAwesome
     GboardToolId.TEXT_EDIT -> Icons.Rounded.OpenWith
     GboardToolId.OCR_SCAN -> Icons.Rounded.DocumentScanner
-    GboardToolId.ASL_SIGN -> Icons.Rounded.SignLanguage
     GboardToolId.UNDO -> Icons.AutoMirrored.Rounded.Undo
     GboardToolId.REDO -> Icons.AutoMirrored.Rounded.Redo
     GboardToolId.ONE_HANDED -> Icons.Rounded.StayCurrentPortrait
@@ -125,7 +122,6 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
  * - Center:
  *   • Multi-word swipe-delete warning banner (red pill)
  *   • OR Visual trash confirmation banner when long-pressing a suggestion
- *   • OR Live Morse buffer preview chip
  *   • OR Android 11+ Inline Autofill suggestion chips (OTP / Passwords / Passkeys)
  *   • OR Smart OTP/Link/Image clipboard chip
  *   • OR 3-column hairline suggestion strip (+ Smart Compose continuation & 1-tap AI "Sửa ngay" pill)
@@ -150,7 +146,6 @@ internal fun GboardTopStrip(
     canRedo: Boolean = false,
     undoHistoryEntries: List<Pair<String, String>> = emptyList(),
     lastDeletedWordUndo: String?,
-    morseBuffer: String = "",
     smartComposeChip: String? = null,
     inlineSuggestionViews: List<View> = emptyList(),
     suggestions: List<GboardSuggestionSlot>,
@@ -326,35 +321,6 @@ internal fun GboardTopStrip(
                     }
                 }
 
-                morseBuffer.isNotEmpty() -> {
-                    val decoded = MorseCodeEngine.decode(morseBuffer)
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = colors.primaryContainer,
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = MorseCodeEngine.formatVisual(morseBuffer),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onPrimaryContainer
-                            )
-                            if (decoded != null) {
-                                Text(
-                                    text = "→ $decoded",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = colors.primary
-                                )
-                            }
-                        }
-                    }
-                }
 
                 (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&
                     featurePrefs.clipboardHistoryEnabled -> {
@@ -991,7 +957,6 @@ private fun isToolActive(
     GboardToolId.AI_ASSIST -> panelMode == KeyboardPanelMode.AI
     GboardToolId.TEXT_EDIT -> panelMode == KeyboardPanelMode.TEXT_EDIT
     GboardToolId.OCR_SCAN -> panelMode == KeyboardPanelMode.OCR_CAMERA
-    GboardToolId.ASL_SIGN -> panelMode == KeyboardPanelMode.ASL_CAMERA
     GboardToolId.ONE_HANDED -> oneHandedMode != OneHandedMode.NONE
     GboardToolId.FLOATING -> featurePrefs.floatingKeyboardMode
     GboardToolId.SPLIT -> featurePrefs.splitKeyboardMode

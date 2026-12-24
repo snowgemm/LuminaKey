@@ -86,7 +86,6 @@ import com.example.data.ClipboardSmartChip
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.InputMethodMode
-import com.example.data.KeyPressFxStyle
 import com.example.data.KeyShapeStyle
 import com.example.data.KeyboardFieldType
 import com.example.data.KeyboardImeAction
@@ -156,7 +155,6 @@ fun LiquidGlassKeyboard(
     canUndo: Boolean = false,
     canRedo: Boolean = false,
     undoHistoryEntries: List<Pair<String, String>> = emptyList(),
-    morseBuffer: String = "",
     smartComposeChip: String? = null,
     inlineSuggestionViews: List<View> = emptyList(),
     learnedWords: Map<String, Int> = emptyMap(),
@@ -199,7 +197,6 @@ fun LiquidGlassKeyboard(
     onCharKey: (Char) -> Unit,
     onPunctuationKey: (String) -> Unit,
     onDirectAccent: (Char) -> Unit = {},
-    onMorseSymbol: (Char) -> Unit = {},
     onGlideWord: (List<String>) -> Unit = {},
     onBackspace: () -> Unit,
     onBackspaceRepeat: () -> Unit = onBackspace,
@@ -258,7 +255,6 @@ fun LiquidGlassKeyboard(
     onTranslateInsert: () -> Unit = {},
     onTranslateClear: () -> Unit = {},
     onRecognizeHandwriting: (Bitmap) -> Unit = {},
-    onStylusGesture: ((StylusInkGesture) -> Unit)? = null,
     onSendHandwritingBitmap: ((Bitmap) -> Unit)? = null,
     onProcessCameraFrame: (InImeCameraMode, Bitmap) -> Unit = { _, _ -> },
     onClearCameraResult: () -> Unit = {},
@@ -299,7 +295,6 @@ fun LiquidGlassKeyboard(
     val keyLetterSpacingSp = featurePrefs.keyLetterSpacingSp.coerceIn(-0.5f, 2.0f)
     val hintScale = featurePrefs.secondaryHintScale.coerceIn(0.75f, 1.30f)
     val hintAlpha = featurePrefs.secondaryHintAlpha.coerceIn(0.25f, 0.85f)
-    val pressFxStyle = KeyPressFxStyle.fromRaw(featurePrefs.keyPressFxStyle)
 
     val cornerRadius = when (shapeStyle) {
         KeyShapeStyle.PILL -> 22.dp
@@ -492,7 +487,6 @@ fun LiquidGlassKeyboard(
                     canRedo = canRedo,
                     undoHistoryEntries = undoHistoryEntries,
                     lastDeletedWordUndo = lastDeletedWordUndo,
-                    morseBuffer = morseBuffer,
                     smartComposeChip = smartComposeChip,
                     inlineSuggestionViews = inlineSuggestionViews,
                     suggestions = mergedSuggestions,
@@ -618,7 +612,6 @@ fun LiquidGlassKeyboard(
                     activeLanguage == KeyboardLanguage.VI &&
                     !isSymbolsLayer &&
                     !isSensitiveField &&
-                    latinLayout != LatinKeyboardLayout.MORSE &&
                     panelMode == KeyboardPanelMode.NONE
                 ) {
                     LabanQuickAccentBar(
@@ -737,9 +730,7 @@ fun LiquidGlassKeyboard(
                             isRecognizing = isRecognizingHandwriting,
                             statusMessage = handwritingStatus,
                             showAiControls = showAiControls && !isSensitiveField && !settings.incognitoMode && !settings.offlinePrivacyMode,
-                            stylusGesturesEnabled = featurePrefs.stylusGestureEnabled,
                             onRecognizeBitmap = onRecognizeHandwriting,
-                            onStylusGesture = onStylusGesture,
                             onSendSketchBitmap = onSendHandwritingBitmap,
                             onClose = { onSelectPanel(KeyboardPanelMode.NONE) }
                         )
@@ -760,20 +751,6 @@ fun LiquidGlassKeyboard(
                         )
                     }
 
-                    KeyboardPanelMode.ASL_CAMERA -> {
-                        InImeCameraPanel(
-                            mode = InImeCameraMode.ASL_SIGN,
-                            isProcessing = isProcessingCamera,
-                            extractedBlocks = cameraExtractedBlocks,
-                            statusMessage = cameraStatusMessage,
-                            privacyBlocked = isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode,
-                            onProcessFrameBitmap = { bmp -> onProcessCameraFrame(InImeCameraMode.ASL_SIGN, bmp) },
-                            onInsertText = { txt -> onQuickShortcutInsert(txt) },
-                            onClearResult = onClearCameraResult,
-                            onRequestPermissionInApp = { onInvokeTool(GboardToolId.SETTINGS) },
-                            onClose = { onSelectPanel(KeyboardPanelMode.NONE) }
-                        )
-                    }
 
                     KeyboardPanelMode.QUICK_SHORTCUTS -> {
                         QuickShortcutsDrawer(
@@ -816,35 +793,6 @@ fun LiquidGlassKeyboard(
                                     )
                                 }
                             }
-                        } else if (latinLayout == LatinKeyboardLayout.MORSE && !isSymbolsLayer) {
-                            MorseAccessibilityKeyboard(
-                                keyHeight = keyHeight,
-                                cornerRadius = cornerRadius,
-                                onDot = {
-                                    fireKeyFeedback()
-                                    onMorseSymbol('.')
-                                },
-                                onDash = {
-                                    fireKeyFeedback()
-                                    onMorseSymbol('-')
-                                },
-                                onSpace = {
-                                    fireKeyFeedback()
-                                    onSpace()
-                                },
-                                onBackspace = {
-                                    fireKeyFeedback()
-                                    onBackspace()
-                                },
-                                onEnter = {
-                                    fireKeyFeedback()
-                                    onEnter()
-                                },
-                                onToggleSymbols = {
-                                    fireKeyFeedback()
-                                    onToggleSymbols()
-                                }
-                            )
                         } else {
                             // Main Keyboard Keys (Zero Dead-Zone Edges + optional user sideMarginDp)
                             val sidePad = featurePrefs.sideMarginDp.coerceIn(0, 16).dp
@@ -1002,7 +950,6 @@ fun LiquidGlassKeyboard(
                                                     letterSpacingSp = keyLetterSpacingSp,
                                                     hintScale = hintScale,
                                                     hintAlpha = hintAlpha,
-                                                    pressFxStyle = pressFxStyle,
                                                     rolloverController = rolloverController,
                                                     customTextColor = customTextColor,
                                                     flickEnabled = false,
@@ -1061,7 +1008,6 @@ fun LiquidGlassKeyboard(
                                                 letterSpacingSp = keyLetterSpacingSp,
                                                 hintScale = hintScale,
                                                 hintAlpha = hintAlpha,
-                                                pressFxStyle = pressFxStyle,
                                                 rolloverController = rolloverController,
                                                 customTextColor = customTextColor,
                                                 flickEnabled = featurePrefs.flickKeysEnabled,
@@ -1115,7 +1061,6 @@ fun LiquidGlassKeyboard(
                                                     letterSpacingSp = keyLetterSpacingSp,
                                                     hintScale = hintScale,
                                                     hintAlpha = hintAlpha,
-                                                    pressFxStyle = pressFxStyle,
                                                     rolloverController = rolloverController,
                                                     customTextColor = customTextColor,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
@@ -1232,7 +1177,6 @@ fun LiquidGlassKeyboard(
                                                     letterSpacingSp = keyLetterSpacingSp,
                                                     hintScale = hintScale,
                                                     hintAlpha = hintAlpha,
-                                                    pressFxStyle = pressFxStyle,
                                                     rolloverController = rolloverController,
                                                     customTextColor = customTextColor,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
@@ -1633,7 +1577,6 @@ fun LiquidGlassKeyboard(
                                         pointsProvider = { glidePoints },
                                         trailColor = glideTrailColor.copy(alpha = 0.80f),
                                         strokeWidthDp = featurePrefs.glideTrailThicknessDp.coerceIn(2f, 10f),
-                                        rainbow = featurePrefs.glideTrailRainbow,
                                         modifier = Modifier.matchParentSize()
                                     )
                                 }

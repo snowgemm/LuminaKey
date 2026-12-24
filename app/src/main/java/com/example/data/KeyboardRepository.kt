@@ -1,10 +1,11 @@
 package com.example.data
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.channels.awaitClose
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.R
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -33,23 +34,30 @@ data class FirestorePage<T>(
 )
 
 class KeyboardRepository(
-    private val db: FirebaseFirestore,
+    private val firestore: FirebaseFirestore?,
     private val localMirror: LocalKeyboardMirror
 ) {
     constructor(context: Context) : this(
-        db = FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        ),
+        firestore = runCatching {
+            FirebaseFirestore.getInstance(context.applicationContext.getString(R.string.firestore_database_id))
+        }.getOrNull(),
         localMirror = LocalKeyboardMirror(context.applicationContext)
     )
 
-    private val auth = Firebase.auth
+    private val db: FirebaseFirestore
+        get() = firestore ?: throw IllegalStateException("Bản cài này chưa bật đồng bộ.")
+
+    private val auth get() = firebaseAuthOrNull()
+
+    /** Null nghĩa là làm việc hoàn toàn trên máy. */
+    private val cloudUid: String?
+        get() = if (firestore == null) null else auth?.currentUser?.uid
 
     @Volatile
     private var settingsProfileExists: Boolean? = null
 
     private fun requireUserId(): String {
-        return auth.currentUser?.uid
+        return cloudUid
             ?: throw IllegalStateException("Hãy đăng nhập Google trước khi đồng bộ.")
     }
 
@@ -120,7 +128,11 @@ class KeyboardRepository(
     fun clearLocalCache() = localMirror.clearLocalCache()
 
     fun observeSettings(): Flow<KeyboardSettings> = flow {
-        val uid = requireUserId()
+        val uid = cloudUid ?: run {
+            emit(localMirror.loadSettings())
+            return@flow
+        }
+        uploadOfflineEdits(uid)
         val path = "users/$uid/settings/profile"
         emitAll(
             db.collection("users").document(uid)
@@ -141,7 +153,7 @@ class KeyboardRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
                     throw error
@@ -154,7 +166,11 @@ class KeyboardRepository(
      * and Android IME local mirror. Uses composite index (enabled ASC, createdAt DESC).
      */
     fun observeActiveShortcuts(limit: Long = ACTIVE_SHORTCUTS_LIMIT): Flow<List<TextShortcut>> = flow {
-        val uid = requireUserId()
+        val uid = cloudUid ?: run {
+            emitAll(localShortcuts().map { list -> list.filter { it.enabled }.take(limit.toInt()) })
+            return@flow
+        }
+        uploadOfflineEdits(uid)
         val path = "users/$uid/shortcuts"
         val boundedLimit = limit.coerceIn(1L, MAX_RULE_QUERY_LIMIT)
         emitAll(
@@ -178,7 +194,7 @@ class KeyboardRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -195,7 +211,12 @@ class KeyboardRepository(
         category: ShortcutCategory? = null,
         pageSize: Long = SHORTCUTS_PAGE_SIZE
     ): Flow<FirestorePage<TextShortcut>> = flow {
-        val uid = requireUserId()
+        val uid = cloudUid ?: run {
+            emitAll(localShortcuts().map { list ->
+                FirestorePage(list.filter { category == null || it.category == category.name }, null, false)
+            })
+            return@flow
+        }
         val path = "users/$uid/shortcuts"
         val safePageSize = pageSize.coerceIn(1L, MAX_RULE_QUERY_LIMIT - 1L)
         val fetchLimit = (safePageSize + 1L).coerceAtMost(MAX_RULE_QUERY_LIMIT)
@@ -225,7 +246,7 @@ class KeyboardRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -242,7 +263,7 @@ class KeyboardRepository(
         startAfterDocument: DocumentSnapshot,
         pageSize: Long = SHORTCUTS_PAGE_SIZE
     ): Result<FirestorePage<TextShortcut>> {
-        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts"
+        var colPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/shortcuts"
         return try {
             val uid = requireUserId()
             colPath = "users/$uid/shortcuts"
@@ -295,7 +316,10 @@ class KeyboardRepository(
     fun observeThemesFirstPage(
         pageSize: Long = THEMES_PAGE_SIZE
     ): Flow<FirestorePage<CustomThemePreset>> = flow {
-        val uid = requireUserId()
+        val uid = cloudUid ?: run {
+            emit(FirestorePage(emptyList(), null, false))
+            return@flow
+        }
         val path = "users/$uid/themes"
         val safePageSize = pageSize.coerceIn(1L, MAX_RULE_QUERY_LIMIT - 1L)
         val fetchLimit = (safePageSize + 1L).coerceAtMost(MAX_RULE_QUERY_LIMIT)
@@ -327,7 +351,7 @@ class KeyboardRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -342,7 +366,7 @@ class KeyboardRepository(
         startAfterDocument: DocumentSnapshot,
         pageSize: Long = THEMES_PAGE_SIZE
     ): Result<FirestorePage<CustomThemePreset>> {
-        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/themes"
+        var colPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/themes"
         return try {
             val uid = requireUserId()
             colPath = "users/$uid/themes"
@@ -433,7 +457,12 @@ class KeyboardRepository(
      * to set() only on NOT_FOUND or when observeSettings() reported no profile yet.
      */
     suspend fun saveSettings(settings: KeyboardSettings): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/settings/profile"
+        if (cloudUid == null) {
+            localMirror.saveSettings(normalizeSettings("", settings))
+            localMirror.hasOfflineEdits = true
+            return Result.success(Unit)
+        }
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/settings/profile"
         return try {
             val uid = requireUserId()
             val normalized = normalizeSettings(uid, settings)
@@ -469,7 +498,8 @@ class KeyboardRepository(
     }
 
     suspend fun seedDefaultShortcutsIfEmpty(): Result<Unit> {
-        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts"
+        if (cloudUid == null) return Result.success(Unit)
+        var colPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/shortcuts"
         return try {
             val uid = requireUserId()
             val colRef = db.collection("users").document(uid).collection("shortcuts")
@@ -508,7 +538,12 @@ class KeyboardRepository(
         expansion: String,
         category: ShortcutCategory
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts"
+        if (cloudUid == null) return editLocalShortcuts { list ->
+            requireValidShortcut(trigger, expansion)
+            listOf(TextShortcut(id = "local_${java.util.UUID.randomUUID()}", trigger = trigger.trim(),
+                expansion = expansion.trim(), category = category.name, enabled = true)) + list
+        }
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/shortcuts"
         return try {
             val uid = requireUserId()
             val cleanTrigger = trigger.trim()
@@ -545,7 +580,14 @@ class KeyboardRepository(
         category: ShortcutCategory,
         enabled: Boolean
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts/$shortcutId"
+        if (cloudUid == null) return editLocalShortcuts { list ->
+            requireValidShortcut(trigger, expansion)
+            list.map {
+                if (it.id != shortcutId) it else it.copy(trigger = trigger.trim(), expansion = expansion.trim(),
+                    category = category.name, enabled = enabled)
+            }
+        }
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/shortcuts/$shortcutId"
         return try {
             val uid = requireUserId()
             val cleanTrigger = trigger.trim()
@@ -576,7 +618,10 @@ class KeyboardRepository(
     }
 
     suspend fun toggleShortcut(shortcutId: String, enabled: Boolean): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts/$shortcutId"
+        if (cloudUid == null) return editLocalShortcuts { list ->
+            list.map { if (it.id == shortcutId) it.copy(enabled = enabled) else it }
+        }
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/shortcuts/$shortcutId"
         return try {
             val uid = requireUserId()
             require(shortcutId.isNotBlank()) { "Không tìm thấy mẫu gõ tắt này. Bạn thử lại nhé." }
@@ -599,7 +644,8 @@ class KeyboardRepository(
     }
 
     suspend fun deleteShortcut(shortcutId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shortcuts/$shortcutId"
+        if (cloudUid == null) return editLocalShortcuts { list -> list.filter { it.id != shortcutId } }
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/shortcuts/$shortcutId"
         return try {
             val uid = requireUserId()
             require(shortcutId.isNotBlank()) { "Không tìm thấy mẫu gõ tắt này. Bạn thử lại nhé." }
@@ -628,7 +674,14 @@ class KeyboardRepository(
         darkSurface: Boolean,
         currentSettings: KeyboardSettings
     ): Result<KeyboardSettings> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/themes"
+        if (cloudUid == null) {
+            val local = normalizeSettings("", currentSettings.copy(themeMode = ThemeMode.CUSTOM.name,
+                customAccentHex = accentHex, glassOpacity = glassOpacity))
+            localMirror.saveSettings(local)
+            localMirror.hasOfflineEdits = true
+            return Result.success(local)
+        }
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/themes"
         return try {
             val uid = requireUserId()
             val cleanName = name.trim()
@@ -700,7 +753,7 @@ class KeyboardRepository(
     }
 
     suspend fun deleteCustomTheme(themeId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/themes/$themeId"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/themes/$themeId"
         return try {
             val uid = requireUserId()
             require(themeId.isNotBlank()) { "Không tìm thấy chủ đề này. Bạn thử lại nhé." }
@@ -720,7 +773,10 @@ class KeyboardRepository(
     // --- Owner-Only OpenRouter AI Config Sync (/users/{userId}/aiConfig/openrouter) ---
 
     fun observeUserAiConfig(): Flow<UserAiConfig?> = flow {
-        val uid = requireUserId()
+        val uid = cloudUid ?: run {
+            emit(null)
+            return@flow
+        }
         val path = "users/$uid/aiConfig/openrouter"
         emitAll(
             db.collection("users").document(uid)
@@ -753,7 +809,7 @@ class KeyboardRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
                     emit(null)
@@ -766,7 +822,7 @@ class KeyboardRepository(
         openRouterModel: String,
         aiProviderMode: String
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/aiConfig/openrouter"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/aiConfig/openrouter"
         return try {
             val uid = requireUserId()
             val cleanKey = openRouterApiKey.trim().take(256)
@@ -798,7 +854,10 @@ class KeyboardRepository(
     // --- Shared App-Wide OpenRouter Free Config (/appConfig/openrouter) ---
 
     fun observeSharedOpenRouterConfig(): Flow<SharedOpenRouterConfig?> = flow {
-        val uid = requireUserId()
+        val uid = cloudUid ?: run {
+            emit(null)
+            return@flow
+        }
         val path = "appConfig/openrouter"
         emitAll(
             db.collection("appConfig").document("openrouter")
@@ -829,7 +888,7 @@ class KeyboardRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
                     emit(null)
@@ -876,7 +935,10 @@ class KeyboardRepository(
     // --- Community Theme Gallery (/communityThemes/{themeId}) ---
 
     fun observeCommunityThemes(limit: Long = 40L): Flow<List<CommunityTheme>> = flow {
-        requireUserId()
+        cloudUid ?: run {
+            emit(emptyList())
+            return@flow
+        }
         val path = "communityThemes"
         emitAll(
             db.collection("communityThemes")
@@ -912,7 +974,7 @@ class KeyboardRepository(
     ): Result<CommunityTheme> {
         var docPath = "communityThemes"
         return try {
-            val user = auth.currentUser ?: throw IllegalStateException("Hãy đăng nhập Google để đăng chủ đề.")
+            val user = auth?.currentUser ?: throw IllegalStateException("Hãy đăng nhập Google để đăng chủ đề.")
             val uid = user.uid
             val authorName = (user.displayName?.trim()?.takeIf { it.isNotBlank() }
                 ?: user.email?.substringBefore("@")
@@ -1025,6 +1087,51 @@ class KeyboardRepository(
             handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
+    }
+
+    private fun localShortcuts(): Flow<List<TextShortcut>> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            trySend(localMirror.loadShortcuts())
+        }
+        localMirror.registerChangeListener(listener)
+        trySend(localMirror.loadShortcuts())
+        awaitClose { localMirror.unregisterChangeListener(listener) }
+    }.distinctUntilChanged()
+
+    private fun requireValidShortcut(trigger: String, expansion: String) {
+        require(trigger.trim().length in 1..24) { "Từ viết tắt cần dài từ 1 đến 24 ký tự." }
+        require(expansion.trim().length in 1..300) { "Nội dung đầy đủ cần dài từ 1 đến 300 ký tự." }
+    }
+
+    private fun editLocalShortcuts(edit: (List<TextShortcut>) -> List<TextShortcut>): Result<Unit> = runCatching {
+        localMirror.saveShortcuts(edit(localMirror.loadShortcuts()))
+        localMirror.hasOfflineEdits = true
+    }
+
+    /** Không await: Firestore tự giữ lệnh ghi khi mất mạng, và listener thấy ngay bản trong bộ đệm. */
+    private fun uploadOfflineEdits(uid: String) {
+        if (!localMirror.hasOfflineEdits) return
+        val user = db.collection("users").document(uid)
+        user.collection("settings").document("profile").set(
+            buildSettingsCreatePayload(uid, normalizeSettings(uid, localMirror.loadSettings()))
+        )
+        localMirror.loadShortcuts().forEach { item ->
+            if (!item.id.startsWith("local_")) return@forEach
+            val key = item.id.removePrefix("local_")
+            val docId = if (key.toIntOrNull() != null) "seed_$key" else item.id
+            user.collection("shortcuts").document(docId).set(
+                mapOf(
+                    "userId" to uid,
+                    "trigger" to item.trigger,
+                    "expansion" to item.expansion,
+                    "category" to item.category,
+                    "enabled" to item.enabled,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+        localMirror.hasOfflineEdits = false
     }
 
     fun exportBackupJson(): String = localMirror.exportBackupJson()

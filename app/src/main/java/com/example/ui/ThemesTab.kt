@@ -100,8 +100,6 @@ import com.example.data.CustomFontEntry
 import com.example.data.FontCategory
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyFontStyle
-import com.example.data.KeyMaterialStyle
-import com.example.data.KeyPressFxStyle
 import com.example.data.KeyShapeStyle
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
@@ -126,7 +124,7 @@ private enum class StudioSubTab(val label: String) {
     FONTS("Font chữ"),
     KEYS("Phím & Bố cục"),
     COLORS("Màu sắc Pro"),
-    EFFECTS("Hiệu ứng & Lưu")
+    EFFECTS("Hiệu ứng")
 }
 
 private enum class PreviewKeyboardMode(val label: String) {
@@ -142,7 +140,7 @@ private enum class PreviewKeyboardMode(val label: String) {
  * 3. Font chữ (24 Bundled Vietnamese Fonts + Search/Category + Zero-Permission SAF .ttf/.otf Upload + App Sync)
  * 4. Phím & Bố cục (Keycap Shape/Material, Alpha/Action Radii, H/V Gaps, Height/Margin/Lift, Top Strip Style)
  * 5. Màu sắc Pro (HSV + Hex + Swatches + Auto Palette Harmony for 8 Channels + Custom Key Border)
- * 6. Hiệu ứng & Lưu (KeyPress FX, Popup, Glide Trail Thickness/Rainbow, JSON Export/Import, Reset)
+ * 6. Hiệu ứng (Popup, vệt lướt, Đặt lại)
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -559,27 +557,6 @@ fun ThemesTab(
                                 )
                             }
                         }
-
-                        // Multi-stop Gradient Builder
-                        StudioGradientBuilderCard(
-                            featurePrefs = featurePrefs,
-                            onUpdateGradient = { enabled, startHex, endHex, angle, dark ->
-                                applyStudioPrefs {
-                                    it.copy(
-                                        gradientEnabled = enabled,
-                                        gradientStartHex = startHex,
-                                        gradientEndHex = endHex,
-                                        gradientAngleDeg = angle,
-                                        customThemeDarkSurface = dark ?: it.customThemeDarkSurface,
-                                        wallpaperPresetId = if (enabled) "" else it.wallpaperPresetId,
-                                        activeCommunityThemeId = ""
-                                    )
-                                }
-                                if (enabled) {
-                                    viewModel.updateSettings { it.copy(themeMode = ThemeMode.CUSTOM.name) }
-                                }
-                            }
-                        )
 
                         // Curated Presets
                         Text(
@@ -1297,7 +1274,7 @@ fun ThemesTab(
                     StudioSubTab.KEYS -> {
                         LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                StudioHeader(Icons.Rounded.Keyboard, "Hình dáng & Chất liệu Phím")
+                                StudioHeader(Icons.Rounded.Keyboard, "Hình dáng phím")
 
                                 Text("Kiểu hình dáng phím", style = MaterialTheme.typography.labelLarge)
                                 FlowRow(
@@ -1310,21 +1287,6 @@ fun ThemesTab(
                                             onClick = { applyStudioPrefs { it.copy(keyShapeStyle = shape.name) } },
                                             label = { Text(shape.label) },
                                             modifier = Modifier.testTag("key_shape_${shape.name.lowercase()}")
-                                        )
-                                    }
-                                }
-
-                                Text("Chất liệu bề mặt phím", style = MaterialTheme.typography.labelLarge)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    KeyMaterialStyle.entries.forEach { mat ->
-                                        FilterChip(
-                                            selected = featurePrefs.keyMaterialStyle == mat.name,
-                                            onClick = { applyStudioPrefs { it.copy(keyMaterialStyle = mat.name) } },
-                                            label = { Text(mat.label) },
-                                            modifier = Modifier.testTag("key_mat_${mat.name.lowercase()}")
                                         )
                                     }
                                 }
@@ -1398,56 +1360,20 @@ fun ThemesTab(
                         }
                     }
 
-                    // ==================== TAB 5: MÀU SẮC PRO ====================
+                    // ==================== TAB 5: MÀU SẮC ====================
                     StudioSubTab.COLORS -> {
-                        StudioColorMixerCard(
-                            settings = settings,
-                            featurePrefs = featurePrefs,
-                            onUpdateAccent = { hex ->
-                                applyStudioSettings {
-                                    it.copy(themeMode = ThemeMode.CUSTOM.name, customAccentHex = hex)
-                                }
-                            },
-                            onUpdatePrefColor = { slot, hex ->
-                                applyStudioPrefs {
-                                    when (slot) {
-                                        ColorSlotTarget.TINT -> it.copy(wallpaperTintHex = hex, activeCommunityThemeId = "")
-                                        ColorSlotTarget.KEY_FILL -> it.copy(customKeyFillHex = hex, activeCommunityThemeId = "")
-                                        ColorSlotTarget.KEY_TEXT -> it.copy(customKeyTextHex = hex, activeCommunityThemeId = "")
-                                        ColorSlotTarget.KEY_BORDER -> it.copy(customKeyBorderHex = hex, activeCommunityThemeId = "")
-                                        ColorSlotTarget.TOOLBAR -> it.copy(customToolbarHex = hex, activeCommunityThemeId = "")
-                                        ColorSlotTarget.HINT_TEXT -> it.copy(customSecondaryTextHex = hex, activeCommunityThemeId = "")
-                                        ColorSlotTarget.GLIDE_TRAIL -> it.copy(customGlideTrailHex = hex, activeCommunityThemeId = "")
-                                        ColorSlotTarget.ACCENT -> it
-                                    }
-                                }
-                            },
-                            onApplyHarmonyPalette = { accentHex, tintHex, keyFillHex, keyTextHex, dark ->
-                                pushStudioUndo()
-                                viewModel.updateSettings {
-                                    it.copy(themeMode = ThemeMode.CUSTOM.name, customAccentHex = accentHex)
-                                }
-                                viewModel.updateGboardFeaturePrefs {
-                                    it.copy(
-                                        wallpaperTintHex = tintHex,
-                                        customKeyFillHex = keyFillHex,
-                                        customKeyTextHex = keyTextHex,
-                                        customThemeDarkSurface = dark,
-                                        activeCommunityThemeId = ""
-                                    )
-                                }
-                            }
-                        )
-
                         LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StudioSliderRow(
-                                    label = "Độ dày viền phím tùy chỉnh",
-                                    valueText = "${String.format("%.1f", featurePrefs.customKeyBorderWidthDp)} dp",
-                                    value = featurePrefs.customKeyBorderWidthDp.coerceIn(0f, 2.5f),
-                                    valueRange = 0f..2.5f,
-                                    onValueChange = { v -> viewModel.updateGboardFeaturePrefs { it.copy(customKeyBorderWidthDp = v) } }
-                                )
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SwatchRow("Nền bàn phím", featurePrefs.wallpaperTintHex) { hex ->
+                                    applyStudioPrefs { it.copy(wallpaperTintHex = hex, activeCommunityThemeId = "") }
+                                    applyStudioSettings { it.copy(themeMode = ThemeMode.CUSTOM.name) }
+                                }
+                                SwatchRow("Phím", featurePrefs.customKeyFillHex) { hex ->
+                                    applyStudioPrefs { it.copy(customKeyFillHex = hex, activeCommunityThemeId = "") }
+                                }
+                                SwatchRow("Màu nhấn", settings.customAccentHex) { hex ->
+                                    applyStudioSettings { it.copy(themeMode = ThemeMode.CUSTOM.name, customAccentHex = hex) }
+                                }
                             }
                         }
                     }
@@ -1456,22 +1382,7 @@ fun ThemesTab(
                     StudioSubTab.EFFECTS -> {
                         LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                StudioHeader(Icons.Rounded.Tune, "Hiệu ứng nhấn & Glide Typing")
-
-                                Text("Hiệu ứng khi chạm phím", style = MaterialTheme.typography.labelLarge)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    KeyPressFxStyle.entries.forEach { fx ->
-                                        FilterChip(
-                                            selected = featurePrefs.keyPressFxStyle == fx.name,
-                                            onClick = { applyStudioPrefs { it.copy(keyPressFxStyle = fx.name) } },
-                                            label = { Text(fx.label) },
-                                            modifier = Modifier.testTag("key_press_fx_${fx.name.lowercase()}")
-                                        )
-                                    }
-                                }
+                                StudioHeader(Icons.Rounded.Tune, "Gõ lướt và phóng to phím")
 
                                 StudioSwitchRow(
                                     title = "Popup phóng to phím khi chạm",
@@ -1499,26 +1410,9 @@ fun ThemesTab(
                                         valueRange = 2f..9f,
                                         onValueChange = { v -> viewModel.updateGboardFeaturePrefs { it.copy(glideTrailThicknessDp = v) } }
                                     )
-                                    StudioSwitchRow(
-                                        title = "Vệt lướt cầu vồng (Rainbow Trail)",
-                                        subtitle = "Tự động chuyển sắc rực rỡ khi vuốt chữ",
-                                        checked = featurePrefs.glideTrailRainbow,
-                                        onCheckedChange = { checked ->
-                                            applyStudioPrefs { it.copy(glideTrailRainbow = checked) }
-                                        }
-                                    )
                                 }
                             }
                         }
-
-                        // Export / Import Studio JSON
-                        StudioJsonShareCard(
-                            onExportJson = { viewModel.exportStudioThemeJson(context) },
-                            onImportJson = { raw ->
-                                pushStudioUndo()
-                                viewModel.importStudioThemeJson(raw)
-                            }
-                        )
 
                         // Reset Studio Defaults
                         OutlinedButton(
@@ -1561,7 +1455,6 @@ fun ThemesTab(
                                         keyVerticalGapDp = defaults.keyVerticalGapDp,
                                         actionKeyCornerRadiusDp = defaults.actionKeyCornerRadiusDp,
                                         keyShadowElevationDp = defaults.keyShadowElevationDp,
-                                        keyPressFxStyle = defaults.keyPressFxStyle,
                                         topStripStyle = defaults.topStripStyle,
                                         activeCommunityThemeId = ""
                                     )
@@ -1707,5 +1600,39 @@ private fun StudioSwitchRow(
             Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+private val SWATCHES = listOf(
+    "#FFFFFF", "#F2F7FC", "#E5E7EB", "#94A3B8", "#475569", "#1E293B", "#0F172A", "#000000",
+    "#B91C1C", "#C2410C", "#A16207", "#15803D", "#0E7490", "#1D4ED8", "#6D28D9", "#BE185D"
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SwatchRow(label: String, selectedHex: String, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SWATCHES.forEach { hex ->
+                val selected = hex.equals(selectedHex, ignoreCase = true)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(parseHexColor(hex, Color.Gray))
+                        .border(
+                            width = if (selected) 3.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape
+                        )
+                        .clickable { onPick(hex) }
+                        .testTag("swatch_${hex.drop(1)}")
+                )
+            }
+        }
     }
 }

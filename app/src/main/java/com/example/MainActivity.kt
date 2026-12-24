@@ -20,18 +20,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardRepository
-import com.example.data.KeyboardSettings
 import com.example.data.configureAppCheck
-import com.example.ui.AuthScreen
+import com.example.data.currentFirebaseUser
+import com.example.data.firebaseAuthOrNull
 import com.example.ui.LuminaAppShell
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.ui.theme.resolveEffectiveDark
 import com.example.viewmodel.LuminaViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,59 +58,37 @@ class MainActivity : ComponentActivity() {
 private fun LuminaKeyRoot(
     onSystemBarThemeChanged: (Boolean) -> Unit
 ) {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var currentUser by remember { mutableStateOf(currentFirebaseUser()) }
     val systemDark = isSystemInDarkTheme()
+    val context = LocalContext.current
 
     DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose {
-            Firebase.auth.removeAuthStateListener(listener)
-        }
+        val auth = firebaseAuthOrNull()
+        val listener = FirebaseAuth.AuthStateListener { currentUser = it.currentUser }
+        auth?.addAuthStateListener(listener)
+        onDispose { auth?.removeAuthStateListener(listener) }
     }
 
-    val user = currentUser
-    if (user == null) {
-        val defaultSettings = remember { KeyboardSettings() }
-        val defaultPrefs = remember { GboardFeaturePrefs() }
-        val effectiveDark = resolveEffectiveDark(defaultSettings, defaultPrefs, systemDark)
-        SideEffect { onSystemBarThemeChanged(effectiveDark) }
-        LuminaKeyTheme(settings = defaultSettings, featurePrefs = defaultPrefs) {
-            AuthScreen(
-                onAuthSuccess = {
-                    currentUser = Firebase.auth.currentUser
+    // Đổi tài khoản thì dựng ViewModel mới; chưa đăng nhập thì chạy trên máy.
+    val uid = currentUser?.uid ?: "local"
+    key(uid) {
+        val viewModel: LuminaViewModel = viewModel(
+            key = uid,
+            factory = viewModelFactory {
+                initializer {
+                    LuminaViewModel(repository = KeyboardRepository(context.applicationContext))
                 }
-            )
-        }
-    } else {
-        val uid = user.uid
-        val context = LocalContext.current
-        key(uid) {
-            val viewModel: LuminaViewModel = viewModel(
-                key = uid,
-                factory = viewModelFactory {
-                    initializer {
-                        LuminaViewModel(repository = KeyboardRepository(context.applicationContext))
-                    }
-                }
-            )
-            // Keep settings listener subscribed while signed in; key(uid) detaches it on sign-out.
-            viewModel.settingsState.collectAsStateWithLifecycle()
-            val activeSettings by viewModel.activeSettings.collectAsStateWithLifecycle()
-            val activeFeaturePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
-            val effectiveDark = resolveEffectiveDark(activeSettings, activeFeaturePrefs, systemDark)
-            SideEffect { onSystemBarThemeChanged(effectiveDark) }
-
-            LuminaKeyTheme(settings = activeSettings, featurePrefs = activeFeaturePrefs) {
-                LuminaAppShell(
-                    viewModel = viewModel,
-                    onSignedOut = {
-                        currentUser = null
-                    }
-                )
             }
+        )
+        // Keep settings listener subscribed; key(uid) detaches it on sign-in/out.
+        viewModel.settingsState.collectAsStateWithLifecycle()
+        val activeSettings by viewModel.activeSettings.collectAsStateWithLifecycle()
+        val activeFeaturePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+        val effectiveDark = resolveEffectiveDark(activeSettings, activeFeaturePrefs, systemDark)
+        SideEffect { onSystemBarThemeChanged(effectiveDark) }
+
+        LuminaKeyTheme(settings = activeSettings, featurePrefs = activeFeaturePrefs) {
+            LuminaAppShell(viewModel = viewModel, onSignedOut = {})
         }
     }
 }

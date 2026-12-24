@@ -43,10 +43,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SignLanguage
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -88,16 +85,13 @@ import kotlinx.coroutines.launch
 private const val CAM_TAG = "InImeCameraPanel"
 
 enum class InImeCameraMode {
-    OCR_SCAN,
-    ASL_SIGN
+    OCR_SCAN
 }
 
 /**
  * In-Keyboard RAM-Only CameraX Panel (bottom half of screen, keyboard footprint):
  * - OCR_SCAN (Rear Camera): Captures a live frame strictly in RAM (zero disk writes),
  *   extracts text lines/blocks, and lets the user tap chips or "Chèn tất cả" directly into the host field.
- * - ASL_SIGN (Front Camera): Live Sign-to-Text translation (manual snap or periodic live stream)
- *   directly into the host field without saving any video or photo to storage.
  */
 @Composable
 internal fun InImeCameraPanel(
@@ -125,7 +119,6 @@ internal fun InImeCameraPanel(
         )
     }
     var cameraBindError by remember { mutableStateOf<String?>(null) }
-    var isLiveAslStreaming by remember { mutableStateOf(false) }
 
     // Holds the most recent in-RAM JPEG byte snapshot — never touches MediaStore or files!
     val latestFrameRef = remember { AtomicReference<Pair<ByteArray, Int>?>(null) }
@@ -133,7 +126,6 @@ internal fun InImeCameraPanel(
 
     DisposableEffect(Unit) {
         onDispose {
-            isLiveAslStreaming = false
             latestFrameRef.set(null)
             analysisExecutor.shutdownNow()
         }
@@ -143,12 +135,10 @@ internal fun InImeCameraPanel(
         val snapshot = latestFrameRef.get() ?: return null
         val raw = BitmapFactory.decodeByteArray(snapshot.first, 0, snapshot.first.size) ?: return null
         val rot = snapshot.second
-        val isFront = mode == InImeCameraMode.ASL_SIGN
-        if (rot == 0 && !isFront) return raw
+        if (rot == 0) return raw
         return try {
             val matrix = Matrix().apply {
-                if (rot != 0) postRotate(rot.toFloat())
-                if (isFront) postScale(-1f, 1f)
+                postRotate(rot.toFloat())
             }
             val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
             if (rotated !== raw) raw.recycle()
@@ -158,26 +148,13 @@ internal fun InImeCameraPanel(
         }
     }
 
-    // Periodic live Sign-to-Text loop when user enables Live ASL mode
-    LaunchedEffect(mode, isLiveAslStreaming, hasCameraPermission, privacyBlocked) {
-        if (mode == InImeCameraMode.ASL_SIGN && isLiveAslStreaming && hasCameraPermission && !privacyBlocked) {
-            while (isActive) {
-                if (!isProcessing) {
-                    captureCurrentRamBitmap()?.let { bmp ->
-                        onProcessFrameBitmap(bmp)
-                    }
-                }
-                delay(2200L)
-            }
-        }
-    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(276.dp)
             .padding(horizontal = 6.dp, vertical = 4.dp)
-            .testTag(if (mode == InImeCameraMode.OCR_SCAN) "in_ime_ocr_panel" else "in_ime_asl_panel"),
+            .testTag("in_ime_ocr_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Header row
@@ -205,22 +182,14 @@ internal fun InImeCameraPanel(
                     )
                 }
                 Icon(
-                    imageVector = if (mode == InImeCameraMode.OCR_SCAN) {
-                        Icons.Rounded.DocumentScanner
-                    } else {
-                        Icons.Rounded.SignLanguage
-                    },
+                    imageVector = Icons.Rounded.DocumentScanner,
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.size(18.dp)
                 )
                 Column {
                     Text(
-                        text = if (mode == InImeCameraMode.OCR_SCAN) {
-                            "Quét chữ trực tiếp"
-                        } else {
-                            "Ngôn ngữ ký hiệu (ASL)"
-                        },
+                        text = "Quét chữ trực tiếp",
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.onSurface,
                         maxLines = 1,
@@ -371,11 +340,7 @@ internal fun InImeCameraPanel(
                                             imageProxy.close()
                                         }
                                     }
-                                    val selector = if (mode == InImeCameraMode.ASL_SIGN) {
-                                        CameraSelector.DEFAULT_FRONT_CAMERA
-                                    } else {
-                                        CameraSelector.DEFAULT_BACK_CAMERA
-                                    }
+                                    val selector = CameraSelector.DEFAULT_BACK_CAMERA
                                     cameraProvider.unbindAll()
                                     cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
                                     cameraBindError = null
@@ -469,34 +434,6 @@ internal fun InImeCameraPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (mode == InImeCameraMode.ASL_SIGN) {
-                    Surface(
-                        onClick = { isLiveAslStreaming = !isLiveAslStreaming },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isLiveAslStreaming) colors.errorContainer else glass.keyActionSurface,
-                        modifier = Modifier
-                            .height(42.dp)
-                            .testTag("asl_live_toggle")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isLiveAslStreaming) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = if (isLiveAslStreaming) colors.error else glass.keyActionContent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (isLiveAslStreaming) "Dừng dịch" else "Dịch liên tục",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isLiveAslStreaming) colors.onErrorContainer else glass.keyActionContent
-                            )
-                        }
-                    }
-                }
 
                 Button(
                     onClick = {
@@ -534,7 +471,7 @@ internal fun InImeCameraPanel(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (mode == InImeCameraMode.OCR_SCAN) "Quét chữ ngay" else "Đọc ký hiệu tay"
+                            text = "Quét chữ ngay"
                         )
                     }
                 }

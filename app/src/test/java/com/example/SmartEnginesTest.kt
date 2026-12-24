@@ -3,7 +3,6 @@ package com.example
 import com.example.data.LanguageMode
 import com.example.engine.DynamicHitboxDecoder
 import com.example.engine.GlideTypingEngine
-import com.example.engine.MorseCodeEngine
 import com.example.engine.VietnameseDictionary
 import com.example.ui.computePopupTrayMetricsPx
 import com.example.ui.resolveTrayOptionIndex
@@ -71,15 +70,6 @@ class SmartEnginesTest {
             personalBigrams = mapOf("very" to mapOf("good" to 12))
         )
         assertTrue("Expected 'good' in glide candidates for g-o-d: $goodCandidates", "good" in goodCandidates)
-    }
-
-    @Test
-    fun morseCodeEngineDecodesInternationalAndVietnameseSequences() {
-        assertEquals("a", MorseCodeEngine.decode(".-"))
-        assertEquals("s", MorseCodeEngine.decode("..."))
-        assertEquals("o", MorseCodeEngine.decode("---"))
-        assertEquals("đ", MorseCodeEngine.decode("-..--"))
-        assertEquals("ă", MorseCodeEngine.decode("•—•—"))
     }
 
     @Test

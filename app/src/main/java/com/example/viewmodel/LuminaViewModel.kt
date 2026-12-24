@@ -38,14 +38,12 @@ import com.example.data.LanguageMode
 import com.example.data.LatinKeyboardLayout
 import com.example.data.LocalKeyboardMirror
 import com.example.data.OneHandedMode
-import com.example.data.PerformanceTier
 import com.example.data.ShortcutCategory
 import com.example.data.TextShortcut
 import com.example.data.ThemeMode
 import com.example.data.UpdateCheckResult
 import com.example.data.UpdateChecker
 import com.example.data.UserAiConfig
-import com.example.ui.ThemeJsonCodec
 import com.example.engine.OnDeviceDecoderEngine
 import com.example.engine.VietnameseInputEngine
 import kotlinx.coroutines.Dispatchers
@@ -85,14 +83,8 @@ enum class KeyboardPanelMode {
     QUICK_SHORTCUTS,
     RESIZE,
     OCR_CAMERA,
-    ASL_CAMERA
 }
 
-enum class QuickSettingsProfile(val label: String, val subtitle: String) {
-    BALANCED("Cân bằng", "Gõ nhẹ, đỡ hao pin"),
-    SPEED_PRO("Gõ nhanh 2 ngón", "Rollover nhanh, chording, phản hồi tức thì"),
-    MINIMAL_BATTERY("Gọn nhẹ và tiết kiệm pin", "Bớt hiệu ứng và rung, nhẹ máy, đỡ hao pin")
-}
 
 enum class SettingsSectionId {
     TYPING_VI,
@@ -478,6 +470,10 @@ class LuminaViewModel(
     private fun currentAiProviderMode(): AiProviderMode {
         return runCatching { AiProviderMode.valueOf(_gboardFeaturePrefs.value.aiProviderMode) }
             .getOrDefault(AiProviderMode.AUTO_HYBRID)
+    }
+
+    fun showSnackbar(message: String) {
+        _snackbarMessage.value = message
     }
 
     fun clearSnackbar() {
@@ -2134,22 +2130,7 @@ class LuminaViewModel(
 
     // --- Pro Theme Studio JSON Export / Import ---
 
-    fun exportStudioThemeJson(context: Context): String {
-        val json = ThemeJsonCodec.encode(_localSettings.value, _gboardFeaturePrefs.value)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("Giao diện LuminaKey", json))
-        _snackbarMessage.value = "Đã chép mã giao diện vào bảng nhớ."
-        return json
-    }
 
-    fun importStudioThemeJson(rawJson: String): Boolean {
-        val decoded = ThemeJsonCodec.decode(rawJson, _localSettings.value, _gboardFeaturePrefs.value)
-            ?: return false
-        updateSettings { decoded.first }
-        updateGboardFeaturePrefs { decoded.second }
-        _snackbarMessage.value = "Đã áp dụng giao diện từ mã sao lưu."
-        return true
-    }
 
     // --- Community Theme Gallery Actions ---
 
@@ -2260,84 +2241,6 @@ class LuminaViewModel(
 
     // --- UX-First Settings Profiles, Per-Section Reset, Backup/Restore & Clear Learned Data ---
 
-    fun applyQuickSettingsProfile(profile: QuickSettingsProfile) {
-        when (profile) {
-            QuickSettingsProfile.BALANCED -> {
-                updateSettings {
-                    it.copy(
-                        hapticFeedback = true,
-                        autoSpellCheck = true,
-                        ecoBatteryMode = false
-                    )
-                }
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        performanceTier = PerformanceTier.BALANCED.name,
-                        litePerformanceMode = false,
-                        glassBlurDp = 14f,
-                        specularRimIntensity = 0.85f,
-                        keyRolloverEnabled = true,
-                        chordingEnabled = true,
-                        progressiveBackspaceEnabled = true,
-                        showKeyPopupPreview = true,
-                        keypressSoundEnabled = false,
-                        longPressDelayMs = 260,
-                        vibrationStrength = 0.65f,
-                        vibrationDurationMs = 16
-                    )
-                }
-            }
-            QuickSettingsProfile.SPEED_PRO -> {
-                updateSettings {
-                    it.copy(
-                        hapticFeedback = true,
-                        autoSpellCheck = true,
-                        ecoBatteryMode = false
-                    )
-                }
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        performanceTier = PerformanceTier.AUTO.name,
-                        litePerformanceMode = false,
-                        glideTypingEnabled = true,
-                        keyRolloverEnabled = true,
-                        chordingEnabled = true,
-                        progressiveBackspaceEnabled = true,
-                        smartPunctuationSpacing = true,
-                        doubleSpacePeriod = true,
-                        showKeyPopupPreview = false,
-                        keypressSoundEnabled = false,
-                        longPressDelayMs = 190,
-                        vibrationStrength = 0.50f,
-                        vibrationDurationMs = 10,
-                        spacebarSensitivity = 1.35f,
-                        edgePalmRejectionDp = 10
-                    )
-                }
-            }
-            QuickSettingsProfile.MINIMAL_BATTERY -> {
-                updateSettings {
-                    it.copy(
-                        hapticFeedback = false,
-                        ecoBatteryMode = true
-                    )
-                }
-                updateGboardFeaturePrefs {
-                    it.copy(
-                        performanceTier = PerformanceTier.LITE.name,
-                        litePerformanceMode = true,
-                        glassBlurDp = 0f,
-                        specularRimIntensity = 0.35f,
-                        showGlideTrail = false,
-                        showKeyPopupPreview = false,
-                        keypressSoundEnabled = false,
-                        voiceButtonEnabled = false
-                    )
-                }
-            }
-        }
-        _snackbarMessage.value = "Đã áp dụng cấu hình \"${profile.label}\"."
-    }
 
     fun resetSettingsSection(section: SettingsSectionId) {
         val defaults = GboardFeaturePrefs()
@@ -2440,15 +2343,6 @@ class LuminaViewModel(
             SettingsSectionId.ACCESSIBILITY_BACKUP -> {
                 updateGboardFeaturePrefs {
                     it.copy(
-                        latinLayout = if (it.latinLayout == LatinKeyboardLayout.MORSE.name) {
-                            LatinKeyboardLayout.QWERTY.name
-                        } else {
-                            it.latinLayout
-                        },
-                        morseCharTimeoutMs = defaults.morseCharTimeoutMs,
-                        morseWordTimeoutMs = defaults.morseWordTimeoutMs,
-                        morseRepeatRateMs = defaults.morseRepeatRateMs,
-                        stylusGestureEnabled = defaults.stylusGestureEnabled
                     )
                 }
             }

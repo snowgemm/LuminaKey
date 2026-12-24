@@ -1,4 +1,4 @@
-Status: TODO
+Status: CLAIMED 2026-12-24T06:55Z
 Needs: none
 Touches: app/**, gradle/**, docs/strings/**
 Model: Sonnet 5.6 · medium — cắt bỏ, sửa build và luật gõ nhỏ, test chứng minh được

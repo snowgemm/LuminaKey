@@ -83,11 +83,16 @@ class LocalKeyboardMirror(context: Context) {
             showNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, true),
             autoSpellCheck = prefs.getBoolean(KEY_AUTO_SPELL, true),
             hapticFeedback = prefs.getBoolean(KEY_HAPTIC, true),
-            ecoBatteryMode = prefs.getBoolean(KEY_ECO_BATTERY, false),
+            ecoBatteryMode = false,
             incognitoMode = prefs.getBoolean(KEY_INCOGNITO, false),
             offlinePrivacyMode = prefs.getBoolean(KEY_OFFLINE_PRIVACY, false)
         )
     }
+
+    /** Đã sửa khi chưa đăng nhập: lần đăng nhập sau phải đẩy lên trước khi nghe máy chủ. */
+    var hasOfflineEdits: Boolean
+        get() = prefs.getBoolean("offline_edits_pending", false)
+        set(value) = prefs.edit().putBoolean("offline_edits_pending", value).apply()
 
     fun saveShortcuts(shortcuts: List<TextShortcut>) {
         val arr = JSONArray()
@@ -973,10 +978,6 @@ class LocalKeyboardMirror(context: Context) {
             recentScreenshotsInClipboard = prefs.getBoolean(KEY_RECENT_SCREENSHOTS, false),
             screenshotsTreeUri = prefs.getString(KEY_SCREENSHOTS_TREE_URI, "") ?: "",
             perAppProgrammerRowEnabled = prefs.getBoolean(KEY_PER_APP_PROGRAMMER_ROW, true),
-            morseCharTimeoutMs = prefs.getInt(KEY_MORSE_CHAR_TIMEOUT, 650).coerceIn(250, 1500),
-            morseWordTimeoutMs = prefs.getInt(KEY_MORSE_WORD_TIMEOUT, 1400).coerceIn(600, 3000),
-            morseRepeatRateMs = prefs.getInt(KEY_MORSE_REPEAT_RATE, 180).coerceIn(80, 500),
-            stylusGestureEnabled = prefs.getBoolean(KEY_STYLUS_GESTURE, true),
             smartVoiceRamblerEnabled = prefs.getBoolean(KEY_SMART_VOICE_RAMBLER, true),
             openRouterCloudSyncEnabled = prefs.getBoolean(KEY_OPENROUTER_CLOUD_SYNC, true),
             nextWordPredictionEnabled = prefs.getBoolean(KEY_NEXT_WORD_PRED, true),
@@ -985,8 +986,7 @@ class LocalKeyboardMirror(context: Context) {
             customFontPath = prefs.getString(KEY_CUSTOM_FONT_PATH, "") ?: "",
             syncFontToCompanionApp = prefs.getBoolean(KEY_SYNC_FONT_APP, true),
             useComposingUnderline = prefs.getBoolean(KEY_USE_COMPOSING_UNDERLINE, false),
-            performanceTier = prefs.getString(KEY_PERFORMANCE_TIER, PerformanceTier.AUTO.name)
-                ?: PerformanceTier.AUTO.name,
+            performanceTier = PerformanceTier.AUTO.name,
             keyShadowElevationDp = prefs.getFloat(KEY_SHADOW_ELEVATION_DP, 1.5f).coerceIn(0f, 6f),
             keyVerticalGapDp = prefs.getFloat(KEY_VERTICAL_GAP_DP, 5.5f).coerceIn(2f, 10f),
             actionKeyCornerRadiusDp = prefs.getFloat(KEY_ACTION_CORNER_RADIUS_DP, 24f).coerceIn(4f, 28f),
@@ -1005,12 +1005,9 @@ class LocalKeyboardMirror(context: Context) {
             customKeyBorderWidthDp = prefs.getFloat(KEY_CUSTOM_KEY_BORDER_WIDTH_DP, 0.8f).coerceIn(0f, 2.5f),
             customToolbarHex = prefs.getString(KEY_CUSTOM_TOOLBAR_HEX, "") ?: "",
             customSecondaryTextHex = prefs.getString(KEY_CUSTOM_SECONDARY_TEXT_HEX, "") ?: "",
-            keyPressFxStyle = prefs.getString(KEY_PRESS_FX_STYLE, KeyPressFxStyle.GLASS_GLOW.name)
-                ?: KeyPressFxStyle.GLASS_GLOW.name,
             topStripStyle = prefs.getString(KEY_TOP_STRIP_STYLE, TopStripStyle.CLEAN.name)
                 ?: TopStripStyle.CLEAN.name,
             glideTrailThicknessDp = prefs.getFloat(KEY_GLIDE_THICKNESS_DP, 4.5f).coerceIn(2f, 10f),
-            glideTrailRainbow = prefs.getBoolean(KEY_GLIDE_RAINBOW, false),
             activeCommunityThemeId = prefs.getString(KEY_ACTIVE_COMMUNITY_THEME_ID, "") ?: "",
             customFontDisplayName = prefs.getString(KEY_CUSTOM_FONT_DISPLAY_NAME, "") ?: ""
         )
@@ -1112,10 +1109,6 @@ class LocalKeyboardMirror(context: Context) {
             .putBoolean(KEY_RECENT_SCREENSHOTS, featurePrefs.recentScreenshotsInClipboard)
             .putString(KEY_SCREENSHOTS_TREE_URI, featurePrefs.screenshotsTreeUri)
             .putBoolean(KEY_PER_APP_PROGRAMMER_ROW, featurePrefs.perAppProgrammerRowEnabled)
-            .putInt(KEY_MORSE_CHAR_TIMEOUT, featurePrefs.morseCharTimeoutMs)
-            .putInt(KEY_MORSE_WORD_TIMEOUT, featurePrefs.morseWordTimeoutMs)
-            .putInt(KEY_MORSE_REPEAT_RATE, featurePrefs.morseRepeatRateMs)
-            .putBoolean(KEY_STYLUS_GESTURE, featurePrefs.stylusGestureEnabled)
             .putBoolean(KEY_SMART_VOICE_RAMBLER, featurePrefs.smartVoiceRamblerEnabled)
             .putBoolean(KEY_OPENROUTER_CLOUD_SYNC, featurePrefs.openRouterCloudSyncEnabled)
             .putBoolean(KEY_NEXT_WORD_PRED, featurePrefs.nextWordPredictionEnabled)
@@ -1143,10 +1136,8 @@ class LocalKeyboardMirror(context: Context) {
             .putFloat(KEY_CUSTOM_KEY_BORDER_WIDTH_DP, featurePrefs.customKeyBorderWidthDp)
             .putString(KEY_CUSTOM_TOOLBAR_HEX, featurePrefs.customToolbarHex)
             .putString(KEY_CUSTOM_SECONDARY_TEXT_HEX, featurePrefs.customSecondaryTextHex)
-            .putString(KEY_PRESS_FX_STYLE, featurePrefs.keyPressFxStyle)
             .putString(KEY_TOP_STRIP_STYLE, featurePrefs.topStripStyle)
             .putFloat(KEY_GLIDE_THICKNESS_DP, featurePrefs.glideTrailThicknessDp)
-            .putBoolean(KEY_GLIDE_RAINBOW, featurePrefs.glideTrailRainbow)
             .putString(KEY_ACTIVE_COMMUNITY_THEME_ID, featurePrefs.activeCommunityThemeId)
             .putString(KEY_CUSTOM_FONT_DISPLAY_NAME, featurePrefs.customFontDisplayName)
             .apply()
@@ -1298,10 +1289,6 @@ class LocalKeyboardMirror(context: Context) {
         private const val KEY_RECENT_SCREENSHOTS = "ime_recent_screenshots"
         private const val KEY_SCREENSHOTS_TREE_URI = "ime_screenshots_tree_uri"
         private const val KEY_PER_APP_PROGRAMMER_ROW = "ime_per_app_programmer_row"
-        private const val KEY_MORSE_CHAR_TIMEOUT = "ime_morse_char_timeout"
-        private const val KEY_MORSE_WORD_TIMEOUT = "ime_morse_word_timeout"
-        private const val KEY_MORSE_REPEAT_RATE = "ime_morse_repeat_rate"
-        private const val KEY_STYLUS_GESTURE = "ime_stylus_gesture"
         private const val KEY_SMART_VOICE_RAMBLER = "ime_smart_voice_rambler"
         private const val KEY_OPENROUTER_CLOUD_SYNC = "ime_openrouter_cloud_sync"
         private const val KEY_NEXT_WORD_PRED = "ime_next_word_prediction"
@@ -1330,10 +1317,8 @@ class LocalKeyboardMirror(context: Context) {
         private const val KEY_CUSTOM_KEY_BORDER_WIDTH_DP = "studio_custom_key_border_width_dp"
         private const val KEY_CUSTOM_TOOLBAR_HEX = "studio_custom_toolbar_hex"
         private const val KEY_CUSTOM_SECONDARY_TEXT_HEX = "studio_custom_secondary_text"
-        private const val KEY_PRESS_FX_STYLE = "studio_key_press_fx"
         private const val KEY_TOP_STRIP_STYLE = "studio_top_strip_style"
         private const val KEY_GLIDE_THICKNESS_DP = "studio_glide_thickness_dp"
-        private const val KEY_GLIDE_RAINBOW = "studio_glide_rainbow"
         private const val KEY_ACTIVE_COMMUNITY_THEME_ID = "community_active_theme_id"
         private const val KEY_CUSTOM_FONT_DISPLAY_NAME = "studio_custom_font_display_name"
 

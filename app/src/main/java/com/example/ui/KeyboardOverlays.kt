@@ -69,7 +69,6 @@ internal fun GlideTrailOverlay(
     pointsProvider: () -> List<Offset>,
     trailColor: Color,
     strokeWidthDp: Float = 5.0f,
-    rainbow: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (!visible) return
@@ -83,26 +82,11 @@ internal fun GlideTrailOverlay(
             }
         }
         val strokePx = strokeWidthDp.dp.toPx()
-        if (rainbow) {
-            drawPath(
-                path = path,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF38BDF8),
-                        Color(0xFFA855F7),
-                        Color(0xFFEC4899),
-                        Color(0xFFF59E0B)
-                    )
-                ),
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        } else {
-            drawPath(
-                path = path,
-                color = trailColor,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        }
+        drawPath(
+            path = path,
+            color = trailColor,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
     }
 }
 
@@ -142,142 +126,6 @@ internal fun LabanQuickAccentBar(
                         fontWeight = FontWeight.SemiBold,
                         color = glass.keyActionContent,
                         maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Gboard-style Morse Code 2-Button Accessibility Keyboard (Dot • / Dash —).
- */
-@Composable
-internal fun MorseAccessibilityKeyboard(
-    keyHeight: Dp,
-    cornerRadius: Dp,
-    onDot: () -> Unit,
-    onDash: () -> Unit,
-    onSpace: () -> Unit,
-    onBackspace: () -> Unit,
-    onEnter: () -> Unit,
-    onToggleSymbols: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val glass = LocalLiquidGlass.current
-    val shape = RoundedCornerShape(cornerRadius)
-    val padHeight = (keyHeight.value * 2.5f).dp
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-            .testTag("morse_accessibility_keyboard"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                onClick = onDot,
-                shape = shape,
-                color = glass.keySurface,
-                border = BorderStroke(1.dp, glass.specularBorderTop),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(padHeight)
-                    .testTag("morse_dot_button")
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("•", fontSize = 44.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Text("Chấm", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                }
-            }
-            Surface(
-                onClick = onDash,
-                shape = shape,
-                color = glass.keySurface,
-                border = BorderStroke(1.dp, glass.specularBorderTop),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(padHeight)
-                    .testTag("morse_dash_button")
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("—", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Text("Gạch", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Surface(
-                onClick = onToggleSymbols,
-                shape = RoundedCornerShape(50),
-                color = glass.keyActionSurface,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(keyHeight)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("?123", style = MaterialTheme.typography.labelLarge, color = glass.keyActionContent)
-                }
-            }
-            Surface(
-                onClick = onSpace,
-                shape = shape,
-                color = colors.primaryContainer,
-                modifier = Modifier
-                    .weight(2.2f)
-                    .height(keyHeight)
-                    .testTag("morse_space_button")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("Xác nhận hoặc cách", style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
-                }
-            }
-            Surface(
-                onClick = onBackspace,
-                shape = shape,
-                color = glass.keyActionSurface,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(keyHeight)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                        contentDescription = "Xóa",
-                        tint = glass.keyActionContent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Surface(
-                onClick = onEnter,
-                shape = RoundedCornerShape(50),
-                color = colors.primary,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(keyHeight)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
-                        contentDescription = "Xuống dòng",
-                        tint = colors.onPrimary,
-                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

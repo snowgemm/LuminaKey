@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDone
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
@@ -64,15 +62,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.DevicePerformanceInspector
-import com.example.data.PerformanceTier
+import com.example.data.onGoogleSignInClicked
 import com.example.data.signOutUser
 import com.example.ui.theme.EcoAmber
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.LuminaViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 @Composable
 internal fun PrivacyPerformanceDetailSection(
@@ -85,7 +80,7 @@ internal fun PrivacyPerformanceDetailSection(
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val clipboardItems by viewModel.clipboardItems.collectAsStateWithLifecycle()
-    val currentUser = remember { Firebase.auth.currentUser }
+    val currentUser = remember { com.example.data.currentFirebaseUser() }
 
     val clipboardManager = LocalClipboardManager.current
     var showBackupDialog by rememberSaveable { mutableStateOf(false) }
@@ -133,94 +128,6 @@ internal fun PrivacyPerformanceDetailSection(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Low-RAM / Weak Phone Performance Card (3-Tier Hardware Engine)
-            val currentPerfTier = remember(featurePrefs.performanceTier) {
-                runCatching { PerformanceTier.valueOf(featurePrefs.performanceTier) }
-                    .getOrDefault(PerformanceTier.AUTO)
-            }
-            val hardwareSummary = remember(context) {
-                DevicePerformanceInspector.describeDeviceSummary(context)
-            }
-
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    SectionHeader(
-                        icon = Icons.Rounded.Speed,
-                        title = "Hiệu năng và pin",
-                        tint = EcoAmber
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = hardwareSummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                    Text(
-                        text = "Mức hiệu ứng bàn phím",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        PerformanceTier.entries.forEach { tier ->
-                            FilterChip(
-                                selected = currentPerfTier == tier,
-                                onClick = {
-                                    viewModel.updateGboardFeaturePrefs {
-                                        it.copy(
-                                            performanceTier = tier.name,
-                                            litePerformanceMode = tier == PerformanceTier.LITE
-                                        )
-                                    }
-                                },
-                                label = { Text(tier.label) },
-                                modifier = Modifier.testTag("perf_tier_${tier.name.lowercase()}")
-                            )
-                        }
-                    }
-                    Text(
-                        text = currentPerfTier.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.Speed,
-                        title = "Chế độ nhẹ cho máy yếu",
-                        subtitle = "Tắt hiệu ứng mờ, nén ảnh nền để nhẹ máy và ít tốn RAM hơn",
-                        checked = featurePrefs.litePerformanceMode || currentPerfTier == PerformanceTier.LITE,
-                        onCheckedChange = { checked ->
-                            viewModel.updateGboardFeaturePrefs {
-                                it.copy(
-                                    litePerformanceMode = checked,
-                                    performanceTier = if (checked) PerformanceTier.LITE.name else PerformanceTier.AUTO.name
-                                )
-                            }
-                        }
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.BatterySaver,
-                        title = "Tiết kiệm pin",
-                        subtitle = "Giảm chạy nền để đỡ hao pin",
-                        checked = settings.ecoBatteryMode,
-                        onCheckedChange = { checked ->
-                            viewModel.updateSettings { it.copy(ecoBatteryMode = checked) }
-                        }
-                    )
-                }
-            }
-
             // Privacy, Smart Clipboard, Recent Screenshots & Hardware Permissions Card
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -443,37 +350,62 @@ internal fun PrivacyPerformanceDetailSection(
                 )
             }
 
-            // Cloud Account Card
+            // Cloud Account Card: ẩn hẳn khi bản cài không có Firebase
+            if (com.example.data.firebaseAuthOrNull() != null)
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SectionHeader(Icons.Rounded.CloudDone, "Tài khoản đồng bộ")
-                    Text(
-                        text = currentUser?.email ?: currentUser?.displayName ?: "Đã kết nối tài khoản Google",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Button(
-                        onClick = {
-                            signOutUser(
-                                credentialManager = credentialManager,
-                                scope = scope,
-                                onSignOutComplete = onSignedOut
-                            )
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("sign_out_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Đăng xuất tài khoản Google")
+                    if (currentUser != null) {
+                        Text(
+                            text = currentUser.email ?: currentUser.displayName ?: "Đã kết nối tài khoản Google",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    if (currentUser == null) {
+                        Text(
+                            text = "Đăng nhập để đồng bộ cài đặt và đăng chủ đề.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Button(
+                            onClick = {
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {},
+                                    onAuthError = viewModel::showSnackbar,
+                                    scope = scope
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("sign_in_button")
+                        ) {
+                            Text("Đăng nhập với Google")
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                signOutUser(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = onSignedOut
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sign_out_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Đăng xuất tài khoản Google")
+                        }
                     }
                 }
             }

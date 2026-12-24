@@ -75,7 +75,6 @@ import com.example.data.GboardFeaturePrefs
 import com.example.data.InputMethodMode
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
-import com.example.data.PerformanceTier
 import com.example.data.UpdateCheckResult
 import com.example.ui.theme.EcoAmber
 import com.example.ui.theme.LiquidGlassCard
@@ -83,9 +82,6 @@ import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.ImeStatus
 import com.example.viewmodel.LuminaViewModel
-import com.example.viewmodel.QuickSettingsProfile
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import kotlin.math.roundToInt
 
 enum class GboardSettingCategory(
@@ -115,7 +111,7 @@ fun SettingsTab(
     val updateState by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val shortcutsState by viewModel.activeShortcutsState.collectAsStateWithLifecycle()
     val shortcutCount = (shortcutsState as? DataUiState.Success)?.data?.size ?: 0
-    val currentUser = remember { Firebase.auth.currentUser }
+    val currentUser = remember { com.example.data.currentFirebaseUser() }
 
     var selectedCategory by rememberSaveable { mutableStateOf<GboardSettingCategory?>(null) }
 
@@ -139,7 +135,6 @@ fun SettingsTab(
                     userEmail = currentUser?.email ?: currentUser?.displayName,
                     selectedCategory = activeCategory,
                     onSelectCategory = { selectedCategory = it },
-                    onApplyQuickProfile = viewModel::applyQuickSettingsProfile,
                     modifier = Modifier
                         .width(330.dp)
                         .fillMaxHeight()
@@ -175,7 +170,6 @@ fun SettingsTab(
                         userEmail = currentUser?.email ?: currentUser?.displayName,
                         selectedCategory = null,
                         onSelectCategory = { selectedCategory = it },
-                        onApplyQuickProfile = viewModel::applyQuickSettingsProfile,
                         modifier = Modifier
                             .widthIn(max = 640.dp)
                             .fillMaxSize()
@@ -206,7 +200,6 @@ internal fun GboardSettingsCategoryList(
     userEmail: String?,
     selectedCategory: GboardSettingCategory?,
     onSelectCategory: (GboardSettingCategory) -> Unit,
-    onApplyQuickProfile: (QuickSettingsProfile) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -430,23 +423,10 @@ internal fun GboardSettingsCategoryList(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Cấu hình nhanh 1 chạm & Gõ thử trực tiếp",
+                    text = "Gõ thử trực tiếp",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    QuickSettingsProfile.entries.forEach { profile ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { onApplyQuickProfile(profile) },
-                            label = { Text(profile.label) },
-                            modifier = Modifier.testTag("quick_profile_${profile.name.lowercase()}")
-                        )
-                    }
-                }
                 OutlinedTextField(
                     value = liveTestTypingText,
                     onValueChange = { liveTestTypingText = it },
@@ -470,7 +450,7 @@ internal fun GboardSettingsCategoryList(
         OutlinedTextField(
             value = settingsSearchQuery,
             onValueChange = { settingsSearchQuery = it },
-            placeholder = { Text("Tìm nhanh cài đặt (morse, rung, nổi, ảnh chụp, AI, backup...)") },
+            placeholder = { Text("Tìm nhanh cài đặt (rung, nổi, ảnh chụp, AI, backup...)") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = {
                 if (settingsSearchQuery.isNotEmpty()) {
@@ -494,11 +474,11 @@ internal fun GboardSettingsCategoryList(
             Column(modifier = Modifier.fillMaxWidth()) {
                 val queryLower = settingsSearchQuery.trim().lowercase()
                 val categoryKeywords = mapOf(
-                    GboardSettingCategory.LANGUAGES to "tieng viet telex vni morse stylus ngon ngu recompose quay lai dau",
+                    GboardSettingCategory.LANGUAGES to "tieng viet telex vni ngon ngu recompose quay lai dau",
                     GboardSettingCategory.THEME to "giao dien kinh long liquid glass anh nen font mau chu nut phim",
                     GboardSettingCategory.PREFERENCES to "rung haptic am thanh luot glide chording noi floating tach doi split spacebar rollover palm lap trinh",
                     GboardSettingCategory.TEXT_CORRECTION to "tu sua autocorrect emoji ai openrouter firebase dich post correction tach tu",
-                    GboardSettingCategory.CLIPBOARD_MEDIA to "bang nho clipboard anh chup man hinh screenshot ocr camera asl sticker gif",
+                    GboardSettingCategory.CLIPBOARD_MEDIA to "bang nho clipboard anh chup man hinh screenshot ocr camera sticker gif",
                     GboardSettingCategory.DICTIONARY to "tu dien go tat snippet ca nhan",
                     GboardSettingCategory.PRIVACY_PERFORMANCE to "bao mat an danh pin may yeu lite sao luu backup json micro camera xoa du lieu",
                     GboardSettingCategory.UPDATE_CENTER to "cap nhat update apk github phien ban"
@@ -536,12 +516,7 @@ internal fun GboardSettingsCategoryList(
                     ),
                     Triple(
                         GboardSettingCategory.PRIVACY_PERFORMANCE,
-                        buildString {
-                            val tier = runCatching { PerformanceTier.valueOf(featurePrefs.performanceTier) }
-                                .getOrDefault(PerformanceTier.AUTO)
-                            append("Hiệu năng: ${tier.label}")
-                            if (settings.incognitoMode) append(" · Ẩn danh")
-                        },
+                        if (settings.incognitoMode) "Đang ẩn danh" else "Dữ liệu và quyền",
                         ShieldEmerald
                     ),
                     Triple(

@@ -565,58 +565,6 @@ class LuminaAiService {
         )
     }
 
-    /**
-     * Real-time ASL Sign-to-Text vision recognition from RAM-only front-camera bitmap.
-     * Never writes images to disk.
-     */
-    suspend fun recognizeAslSignFromBitmap(
-        bitmap: Bitmap,
-        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
-        openRouterApiKey: String = "",
-        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
-    ): String {
-        val instruction =
-            "Nhận diện cử chỉ tay Ngôn ngữ ký hiệu Mỹ (ASL - chữ cái hoặc từ phổ biến như Hello, Thank you, Yes, No, Help, Please, Love, OK) trong ảnh camera trước này. " +
-                "Chỉ trả về duy nhất chữ cái hoặc từ/cụm từ tương ứng (ngắn gọn), không giải thích. Nếu không thấy cử chỉ tay rõ ràng, trả về chuỗi rỗng."
-        var firebaseError: Throwable? = null
-        val fbText = try {
-            val inputContent = content {
-                image(bitmap)
-                text(instruction)
-            }
-            withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
-                val buffer = StringBuilder()
-                deepFallbackModel.generateContentStream(inputContent).collect { chunk ->
-                    buffer.append(chunk.text.orEmpty())
-                }
-                buffer.toString().trim()
-            }
-        } catch (e: CancellationException) {
-            if (e !is TimeoutCancellationException) throw e
-            firebaseError = e
-            ""
-        } catch (e: Throwable) {
-            firebaseError = e
-            ""
-        }
-        if (fbText.isNotEmpty()) return fbText
-
-        val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
-        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter) {
-            val orVision = OpenRouterClient.recognizeVisionOcr(
-                bitmap = bitmap,
-                isHandwriting = true,
-                apiKey = openRouterApiKey,
-                preferredModel = openRouterModel
-            )
-            if (orVision.isSuccess) return orVision.getOrThrow().trim()
-        }
-
-        if (firebaseError != null) {
-            Log.w(AI_TAG, "ASL vision recognition failed: ${firebaseError.message}")
-        }
-        return ""
-    }
 
     /**
      * Generates up to 3 concise one-tap contextual Smart Replies for the current message context.

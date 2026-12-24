@@ -133,7 +133,6 @@ import com.example.engine.InternalBufferState
 import com.example.engine.JapaneseRomajiEngine
 import com.example.engine.KeyboardLanguage
 import com.example.engine.MinimalDeltaCommit
-import com.example.engine.MorseCodeEngine
 import com.example.engine.OnDeviceDecoderEngine
 import com.example.engine.PersonalizedSpatialModel
 import com.example.engine.PhantomSpaceController
@@ -144,7 +143,6 @@ import com.example.engine.VietnameseDictionary
 import com.example.engine.VietnameseInputEngine
 import com.example.ui.InImeCameraMode
 import com.example.ui.LiquidGlassKeyboard
-import com.example.ui.StylusInkGesture
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.viewmodel.AiAssistUiState
 import com.example.viewmodel.InlineTranslateState
@@ -237,12 +235,10 @@ class LuminaInputMethodService :
     private var aiPromptBuffer by mutableStateOf(InternalBufferState())
     private val recentlySuppressedWords = LinkedHashSet<String>()
 
-    // Composition states across engines + Morse buffer + Minimal-Delta tracking
+    // Composition states across engines + Minimal-Delta tracking
     private var viState = VietnameseCompositionState()
     private var composingWord by mutableStateOf("")
     private var isMinimalDeltaWordActive: Boolean = false
-    private var morseBuffer by mutableStateOf("")
-    private var morseAutoCommitJob: Job? = null
     private var suggestionRefreshJob: Job? = null
     private var safeBottomInsetDp by mutableStateOf(0.dp)
 
@@ -287,7 +283,7 @@ class LuminaInputMethodService :
     // API 30+ Inline Autofill / Passkey / OTP suggestions
     private var inlineSuggestionViews by mutableStateOf<List<View>>(emptyList())
 
-    // In-IME AI, Translate, Camera OCR/ASL & Handwriting state
+    // In-IME AI, Translate, Camera OCR & Handwriting state
     private var aiAssistState by mutableStateOf<AiAssistUiState>(AiAssistUiState.Idle)
     private var lastAiAction: AiAssistAction? = null
     private var lastCustomAiInstruction: String = ""
@@ -438,28 +434,6 @@ class LuminaInputMethodService :
         }
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        // External Accessibility Switch support when Morse Code layout is active
-        if (featurePrefs.latinLayout == LatinKeyboardLayout.MORSE.name && event != null) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    handleMorseSymbol('.')
-                    return true
-                }
-                KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    handleMorseSymbol('-')
-                    return true
-                }
-                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE -> {
-                    if (morseBuffer.isNotEmpty()) {
-                        handleMorseSymbol(' ')
-                        return true
-                    }
-                }
-            }
-        }
-        return super.onKeyDown(keyCode, event)
-    }
 
     private fun resolveDisplayBoundsPx(): Pair<Int, Int> {
         val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
@@ -728,7 +702,6 @@ class LuminaInputMethodService :
             canRedo = canRedoState,
             undoHistoryEntries = undoHistoryEntries,
             composingWord = composingWord,
-            morseBuffer = morseBuffer,
             suggestions = localSuggestions,
             aiSuggestions = emptyList(),
             spellFix = spellFix,
@@ -769,7 +742,6 @@ class LuminaInputMethodService :
             safeBottomInsetDp = if (featurePrefs.floatingKeyboardMode) 0.dp else safeBottomInsetDp,
             onCharKey = ::handleCharKey,
             onDirectAccent = ::handleDirectAccent,
-            onMorseSymbol = ::handleMorseSymbol,
             onPunctuationKey = ::handlePunctuation,
             onGlideWord = ::handleGlideWord,
             onBackspace = { handleBackspace(isRepeat = false) },
@@ -948,7 +920,6 @@ class LuminaInputMethodService :
                 )
             },
             onRecognizeHandwriting = ::handleRecognizeHandwriting,
-            onStylusGesture = ::handleStylusInkGesture,
             onSendHandwritingBitmap = ::handleSendHandwritingSketch,
             onProcessCameraFrame = ::handleProcessCameraFrame,
             onClearCameraResult = {
@@ -1001,7 +972,6 @@ class LuminaInputMethodService :
 
         reloadLocalConfig()
         resetAllComposingStates()
-        morseBuffer = ""
 
         val editorKey = "${editorInfo?.packageName.orEmpty()}:${editorInfo?.fieldId ?: 0}"
         if (editorKey != lastEditorKey) {
@@ -1165,7 +1135,6 @@ class LuminaInputMethodService :
         translateJob?.cancel()
         aiJob?.cancel()
         smartReplyJob?.cancel()
-        morseAutoCommitJob?.cancel()
         clipboardSyncJob?.cancel()
         suggestionRefreshJob?.cancel()
         commitComposingRaw()
@@ -1342,7 +1311,6 @@ class LuminaInputMethodService :
             GboardToolId.NUMPAD -> handleSelectPanel(KeyboardPanelMode.NUMPAD)
             GboardToolId.HANDWRITING -> handleSelectPanel(KeyboardPanelMode.HANDWRITING)
             GboardToolId.OCR_SCAN -> handleSelectPanel(KeyboardPanelMode.OCR_CAMERA)
-            GboardToolId.ASL_SIGN -> handleSelectPanel(KeyboardPanelMode.ASL_CAMERA)
             GboardToolId.QUICK_SHORTCUTS -> handleSelectPanel(KeyboardPanelMode.QUICK_SHORTCUTS)
             GboardToolId.INCOGNITO -> {
                 settings = settings.copy(incognitoMode = !settings.incognitoMode)
@@ -1386,7 +1354,7 @@ class LuminaInputMethodService :
         if (next == KeyboardPanelMode.HANDWRITING) {
             handwritingStatus = null
         }
-        if (next == KeyboardPanelMode.OCR_CAMERA || next == KeyboardPanelMode.ASL_CAMERA) {
+        if (next == KeyboardPanelMode.OCR_CAMERA) {
             cameraExtractedBlocks = emptyList()
             cameraStatusMessage = null
         }
@@ -1594,7 +1562,7 @@ class LuminaInputMethodService :
         }
     }
 
-    // --- Core Character, Multi-Language, Laban Key & Morse Handling ---
+    // --- Core Character, Multi-Language & Laban Key Handling ---
 
     private fun syncShiftBooleansFromState() {
         isCapsLock = shiftState == ShiftState.CAPS_LOCK
@@ -1740,45 +1708,6 @@ class LuminaInputMethodService :
         }
     }
 
-    /**
-     * Gboard Accessibility Morse Code input ('.' dot, '-' dash, or ' ' commit symbol)
-     * with configurable character timeout (morseCharTimeoutMs).
-     */
-    private fun handleMorseSymbol(symbol: Char) {
-        val ic = currentInputConnection ?: return
-        morseAutoCommitJob?.cancel()
-        when (symbol) {
-            '.', '-' -> {
-                if (morseBuffer.length < 7) {
-                    morseBuffer += symbol
-                    isToolbarPinned = false
-                    refreshSuggestions()
-                    val charTimeout = featurePrefs.morseCharTimeoutMs.coerceIn(300, 3000).toLong()
-                    morseAutoCommitJob = imeScope.launch {
-                        delay(charTimeout)
-                        if (morseBuffer.isNotEmpty()) {
-                            handleMorseSymbol(' ')
-                        }
-                    }
-                }
-            }
-            else -> {
-                if (morseBuffer.isNotEmpty()) {
-                    val decoded = MorseCodeEngine.decode(morseBuffer)
-                    if (decoded != null) {
-                        val out = if (isShifted || isCapsLock) decoded.uppercase() else decoded
-                        ic.commitText(out, 1)
-                        shiftState = ShiftStateMachine.onCharTyped(shiftState)
-                        syncShiftBooleansFromState()
-                    }
-                    morseBuffer = ""
-                    refreshSuggestions()
-                } else {
-                    handleSpace()
-                }
-            }
-        }
-    }
 
     private fun handleTranslateChar(rawChar: Char) {
         translateBuffer = InternalBufferEditor.typeChar(
@@ -1849,12 +1778,6 @@ class LuminaInputMethodService :
 
         val ic = currentInputConnection ?: return
 
-        // 0. Active Morse buffer backspace
-        if (morseBuffer.isNotEmpty()) {
-            morseBuffer = morseBuffer.dropLast(1)
-            refreshSuggestions()
-            return
-        }
 
         // 1. Check active selection FIRST (both getSelectedText AND tracked selection range for WebView/Chrome/Compose!)
         val selected = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull()
@@ -2081,11 +2004,6 @@ class LuminaInputMethodService :
         lastGlidedCandidates = emptyList()
         val now = SystemClock.uptimeMillis()
 
-        // Morse Code commit
-        if (morseBuffer.isNotEmpty()) {
-            handleMorseSymbol(' ')
-            return
-        }
 
         // Chinese Pinyin: Space commits the top Hanzi candidate!
         if (activeLanguage == KeyboardLanguage.ZH && composingWord.isNotEmpty()) {
@@ -2407,9 +2325,6 @@ class LuminaInputMethodService :
             return
         }
         val ic = currentInputConnection ?: return
-        if (morseBuffer.isNotEmpty()) {
-            handleMorseSymbol(' ')
-        }
         commitComposingRaw()
 
         val shouldPerformAction = rawImeActionId != EditorInfo.IME_ACTION_NONE &&
@@ -2508,15 +2423,6 @@ class LuminaInputMethodService :
         lastGlidedWordText = null
         lastGlidedCandidates = emptyList()
 
-        // 0b. Morse code candidate chip
-        if (morseBuffer.isNotEmpty()) {
-            val out = if (isShifted || isCapsLock) word.uppercase() else word
-            ic.commitText(out, 1)
-            morseBuffer = ""
-            if (!isCapsLock) isShifted = false
-            refreshSuggestions()
-            return
-        }
 
         // 1. Inline Math Result Chip (e.g., "= 500") -> commit clean numeric result after '='
         if (word.startsWith("= ")) {
@@ -3159,34 +3065,6 @@ class LuminaInputMethodService :
         }
     }
 
-    private fun handleStylusInkGesture(gesture: StylusInkGesture) {
-        if (!featurePrefs.stylusGestureEnabled) return
-        val ic = currentInputConnection ?: return
-        when (gesture) {
-            StylusInkGesture.SPLIT_OR_JOIN -> {
-                val before = getTextBeforeCursorCompat(ic, 2)
-                if (before.endsWith(" ")) {
-                    ic.deleteSurroundingText(1, 0)
-                    handwritingStatus = "Đã nối từ"
-                } else {
-                    handleSpace()
-                    handwritingStatus = "Đã tách từ"
-                }
-            }
-            StylusInkGesture.NEWLINE -> {
-                handleEnter()
-                handwritingStatus = "Đã xuống dòng"
-            }
-            StylusInkGesture.INSERT_CARET -> {
-                handleSpace()
-                handwritingStatus = "Sẵn sàng chèn chữ tại con trỏ"
-            }
-            StylusInkGesture.STRIKE_DELETE -> {
-                handleDeleteWords(1)
-                handwritingStatus = "Đã xóa từ"
-            }
-        }
-    }
 
     private fun handleProcessCameraFrame(mode: InImeCameraMode, bitmap: Bitmap) {
         val blockReason = privacyBlockReason()
@@ -3196,40 +3074,23 @@ class LuminaInputMethodService :
             return
         }
         isProcessingCamera = true
-        cameraStatusMessage = if (mode == InImeCameraMode.OCR_SCAN) {
-            "Đang quét chữ (không lưu ảnh vào máy)..."
-        } else {
-            "Đang dịch ngôn ngữ ký hiệu ASL..."
-        }
+        cameraStatusMessage = "Đang quét chữ (không lưu ảnh vào máy)..."
         imeScope.launch {
             try {
-                val raw = if (mode == InImeCameraMode.OCR_SCAN) {
-                    aiService.recognizeHandwritingOrOcr(
-                        bitmap = bitmap,
-                        isHandwriting = false,
-                        providerMode = currentAiProviderMode(),
-                        openRouterApiKey = featurePrefs.openRouterApiKey,
-                        openRouterModel = featurePrefs.openRouterModel
-                    )
-                } else {
-                    aiService.recognizeAslSignFromBitmap(
-                        bitmap = bitmap,
-                        providerMode = currentAiProviderMode(),
-                        openRouterApiKey = featurePrefs.openRouterApiKey,
-                        openRouterModel = featurePrefs.openRouterModel
-                    )
-                }
+                val raw = aiService.recognizeHandwritingOrOcr(
+                    bitmap = bitmap,
+                    isHandwriting = false,
+                    providerMode = currentAiProviderMode(),
+                    openRouterApiKey = featurePrefs.openRouterApiKey,
+                    openRouterModel = featurePrefs.openRouterModel
+                )
                 val lines = raw
                     .lines()
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
                 if (lines.isNotEmpty()) {
                     cameraExtractedBlocks = lines.take(8)
-                    cameraStatusMessage = if (mode == InImeCameraMode.OCR_SCAN) {
-                        "Chạm vào dòng chữ để chèn"
-                    } else {
-                        "Đã dịch cử chỉ ASL — chạm để chèn"
-                    }
+                    cameraStatusMessage = "Chạm vào dòng chữ để chèn"
                 } else {
                     cameraExtractedBlocks = emptyList()
                     cameraStatusMessage = "Chưa thấy chữ. Bạn giữ chắc máy rồi thử lại nhé."
@@ -3426,16 +3287,6 @@ class LuminaInputMethodService :
             return
         }
 
-        // Morse preview candidates
-        if (morseBuffer.isNotEmpty()) {
-            localSuggestions = MorseCodeEngine.previewCandidates(morseBuffer)
-            spellFix = null
-            matchingShortcut = null
-            mathResultChip = null
-            emojiPrediction = null
-            smartComposeChip = null
-            return
-        }
 
         // Context-aware Email / URL chips
         if (fieldType == KeyboardFieldType.EMAIL) {

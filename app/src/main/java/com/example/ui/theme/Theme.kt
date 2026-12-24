@@ -477,8 +477,6 @@ fun LuminaKeyTheme(
             glassElevatedSurface = lerp(colorScheme.surfaceVariant, Color.White, 0.06f).copy(alpha = (opacity * 0.82f).coerceIn(0.32f, 0.92f)),
             keySurface = when (keyMaterial) {
                 KeyMaterialStyle.BORDERLESS -> Color.Transparent
-                KeyMaterialStyle.LUMINOUS_OUTLINE -> Color(0xFF0B1220).copy(alpha = (opacity * 0.50f).coerceIn(0.22f, 0.72f))
-                KeyMaterialStyle.FROSTED_CRYSTAL -> lerp(colorScheme.surfaceVariant, Color.White, 0.16f).copy(alpha = (opacity * 0.76f).coerceIn(0.28f, 0.88f))
                 else -> lerp(colorScheme.surfaceVariant, Color.White, 0.10f).copy(alpha = (opacity * 0.74f).coerceIn(0.26f, 0.88f))
             },
             keyActionSurface = colorScheme.primaryContainer.copy(alpha = (opacity * 0.80f).coerceIn(0.34f, 0.92f)),
@@ -506,8 +504,6 @@ fun LuminaKeyTheme(
             glassElevatedSurface = Color.White.copy(alpha = (opacity * 0.84f).coerceIn(0.42f, 0.95f)),
             keySurface = when (keyMaterial) {
                 KeyMaterialStyle.BORDERLESS -> Color.Transparent
-                KeyMaterialStyle.LUMINOUS_OUTLINE -> Color.White.copy(alpha = (opacity * 0.45f).coerceIn(0.20f, 0.70f))
-                KeyMaterialStyle.FROSTED_CRYSTAL -> Color.White.copy(alpha = (opacity * 0.78f).coerceIn(0.38f, 0.92f))
                 else -> Color.White.copy(alpha = (opacity * 0.76f).coerceIn(0.36f, 0.92f))
             },
             keyActionSurface = colorScheme.primaryContainer.copy(alpha = (opacity * 0.82f).coerceIn(0.38f, 0.94f)),

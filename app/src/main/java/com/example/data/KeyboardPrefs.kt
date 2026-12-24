@@ -6,7 +6,6 @@ enum class GboardToolId(val label: String) {
     AI_ASSIST("Viết lại"),
     TEXT_EDIT("Con trỏ"),
     OCR_SCAN("Quét chữ"),
-    ASL_SIGN("Ký hiệu tay"),
     UNDO("Hoàn tác"),
     REDO("Làm lại"),
     ONE_HANDED("Một tay"),
@@ -46,8 +45,7 @@ enum class LatinKeyboardLayout(val label: String, val subtitle: String) {
     AZERTY("AZERTY", "Chuẩn Pháp"),
     PC("Kiểu máy tính", "Có sẵn hàng số trên cùng như bàn phím máy tính"),
     DVORAK("Dvorak", "Bố trí phím giúp đỡ mỏi tay khi gõ nhiều"),
-    COLEMAK("Colemak", "Dễ làm quen, vẫn giữ cụm phím Z, X, C, V"),
-    MORSE("Mã Morse", "Chỉ có 2 nút Chấm và Gạch cho mã Morse")
+    COLEMAK("Colemak", "Dễ làm quen, vẫn giữ cụm phím Z, X, C, V")
 }
 
 enum class KeyShapeStyle(val label: String) {
@@ -65,10 +63,7 @@ enum class KeyShapeStyle(val label: String) {
 
 enum class KeyMaterialStyle(val label: String) {
     LIQUID_GLASS("Trong mờ"),
-    FROSTED_CRYSTAL("Trong mờ"),
-    SOFT_3D("Phím nổi 3D"),
-    BORDERLESS("Không viền"),
-    LUMINOUS_OUTLINE("Viền sáng");
+    BORDERLESS("Không viền");
 
     companion object {
         fun fromRaw(raw: String?): KeyMaterialStyle =
@@ -124,18 +119,6 @@ enum class PerformanceTier(val label: String, val subtitle: String) {
     }
 }
 
-enum class KeyPressFxStyle(val label: String) {
-    GLASS_GLOW("Sáng nhẹ"),
-    SCALE("Lún nhẹ"),
-    RIPPLE("Sóng gợn"),
-    NEON_RIM("Viền sáng Neon"),
-    MINIMAL("Tối giản");
-
-    companion object {
-        fun fromRaw(raw: String?): KeyPressFxStyle =
-            entries.firstOrNull { it.name == raw } ?: GLASS_GLOW
-    }
-}
 
 enum class TopStripStyle(val label: String) {
     CLEAN("Gọn nhẹ"),
@@ -283,10 +266,6 @@ data class GboardFeaturePrefs(
     val recentScreenshotsInClipboard: Boolean = false,
     val screenshotsTreeUri: String = "",
     val perAppProgrammerRowEnabled: Boolean = true,
-    val morseCharTimeoutMs: Int = 650,
-    val morseWordTimeoutMs: Int = 1400,
-    val morseRepeatRateMs: Int = 180,
-    val stylusGestureEnabled: Boolean = true,
     val smartVoiceRamblerEnabled: Boolean = true,
     val openRouterCloudSyncEnabled: Boolean = true,
     val nextWordPredictionEnabled: Boolean = true,
@@ -314,10 +293,8 @@ data class GboardFeaturePrefs(
     val customKeyBorderWidthDp: Float = 0.8f,
     val customToolbarHex: String = "",
     val customSecondaryTextHex: String = "",
-    val keyPressFxStyle: String = KeyPressFxStyle.GLASS_GLOW.name,
     val topStripStyle: String = TopStripStyle.CLEAN.name,
     val glideTrailThicknessDp: Float = 4.5f,
-    val glideTrailRainbow: Boolean = false,
     val activeCommunityThemeId: String = "",
     val customFontDisplayName: String = ""
 )

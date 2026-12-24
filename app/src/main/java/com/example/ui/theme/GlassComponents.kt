@@ -81,7 +81,6 @@ fun Modifier.liquidGlassSurface(
     }
 
     val rimWidth = when {
-        material == KeyMaterialStyle.LUMINOUS_OUTLINE -> 1.4.dp
         tokens.isGboardMaterialStyle -> 0.6.dp
         else -> 1.0.dp
     }
@@ -92,13 +91,6 @@ fun Modifier.liquidGlassSurface(
             colors = listOf(
                 customBorder.copy(alpha = if (isPressed) 0.98f else 0.80f),
                 customBorder.copy(alpha = if (isPressed) 0.85f else 0.45f)
-            )
-        )
-        material == KeyMaterialStyle.LUMINOUS_OUTLINE -> Brush.linearGradient(
-            colors = listOf(
-                tokens.accentGlow.copy(alpha = if (isPressed) 0.95f else 0.72f),
-                tokens.specularBorderTop.copy(alpha = 0.65f),
-                tokens.accentGlow.copy(alpha = 0.45f)
             )
         )
         isPressed -> Brush.linearGradient(
@@ -122,12 +114,6 @@ fun Modifier.liquidGlassSurface(
     val baseShadowDp = tokens.keyShadowElevationDp.coerceIn(0f, 6f)
     val softShadow = when {
         isLite -> Modifier
-        material == KeyMaterialStyle.SOFT_3D -> Modifier.shadow(
-            elevation = if (isPressed) 1.dp else (baseShadowDp + 2.5f).coerceAtLeast(3.5f).dp,
-            shape = shape,
-            ambientColor = Color.Black.copy(alpha = if (tokens.isDark) 0.50f else 0.22f),
-            spotColor = Color.Black.copy(alpha = if (tokens.isDark) 0.60f else 0.25f)
-        )
         baseShadowDp > 0.2f -> Modifier.shadow(
             elevation = if (isPressed) 0.dp else baseShadowDp.dp,
             shape = shape,
@@ -145,7 +131,7 @@ fun Modifier.liquidGlassSurface(
         )
     }
 
-    val borderMod = if (tokens.showKeyBorders || customBorder != null || material == KeyMaterialStyle.LUMINOUS_OUTLINE || !tokens.isGboardMaterialStyle) {
+    val borderMod = if (tokens.showKeyBorders || customBorder != null || !tokens.isGboardMaterialStyle) {
         if (isLite) {
             Modifier.border(
                 BorderStroke(rimWidth, customBorder ?: tokens.specularBorderTop.copy(alpha = 0.55f)),

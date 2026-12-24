@@ -140,8 +140,7 @@ object MultiLanguageLayouts {
                     com.example.data.LatinKeyboardLayout.DVORAK -> DVORAK
                     com.example.data.LatinKeyboardLayout.COLEMAK -> COLEMAK
                     com.example.data.LatinKeyboardLayout.PC -> PC_LAYOUT
-                    com.example.data.LatinKeyboardLayout.QWERTY,
-                    com.example.data.LatinKeyboardLayout.MORSE -> QWERTY
+                    com.example.data.LatinKeyboardLayout.QWERTY -> QWERTY
                 }
                 if (shifted) uppercaseRows(baseRows) else baseRows
             }

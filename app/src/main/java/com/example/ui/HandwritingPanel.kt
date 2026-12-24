@@ -54,69 +54,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalLiquidGlass
 
-enum class StylusInkGesture(val label: String) {
-    NEWLINE("Xuống dòng ↵"),
-    SPLIT_OR_JOIN("Tách hoặc nối từ |"),
-    INSERT_CARET("Chèn ký tự ^"),
-    STRIKE_DELETE("Xóa từ vừa nhập")
-}
-
-internal fun detectStylusInkGesture(points: List<Offset>): StylusInkGesture? {
-    if (points.size < 6) return null
-    val first = points.first()
-    val last = points.last()
-    val minX = points.minOf { it.x }
-    val maxX = points.maxOf { it.x }
-    val minY = points.minOf { it.y }
-    val maxY = points.maxOf { it.y }
-    val width = (maxX - minX).coerceAtLeast(1f)
-    val height = (maxY - minY).coerceAtLeast(1f)
-
-    // 1. Vertical bar `|`: tall narrow stroke top->bottom
-    if (height >= 72f && width <= height * 0.24f && last.y - first.y >= height * 0.78f) {
-        return StylusInkGesture.SPLIT_OR_JOIN
-    }
-    // 2. Down-then-left `↵` newline gesture
-    val corner = points.maxByOrNull { it.y } ?: last
-    val downLeg = corner.y - first.y
-    val leftLeg = corner.x - last.x
-    if (downLeg >= 44f && leftLeg >= 56f && kotlin.math.abs(corner.x - first.x) <= downLeg * 0.65f &&
-        kotlin.math.abs(last.y - corner.y) <= leftLeg * 0.5f
-    ) {
-        return StylusInkGesture.NEWLINE
-    }
-    // 3. Caret `^`: goes up-right to a sharp peak, then down-right
-    val peak = points.minByOrNull { it.y } ?: first
-    val peakIdx = points.indexOf(peak)
-    if (peakIdx in 2 until (points.size - 2) &&
-        first.y - peak.y >= 36f &&
-        last.y - peak.y >= 36f &&
-        peak.x > first.x + 14f &&
-        last.x > peak.x + 14f &&
-        kotlin.math.abs(last.y - first.y) <= height * 0.45f
-    ) {
-        return StylusInkGesture.INSERT_CARET
-    }
-    // 4. Long horizontal strike-through (right->left or left->right with tiny vertical variance)
-    if (width >= 150f && height <= 26f && kotlin.math.abs(last.x - first.x) >= width * 0.85f) {
-        return StylusInkGesture.STRIKE_DELETE
-    }
-    return null
-}
-
 /**
- * Gboard-style Handwriting & Stylus Gesture Canvas Panel.
- * Supports Stylus ink gestures (`^` insert, `|` split/join space, `↵` down-left newline, strike delete)
- * alongside full AI handwriting recognition.
+ * Handwriting canvas panel with AI recognition.
  */
 @Composable
 internal fun HandwritingCanvasPanel(
     isRecognizing: Boolean,
     statusMessage: String?,
     showAiControls: Boolean,
-    stylusGesturesEnabled: Boolean = true,
     onRecognizeBitmap: (Bitmap) -> Unit,
-    onStylusGesture: ((StylusInkGesture) -> Unit)? = null,
     onSendSketchBitmap: ((Bitmap) -> Unit)?,
     onClose: () -> Unit
 ) {
@@ -186,42 +132,6 @@ internal fun HandwritingCanvasPanel(
             .testTag("gboard_handwriting_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Compact Stylus Gesture Quick Bar
-        if (stylusGesturesEnabled && onStylusGesture != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf(
-                    "|" to StylusInkGesture.SPLIT_OR_JOIN,
-                    "↵" to StylusInkGesture.NEWLINE,
-                    "^" to StylusInkGesture.INSERT_CARET,
-                    "⌫ Xóa" to StylusInkGesture.STRIKE_DELETE
-                ).forEach { (chipLabel, gesture) ->
-                    Surface(
-                        onClick = {
-                            onStylusGesture(gesture)
-                            lastGestureBanner = gesture.label
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = glass.keyActionSurface,
-                        border = BorderStroke(1.dp, glass.specularBorderTop)
-                    ) {
-                        Text(
-                            text = chipLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = glass.keyActionContent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
-
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = glass.keySurface,
@@ -234,7 +144,7 @@ internal fun HandwritingCanvasPanel(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(stylusGesturesEnabled, onStylusGesture) {
+                        .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = { start -> activeStroke = listOf(start) },
                                 onDrag = { change, _ ->
@@ -243,18 +153,8 @@ internal fun HandwritingCanvasPanel(
                                 },
                                 onDragEnd = {
                                     if (activeStroke.isNotEmpty()) {
-                                        val gesture = if (stylusGesturesEnabled && strokes.isEmpty() && onStylusGesture != null) {
-                                            detectStylusInkGesture(activeStroke)
-                                        } else {
-                                            null
-                                        }
-                                        if (gesture != null && onStylusGesture != null) {
-                                            onStylusGesture(gesture)
-                                            lastGestureBanner = "Cử chỉ bút: ${gesture.label}"
-                                        } else {
-                                            strokes.add(activeStroke)
-                                            lastGestureBanner = null
-                                        }
+                                        strokes.add(activeStroke)
+                                        lastGestureBanner = null
                                         activeStroke = emptyList()
                                     }
                                 },
@@ -287,11 +187,7 @@ internal fun HandwritingCanvasPanel(
 
                 if (strokes.isEmpty() && activeStroke.isEmpty()) {
                     Text(
-                        text = if (stylusGesturesEnabled) {
-                            "Viết tay tiếng Việt: vẽ | tách từ, ↵ xuống dòng, ^ chèn"
-                        } else {
-                            "Viết chữ hoặc ký hiệu vào đây..."
-                        },
+                        text = "Viết chữ hoặc ký hiệu vào đây...",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.align(Alignment.Center)

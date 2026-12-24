@@ -189,7 +189,7 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                 }
             }
 
-            // Latin Keyboard Layout Selector (QWERTY, PC, Dvorak, Colemak, Morse)
+            // Latin Keyboard Layout Selector (QWERTY, PC, Dvorak, Colemak)
             val currentLatinLayout = runCatching { LatinKeyboardLayout.valueOf(featurePrefs.latinLayout) }
                 .getOrDefault(LatinKeyboardLayout.QWERTY)
             LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
@@ -197,7 +197,7 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    SectionHeader(Icons.Rounded.Keyboard, "Bố cục bàn phím & Trợ năng Morse")
+                    SectionHeader(Icons.Rounded.Keyboard, "Bố cục bàn phím")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -219,44 +219,6 @@ internal fun LanguagesDetailSection(viewModel: LuminaViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.Draw,
-                        title = "Cử chỉ bút cảm ứng Stylus (^ | ↵ gạch xóa)",
-                        subtitle = "Vẽ ^ để chèn, vẽ | để tách/nối từ, vẽ nét xuống-trái để xuống dòng, gạch ngang để xóa",
-                        checked = featurePrefs.stylusGestureEnabled,
-                        onCheckedChange = { checked ->
-                            viewModel.updateGboardFeaturePrefs { it.copy(stylusGestureEnabled = checked) }
-                        }
-                    )
-
-                    Column {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Thời gian chờ chốt ký tự Mã Morse", style = MaterialTheme.typography.bodyMedium)
-                            Text("${featurePrefs.morseCharTimeoutMs} ms", color = MaterialTheme.colorScheme.primary)
-                        }
-                        Slider(
-                            value = featurePrefs.morseCharTimeoutMs.toFloat().coerceIn(300f, 2500f),
-                            onValueChange = { v ->
-                                viewModel.updateGboardFeaturePrefs { it.copy(morseCharTimeoutMs = v.roundToInt()) }
-                            },
-                            valueRange = 300f..2500f
-                        )
-                    }
-                    Column {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Thời gian chờ tách từ Mã Morse", style = MaterialTheme.typography.bodyMedium)
-                            Text("${featurePrefs.morseWordTimeoutMs} ms", color = MaterialTheme.colorScheme.primary)
-                        }
-                        Slider(
-                            value = featurePrefs.morseWordTimeoutMs.toFloat().coerceIn(600f, 4000f),
-                            onValueChange = { v ->
-                                viewModel.updateGboardFeaturePrefs { it.copy(morseWordTimeoutMs = v.roundToInt()) }
-                            },
-                            valueRange = 600f..4000f
-                        )
-                    }
                 }
             }
 

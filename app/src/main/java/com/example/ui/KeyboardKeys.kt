@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.KeyPressFxStyle
 import com.example.engine.ProgressiveBackspacePolicy
 import com.example.engine.SpacebarCursorController
 import com.example.ui.theme.LocalLiquidGlass
@@ -216,7 +215,6 @@ internal fun GboardKeyButton(
     letterSpacingSp: Float = 0f,
     hintScale: Float = 1.0f,
     hintAlpha: Float = 0.48f,
-    pressFxStyle: KeyPressFxStyle = KeyPressFxStyle.GLASS_GLOW,
     rolloverController: KeyRolloverController? = null,
     customTextColor: Color? = null,
     isActionTint: Boolean = false,
@@ -255,13 +253,12 @@ internal fun GboardKeyButton(
     var keyRect by remember { mutableStateOf(Rect.Zero) }
 
     val bgColor = when {
-        isPressed && (pressFxStyle == KeyPressFxStyle.GLASS_GLOW || pressFxStyle == KeyPressFxStyle.NEON_RIM) -> colors.primary.copy(alpha = 0.34f)
-        isPressed && pressFxStyle != KeyPressFxStyle.MINIMAL -> colors.primaryContainer.copy(alpha = 0.86f)
+        isPressed -> colors.primary.copy(alpha = 0.34f)
         isActionTint -> glass.keyActionSurface
         else -> glass.keySurface
     }
     val flickThresholdPx = with(density) { 26.dp.toPx() }
-    val scaleFactor = if (isPressed && (pressFxStyle == KeyPressFxStyle.SCALE || pressFxStyle == KeyPressFxStyle.GLASS_GLOW) && !glass.litePerformanceMode) 0.94f else 1f
+    val scaleFactor = if (isPressed && !glass.litePerformanceMode) 0.94f else 1f
 
     Box(
         modifier = modifier

@@ -59,8 +59,6 @@ import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.ShieldEmerald
 import com.example.viewmodel.LuminaViewModel
 import com.example.viewmodel.SettingsSectionId
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 @Composable
 internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
@@ -311,7 +309,7 @@ internal fun TextCorrectionDetailSection(viewModel: LuminaViewModel) {
                         }
                     }
 
-                    val currentUser = remember { Firebase.auth.currentUser }
+                    val currentUser = remember { com.example.data.currentFirebaseUser() }
                     val isAppOwner = currentUser?.email?.equals(APP_OWNER_EMAIL, ignoreCase = true) == true
                     val cloudAiStatus by viewModel.cloudAiConfigStatus.collectAsStateWithLifecycle()
                     val hasOpenRouterKey = OpenRouterClient.hasConfiguredKey(featurePrefs.openRouterApiKey)

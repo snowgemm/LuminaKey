@@ -94,8 +94,6 @@ import com.example.ui.theme.resolveKeyFontFamily
 import com.example.ui.theme.resolveKeycapShape
 import com.example.viewmodel.AiAssistUiState
 import com.example.viewmodel.LuminaViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 private enum class CommunityScopeFilter(val label: String) {
     ALL("Tất cả"),
@@ -127,7 +125,7 @@ fun CommunityThemesTab(
     val likedIds by viewModel.likedCommunityThemeIds.collectAsStateWithLifecycle()
     val currentSettings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val currentPrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
-    val currentUid = remember { Firebase.auth.currentUser?.uid.orEmpty() }
+    val currentUid = remember { com.example.data.currentFirebaseUser()?.uid.orEmpty() }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedScope by rememberSaveable { mutableStateOf(CommunityScopeFilter.ALL) }
