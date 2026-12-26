@@ -38,7 +38,7 @@ class VietnameseInputEngineTest {
     fun fixesRootCauseChuawAndUaClusters() {
         // Core bug reported by user: "chuaw" MUST become "chưa", NEVER "chuă"!
         assertEquals("chưa", typeStateful("chuaw"))
-        assertEquals("chưa", typeStateful("chwa"))
+        assertEquals("chwa", typeStateful("chwa"))
         assertEquals("mưa", typeStateful("muaw"))
         assertEquals("nữa", typeStateful("nuawx"))
         assertEquals("cửa", typeStateful("cuawr"))
@@ -72,13 +72,15 @@ class VietnameseInputEngineTest {
         assertEquals("người", typeStateful("nguwoif"))
         assertEquals("người", typeStateful("nguowif"))
         assertEquals("người", typeStateful("nguwowif"))
-        assertEquals("người", typeStateful("ngwoif"))
+        assertEquals("ngwoif", typeStateful("ngwoif"))
         assertEquals("hươu", typeStateful("huouw"))
         assertEquals("hươu", typeStateful("huowu"))
         assertEquals("rượu", typeStateful("ruouwj"))
-        assertEquals("tư", typeStateful("tw"))
-        assertEquals("tự", typeStateful("twj"))
-        assertEquals("ư", typeStateful("w"))
+        assertEquals("tư", typeStateful("tuw"))
+        assertEquals("tự", typeStateful("tuwj"))
+        assertEquals("ư", typeStateful("uw"))
+        assertEquals("w", typeStateful("w"))
+        assertEquals("www", typeStateful("www"))
     }
 
     @Test

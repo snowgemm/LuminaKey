@@ -76,23 +76,75 @@ internal object KeyboardGesturesAndShield {
      * Computes exact cursor offset for start-of-line (HOME) or end-of-line (END)
      * based on surrounding text, so line navigation works reliably even in apps that
      * ignore KEYCODE_MOVE_HOME / KEYCODE_MOVE_END.
+     * Returns null if no newline was found and the surrounding text hit [windowSize],
+     * allowing the caller to fall back to system KEYCODE_MOVE_HOME / KEYCODE_MOVE_END.
      */
     fun lineBoundaryOffset(
         beforeText: String,
         afterText: String,
         cursorPos: Int,
-        toEnd: Boolean
+        toEnd: Boolean,
+        windowSize: Int = Int.MAX_VALUE
     ): Int? {
         if (cursorPos < 0) return null
         return if (!toEnd) {
             val nl = beforeText.lastIndexOf('\n')
+            if (nl < 0 && beforeText.length >= windowSize && cursorPos > beforeText.length) {
+                return null
+            }
             val charsToLineStart = if (nl >= 0) beforeText.length - nl - 1 else beforeText.length
             (cursorPos - charsToLineStart).coerceAtLeast(0)
         } else {
             val nl = afterText.indexOf('\n')
+            if (nl < 0 && afterText.length >= windowSize) {
+                return null
+            }
             val charsToLineEnd = if (nl >= 0) nl else afterText.length
             cursorPos + charsToLineEnd
         }
+    }
+
+    /**
+     * Computes a grapheme-cluster-safe target UTF-16 offset when stepping the cursor
+     * by [steps] visible characters from [pos], never splitting surrogate pairs,
+     * regional-indicator flags, skin-tone modifiers, or ZWJ emoji sequences.
+     */
+    fun graphemeTarget(before: String, after: String, pos: Int, steps: Int): Int {
+        if (steps == 0) return pos
+        val full = before + after
+        val chars = java.text.BreakIterator.getCharacterInstance().apply { setText(full) }
+        var at = before.length
+        for (n in 1..kotlin.math.abs(steps)) {
+            val next = if (steps > 0) chars.following(at) else chars.preceding(at)
+            if (next == java.text.BreakIterator.DONE) break
+            at = next
+        }
+        return (pos + at - before.length).coerceAtLeast(0)
+    }
+
+    /**
+     * True when [inputType] represents a multi-line text editor that can safely accept
+     * vertical cursor steps from 2D spacebar trackpad drags.
+     */
+    fun isMultiLineEditor(inputType: Int): Boolean {
+        val multiMask = android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            android.text.InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE
+        return (inputType and multiMask) != 0
+    }
+
+    /**
+     * True when the current non-whitespace token immediately before the cursor is a
+     * technical token (URL, www., email/handle, file path, or snake_case identifier)
+     * so Vietnamese diacritics are temporarily bypassed until the next whitespace.
+     */
+    fun shouldBypassVietnameseForTechnicalContext(beforeCursor: String): Boolean {
+        if (beforeCursor.isEmpty()) return false
+        var start = beforeCursor.length
+        while (start > 0 && !beforeCursor[start - 1].isWhitespace()) start--
+        val token = beforeCursor.substring(start)
+        if (token.isEmpty()) return false
+        if ("://" in token || '@' in token || '/' in token || '_' in token) return true
+        return token.lowercase(java.util.Locale.ROOT).startsWith("www.")
     }
 
     /**

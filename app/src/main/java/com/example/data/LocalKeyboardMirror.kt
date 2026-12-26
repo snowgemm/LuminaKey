@@ -23,6 +23,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                 val dpPrefs = dpCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 if (!dpPrefs.getBoolean(KEY_DIRECT_BOOT_MIGRATED, false)) {
                     dpCtx.moveSharedPreferencesFrom(appContext, PREFS_NAME)
+                    dpCtx.moveSharedPreferencesFrom(appContext, SENSITIVE_PREFS_NAME)
                     dpPrefs.edit().putBoolean(KEY_DIRECT_BOOT_MIGRATED, true).apply()
                 }
             }
@@ -32,9 +33,51 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     }
 
     private val prefs = OwnWritesPreferences(storageContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+    private val sensitivePrefs = OwnWritesPreferences(
+        storageContext.getSharedPreferences(SENSITIVE_PREFS_NAME, Context.MODE_PRIVATE)
+    )
+
+    init {
+        migrateSensitiveKeysIfNeeded()
+    }
+
+    /** Moves legacy sensitive keys out of the backed-up prefs file into the backup-excluded file. */
+    private fun migrateSensitiveKeysIfNeeded() {
+        val hasLegacySensitive = SENSITIVE_KEYS.any { prefs.contains(it) }
+        if (!hasLegacySensitive) return
+        val allLegacy = prefs.all
+        val dst = sensitivePrefs.edit()
+        val src = prefs.edit()
+        var copiedAny = false
+        for (key in SENSITIVE_KEYS) {
+            if (!prefs.contains(key)) continue
+            if (!sensitivePrefs.contains(key)) {
+                when (val value = allLegacy[key]) {
+                    is String -> {
+                        dst.putString(key, value)
+                        copiedAny = true
+                    }
+                    is Long -> {
+                        dst.putLong(key, value)
+                        copiedAny = true
+                    }
+                    is Set<*> -> {
+                        val strSet = value.filterIsInstance<String>().toSet()
+                        dst.putStringSet(key, strSet)
+                        copiedAny = true
+                    }
+                }
+            }
+            src.remove(key)
+        }
+        if (copiedAny) {
+            dst.apply()
+        }
+        src.apply()
+    }
 
     /** Tăng sau mỗi lần chính đối tượng này ghi. */
-    val writeCount: Int get() = prefs.writeCount
+    val writeCount: Int get() = prefs.writeCount + sensitivePrefs.writeCount
 
     /** Kho phải đọc lại khi [key] đổi; rỗng nếu do chính đối tượng này ghi hoặc bàn phím không dùng. */
     fun storesToReload(key: String?): Set<KeyboardStore> = when (key) {
@@ -54,14 +97,16 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         KEY_SAVED_LOOKS -> setOf(KeyboardStore.LOOKS)
         in UNUSED_BY_KEYBOARD -> emptySet()
         else -> setOf(KeyboardStore.FEATURES)
-    }.let { if (key != null && prefs.isOwnValue(key)) emptySet() else it }
+    }.let { if (key != null && (prefs.isOwnValue(key) || sensitivePrefs.isOwnValue(key))) emptySet() else it }
 
     fun registerChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        sensitivePrefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
     fun unregisterChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        sensitivePrefs.unregisterOnSharedPreferenceChangeListener(listener)
     }
 
     fun saveSettings(settings: KeyboardSettings) {
@@ -226,7 +271,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     }
 
     fun loadClipboardItems(nowMillis: Long = System.currentTimeMillis()): List<ClipboardItem> {
-        val raw = prefs.getString(KEY_CLIPBOARD_JSON, null) ?: return emptyList()
+        val raw = sensitivePrefs.getString(KEY_CLIPBOARD_JSON, null) ?: return emptyList()
         val parsed = try {
             val arr = JSONArray(raw)
             buildList {
@@ -284,7 +329,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                 }
             )
         }
-        prefs.edit().putString(KEY_CLIPBOARD_JSON, arr.toString()).apply()
+        sensitivePrefs.edit().putString(KEY_CLIPBOARD_JSON, arr.toString()).apply()
     }
 
     fun addClipboardItem(
@@ -422,7 +467,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     // --- Dynamic User History LM (Time Decay + Negative Feedback) ---
 
     fun loadLearnedWords(): Map<String, Int> {
-        val raw = prefs.getString(KEY_LEARNED_WORDS, null) ?: return emptyMap()
+        val raw = sensitivePrefs.getString(KEY_LEARNED_WORDS, null) ?: return emptyMap()
         return try {
             val obj = JSONObject(raw)
             buildMap {
@@ -438,7 +483,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     }
 
     fun loadLearnedWordTimestamps(): Map<String, Long> {
-        val raw = prefs.getString(KEY_LEARNED_TIMESTAMPS, null) ?: return emptyMap()
+        val raw = sensitivePrefs.getString(KEY_LEARNED_TIMESTAMPS, null) ?: return emptyMap()
         return runCatching {
             val obj = JSONObject(raw)
             buildMap {
@@ -467,7 +512,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         val tsObj = JSONObject().apply {
             capped.keys.forEach { k -> put(k, ts[k] ?: nowMillis) }
         }
-        prefs.edit().putString(KEY_LEARNED_TIMESTAMPS, tsObj.toString()).apply()
+        sensitivePrefs.edit().putString(KEY_LEARNED_TIMESTAMPS, tsObj.toString()).apply()
         return capped
     }
 
@@ -475,7 +520,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
      * Idle maintenance: decays old personal history words (half-life ~14 days) so stale words fade naturally.
      */
     fun applyHistoryTimeDecay(nowMillis: Long = System.currentTimeMillis()): Map<String, Int> {
-        val lastDecay = prefs.getLong(KEY_LAST_DECAY_MS, 0L)
+        val lastDecay = sensitivePrefs.getLong(KEY_LAST_DECAY_MS, 0L)
         if (nowMillis - lastDecay < 24L * 60L * 60L * 1000L) return loadLearnedWords()
         val words = loadLearnedWords()
         if (words.isEmpty()) return words
@@ -490,19 +535,19 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
             }
         }
         saveLearnedWords(decayed)
-        prefs.edit().putLong(KEY_LAST_DECAY_MS, nowMillis).apply()
+        sensitivePrefs.edit().putLong(KEY_LAST_DECAY_MS, nowMillis).apply()
         return decayed
     }
 
     /** Từ người dùng chọn giữ nguyên, không bỏ dấu (chỉ lưu trên máy). */
-    fun loadKeepRawWords(): Set<String> = prefs.getStringSet(KEY_KEEP_RAW_WORDS, emptySet()).orEmpty().toSet()
+    fun loadKeepRawWords(): Set<String> = sensitivePrefs.getStringSet(KEY_KEEP_RAW_WORDS, emptySet()).orEmpty().toSet()
 
     fun addKeepRawWord(word: String): Set<String> = saveKeepRawWords(loadKeepRawWords() + word.lowercase())
 
     fun removeKeepRawWord(word: String): Set<String> = saveKeepRawWords(loadKeepRawWords() - word.lowercase())
 
     private fun saveKeepRawWords(words: Set<String>): Set<String> {
-        prefs.edit().putStringSet(KEY_KEEP_RAW_WORDS, words).apply()
+        sensitivePrefs.edit().putStringSet(KEY_KEEP_RAW_WORDS, words).apply()
         return words
     }
 
@@ -516,11 +561,11 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     fun saveLearnedWords(words: Map<String, Int>) {
         val obj = JSONObject()
         words.forEach { (k, v) -> obj.put(k, v) }
-        prefs.edit().putString(KEY_LEARNED_WORDS, obj.toString()).apply()
+        sensitivePrefs.edit().putString(KEY_LEARNED_WORDS, obj.toString()).apply()
     }
 
     fun loadPersonalBigrams(): Map<String, List<String>> {
-        val raw = prefs.getString(KEY_PERSONAL_BIGRAMS, null) ?: return emptyMap()
+        val raw = sensitivePrefs.getString(KEY_PERSONAL_BIGRAMS, null) ?: return emptyMap()
         return try {
             val obj = JSONObject(raw)
             buildMap {
@@ -562,12 +607,12 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
             list.forEach { arr.put(it) }
             obj.put(k, arr)
         }
-        prefs.edit().putString(KEY_PERSONAL_BIGRAMS, obj.toString()).apply()
+        sensitivePrefs.edit().putString(KEY_PERSONAL_BIGRAMS, obj.toString()).apply()
         return capped
     }
 
     fun loadBlockedSuggestions(): Set<String> {
-        val raw = prefs.getString(KEY_BLOCKED_SUGGESTIONS, null) ?: return emptySet()
+        val raw = sensitivePrefs.getString(KEY_BLOCKED_SUGGESTIONS, null) ?: return emptySet()
         return try {
             val arr = JSONArray(raw)
             buildSet {
@@ -584,7 +629,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         val updated = loadBlockedSuggestions() + clean
         val arr = JSONArray()
         updated.forEach { arr.put(it) }
-        prefs.edit().putString(KEY_BLOCKED_SUGGESTIONS, arr.toString()).apply()
+        sensitivePrefs.edit().putString(KEY_BLOCKED_SUGGESTIONS, arr.toString()).apply()
         removeLearnedWord(clean)
         return updated
     }
@@ -592,11 +637,11 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     fun recordNegativeFeedback(word: String): Boolean {
         val clean = word.trim().lowercase()
         if (clean.isEmpty()) return false
-        val raw = prefs.getString(KEY_NEGATIVE_FEEDBACK, null)
+        val raw = sensitivePrefs.getString(KEY_NEGATIVE_FEEDBACK, null)
         val obj = runCatching { if (raw != null) JSONObject(raw) else JSONObject() }.getOrDefault(JSONObject())
         val count = obj.optInt(clean, 0) + 1
         obj.put(clean, count)
-        prefs.edit().putString(KEY_NEGATIVE_FEEDBACK, obj.toString()).apply()
+        sensitivePrefs.edit().putString(KEY_NEGATIVE_FEEDBACK, obj.toString()).apply()
         if (count >= 3) {
             blockSuggestion(clean)
             return true
@@ -607,7 +652,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     // --- Personalized 2D Gaussian Spatial Key Offsets (Local-Only) ---
 
     fun loadSpatialOffsets(): Map<Char, Pair<Float, Float>> {
-        val raw = prefs.getString(KEY_SPATIAL_OFFSETS, null) ?: return emptyMap()
+        val raw = sensitivePrefs.getString(KEY_SPATIAL_OFFSETS, null) ?: return emptyMap()
         return runCatching {
             val obj = JSONObject(raw)
             buildMap {
@@ -631,14 +676,15 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                 put(pair.second.toDouble())
             })
         }
-        prefs.edit().putString(KEY_SPATIAL_OFFSETS, obj.toString()).apply()
+        sensitivePrefs.edit().putString(KEY_SPATIAL_OFFSETS, obj.toString()).apply()
     }
 
     fun clearAllLearnedData() {
-        prefs.edit()
+        sensitivePrefs.edit()
             .remove(KEY_LEARNED_WORDS)
             .remove(KEY_KEEP_RAW_WORDS)
             .remove(KEY_LEARNED_TIMESTAMPS)
+            .remove(KEY_LAST_DECAY_MS)
             .remove(KEY_PERSONAL_BIGRAMS)
             .remove(KEY_BLOCKED_SUGGESTIONS)
             .remove(KEY_NEGATIVE_FEEDBACK)
@@ -867,19 +913,28 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         }
     }
 
-    fun loadGboardFeaturePrefs(): GboardFeaturePrefs = readFeaturePrefs(prefs)
+    fun loadGboardFeaturePrefs(): GboardFeaturePrefs = readFeaturePrefs(prefs, sensitivePrefs)
 
-    fun saveGboardFeaturePrefs(featurePrefs: GboardFeaturePrefs) = prefs.edit().also { writeFeaturePrefs(it, featurePrefs) }.apply()
+    fun saveGboardFeaturePrefs(featurePrefs: GboardFeaturePrefs) {
+        val mainEditor = prefs.edit()
+        val sensitiveEditor = sensitivePrefs.edit()
+        writeFeaturePrefs(mainEditor, featurePrefs, sensitiveEditor)
+        mainEditor.apply()
+        sensitiveEditor.apply()
+    }
 
     fun clearLocalCache() {
         loadClipboardItems().forEach { cleanupImageFile(it.imagePath) }
         prefs.edit()
             .remove(KEY_RECENT_EMOJIS)
             .remove(KEY_SHORTCUTS_JSON)
+            .apply()
+        sensitivePrefs.edit()
             .remove(KEY_CLIPBOARD_JSON)
             .remove(KEY_LEARNED_WORDS)
             .remove(KEY_KEEP_RAW_WORDS)
             .remove(KEY_LEARNED_TIMESTAMPS)
+            .remove(KEY_LAST_DECAY_MS)
             .remove(KEY_PERSONAL_BIGRAMS)
             .remove(KEY_BLOCKED_SUGGESTIONS)
             .remove(KEY_NEGATIVE_FEEDBACK)
@@ -889,6 +944,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     companion object {
         private const val PREFS_NAME = "luminakey_local_mirror"
+        internal const val SENSITIVE_PREFS_NAME = "luminakey_sensitive_local"
         internal const val KEY_DIRECT_BOOT_MIGRATED = "direct_boot_migrated_v1"
         const val MAX_CLIPBOARD_TEXT_LENGTH = 2000
         private const val MAX_BACKUP_CHARS = 4_000_000
@@ -1048,6 +1104,20 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
             KEY_CORNER_RADIUS, KEY_HEIGHT_SCALE, KEY_ONE_HANDED, KEY_NUMBER_ROW, KEY_AUTO_SPELL, KEY_HAPTIC,
             KEY_ECO_BATTERY, KEY_INCOGNITO, KEY_OFFLINE_PRIVACY
         )
+        private val SENSITIVE_KEYS = setOf(
+            KEY_OPENROUTER_API_KEY,
+            KEY_OPENROUTER_SHARED_KEY,
+            KEY_CLIPBOARD_JSON,
+            KEY_LEARNED_WORDS,
+            KEY_KEEP_RAW_WORDS,
+            KEY_LEARNED_TIMESTAMPS,
+            KEY_LAST_DECAY_MS,
+            KEY_PERSONAL_BIGRAMS,
+            KEY_BLOCKED_SUGGESTIONS,
+            KEY_NEGATIVE_FEEDBACK,
+            KEY_SPATIAL_OFFSETS
+        )
+
         private val UNUSED_BY_KEYBOARD = setOf(
             KEY_LEARNED_TIMESTAMPS, KEY_LAST_DECAY_MS, KEY_NEGATIVE_FEEDBACK, KEY_SPATIAL_OFFSETS,
             KEY_OFFLINE_EDITS, KEY_OFFLINE_EDIT_IDS, KEY_DIRECT_BOOT_MIGRATED

@@ -802,6 +802,7 @@ class SpacebarCursorController(
         val stepsX = (accumX / stepPx).toInt()
         if (stepsX != 0) {
             accumX -= stepsX * stepPx
+            accumY = 0f
         }
         // Only emit vertical steps when vertical intent clearly outweighs minor horizontal wobble
         val vStep = (verticalStepPx / sensitivity.coerceIn(0.6f, 1.8f)).coerceAtLeast(26f)

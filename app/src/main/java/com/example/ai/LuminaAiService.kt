@@ -45,6 +45,7 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 
 enum class AiAssistAction(val label: String, val badge: String) {
     SPELL_GRAMMAR_CHECK("Sửa chính tả & Ngữ pháp", "Sửa ngữ pháp"),
+    REWRITE_HUMANIZE("Viết tự nhiên như người", "Tự nhiên"),
     REWRITE_POLITE("Viết lại lịch sự", "Lịch sự"),
     REWRITE_PROFESSIONAL("Phong cách chuyên nghiệp", "Chuyên nghiệp"),
     REWRITE_FRIENDLY("Thân thiện tự nhiên", "Thân thiện"),
@@ -192,6 +193,7 @@ class LuminaAiService {
            - Tuyệt đối KHÔNG dịch máy từng từ (word-by-word); luôn dịch thoát ý, tự nhiên như người bản xứ, chuẩn thì (tense), giới từ và cụm từ (collocations).
            - Khi đầu ra là Tiếng Việt, GIỮ NGUYÊN tự nhiên các thuật ngữ chuyên ngành tiếng Anh quen dùng trong công nghệ, thiết kế, công việc, game và mạng xã hội (ví dụ: API, UI/UX, Bug, Fix, Deploy, Build, Server, Client, Cache, Latency, Prompt, AI, Model, Framework, Database, Cloud, Sync, Backup, Clipboard, Font, Layout, Theme, Blur, Floating, Split, Autocorrect, Deadline, Meeting, Review, Feedback, Report, KPI, Marketing, Content, OTP, QR, Link, File, Screenshot, RAM, CPU, GPU, FPS, Ping, Lag, Meta, Rank) thay vì dịch cứng nhắc.
         4. Bảo toàn chính xác tên riêng, con số, ngày giờ, URL, email, @mention, #hashtag, emoji và xuống dòng hợp lý.
+        5. Giọng văn người thật: Tránh lối viết máy móc kiểu AI (từ nối khuôn mẫu như "hơn nữa", "ngoài ra", "tổng kết lại", "không chỉ... mà còn...", "moreover", "furthermore", "delve", hay tính từ sáo rỗng). Giữ câu ngắn–dài xen kẽ tự nhiên và đi thẳng vào ý chính.
     """.trimIndent()
 
     private val writingSystemInstruction = content {
@@ -897,6 +899,17 @@ class LuminaAiService {
                 - Nếu có câu tiếng Anh hoặc song ngữ: sửa đúng ngữ pháp tiếng Anh (thì động từ, hòa hợp chủ–vị, mạo từ, giới từ) nhưng GIỮ NGUYÊN thuật ngữ chuyên ngành tiếng Anh trong câu tiếng Việt.
                 - Không dịch sang ngôn ngữ khác, không thêm bớt ý và giữ nguyên ngôi xưng hô, giọng điệu ban đầu.
                 - Chỉ trả về văn bản đã chuẩn hóa hoàn chỉnh.
+                $langNote
+                Văn bản:
+                $text
+            """.trimIndent()
+
+            AiAssistAction.REWRITE_HUMANIZE -> """
+                Viết lại đoạn văn sau cho tự nhiên như người thật viết:
+                - Bỏ lối diễn đạt cứng nhắc, từ nối khuôn mẫu và giọng quảng cáo rỗng kiểu máy viết ("hơn nữa", "ngoài ra", "không chỉ... mà còn...", "tối ưu hóa", "moreover", "furthermore", "seamless", "delve").
+                - Thay đổi nhịp độ câu ngắn–dài linh hoạt, ưu tiên động từ cụ thể và cách nói đời thường đúng ngữ cảnh.
+                - Giữ nguyên 100% ý chính, sự kiện, con số, tên riêng, thuật ngữ chuyên ngành và ngôi xưng hô ban đầu.
+                - Chỉ trả về văn bản kết quả.
                 $langNote
                 Văn bản:
                 $text

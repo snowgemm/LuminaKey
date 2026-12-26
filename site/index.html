@@ -237,7 +237,7 @@
               <span class="chapter-num">01 / 04</span>
               <h3 data-i18n="ch1.title">Bộ gõ tiếng Việt 681/681 từ điển</h3>
               <p data-i18n="ch1.desc">
-                Xử lý gọn cả vần ba khó (ngoèo, ngoáo, khuỷu, rượu) lẫn từ tiếng Anh khi gõ song ngữ (cursor, music, win, warm). Hỗ trợ dấu kiểu mới và kiểu cũ, Telex và VNI, gõ dấu cuối từ hay giữa từ đều khớp.
+                Xử lý gọn cả vần ba khó (ngoèo, ngoáo, khuỷu, rượu) lẫn từ tiếng Anh, URL và email (www, was, two, cursor, https://, user@gmail.com). Bỏ quy tắc w → ư đứng riêng nên không nhảy dấu vặt khi nhắn tin song ngữ.
               </p>
 
               <div class="chapter-controls">
@@ -571,11 +571,11 @@
             <span class="bento-tag">GESTURES &amp; INPUT</span>
             <h3 data-i18n="bento.c1.title">Gõ hai ngón nhanh, vuốt con trỏ và xóa nguyên từ</h3>
             <p data-i18n="bento.c1.desc">
-              Hỗ trợ hai ngón chạm chồng nhau không rơi ký tự, giữ rồi trượt sang phím kế bên, vuốt phím cách di chuyển con trỏ hai chiều theo quán tính và vuốt trái phím Xóa kèm bôi đậm xem trước từ sắp xóa.
+              Hai ngón chạm chồng nhau không rơi chữ, vuốt phím cách di chuyển con trỏ hai chiều không vỡ emoji hay trượt dòng, và vuốt trái phím Xóa kèm bôi đậm xem trước từ sắp xóa.
             </p>
             <div class="bento-chips">
               <span class="mono-chip">2-thumb rollover</span>
-              <span class="mono-chip">Spacebar 2D cursor</span>
+              <span class="mono-chip">Emoji-safe 2D cursor</span>
               <span class="mono-chip">Swipe-delete preview</span>
             </div>
           </article>
@@ -594,9 +594,9 @@
 
           <article class="bento-card bento-span-4 reveal">
             <span class="bento-tag">AI (OPTIONAL)</span>
-            <h3 data-i18n="bento.c3.title">Dịch và viết lại bằng khóa riêng</h3>
+            <h3 data-i18n="bento.c3.title">Dịch và viết lại câu tự nhiên bằng khóa riêng</h3>
             <p data-i18n="bento.c3.desc">
-              Dán khóa OpenRouter ngay trong cài đặt nếu muốn dịch nhanh hoặc đổi văn phong. Tắt mục này hoặc bật Không dùng mạng là hoàn toàn ngoại tuyến.
+              Dán khóa OpenRouter của bạn để dịch nhanh, sửa lỗi hoặc viết lại theo kiểu Tự nhiên như người viết. Tắt mục này hoặc bật Không dùng mạng là hoàn toàn ngoại tuyến.
             </p>
           </article>
 
@@ -654,8 +654,8 @@
             <li class="privacy-item">
               <span class="step-badge">04</span>
               <div>
-                <div class="item-title" data-i18n="privacy.p4.t">Chế độ Ẩn danh và Không dùng mạng</div>
-                <div class="item-sub" data-i18n="privacy.p4.d">Tự ẩn danh trong tab riêng tư trình duyệt; chế độ Không dùng mạng khóa toàn bộ kết nối AI.</div>
+                <div class="item-title" data-i18n="privacy.p4.t">Dữ liệu nhạy cảm nằm gọn trên máy</div>
+                <div class="item-sub" data-i18n="privacy.p4.d">Khóa AI, bảng nhớ và từ đã học được tách khỏi Google Auto Backup; chế độ Ẩn danh và Không dùng mạng bật ngay khi cần.</div>
               </div>
             </li>
           </ul>
@@ -730,13 +730,14 @@
         <div class="footer-links">
           <a href="https://github.com/snowgemm/LuminaKey" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://github.com/snowgemm/LuminaKey/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/snowgemm/LuminaKey/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="footer.license">Apache 2.0</a>
           <a href="https://github.com/snowgemm/LuminaKey/blob/main/README.md" target="_blank" rel="noopener noreferrer">README (VI)</a>
           <a href="https://github.com/snowgemm/LuminaKey/blob/main/README.en.md" target="_blank" rel="noopener noreferrer">README (EN)</a>
           <a href="https://github.com/snowgemm/LuminaKey/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">Báo lỗi</a>
         </div>
       </div>
       <p class="footer-note" data-i18n="footer.note">
-        LuminaKey — Bàn phím tiếng Việt cho Android xây dựng bằng Kotlin và Jetpack Compose.
+        LuminaKey — Bàn phím tiếng Việt mã nguồn mở (Apache 2.0) cho Android, viết bằng Kotlin và Jetpack Compose.
       </p>
     </div>
   </footer>

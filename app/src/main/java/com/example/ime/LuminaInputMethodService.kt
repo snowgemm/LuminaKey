@@ -1847,6 +1847,16 @@ class LuminaInputMethodService :
                     isShifted || isCapsLock -> rawChar.uppercaseChar()
                     else -> rawChar.lowercaseChar()
                 }
+                if (composingWord.isEmpty() &&
+                    KeyboardGesturesAndShield.shouldBypassVietnameseForTechnicalContext(getTextBeforeCursorCompat(ic, 64))
+                ) {
+                    ic.commitText(ch.toString(), 1)
+                    shiftState = ShiftStateMachine.onCharTyped(shiftState)
+                    syncShiftBooleansFromState()
+                    isToolbarPinned = false
+                    refreshSuggestions()
+                    return
+                }
                 val prevWord = composingWord
                 viState = processVietnameseKey(viState, ch)
                 composingWord = TypingAssists.shownWord(viState.displayText, viState.rawKeys, keepRawWords)
@@ -2910,19 +2920,24 @@ class LuminaInputMethodService :
     }
 
     private fun handleCursorMove2D(dxSteps: Int, dySteps: Int) {
-        if (dxSteps == 0 && dySteps == 0) return
+        val allowVertical = KeyboardGesturesAndShield.isMultiLineEditor(currentInputEditorInfo?.inputType ?: 0)
+        val effectiveDy = if (allowVertical) dySteps else 0
+        if (dxSteps == 0 && effectiveDy == 0) return
         val ic = currentInputConnection ?: return
         commitComposingRaw()
         if (dxSteps != 0) {
             val steps = dxSteps.coerceIn(-12, 12)
             var movedBySelection = false
-            if (dySteps == 0 && !editorQuirks.isTypeNullRawKeyMode &&
+            if (effectiveDy == 0 && !editorQuirks.isTypeNullRawKeyMode &&
                 currentSelStart >= 0 && currentSelStart == currentSelEnd
             ) {
-                val snap = InputConnectionQuirks.getSurroundingTextCompat(ic, beforeLen = 16, afterLen = 16)
-                val minPos = (currentSelStart - snap.before.length).coerceAtLeast(0)
-                val maxPos = currentSelStart + snap.after.length
-                val target = (currentSelStart + steps).coerceIn(minPos, maxPos)
+                val snap = InputConnectionQuirks.getSurroundingTextCompat(ic, beforeLen = 160, afterLen = 160)
+                val target = KeyboardGesturesAndShield.graphemeTarget(
+                    before = snap.before,
+                    after = snap.after,
+                    pos = currentSelStart,
+                    steps = steps
+                )
                 if (target != currentSelStart) {
                     movedBySelection = runCatching { ic.setSelection(target, target) }.getOrDefault(false)
                     if (movedBySelection) {
@@ -2940,9 +2955,9 @@ class LuminaInputMethodService :
                 }
             }
         }
-        if (dySteps != 0) {
-            val keyCode = if (dySteps > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
-            repeat(abs(dySteps).coerceAtMost(8)) {
+        if (effectiveDy != 0) {
+            val keyCode = if (effectiveDy > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            repeat(abs(effectiveDy).coerceAtMost(8)) {
                 sendDpadKey(keyCode, withShift = false)
             }
         }
@@ -2961,12 +2976,14 @@ class LuminaInputMethodService :
             TextEditAction.HOME, TextEditAction.END -> {
                 val toEnd = action == TextEditAction.END
                 val handled = if (!editorQuirks.isTypeNullRawKeyMode && currentSelEnd >= 0) {
-                    val snap = InputConnectionQuirks.getSurroundingTextCompat(ic, beforeLen = 256, afterLen = 256)
+                    val window = 4096
+                    val snap = InputConnectionQuirks.getSurroundingTextCompat(ic, beforeLen = window, afterLen = window)
                     val target = KeyboardGesturesAndShield.lineBoundaryOffset(
                         beforeText = snap.before,
                         afterText = snap.after,
                         cursorPos = currentSelEnd,
-                        toEnd = toEnd
+                        toEnd = toEnd,
+                        windowSize = window
                     )
                     if (target != null) {
                         val selStart = if (extendingSelection && currentSelStart >= 0) currentSelStart else target

@@ -23,7 +23,7 @@ data class VietnameseCompositionState(
  * - Exact handling of ua+w -> ưa (chưa, mưa, sữa, cửa, giữa), qu+a+w -> quă (quăn), closed ua+C+w -> uă (khuắt)
  * - Exact handling of uu+w -> ưu (lưu, cứu, hưu), ui+w -> ưi (gửi), oa+w -> oă (hoặc), gi+a+w -> giă (giăng)
  * - Exact OpenKey uo+w rule: open uo+w stays uơ (thuở, huơ), upgrades to ươ upon coda/i/u (được, người, hươu, trường)
- * - Standalone w after valid consonant onset -> ư (tw -> tư, nhw -> như, chwa -> chưa, ngwoif -> người)
+ * - Telex 'w' modifies existing vowels only (aw->ă, ow->ơ, uw->ư, uow->ươ, uaw->ưa, uuw->ưu); never mutates standalone w/tw/sw/www
  * - Direct circumflex <-> breve/horn conversion (â+w -> ă, ă+a -> â, ô+w -> ơ, ơ+o -> ô)
  * - Initial-only dd -> đ (never corrupts add, android, reddit)
  * - Stopped-coda tone rule (c, ch, p, t accept only sắc/nặng)
@@ -73,12 +73,6 @@ object VietnameseInputEngine {
         "t", "th", "tr", "v", "x"
     )
 
-    // Onsets that can take standalone Telex 'w' -> 'ư' (excludes k, gh, ngh, qu, gi, p)
-    private val validStandaloneWOnsets: Set<String> = setOf(
-        "", "b", "c", "ch", "d", "đ", "g", "h", "kh",
-        "l", "m", "n", "ng", "nh", "ph", "r", "s",
-        "t", "th", "tr", "v", "x"
-    )
 
     private val validCodas: Set<String> = setOf(
         "", "c", "ch", "m", "n", "ng", "nh", "p", "t"
@@ -313,21 +307,11 @@ object VietnameseInputEngine {
             transformed[0].lowercaseChar() in setOf('f', 'j', 'w')
 
         // 2. Structural Vietnamese syllable violation -> auto-restore raw English keystrokes
-        // Preserve authentic 1-key Telex repeat-key undo (e.g., "aa"+"a"->"aa", "as"+"s"->"as", "dd"+"d"->"dd", "w"+"w"->"w", "tw"+"w"->"tw")
+        // Preserve authentic 1-key Telex repeat-key undo (e.g., "aa"+"a"->"aa", "as"+"s"->"as", "dd"+"d"->"dd", "uw"+"w"->"uw")
         // and Laban Telex Advanced 3rd-tap onset escape (e.g., "c"+"c"->"ch", +"c"->"cc")
-        val wasStandaloneWUndo = mode == InputMethodMode.TELEX &&
-            !hasVietnameseDiacritic &&
-            typedChar.lowercaseChar() == 'w' &&
-            transformed.length == state.displayText.length &&
-            transformed.endsWith(typedChar) &&
-            state.displayText.lastOrNull()?.lowercaseChar() == 'ư' &&
-            nextRaw.length >= 2 &&
-            nextRaw[nextRaw.lastIndex - 1].lowercaseChar() == 'w'
-
         val wasTelexRepeatUndo = mode == InputMethodMode.TELEX &&
             !hasVietnameseDiacritic &&
             (
-                wasStandaloneWUndo ||
                 (transformed.length == state.displayText.length + 1 &&
                     nextRaw.length >= 2 &&
                     nextRaw.last().lowercaseChar() == nextRaw[nextRaw.lastIndex - 1].lowercaseChar()) ||
@@ -458,15 +442,7 @@ object VietnameseInputEngine {
         rawKeysBefore: String = currentWord
     ): String {
         if (currentWord.isEmpty()) {
-            return if (mode == InputMethodMode.TELEX && (typedChar == 'w' || typedChar == 'W')) {
-                if (consonantShorthandEnabled) {
-                    typedChar.toString()
-                } else {
-                    if (typedChar.isUpperCase()) "Ư" else "ư"
-                }
-            } else {
-                typedChar.toString()
-            }
+            return typedChar.toString()
         }
 
         val lower = typedChar.lowercaseChar()
@@ -898,8 +874,8 @@ object VietnameseInputEngine {
 
     /**
      * Full OpenKey / UniKey / Gboard Telex 'w' processor.
-     * Fixes: chuaw -> chưa, luuw -> lưu, thuowr -> thuở, huow -> huơ, duocw -> được,
-     *        tw -> tư, chwa -> chưa, quawn -> quăn, quow -> quơ, khuawt -> khuắt, guiwr -> gửi.
+     * Modifies existing vowels only (chuaw -> chưa, luuw -> lưu, thuowr -> thuở, huow -> huơ,
+     * duocw -> được, quawn -> quăn, quow -> quơ, khuawt -> khuắt, guiwr -> gửi).
      */
     private fun applyTelexW(
         word: String,
@@ -910,13 +886,9 @@ object VietnameseInputEngine {
         val parts = parseSyllable(word) ?: return word + rawChar
         if (parts.hasTrailingLettersAfterCoda) return word + rawChar
 
-        // 0. Standalone 'w' right after a valid Vietnamese consonant onset (no vowel yet): tw -> tư, chwa -> chưa
+        // Do NOT convert standalone 'w' into 'ư' when no vowel exists yet (protects www, tw, sw, dw, web, was)
         if (parts.vowelBases.isEmpty()) {
-            return if (parts.onset in validStandaloneWOnsets) {
-                word + if (rawChar.isUpperCase()) 'Ư' else 'ư'
-            } else {
-                word + rawChar
-            }
+            return word + rawChar
         }
 
         val chars = word.toCharArray()
@@ -1006,14 +978,6 @@ object VietnameseInputEngine {
             }
             if (mapped != null) {
                 val wasUndo = base in setOf('ă', 'ơ', 'ư')
-                // Special undo for standalone 'w' -> 'ư' (e.g. "w"+"w"->"w", "tw"+"w"->"tw"),
-                // while keeping "u"+"w"+"w"->"uw" when 'ư' originated from 'u'+'w'.
-                val wasStandaloneW = rawKeysBefore.length == word.length &&
-                    rawKeysBefore.lastOrNull()?.lowercaseChar() == 'w'
-                if (wasStandaloneW && base == 'ư' && parts.vowelBases == "ư" && parts.coda.isEmpty() && word.length <= parts.onset.length + 1) {
-                    val prefix = word.substring(0, i)
-                    return prefix + rawChar
-                }
                 chars[i] = composeVowel(mapped, tone, upper)
                 val out = rebalanceTone(String(chars), modernTonePlacement)
                 return if (wasUndo) out + rawChar else out

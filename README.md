@@ -32,12 +32,18 @@ Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo
   <a href="https://github.com/snowgemm/LuminaKey/actions/workflows/build-release-apk.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/snowgemm/LuminaKey/build-release-apk.yml?style=for-the-badge&labelColor=0C1312&label=Build" alt="Trạng thái Build" />
   </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/Gi%E1%BA%A5y%20ph%C3%A9p-Apache%202.0-19211F?style=for-the-badge&labelColor=0C1312&color=26302D" alt="Giấy phép Apache 2.0" />
+  </a>
 </p>
 
 <p>
   <img src="https://img.shields.io/badge/Android-7.0%20%E2%80%93%2016%20(API%2024%2B)-19211F?style=flat-square&logo=android&logoColor=FFC27A" alt="Android 7.0 đến 16" />
   <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-19211F?style=flat-square&logo=kotlin&logoColor=FFC27A" alt="Kotlin và Jetpack Compose" />
   <img src="https://img.shields.io/badge/Ki%E1%BB%83m%20ch%E1%BB%A9ng%20b%E1%BB%99%20g%C3%B5-681%2F681%20t%E1%BB%AB%20%C4%91i%E1%BB%83n-19211F?style=flat-square&color=19211F&labelColor=0C1312" alt="681/681 từ điển tiếng Việt" />
+  <a href="https://github.com/snowgemm/LuminaKey/actions/workflows/test-firestore-rules.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/snowgemm/LuminaKey/test-firestore-rules.yml?style=flat-square&label=Firestore%20Rules" alt="Kiểm thử luật Firestore" />
+  </a>
   <img src="https://img.shields.io/badge/Ri%C3%AAng%20t%C6%B0-Kh%C3%B4ng%20c%E1%BA%A7n%20%C4%91%C4%83ng%20nh%E1%BA%ADp-19211F?style=flat-square" alt="Không cần đăng nhập" />
 </p>
 
@@ -71,31 +77,31 @@ Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo
   <tr>
     <td width="50%" valign="top">
       <h3>Bộ gõ tiếng Việt đã kiểm chứng</h3>
-      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong>, chuyển giữa dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>, <code>uý</code>) và kiểu cũ (<code>hòa</code>, <code>thủy</code>, <code>úy</code>). Giữ nguyên từ tiếng Anh khi gõ song ngữ (<code>win</code>, <code>music</code>, <code>cursor</code>, <code>warm</code>), sửa dấu từ đã gõ và hỗ trợ cả Telex nhanh lẫn gõ tắt phụ âm.</p>
+      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong>, chuyển linh hoạt giữa dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>, <code>uý</code>) và kiểu cũ (<code>hòa</code>, <code>thủy</code>, <code>úy</code>). Bỏ hẳn quy tắc <code>w → ư</code> đứng riêng để gõ <code>www</code>, <code>was</code>, <code>two</code> hay URL và email (<code>https://</code>, <code>@</code>, <code>/</code>, <code>_</code>) luôn ra thẳng nguyên chữ, không bị nhảy dấu rồi mới sửa lại.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Tùy biến giao diện theo ảnh thật</h3>
-      <p>10 ảnh nền chụp sẵn hoặc chọn ảnh riêng từ máy, kết hợp <strong>120 bảng màu</strong>, <strong>8 dáng phím × 6 kiểu đổ nền</strong>, <strong>32 font chữ</strong> (cả file font riêng), bo góc, độ trong, viền và âm chạm phím. Có thể xuất/nhập cả bộ giao diện dưới dạng tệp <code>.zip</code>.</p>
+      <p>10 ảnh nền chụp sẵn hoặc chọn ảnh riêng từ máy, kết hợp <strong>120 bảng màu</strong>, <strong>8 dáng phím × 6 kiểu đổ nền</strong>, <strong>32 font chữ</strong> (kèm tệp font riêng), bo góc, độ trong, viền và âm chạm phím. Xuất và nhập trọn bộ giao diện bằng một tệp <code>.zip</code>.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Bảng nhớ, OTP và gõ nhanh</h3>
-      <p>Bảng nhớ tự co giãn hiển thị cả chữ lẫn ảnh chụp màn hình gần đây, cho phép ghim mục hay dùng và dán nhanh mã <strong>OTP</strong> hay số điện thoại. Gõ tắt tự bung cả câu sau dấu cách, kèm gõ lướt, gợi ý từ tiếp theo và tự sửa lỗi.</p>
+      <p>Bảng nhớ tự co giãn theo độ dài từng mục, lưu cả chữ lẫn ảnh chụp màn hình gần đây, cho phép ghim mục hay dùng và dán nhanh mã <strong>OTP</strong> hay số điện thoại. Gõ tắt tự bung cả câu sau dấu cách, kèm gõ lướt, gợi ý từ tiếp theo và tự sửa lỗi.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Gõ thoải mái ở mọi tư thế cầm máy</h3>
-      <p>Hỗ trợ chế độ một tay, phím nổi, tách đôi và <strong>xoay ngang thu gọn giữa</strong> ôm gọn khung phím. Chặn vuốt nhầm nút quay lại của hệ thống trong vùng phím, vuốt phím cách để di chuyển con trỏ hai chiều và vuốt phím Xóa để chọn xóa nguyên từ.</p>
+      <p>Hỗ trợ chế độ một tay, phím nổi, tách đôi và <strong>xoay ngang thu gọn giữa</strong> ôm gọn khung phím. Chặn vuốt nhầm nút quay lại của hệ thống trong vùng phím, vuốt phím cách di chuyển con trỏ hai chiều không làm vỡ emoji hay trượt dòng, và vuốt phím Xóa để chọn xóa nguyên từ.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Đủ công cụ ngay trên bàn phím</h3>
-      <p>Emoji, sticker, GIF, bảng phím số, hàng phím lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh, nhập giọng nói và thanh chỉnh sửa văn bản có Hoàn tác / Làm lại. Không cần rời khỏi khung chat đang nhắn.</p>
+      <p>Emoji, sticker, GIF, bảng phím số, hàng phím lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh, nhập giọng nói và thanh chỉnh sửa văn bản có Hoàn tác / Làm lại. Mọi thao tác diễn ra ngay trong khung chat đang nhắn.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Dịch và viết lại câu (tùy chọn)</h3>
-      <p>Tích hợp dịch nhanh và viết lại câu bằng khóa OpenRouter của chính bạn lưu cục bộ trên máy. Tắt mục này hoặc bật <strong>Không dùng mạng</strong> thì ứng dụng không gửi bất kỳ ký tự nào ra ngoài.</p>
+      <p>Dùng khóa OpenRouter của chính bạn để dịch nhanh, sửa lỗi hoặc viết lại câu theo văn phong lịch sự, ngắn gọn hay <strong>Tự nhiên</strong> như người viết. Tắt mục này hoặc bật <strong>Không dùng mạng</strong> thì không một ký tự nào rời khỏi máy.</p>
     </td>
   </tr>
 </table>
@@ -111,8 +117,8 @@ Bộ gõ `VietnameseInputEngine` được kiểm thử tự động trong mỗi 
 | Từ điển tiếng Việt (Telex cuối từ & giữa từ) | **681 / 681** | Đạt cả viết thường, viết hoa đầu từ, IN HOA và xóa giữa từ |
 | Từ điển tiếng Việt (VNI cuối từ & giữa từ) | **681 / 681** | Xử lý chuẩn `ươ`, `uơ`, `uă`, `oă`, `ưa`, `ưu` ở mọi vị trí gõ |
 | Vần ba và cụm chữ khó ngoài từ điển | **100%** | `ngoèo`, `ngoẹo`, `ngoáo`, `khoèo`, `giường`, `giếng`, `khuỷu`, `rượu`, `hươu`, `quốc`, `quyết` |
-| Giữ nguyên từ tiếng Anh (song ngữ VI–EN) | **459 từ điển + bộ mở rộng** | Khôi phục sạch `cursor`, `sure`, `win`, `wing`, `music`, `warm`, `suit`, `fruit`, `coin`, `point` |
-| Phím hoàn tác Telex và thanh dấu nhanh | **Đạt chuẩn** | `aaa → aa`, `ddd → dd`, `ww → w`, `tww → tw`, `uww → uw`, chạm lại nút dấu để gỡ dấu |
+| Tiếng Anh & chuỗi kỹ thuật (song ngữ VI–EN) | **Không nhảy dấu** | Bỏ `w → ư` đứng riêng (`www`, `was`, `two`, `win` giữ nguyên), tự bỏ dấu trong URL, email, đường dẫn và mã có `_` |
+| Phím hoàn tác Telex và thanh dấu nhanh | **Đạt chuẩn** | `aaa → aa`, `ddd → dd`, `uww → uw`, `aww → aw`, chạm lại nút dấu để gỡ dấu |
 
 ---
 
@@ -123,10 +129,10 @@ Mọi dòng dưới đây phản ánh trực tiếp hành vi trong mã nguồn �
 | Hạng mục | Hành vi thực tế của LuminaKey |
 | :--- | :--- |
 | **Ô mật khẩu** | Không học từ, không lưu bảng nhớ, không hiện gợi ý |
-| **Chế độ ẩn danh & Không dùng mạng** | Tự bật ẩn danh ở tab riêng tư; khi bật Không dùng mạng, không gọi mạng cho dịch hay viết lại |
+| **Chế độ ẩn danh & Không dùng mạng** | Tự bật ẩn danh ở tab riêng tư; khi bật Không dùng mạng, khóa mọi cuộc gọi mạng cho dịch và viết lại |
 | **Dữ liệu gửi ra ngoài** | Chỉ gửi đoạn chữ bạn chọn khi bạn chủ động bấm **Dịch**, **Viết lại**, **Quét chữ** hoặc nhập giọng nói của hệ thống |
 | **Tài khoản** | Dùng đầy đủ không cần đăng nhập; đăng nhập Google chỉ là tùy chọn khi muốn đồng bộ cài đặt hoặc chia sẻ giao diện cộng đồng |
-| **Khóa AI cá nhân** | Khóa OpenRouter chỉ lưu trên thiết bị, không bao giờ xuất kèm bản sao lưu hay gửi lên máy chủ trung gian |
+| **Khóa AI, bảng nhớ & từ đã học** | Tách riêng vào tệp `luminakey_sensitive_local.xml` và thư mục `clipboard_images/`, loại hoàn toàn khỏi Google Auto Backup và sao lưu chuyển máy |
 
 ---
 
@@ -171,12 +177,13 @@ scripts/check.sh
 </details>
 
 <details>
-<summary><strong>GitHub Actions (Release APK &amp; GitHub Pages)</strong></summary>
+<summary><strong>GitHub Actions (Release APK, Kiểm thử Firestore &amp; GitHub Pages)</strong></summary>
 
-Kho mã nguồn có hai quy trình tự động trong `.github/workflows/`:
+Kho mã nguồn có ba quy trình tự động trong `.github/workflows/`:
 
 1. **`build-release-apk.yml`**: Tự tính số phiên bản (theo tag `v*`, ô `release_tag` khi chạy tay, hoặc tự tăng trên nhánh chính), chạy toàn bộ unit test, ký APK và tạo GitHub Release.
-2. **`deploy-pages.yml`**: Tự động triển khai website giới thiệu trong thư mục `site/` lên GitHub Pages mỗi khi cập nhật `site/` trên nhánh chính.
+2. **`test-firestore-rules.yml`**: Chạy tự động bộ kiểm thử `firestore.test.js` trên Firestore Emulator mỗi khi sửa luật bảo mật hoặc tệp kiểm thử.
+3. **`deploy-pages.yml`**: Tự động triển khai website giới thiệu trong thư mục `site/` lên GitHub Pages mỗi khi cập nhật `site/` trên nhánh chính.
 
 | Secret | Cần khi | Nội dung |
 | :--- | :--- | :--- |
@@ -194,6 +201,10 @@ Nếu chưa cấu hình khóa ký, workflow tự đóng gói bản Debug có th�
 
 ---
 
+## Giấy phép
+
+Phát hành theo giấy phép **[Apache License 2.0](LICENSE)**.
+
 <div align="center">
-  <sub>Xây dựng bằng Kotlin &amp; Jetpack Compose cho người dùng tiếng Việt hằng ngày · <a href="https://snowgemm.github.io/LuminaKey/">Website</a> · <a href="https://github.com/snowgemm/LuminaKey/releases">Releases</a> · <a href="https://github.com/snowgemm/LuminaKey/issues">Báo lỗi</a></sub>
+  <sub>Viết bằng Kotlin &amp; Jetpack Compose cho việc gõ tiếng Việt hằng ngày · <a href="https://snowgemm.github.io/LuminaKey/">Website</a> · <a href="https://github.com/snowgemm/LuminaKey/releases">Releases</a> · <a href="LICENSE">Apache 2.0</a> · <a href="https://github.com/snowgemm/LuminaKey/issues">Báo lỗi</a></sub>
 </div>

@@ -111,7 +111,10 @@ import com.example.data.LocalKeyboardMirror.Companion.KEY_WRITING_ASSIST
 import com.example.data.LocalKeyboardMirror.Companion.LEGACY_UPDATE_REPO
 
 /** Đọc mọi tùy chọn. [prefs] là kho thật của máy, hoặc kho tạm khi nhập từ tệp. */
-internal fun readFeaturePrefs(prefs: SharedPreferences): GboardFeaturePrefs {
+internal fun readFeaturePrefs(
+    prefs: SharedPreferences,
+    sensitivePrefs: SharedPreferences = prefs
+): GboardFeaturePrefs {
     val pinnedRaw = prefs.getString(KEY_PINNED_TOOLS, null)
     val pinnedTools = if (pinnedRaw.isNullOrBlank()) {
         DEFAULT_PINNED_TOOLS
@@ -200,8 +203,8 @@ internal fun readFeaturePrefs(prefs: SharedPreferences): GboardFeaturePrefs {
         vietnameseSlangExpandEnabled = prefs.getBoolean(KEY_VI_SLANG_EXPAND, true),
         aiProviderMode = prefs.getString(KEY_AI_PROVIDER_MODE, AiProviderMode.AUTO_HYBRID.name)
             ?: AiProviderMode.AUTO_HYBRID.name,
-        openRouterApiKey = prefs.getString(KEY_OPENROUTER_API_KEY, "") ?: "",
-        sharedOpenRouterApiKey = prefs.getString(KEY_OPENROUTER_SHARED_KEY, "") ?: "",
+        openRouterApiKey = sensitivePrefs.getString(KEY_OPENROUTER_API_KEY, "") ?: "",
+        sharedOpenRouterApiKey = sensitivePrefs.getString(KEY_OPENROUTER_SHARED_KEY, "") ?: "",
         openRouterModel = prefs.getString(KEY_OPENROUTER_MODEL, DEFAULT_OPENROUTER_MODEL)
             ?.ifBlank { DEFAULT_OPENROUTER_MODEL } ?: DEFAULT_OPENROUTER_MODEL,
         // Deep Liquid Glass Optics & Studio
@@ -267,7 +270,11 @@ internal fun readFeaturePrefs(prefs: SharedPreferences): GboardFeaturePrefs {
     )
 }
 
-internal fun writeFeaturePrefs(editor: SharedPreferences.Editor, featurePrefs: GboardFeaturePrefs) {
+internal fun writeFeaturePrefs(
+    editor: SharedPreferences.Editor,
+    featurePrefs: GboardFeaturePrefs,
+    sensitiveEditor: SharedPreferences.Editor = editor
+) {
     editor
         .putBoolean(KEY_GLIDE_TYPING, featurePrefs.glideTypingEnabled)
         .putBoolean(KEY_VOICE_BUTTON, featurePrefs.voiceButtonEnabled)
@@ -326,9 +333,11 @@ internal fun writeFeaturePrefs(editor: SharedPreferences.Editor, featurePrefs: G
         .putBoolean(KEY_LABAN_ACCENT_BAR, featurePrefs.labanAccentBarEnabled)
         .putBoolean(KEY_VI_SLANG_EXPAND, featurePrefs.vietnameseSlangExpandEnabled)
         .putString(KEY_AI_PROVIDER_MODE, featurePrefs.aiProviderMode)
+        .putString(KEY_OPENROUTER_MODEL, featurePrefs.openRouterModel.trim().ifBlank { DEFAULT_OPENROUTER_MODEL })
+    sensitiveEditor
         .putString(KEY_OPENROUTER_API_KEY, featurePrefs.openRouterApiKey.trim())
         .putString(KEY_OPENROUTER_SHARED_KEY, featurePrefs.sharedOpenRouterApiKey.trim())
-        .putString(KEY_OPENROUTER_MODEL, featurePrefs.openRouterModel.trim().ifBlank { DEFAULT_OPENROUTER_MODEL })
+    editor
         // Deep Liquid Glass Optics & Studio
         .putFloat(KEY_GLASS_BLUR_DP, featurePrefs.glassBlurDp)
         .putString(KEY_WALLPAPER_PRESET_ID, featurePrefs.wallpaperPresetId)
