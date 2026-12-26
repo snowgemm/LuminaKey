@@ -81,9 +81,14 @@ class TypingRulesTest {
 
     @Test
     fun `this build is newer than every old release`() {
-        assertTrue(BuildConfig.VERSION_NAME, BuildConfig.VERSION_NAME.startsWith("2.0."))
+        assertTrue(BuildConfig.VERSION_NAME, BuildConfig.VERSION_NAME.isNotBlank())
         assertTrue(BuildConfig.VERSION_CODE >= 20000)
+        assertTrue(
+            "VERSION_NAME=${BuildConfig.VERSION_NAME} phải mới hơn v1.1.14",
+            UpdateChecker.isNewerVersion(BuildConfig.VERSION_NAME, "1.1.14")
+        )
         assertFalse(UpdateChecker.isNewerVersion("v1.1.14", BuildConfig.VERSION_NAME))
+        assertFalse(UpdateChecker.isNewerVersion("v2.0.0", BuildConfig.VERSION_NAME))
         val workflow = File("../.github/workflows/build-release-apk.yml").readText()
         assertTrue(workflow.contains("20000"))
         assertFalse("bản phát hành không được quay về 1.1", Regex("""\b1\.1\.\$""").containsMatchIn(workflow))
