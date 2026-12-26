@@ -39,22 +39,22 @@ jobs:
           node-version: "22"
           package-manager-cache: false
 
-      - name: Set up JDK 21 (for Firestore Emulator)
+      - name: Set up JDK 25 (for Firestore Emulator)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: Install Firebase Emulator CLI and rules testing SDK in /tmp
         run: |
           mkdir -p /tmp/firestore-ci
           cd /tmp/firestore-ci
           npm init -y >/dev/null
-          npm install --no-audit --no-fund firebase-tools @firebase/rules-unit-testing
+          npm install --no-audit --no-fund firebase-tools @firebase/rules-unit-testing firebase
 
       - name: Run firestore.test.js against Firestore Emulator
         run: |
-          NODE_PATH=/tmp/firestore-ci/node_modules \
+          NODE_PATH=/tmp/firestore-ci/node_modules:/tmp/firestore-ci/node_modules/@firebase/rules-unit-testing/node_modules \
           /tmp/firestore-ci/node_modules/.bin/firebase emulators:exec \
             --only firestore \
             --project demo-no-project \
