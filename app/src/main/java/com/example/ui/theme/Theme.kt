@@ -23,10 +23,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.DevicePerformanceInspector
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
+import com.example.data.LuminaCrashGuard
 import com.example.data.PerformanceTier
+import com.example.data.PressEffect
 
 /**
  * Bộ màu Material cho các thành phần có sẵn. primary là mực chứ không phải màu nhấn,
@@ -57,10 +61,10 @@ internal fun LuminaTokens.toColorScheme(): ColorScheme {
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
-private fun materialYouTokens(context: Context, dark: Boolean): LuminaTokens {
+private fun materialYouTokens(context: Context, dark: Boolean): LuminaTokens? = runCatching {
     val c = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     val ink = c.onSurface
-    return LuminaTokens(
+    LuminaTokens(
         bed = if (dark) c.surfaceContainerLow else c.surfaceContainerHigh,
         key = if (dark) c.surfaceContainerHighest else c.surfaceContainerLowest,
         fnKey = if (dark) c.surfaceContainer else c.secondaryContainer,
@@ -69,15 +73,17 @@ private fun materialYouTokens(context: Context, dark: Boolean): LuminaTokens {
         accent = c.primary,
         onAccent = c.onPrimary
     )
-}
+}.onFailure {
+    com.example.data.LuminaCrashGuard.recordHandled(context, "Theme.systemTokens", it)
+}.getOrNull()
 
-/** Màu Material You của máy, null trên Android 11 trở xuống. */
+/** Màu Material You của máy, null trên Android 11 trở xuống hoặc khi ROM không hỗ trợ. */
 fun systemTokens(context: Context, dark: Boolean): LuminaTokens? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) materialYouTokens(context, dark) else null
 
 fun resolveIsLiteMode(featurePrefs: GboardFeaturePrefs): Boolean = featurePrefs.litePerformanceMode
 
-/** Màu bàn phím theo lựa chọn của người dùng. */
+/** Màu bàn phím theo lựa chọn của người dùng (tự hạ về giao diện phẳng an toàn khi Safe Mode đang bật). */
 @Composable
 fun LuminaKeyTheme(
     settings: KeyboardSettings = KeyboardSettings(),
@@ -86,16 +92,30 @@ fun LuminaKeyTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val powerSave = rememberPowerSave(context)
-    val tokens = remember(settings, featurePrefs, systemDarkTheme, context, powerSave) {
-        val dynamic = systemTokens(context, systemDarkTheme)
-        val tier = DevicePerformanceInspector.resolveEffectiveTier(
-            context, PerformanceTier.AUTO, featurePrefs.litePerformanceMode
-        )
-        resolveKeyboardTokens(settings, featurePrefs, systemDarkTheme, dynamic).copy(lite = powerSave || tier == PerformanceTier.LITE)
+    val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
+    val safeMode = crashState.safeModeEnabled
+    val powerSave = if (safeMode) true else rememberPowerSave(context)
+    val tokens = remember(settings, featurePrefs, systemDarkTheme, context, powerSave, safeMode) {
+        if (safeMode) {
+            val flatBase = if (systemDarkTheme) LuminaThemes.flatDark else LuminaThemes.flatLight
+            flatBase.copy(
+                photo = null,
+                lite = true,
+                style = KeyStyle(press = PressEffect.NONE)
+            )
+        } else {
+            val dynamic = systemTokens(context, systemDarkTheme)
+            val tier = DevicePerformanceInspector.resolveEffectiveTier(
+                context, PerformanceTier.AUTO, featurePrefs.litePerformanceMode
+            )
+            resolveKeyboardTokens(settings, featurePrefs, systemDarkTheme, dynamic).copy(
+                lite = powerSave || tier == PerformanceTier.LITE
+            )
+        }
     }
-    val fontFamily = remember(featurePrefs.keyFontStyle, featurePrefs.customFontPath) {
-        resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
+    val fontFamily = remember(featurePrefs.keyFontStyle, featurePrefs.customFontPath, safeMode) {
+        if (safeMode) FontFamily.Default
+        else resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
     }
     val typography = remember(fontFamily) { buildLuminaTypography(fontFamily) }
     ProvideLumina(tokens, typography, content)
@@ -134,24 +154,37 @@ private fun ProvideLumina(tokens: LuminaTokens, typography: Typography, content:
     }
 }
 
-/** Theo dõi Tiết kiệm pin của máy để bàn phím nhẹ theo. */
+/** Theo dõi Tiết kiệm pin của máy để bàn phím nhẹ theo (an toàn trên Android 7–16+ và cả tiến trình IME). */
 @Composable
 private fun rememberPowerSave(context: Context): Boolean {
-    val power = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager }
-    var saving by remember { mutableStateOf(power?.isPowerSaveMode == true) }
-    DisposableEffect(context) {
+    val appContext = remember(context) { context.applicationContext ?: context }
+    val power = remember(appContext) {
+        runCatching { appContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager }.getOrNull()
+    }
+    var saving by remember { mutableStateOf(runCatching { power?.isPowerSaveMode == true }.getOrDefault(false)) }
+    DisposableEffect(appContext) {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: android.content.Intent?) {
-                saving = power?.isPowerSaveMode == true
+                saving = runCatching { power?.isPowerSaveMode == true }.getOrDefault(false)
             }
         }
-        androidx.core.content.ContextCompat.registerReceiver(
-            context,
-            receiver,
-            android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
-            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-        onDispose { context.unregisterReceiver(receiver) }
+        val filter = android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        val registered = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                appContext.registerReceiver(receiver, filter)
+            }
+            true
+        }.onFailure {
+            com.example.data.LuminaCrashGuard.recordHandled(appContext, "Theme.powerSaveReceiver", it)
+        }.getOrDefault(false)
+        onDispose {
+            if (registered) {
+                runCatching { appContext.unregisterReceiver(receiver) }
+            }
+        }
     }
     return saving
 }

@@ -53,13 +53,14 @@ fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFille
     val style = tokens.style
     val effect = style.press
     val animatePress = effect != PressEffect.NONE && !tokens.lite
-    val down = (40 / style.pressSpeed).toInt()
-    val up = (140 / style.pressSpeed).toInt()
+    val safeSpeed = if (style.pressSpeed.isFinite()) style.pressSpeed.coerceIn(0.25f, 4f) else 1f
+    val down = (40 / safeSpeed).toInt().coerceAtLeast(1)
+    val up = (140 / safeSpeed).toInt().coerceAtLeast(1)
     val animatedPress = if (animatePress) {
         animateFloatAsState(
             targetValue = if (isPressed) 1f else 0f,
             animationSpec = when {
-                effect == PressEffect.BOUNCE && !isPressed -> spring(dampingRatio = 0.35f, stiffness = 900f * style.pressSpeed * style.pressSpeed)
+                effect == PressEffect.BOUNCE && !isPressed -> spring(dampingRatio = 0.35f, stiffness = 900f * safeSpeed * safeSpeed)
                 effect == PressEffect.RIPPLE -> tween(if (isPressed) down * 4 else up * 2)
                 else -> tween(if (isPressed) down else up)
             },
@@ -102,14 +103,23 @@ fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFille
         this
     }
     return move.drawWithCache {
-        val r = corner.toPx().coerceAtMost(size.minDimension / 2f)
+        if (size.width < 1f || size.height < 1f) {
+            return@drawWithCache onDrawBehind {}
+        }
+        val r = corner.toPx().coerceIn(0f, (size.minDimension / 2f).coerceAtLeast(0f))
         val radius = CornerRadius(r)
         val plain = style.outline.isPlainRound
         val path = if (plain && effect != PressEffect.RIPPLE) null else keyPath(style.outline, size, r)
         val edge = Brush.verticalGradient(listOf(line, Color.Transparent), endY = r.coerceAtLeast(1f))
         val inset = 0.5.dp.toPx()
+        val strokeW = size.width - inset * 2
+        val strokeH = size.height - inset * 2
         val borderPx = style.borderDp.dp.toPx()
-        val borderPath = if (borderPx > 0f && border.alpha > 0f) keyPath(style.outline, size, r, borderPx / 2f) else null
+        val borderPath = if (borderPx > 0f && border.alpha > 0f && size.width > borderPx && size.height > borderPx) {
+            keyPath(style.outline, size, r, borderPx / 2f)
+        } else {
+            null
+        }
         val shadowPx = shadowDp.dp.toPx()
         // Vệt bóng luôn ngả về phía làm chữ rõ hơn.
         val shine = if (style.gloss && filled) {
@@ -133,9 +143,9 @@ fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFille
             if (effect == PressEffect.RIPPLE && animatePress && at > 0f && path != null) {
                 clipPath(path) { drawCircle(pressed, size.maxDimension * 0.75f * at, alpha = if (isPressed) 1f else at) }
             }
-            if (line.alpha > 0f && plain) {
+            if (line.alpha > 0f && plain && strokeW > 0f && strokeH > 0f) {
                 drawRoundRect(
-                    edge, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), radius, style = Stroke(inset * 2)
+                    edge, Offset(inset, inset), Size(strokeW, strokeH), radius, style = Stroke(inset * 2)
                 )
             }
             borderPath?.let { drawPath(it, border, style = Stroke(borderPx)) }

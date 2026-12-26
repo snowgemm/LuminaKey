@@ -12,10 +12,17 @@ data class PhotoCrop(val left: Float, val top: Float, val width: Float, val heig
 
 /** Ảnh phủ kín khung. [vertical] 0.34 để chủ thể nằm sau thanh gợi ý. */
 fun photoCrop(imageWidth: Int, imageHeight: Int, viewWidth: Float, viewHeight: Float, vertical: Float, zoom: Float, horizontal: Float = 0.5f): PhotoCrop {
-    val scale = maxOf(viewWidth / imageWidth, viewHeight / imageHeight) * zoom.coerceAtLeast(1f)
+    if (imageWidth <= 0 || imageHeight <= 0 || !viewWidth.isFinite() || !viewHeight.isFinite() || viewWidth <= 0f || viewHeight <= 0f) {
+        return PhotoCrop(0f, 0f, 1f, 1f)
+    }
+    val safeZoom = if (zoom.isFinite()) zoom.coerceAtLeast(1f) else 1f
+    val scale = maxOf(viewWidth / imageWidth, viewHeight / imageHeight) * safeZoom
+    if (!scale.isFinite() || scale <= 0f) return PhotoCrop(0f, 0f, 1f, 1f)
     val w = (viewWidth / (scale * imageWidth)).coerceIn(0f, 1f)
     val h = (viewHeight / (scale * imageHeight)).coerceIn(0f, 1f)
-    return PhotoCrop((1f - w) * horizontal.coerceIn(0f, 1f), (1f - h) * vertical.coerceIn(0f, 1f), w, h)
+    val safeH = if (horizontal.isFinite()) horizontal.coerceIn(0f, 1f) else 0.5f
+    val safeV = if (vertical.isFinite()) vertical.coerceIn(0f, 1f) else 0.5f
+    return PhotoCrop((1f - w) * safeH, (1f - h) * safeV, w, h)
 }
 
 /** Một dải ngang của khung: chữ màu [ink] nằm trên một trong các [surfaces]; Transparent là nằm thẳng trên ảnh. */
@@ -53,10 +60,11 @@ fun photoShade(pixels: PhotoPixels, crop: PhotoCrop, tokens: LuminaTokens, scrim
         val y0 = bin / BINS.toFloat()
         val y1 = (bin + 1) / BINS.toFloat()
         val row = pixelsBetween(pixels, crop, y0, y1).sortedBy { luminance(it) }
-        val worst = row[((row.size - 1) * if (tokens.isDark) 0.95f else 0.05f).toInt()]
         val base = scrimTop + (scrimBottom - scrimTop) * (y0 + y1) / 2f
+        if (row.isEmpty()) return@FloatArray base
+        val worst = row[((row.size - 1) * if (tokens.isDark) 0.95f else 0.05f).toInt().coerceIn(0, row.lastIndex)]
         bands.filter { it.bottom > y0 && it.top < y1 }
-            .maxOfOrNull { band -> band.surfaces.maxOf { alphaFor(worst, band.ink, it, veil, base) } } ?: base
+            .maxOfOrNull { band -> band.surfaces.maxOfOrNull { alphaFor(worst, band.ink, it, veil, base) } ?: base } ?: base
     }
     // Mỗi mốc lấy mức cao nhất của hai dải kề, nên chỗ chuyển tiếp mềm vẫn không dải nào bị thiếu.
     return List(BINS) { i ->
@@ -65,13 +73,23 @@ fun photoShade(pixels: PhotoPixels, crop: PhotoCrop, tokens: LuminaTokens, scrim
 }
 
 private fun pixelsBetween(p: PhotoPixels, crop: PhotoCrop, y0: Float, y1: Float): List<Int> {
-    fun index(fraction: Float, size: Int) = (fraction * size).toInt().coerceIn(0, size - 1)
+    if (p.width <= 0 || p.height <= 0 || p.argb.isEmpty()) return emptyList()
+    fun index(fraction: Float, size: Int): Int {
+        val safe = if (fraction.isFinite()) fraction else 0f
+        return (safe * size).toInt().coerceIn(0, size - 1)
+    }
     val top = index(crop.top + crop.height * y0, p.height)
-    val bottom = index(crop.top + crop.height * y1, p.height)
+    val bottom = index(crop.top + crop.height * y1, p.height).coerceAtLeast(top)
     val left = index(crop.left, p.width)
-    val right = index(crop.left + crop.width, p.width)
-    return buildList((bottom - top + 1) * (right - left + 1)) {
-        for (y in top..bottom) for (x in left..right) add(p.argb[y * p.width + x])
+    val right = index(crop.left + crop.width, p.width).coerceAtLeast(left)
+    return buildList(((bottom - top + 1) * (right - left + 1)).coerceAtLeast(1)) {
+        for (y in top..bottom) {
+            val rowBase = y * p.width
+            for (x in left..right) {
+                val idx = rowBase + x
+                if (idx in p.argb.indices) add(p.argb[idx])
+            }
+        }
     }
 }
 
@@ -96,11 +114,13 @@ private fun alphaFor(pixel: Int, ink: Color, surface: Color, veil: Float, base: 
 fun bottomStripIsLight(tokens: LuminaTokens, image: BedImage?, viewWidth: Float, viewHeight: Float): Boolean {
     val photo = tokens.photo
     val bed = tokens.bed.toArgb()
-    val average = if (photo == null || image == null) {
+    val average = if (photo == null || image == null || viewWidth <= 0f || viewHeight <= 0f) {
         luminance(photo?.average?.toArgb() ?: bed)
     } else {
         val crop = photo.crop(image.image, Size(viewWidth, viewHeight))
-        pixelsBetween(photo.shown(image.pixels), crop, 0.9f, 1f).map { luminance(it) }.average().toFloat()
+        val samples = pixelsBetween(photo.shown(image.pixels), crop, 0.9f, 1f)
+        if (samples.isEmpty()) luminance(photo.average.toArgb())
+        else samples.map { luminance(it) }.average().toFloat()
     }
     val veil = if (tokens.isDark) 0f else 1f
     val shade = photo?.scrimBottom ?: 0f

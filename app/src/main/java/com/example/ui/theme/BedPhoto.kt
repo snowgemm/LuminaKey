@@ -93,9 +93,12 @@ fun PhotoLayer(photo: BedPhoto, tokens: LuminaTokens, widthPx: Int, modifier: Mo
     val context = LocalContext.current.applicationContext
     val bakeBlur = tokens.lite || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
     val baked = if (bakeBlur) photo.blurDp.toInt() else 0
-    val width = WallpaperBitmapCache.widthFor(if (tokens.lite) widthPx.coerceAtMost(540) else widthPx)
+    val safeWidthPx = widthPx.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels.coerceAtLeast(360)
+    val width = WallpaperBitmapCache.widthFor(if (tokens.lite) safeWidthPx.coerceAtMost(540) else safeWidthPx)
     val loaded by produceState(photo.cached(width, baked), photo.res, photo.path, width, baked) {
-        value = photo.cached(width, baked) ?: withContext(Dispatchers.IO) { photo.decode(context, width, baked) }
+        value = photo.cached(width, baked) ?: withContext(Dispatchers.IO) {
+            runCatching { photo.decode(context, width, baked) }.getOrNull()
+        }
     }
     val current = loaded ?: return
     val image = current.image
@@ -109,13 +112,18 @@ fun PhotoLayer(photo: BedPhoto, tokens: LuminaTokens, widthPx: Int, modifier: Mo
                 .fillMaxSize()
                 .then(if (!bakeBlur && photo.blurDp > 0.5f) Modifier.blur(photo.blurDp.dp, BlurredEdgeTreatment.Rectangle) else Modifier)
                 .drawBehind {
+                    if (size.width < 1f || size.height < 1f || image.width <= 0 || image.height <= 0) return@drawBehind
                     val dstW = size.width.roundToInt().coerceAtLeast(1)
                     val dstH = size.height.roundToInt().coerceAtLeast(1)
                     val crop = photo.crop(image, size)
+                    val srcX = (crop.left * image.width).roundToInt().coerceIn(0, (image.width - 1).coerceAtLeast(0))
+                    val srcY = (crop.top * image.height).roundToInt().coerceIn(0, (image.height - 1).coerceAtLeast(0))
+                    val srcW = (crop.width * image.width).roundToInt().coerceIn(1, (image.width - srcX).coerceAtLeast(1))
+                    val srcH = (crop.height * image.height).roundToInt().coerceIn(1, (image.height - srcY).coerceAtLeast(1))
                     drawImage(
                         image,
-                        srcOffset = IntOffset((crop.left * image.width).roundToInt(), (crop.top * image.height).roundToInt()),
-                        srcSize = IntSize((crop.width * image.width).roundToInt().coerceAtLeast(1), (crop.height * image.height).roundToInt().coerceAtLeast(1)),
+                        srcOffset = IntOffset(srcX, srcY),
+                        srcSize = IntSize(srcW, srcH),
                         dstSize = IntSize(dstW, dstH),
                         colorFilter = vivid,
                         filterQuality = FilterQuality.Medium
@@ -125,12 +133,15 @@ fun PhotoLayer(photo: BedPhoto, tokens: LuminaTokens, widthPx: Int, modifier: Mo
         )
         Box(
             Modifier.fillMaxSize().drawWithCache {
+                if (size.width < 1f || size.height < 1f || image.width <= 0 || image.height <= 0) {
+                    return@drawWithCache onDrawBehind {}
+                }
                 val crop = photo.crop(image, size)
                 val shade = shadeColor(tokens)
                 val stops = photoShade(pixels, crop, tokens, photo.scrimTop, photo.scrimBottom, if (photo.protect) bands(size) else emptyList())
                     .map { (at, alpha) -> at to shade.copy(alpha = alpha) }
-                val brush = Brush.verticalGradient(*stops.toTypedArray())
-                onDrawBehind { drawRect(brush) }
+                val brush = if (stops.size >= 2) Brush.verticalGradient(*stops.toTypedArray()) else null
+                onDrawBehind { if (brush != null) drawRect(brush) }
             }
         )
     }

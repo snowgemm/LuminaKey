@@ -18,9 +18,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
-import androidx.core.content.ContextCompat
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeySoundProfile
+import com.example.data.LuminaCrashGuard
 import com.example.engine.HapticThrottleGuard
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -29,14 +29,19 @@ import kotlin.math.roundToInt
  * Rung và tiếng phím. Cài đặt của máy chỉ đọc một lần rồi theo dõi thay đổi;
  * rung và phát tiếng chạy ở luồng riêng để không chen vào giữa lúc chạm và lúc chữ hiện ra.
  */
-internal class KeyFeedback(private val context: Context) {
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
+internal class KeyFeedback(context: Context) {
+    private val appContext: Context = context.applicationContext ?: context
+    private val audioManager = runCatching {
+        appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }.getOrNull()
+    private val vibrator: Vibrator? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }.getOrNull()
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "key-feedback").apply { isDaemon = true } }
     private val throttle = HapticThrottleGuard(minIntervalMs = 18L)
     private var toneGenerator: ToneGenerator? = null
@@ -46,6 +51,8 @@ internal class KeyFeedback(private val context: Context) {
     @Volatile private var ringerMode = AudioManager.RINGER_MODE_NORMAL
     @Volatile private var touchVibration = true
     @Volatile private var touchSounds = true
+    private var observerRegistered = false
+    private var receiverRegistered = false
 
     private val settingsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean, uri: Uri?) = refresh()
@@ -57,25 +64,47 @@ internal class KeyFeedback(private val context: Context) {
 
     @Suppress("DEPRECATION")
     fun start() {
-        for (name in listOf(Settings.System.HAPTIC_FEEDBACK_ENABLED, Settings.System.SOUND_EFFECTS_ENABLED)) {
-            context.contentResolver.registerContentObserver(Settings.System.getUriFor(name), false, settingsObserver)
+        runCatching {
+            for (name in listOf(Settings.System.HAPTIC_FEEDBACK_ENABLED, Settings.System.SOUND_EFFECTS_ENABLED)) {
+                appContext.contentResolver.registerContentObserver(Settings.System.getUriFor(name), false, settingsObserver)
+            }
+            observerRegistered = true
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(appContext, "KeyFeedback.observer", it)
         }
-        ContextCompat.registerReceiver(
-            context, ringerReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        val filter = IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION)
+        receiverRegistered = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(ringerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                appContext.registerReceiver(ringerReceiver, filter)
+            }
+            true
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(appContext, "KeyFeedback.receiver", it)
+        }.getOrDefault(false)
         refresh()
     }
 
     fun stop() {
-        runCatching { context.contentResolver.unregisterContentObserver(settingsObserver) }
-        runCatching { context.unregisterReceiver(ringerReceiver) }
-        worker.execute {
-            runCatching { toneGenerator?.release() }
-            toneGenerator = null
-            toneVolume = -1
-            ownSound.release()
+        if (observerRegistered) {
+            runCatching { appContext.contentResolver.unregisterContentObserver(settingsObserver) }
+            observerRegistered = false
         }
-        worker.shutdown()
+        if (receiverRegistered) {
+            runCatching { appContext.unregisterReceiver(ringerReceiver) }
+            receiverRegistered = false
+        }
+        runCatching {
+            worker.execute {
+                runCatching { toneGenerator?.release() }
+                toneGenerator = null
+                toneVolume = -1
+                ownSound.release()
+            }
+        }
+        runCatching { worker.shutdown() }
     }
 
     @Suppress("DEPRECATION")
@@ -85,7 +114,8 @@ internal class KeyFeedback(private val context: Context) {
         touchSounds = systemSwitch(Settings.System.SOUND_EFFECTS_ENABLED)
     }
 
-    private fun systemSwitch(name: String) = Settings.System.getInt(context.contentResolver, name, 1) != 0
+    private fun systemSwitch(name: String) =
+        runCatching { Settings.System.getInt(appContext.contentResolver, name, 1) != 0 }.getOrDefault(true)
 
     private fun onWorker(action: () -> Unit) {
         runCatching { worker.execute { runCatching(action) } }

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.luminakey.vnkqpx"
     minSdk = 24
     targetSdk = 37
-    versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 20001
-    versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "20001.0"
+    versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 20002
+    versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "20002.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

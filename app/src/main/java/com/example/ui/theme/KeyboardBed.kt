@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 
 import androidx.compose.runtime.Immutable
@@ -24,7 +25,9 @@ private data class BedCrossfadeKey(val photo: BedPhoto?, val bed: Color, val lit
  */
 @Composable
 fun KeyboardBed(modifier: Modifier = Modifier, keysHeightPx: Float = 0f, panel: Boolean = false) {
-    val widthPx = LocalWindowInfo.current.containerSize.width
+    val context = LocalContext.current
+    val widthPx = LocalWindowInfo.current.containerSize.width.takeIf { it > 0 }
+        ?: context.resources.displayMetrics.widthPixels.coerceAtLeast(360)
     val currentTokens = LocalLumina.current
     val bedKey = BedCrossfadeKey(currentTokens.photo, currentTokens.bed, currentTokens.lite)
     Box(modifier.clipToBounds().graphicsLayer {}.background(currentTokens.bed)) {

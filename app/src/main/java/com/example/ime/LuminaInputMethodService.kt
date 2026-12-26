@@ -118,6 +118,7 @@ import com.example.data.KeyboardStore
 import com.example.data.LandscapeLayoutMode
 import com.example.data.LanguageMode
 import com.example.data.LocalKeyboardMirror
+import com.example.data.LuminaCrashGuard
 import com.example.data.OneHandedMode
 import com.example.data.PerformanceTier
 import com.example.data.RecentScreenshotsScanner
@@ -368,32 +369,58 @@ class LuminaInputMethodService :
         return TrackedConnection(raw, editorShadow).also { trackedConnection = it }
     }
 
+    private fun moveLifecycleTo(target: Lifecycle.State) {
+        runCatching {
+            val current = lifecycleRegistry.currentState
+            if (current == Lifecycle.State.DESTROYED || current == target) return
+            lifecycleRegistry.currentState = target
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.lifecycle", it)
+        }
+    }
+
+    private fun effectiveFloatingMode(): Boolean =
+        featurePrefs.floatingKeyboardMode && !LuminaCrashGuard.isSafeModeActive(applicationContext)
+
     override fun onCreate() {
         super.onCreate()
-        savedStateRegistryController.performRestore(null)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        LuminaCrashGuard.install(applicationContext)
+        runCatching { savedStateRegistryController.performRestore(null) }
+        moveLifecycleTo(Lifecycle.State.CREATED)
         runCatching { ensureAppCheckConfigured(applicationContext) }
 
         mirror = LocalKeyboardMirror(applicationContext)
-        mirror.registerChangeListener(prefsChangeListener)
-        keyFeedback = KeyFeedback(applicationContext).also { it.start() }
-        clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also { cm ->
+        runCatching { mirror.registerChangeListener(prefsChangeListener) }
+        keyFeedback = KeyFeedback(applicationContext).also { fb ->
+            runCatching { fb.start() }.onFailure {
+                LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.keyFeedback", it)
+            }
+        }
+        clipboardManager = runCatching { getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager }.getOrNull()?.also { cm ->
             runCatching { cm.addPrimaryClipChangedListener(primaryClipChangedListener) }
         }
 
         // Auto-detect weak / low-RAM phones on first run (3-tier hardware classifier)
-        val detectedTier = DevicePerformanceInspector.detectHardwareTier(applicationContext)
-        mirror.ensureLiteModeAutoDetected(detectedTier == PerformanceTier.LITE)
+        runCatching {
+            val detectedTier = DevicePerformanceInspector.detectHardwareTier(applicationContext)
+            mirror.ensureLiteModeAutoDetected(detectedTier == PerformanceTier.LITE)
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.hardwareTier", it)
+        }
 
         voiceController = VoiceInputController(
             context = applicationContext,
             onFinalText = ::handleVoiceFinalText,
             onVoiceCommand = ::handleVoiceCommand
         )
-        WallpaperBitmapCache.configureMemoryLimit(applicationContext)
-        displayBoundsPx = resolveDisplayBoundsPx()
-        reloadLocalConfig()
-        warmBedPhoto()
+        runCatching { WallpaperBitmapCache.configureMemoryLimit(applicationContext) }
+        displayBoundsPx = runCatching { resolveDisplayBoundsPx() }.getOrDefault(1080 to 2200)
+        runCatching { reloadLocalConfig() }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.reloadConfig", it)
+        }
+        runCatching { warmBedPhoto() }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.warmBedPhoto", it)
+        }
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -453,16 +480,20 @@ class LuminaInputMethodService :
 
     override fun onWindowShown() {
         super.onWindowShown()
-        displayBoundsPx = resolveDisplayBoundsPx()
-        updatePhysicalKeyboard(resources.configuration)
-        applyFloatingWindowLayout(featurePrefs.floatingKeyboardMode)
-        syncSystemClipboardIfAllowed()
-        scanRecentScreenshotsIfEnabled()
+        runCatching {
+            displayBoundsPx = resolveDisplayBoundsPx()
+            updatePhysicalKeyboard(resources.configuration)
+            applyFloatingWindowLayout(effectiveFloatingMode())
+            syncSystemClipboardIfAllowed()
+            scanRecentScreenshotsIfEnabled()
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.onWindowShown", it)
+        }
         // Android 10-15 clipboard focus gate retry after IME window gains focus
         clipboardRetryJob?.cancel()
         clipboardRetryJob = imeScope.launch {
             delay(180L)
-            syncSystemClipboardIfAllowed()
+            runCatching { syncSystemClipboardIfAllowed() }
         }
     }
 
@@ -596,67 +627,78 @@ class LuminaInputMethodService :
     }
 
     private fun applyFloatingWindowLayout(floating: Boolean) {
-        val heightMode = if (floating) {
-            ViewGroup.LayoutParams.MATCH_PARENT
-        } else {
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        }
-        val (dispW, dispH) = resolveDisplayBoundsPx()
-        displayBoundsPx = dispW to dispH
-        lastWindowWidthPx = dispW.toFloat()
-        lastWindowHeightPx = dispH.toFloat()
-
-        val imeWindow = window?.window
-        val decor = imeWindow?.decorView
-        val modeChanged = lastAppliedFloatingLayout != floating
-        if (!modeChanged && !floating && rootComposeView?.layoutParams?.height == heightMode) {
-            return
-        }
-        lastAppliedFloatingLayout = floating
-
-        imeWindow?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
-        imeWindow?.setGravity(if (floating) Gravity.FILL else Gravity.BOTTOM)
-
-        // CRITICAL FIX: Android SoftInputWindow wraps inputView inside android.R.id.inputArea
-        // and extractFrame with WRAP_CONTENT. Walking EVERY ancestor up to decorView ensures
-        // floating mode gets a true full-screen transparent canvas and never collapses to 0px!
-        var needsRelayout = modeChanged
-        var current: View? = rootComposeView
-        while (current != null && current !== decor) {
-            val lp = current.layoutParams
-            if (lp == null) {
-                current.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
-                needsRelayout = true
-            } else if (lp.height != heightMode || lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
-                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                lp.height = heightMode
-                current.layoutParams = lp
-                needsRelayout = true
+        runCatching {
+            val effectiveFloating = floating && !LuminaCrashGuard.isSafeModeActive(applicationContext)
+            val heightMode = if (effectiveFloating) {
+                ViewGroup.LayoutParams.MATCH_PARENT
+            } else {
+                ViewGroup.LayoutParams.WRAP_CONTENT
             }
-            current = current.parent as? View
+            val (dispW, dispH) = resolveDisplayBoundsPx()
+            displayBoundsPx = dispW to dispH
+            lastWindowWidthPx = dispW.toFloat()
+            lastWindowHeightPx = dispH.toFloat()
+
+            val imeWindow = window?.window
+            val decor = imeWindow?.decorView
+            val modeChanged = lastAppliedFloatingLayout != effectiveFloating
+            if (!modeChanged && !effectiveFloating && rootComposeView?.layoutParams?.height == heightMode) {
+                return
+            }
+            lastAppliedFloatingLayout = effectiveFloating
+
+            imeWindow?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
+            imeWindow?.setGravity(if (effectiveFloating) Gravity.FILL else Gravity.BOTTOM)
+
+            // CRITICAL FIX: Android SoftInputWindow wraps inputView inside android.R.id.inputArea
+            // and extractFrame with WRAP_CONTENT. Walking EVERY ancestor up to decorView ensures
+            // floating mode gets a true full-screen transparent canvas and never collapses to 0px!
+            var needsRelayout = modeChanged
+            var current: View? = rootComposeView
+            while (current != null && current !== decor) {
+                val lp = current.layoutParams
+                if (lp == null) {
+                    current.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
+                    needsRelayout = true
+                } else if (lp.height != heightMode || lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    lp.height = heightMode
+                    current.layoutParams = lp
+                    needsRelayout = true
+                }
+                current = current.parent as? View
+            }
+            if (needsRelayout) decor?.requestLayout()
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.applyFloatingLayout", it)
         }
-        if (needsRelayout) decor?.requestLayout()
     }
 
     override fun onComputeInsets(outInsets: Insets) {
-        if (featurePrefs.floatingKeyboardMode) {
-            val decor = window?.window?.decorView
-            val decorW = (decor?.width ?: lastWindowWidthPx.roundToInt()).coerceAtLeast(360)
-            val decorH = (decor?.height ?: lastWindowHeightPx.roundToInt()).coerceAtLeast(640)
-            // Underlying app keeps full screen height and receives all touches outside floatingWindowRect!
-            outInsets.contentTopInsets = decorH
-            outInsets.visibleTopInsets = decorH
-            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-            if (!floatingWindowRect.isEmpty) {
-                outInsets.touchableRegion.set(floatingWindowRect)
-            } else {
-                // Frame-1 fallback rect so the floating keyboard is immediately touchable before first layout pass
-                val wPx = (decorW * floatingWidthFraction.coerceIn(0.68f, 0.96f)).roundToInt()
-                val left = (floatingXFraction * decorW).roundToInt().coerceIn(0, (decorW - wPx).coerceAtLeast(0))
-                val estH = (decorH * 0.38f).roundToInt().coerceIn(320, decorH)
-                val top = (floatingYFraction * decorH).roundToInt().coerceIn(0, (decorH - estH).coerceAtLeast(0))
-                outInsets.touchableRegion.set(AndroidRect(left, top, left + wPx, top + estH))
-            }
+        if (effectiveFloatingMode()) {
+            val handled = runCatching {
+                val decor = window?.window?.decorView
+                val decorW = (decor?.width ?: lastWindowWidthPx.roundToInt()).coerceAtLeast(360)
+                val decorH = (decor?.height ?: lastWindowHeightPx.roundToInt()).coerceAtLeast(640)
+                // Underlying app keeps full screen height and receives all touches outside floatingWindowRect!
+                outInsets.contentTopInsets = decorH
+                outInsets.visibleTopInsets = decorH
+                outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+                if (!floatingWindowRect.isEmpty) {
+                    outInsets.touchableRegion.set(floatingWindowRect)
+                } else {
+                    // Frame-1 fallback rect so the floating keyboard is immediately touchable before first layout pass
+                    val wPx = (decorW * floatingWidthFraction.coerceIn(0.68f, 0.96f)).roundToInt()
+                    val left = (floatingXFraction * decorW).roundToInt().coerceIn(0, (decorW - wPx).coerceAtLeast(0))
+                    val estH = (decorH * 0.38f).roundToInt().coerceIn(320, decorH)
+                    val top = (floatingYFraction * decorH).roundToInt().coerceIn(0, (decorH - estH).coerceAtLeast(0))
+                    outInsets.touchableRegion.set(AndroidRect(left, top, left + wPx, top + estH))
+                }
+                true
+            }.onFailure {
+                LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.onComputeInsets", it)
+            }.getOrDefault(false)
+            if (!handled) super.onComputeInsets(outInsets)
         } else {
             super.onComputeInsets(outInsets)
         }
@@ -696,36 +738,82 @@ class LuminaInputMethodService :
         }
     }
 
+    private fun attachViewTreeOwners(view: View) {
+        view.setViewTreeLifecycleOwner(this)
+        view.setViewTreeViewModelStoreOwner(this)
+        view.setViewTreeSavedStateRegistryOwner(this)
+    }
+
     override fun onCreateInputView(): View {
-        window?.window?.let { imeWindow ->
-            imeWindow.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
-            WindowCompat.setDecorFitsSystemWindows(imeWindow, false)
-            imeWindow.makeNavigationBarTransparent()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                imeWindow.attributes = imeWindow.attributes.apply {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        LuminaCrashGuard.install(applicationContext)
+        return runCatching {
+            createPrimaryInputView()
+        }.onFailure { err ->
+            LuminaCrashGuard.recordHandled(
+                context = applicationContext,
+                source = "LuminaInputMethodService.onCreateInputView",
+                throwable = err,
+                autoEnableSafeMode = true
+            )
+        }.getOrElse {
+            createSafeFallbackInputView()
+        }
+    }
+
+    private fun createPrimaryInputView(): View {
+        runCatching {
+            window?.window?.let { imeWindow ->
+                imeWindow.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+                WindowCompat.setDecorFitsSystemWindows(imeWindow, false)
+                imeWindow.makeNavigationBarTransparent()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    imeWindow.attributes = imeWindow.attributes.apply {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
                 }
             }
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.windowSetup", it)
         }
-        safeBottomInsetDp = computeSafeBottomInsetDp(0)
+        safeBottomInsetDp = runCatching { computeSafeBottomInsetDp(0) }.getOrDefault(16.dp)
 
+        // Attach ViewTree owners to decorView BEFORE ComposeView.setContent so composition never misses Lifecycle/SavedState owners.
+        window?.window?.decorView?.let { decorView ->
+            attachViewTreeOwners(decorView)
+            ViewCompat.setOnApplyWindowInsetsListener(decorView) { v, insets ->
+                val bottomPx = insets.getInsets(
+                    WindowInsetsCompat.Type.navigationBars() or
+                        WindowInsetsCompat.Type.mandatorySystemGestures() or
+                        WindowInsetsCompat.Type.tappableElement()
+                ).bottom
+                if (bottomPx > 0) {
+                    safeBottomInsetDp = computeSafeBottomInsetDp(bottomPx)
+                }
+                ViewCompat.onApplyWindowInsets(v, insets)
+            }
+        }
+
+        val initialFloating = effectiveFloatingMode()
         val composeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            attachViewTreeOwners(this)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                if (featurePrefs.floatingKeyboardMode) {
+                if (initialFloating) {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 } else {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 }
             )
             setContent {
+                val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
+                val floatingActive = featurePrefs.floatingKeyboardMode && !crashState.safeModeEnabled
                 val voiceState by voiceController.state.collectAsStateWithLifecycle()
                 val showAi = featurePrefs.writingAssistEnabled && !isSensitiveField && !settings.incognitoMode && !settings.offlinePrivacyMode
 
                 val shown = rememberShownLook(settings, featurePrefs, savedLooks)
                 LuminaKeyTheme(settings = shown.settings, featurePrefs = shown.prefs) {
-                    if (featurePrefs.floatingKeyboardMode) {
+                    if (floatingActive) {
                         // True full-screen transparent overlay for floating keyboard
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val density = LocalDensity.current
@@ -823,10 +911,10 @@ class LuminaInputMethodService :
             }
         }
         rootComposeView = composeView
-        applyFloatingWindowLayout(featurePrefs.floatingKeyboardMode)
+        applyFloatingWindowLayout(initialFloating)
 
         // Layer 1 + 2: Listen to WindowInsetsCompat (navigationBars + mandatorySystemGestures + tappableElement)
-        ViewCompat.setOnApplyWindowInsetsListener(composeView) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(composeView) { _, insets ->
             val bottomPx = insets.getInsets(
                 WindowInsetsCompat.Type.navigationBars() or
                     WindowInsetsCompat.Type.mandatorySystemGestures() or
@@ -835,25 +923,34 @@ class LuminaInputMethodService :
             safeBottomInsetDp = computeSafeBottomInsetDp(bottomPx)
             insets
         }
-        ViewCompat.requestApplyInsets(composeView)
-
-        window?.window?.decorView?.let { decorView ->
-            decorView.setViewTreeLifecycleOwner(this)
-            decorView.setViewTreeViewModelStoreOwner(this)
-            decorView.setViewTreeSavedStateRegistryOwner(this)
-            ViewCompat.setOnApplyWindowInsetsListener(decorView) { v, insets ->
-                val bottomPx = insets.getInsets(
-                    WindowInsetsCompat.Type.navigationBars() or
-                        WindowInsetsCompat.Type.mandatorySystemGestures() or
-                        WindowInsetsCompat.Type.tappableElement()
-                ).bottom
-                if (bottomPx > 0) {
-                    safeBottomInsetDp = computeSafeBottomInsetDp(bottomPx)
-                }
-                ViewCompat.onApplyWindowInsets(v, insets)
-            }
-        }
+        runCatching { ViewCompat.requestApplyInsets(composeView) }
         return composeView
+    }
+
+    private fun createSafeFallbackInputView(): View {
+        window?.window?.decorView?.let { attachViewTreeOwners(it) }
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            attachViewTreeOwners(this)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setContent {
+                val safePrefs = featurePrefs.copy(floatingKeyboardMode = false, litePerformanceMode = true)
+                val safeShown = ShownLook(settings, safePrefs)
+                LuminaKeyTheme(settings = settings, featurePrefs = safePrefs) {
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        val space = measuredSpace(maxWidth)
+                        keyboardSpace = space
+                        KeyboardContent(safeShown, voiceState = VoiceInputState.Idle, showAi = false, space = space)
+                    }
+                }
+            }
+        }.also { rootComposeView = it }
     }
 
     @androidx.compose.runtime.Composable
@@ -1170,8 +1267,7 @@ class LuminaInputMethodService :
 
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(editorInfo, restarting)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        moveLifecycleTo(Lifecycle.State.RESUMED)
 
         resetAllComposingStates()
 
@@ -1358,8 +1454,7 @@ class LuminaInputMethodService :
         imeScope.launch {
             withContext(historyDispatcher) { runCatching { mirror.applyHistoryTimeDecay() }.getOrNull() }?.let { learnedWords = it }
         }
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        moveLifecycleTo(Lifecycle.State.CREATED)
     }
 
     override fun onTrimMemory(level: Int) {
@@ -1384,22 +1479,23 @@ class LuminaInputMethodService :
         super.onDestroy()
         runCatching { mirror.unregisterChangeListener(prefsChangeListener) }
         runCatching { clipboardManager?.removePrimaryClipChangedListener(primaryClipChangedListener) }
-        keyFeedback.stop()
-        imeScope.cancel()
-        voiceController.release()
-        releaseImageCaches()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-        store.clear()
+        runCatching { keyFeedback.stop() }
+        runCatching { imeScope.cancel() }
+        runCatching { voiceController.release() }
+        runCatching { releaseImageCaches() }
+        moveLifecycleTo(Lifecycle.State.DESTROYED)
+        runCatching { store.clear() }
     }
 
     /** Giải mã sẵn ảnh nền để lần mở bàn phím đầu tiên đã có ảnh. */
     private fun warmBedPhoto() {
+        if (LuminaCrashGuard.isSafeModeActive(applicationContext)) return
         val shown = shownNow()
         val photo = resolveKeyboardTokens(shown.settings, shown.prefs, systemDark = systemDark()).photo
-        val width = WallpaperBitmapCache.widthFor(resources.displayMetrics.widthPixels)
+        val width = WallpaperBitmapCache.widthFor(resources.displayMetrics.widthPixels.coerceAtLeast(360))
         imeScope.launch(Dispatchers.IO) {
-            photo?.decode(applicationContext, width)
-            warmKeyFont(applicationContext, shown.prefs.keyFontStyle, shown.prefs.customFontPath)
+            runCatching { photo?.decode(applicationContext, width) }
+            runCatching { warmKeyFont(applicationContext, shown.prefs.keyFontStyle, shown.prefs.customFontPath) }
         }
     }
 

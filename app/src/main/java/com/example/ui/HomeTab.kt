@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
@@ -56,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.LuminaCrashGuard
 import com.example.data.UpdateCheckResult
 import com.example.ui.components.CompactRow
 import com.example.ui.components.RoundButton
@@ -85,6 +88,7 @@ internal fun HomeTab(
     onSignedOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var openGroup by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -94,7 +98,10 @@ internal fun HomeTab(
     val learnedWords by viewModel.learnedWords.collectAsStateWithLifecycle()
     val savedLooks by viewModel.savedLooks.looks.collectAsStateWithLifecycle()
     val activeShortcuts by viewModel.activeShortcutsState.collectAsStateWithLifecycle()
+    val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
     val reduceMotion = prefs.litePerformanceMode || settings.ecoBatteryMode
+
+    LaunchedEffect(context) { LuminaCrashGuard.refresh(context) }
 
     val group = openGroup
     val inDetail = group != null || searching
@@ -182,6 +189,51 @@ internal fun HomeTab(
                             }
                         }
                         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()) {
+                            val showCrashBanner = crashState.safeModeEnabled || crashState.entries.any { it.fatal }
+                            AnimatedVisibility(
+                                visible = showCrashBanner,
+                                enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+                                exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                        .fillMaxWidth()
+                                        .clickable { openGroup = SettingsGroup.VERSION }
+                                        .testTag("home_safe_mode_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .heightIn(min = 56.dp)
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.HealthAndSafety,
+                                            contentDescription = "Chế độ tự bảo vệ và nhật ký lỗi",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                if (crashState.safeModeEnabled) "Đang bật Chế độ tự bảo vệ (Safe Mode)"
+                                                else "Đã ghi nhận sự cố gần đây",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onErrorContainer
+                                            )
+                                            Text(
+                                                if (crashState.safeModeEnabled) "Chạm để xem nhật ký lỗi hoặc tắt chế độ tự bảo vệ"
+                                                else "Chạm để xem hoặc sao chép nhật ký lỗi (${crashState.entries.size})",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.88f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (setupDone) {
                                 val available = update as? UpdateCheckResult.UpdateAvailable
                                 AnimatedVisibility(
@@ -244,6 +296,14 @@ internal fun HomeTab(
                             } else {
                                 val status by viewModel.imeStatus.collectAsStateWithLifecycle()
                                 SetupSteps(status)
+                                Spacer(Modifier.height(8.dp))
+                                CompactRow(
+                                    title = "Tự bảo vệ và nhật ký lỗi",
+                                    value = if (crashState.safeModeEnabled) "Đang bật tự bảo vệ" else "Xem nhật ký nếu bàn phím không hiện",
+                                    icon = Icons.Outlined.HealthAndSafety,
+                                    onClick = { openGroup = SettingsGroup.VERSION },
+                                    modifier = Modifier.testTag("setup_diagnostics_row")
+                                )
                             }
                         }
                     }

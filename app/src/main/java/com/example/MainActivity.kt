@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.KeyboardRepository
+import com.example.data.LuminaCrashGuard
 import com.example.data.WallpaperBitmapCache
 import com.example.data.configureAppCheck
 import com.example.data.currentFirebaseUser
@@ -33,6 +34,7 @@ import com.google.firebase.auth.FirebaseAuth
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LuminaCrashGuard.install(applicationContext)
 
         // STEP 1: Configure Firebase App Check with launch intent BEFORE Compose UI, ViewModels, or Firebase ops.
         configureAppCheck(this, intent)

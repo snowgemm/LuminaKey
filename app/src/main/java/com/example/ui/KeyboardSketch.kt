@@ -55,6 +55,9 @@ internal fun KeyboardSketch(settings: KeyboardSettings, prefs: GboardFeaturePref
     val keys = remember(tokens, numberRow, prefs.bottomKeys()) { sketchKeys(tokens, prefs) }
     Spacer(
         modifier.fillMaxWidth().height((strip + numberSlot + slot * 4 + 8f).dp).drawWithCache {
+            if (size.width < 1f || size.height < 1f) {
+                return@drawWithCache onDrawBehind {}
+            }
             val unit = size.width / 10f
             val texts = keys.filter { it.label.isNotEmpty() }.map { it to measurer.measure(it.label, if (it.label.length > 1) style.copy(fontSize = 14.sp) else style) }
             val numbers = if (numberRow) ROW_NUMBERS.map { measurer.measure(it, style.copy(fontSize = 17.sp)) } else emptyList()
@@ -76,8 +79,8 @@ internal fun KeyboardSketch(settings: KeyboardSettings, prefs: GboardFeaturePref
                             SketchRole.SPACE -> corners.space
                             SketchRole.ENTER -> corners.enter
                         }
-                        val area = Size(unit * key.weight - padX.dp.toPx() * 2, keyHeight.dp.toPx())
-                        val path = keyPath(tokens.style.outline, area, corner.toPx())
+                        val area = Size((unit * key.weight - padX.dp.toPx() * 2).coerceAtLeast(1f), keyHeight.dp.toPx().coerceAtLeast(1f))
+                        val path = keyPath(tokens.style.outline, area, corner.toPx().coerceIn(0f, area.minDimension / 2f))
                         translate(unit * key.start + padX.dp.toPx(), top(key.row) + padY.dp.toPx()) {
                             drawPath(path, key.fill)
                             if (tokens.style.borderDp > 0f) drawPath(path, tokens.style.border, style = Stroke(tokens.style.borderDp.dp.toPx()))

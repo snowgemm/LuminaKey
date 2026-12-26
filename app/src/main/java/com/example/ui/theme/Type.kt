@@ -60,19 +60,20 @@ internal fun KeyFontStyle.files(): IntArray = when (this) {
 
 private val families = ConcurrentHashMap<KeyFontStyle, FontFamily>()
 
-fun resolveKeyFontFamily(styleRaw: String, customFontPath: String = ""): FontFamily {
+fun resolveKeyFontFamily(styleRaw: String, customFontPath: String = ""): FontFamily = runCatching {
     if (customFontPath.isNotBlank()) {
-        CustomFontStore.loadFontFamily(customFontPath)?.let { return it }
+        CustomFontStore.loadFontFamily(customFontPath)?.let { return@runCatching it }
     }
-    return when (val style = KeyFontStyle.fromRaw(styleRaw)) {
+    when (val style = KeyFontStyle.fromRaw(styleRaw)) {
         KeyFontStyle.BE_VIETNAM, KeyFontStyle.CUSTOM_UPLOADED -> BeVietnamProFontFamily
         KeyFontStyle.ROBOTO -> FontFamily.Default
         else -> families.getOrPut(style) {
             val files = style.files()
-            FontFamily(files.mapIndexed { i, file -> Font(file, if (i == 0) FontWeight.Normal else FontWeight.SemiBold) })
+            if (files.isEmpty()) FontFamily.Default
+            else FontFamily(files.mapIndexed { i, file -> Font(file, if (i == 0) FontWeight.Normal else FontWeight.SemiBold) })
         }
     }
-}
+}.getOrDefault(FontFamily.Default)
 
 /** Đọc tệp font trước, ngoài luồng chính, để lúc vẽ chữ hiện ra ngay. */
 fun warmKeyFont(context: Context, styleRaw: String, customFontPath: String = "") {

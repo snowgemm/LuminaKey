@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +46,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
+import com.example.data.LuminaCrashGuard
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.LuminaTokens
 import com.example.ui.theme.PhotoLayer
@@ -103,18 +106,22 @@ internal fun LookPager(
 @Composable
 private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: GboardFeaturePrefs, live: Boolean) {
     val density = LocalDensity.current
+    val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
+    val safeMode = crashState.safeModeEnabled
     val tokens = card.tokens
-    tokens.photo?.let { photo ->
-        PhotoLayer(photo, tokens, with(density) { CardWidth.roundToPx() }, Modifier.fillMaxSize()) { emptyList() }
+    if (!safeMode) {
+        tokens.photo?.let { photo ->
+            PhotoLayer(photo, tokens, with(density) { CardWidth.roundToPx() }, Modifier.fillMaxSize()) { emptyList() }
+        }
     }
     val shownSettings = remember(settings, card.look) { card.look.applyTo(settings).docked() }
     val shownPrefs = remember(prefs, card.look) { card.look.applyTo(prefs).docked() }
     val bed: (@Composable (Modifier) -> Unit)? =
-        if (tokens.photo == null) null else ({ slot -> Box(slot.background(tokens.bed.copy(alpha = 0.58f))) })
+        if (tokens.photo == null || safeMode) null else ({ slot -> Box(slot.background(tokens.bed.copy(alpha = 0.58f))) })
     CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            // Chỉ thẻ đang đứng yên mới là bàn phím thật, các thẻ bên cạnh là hình vẽ nên vuốt không giật.
-            if (live) {
+            // Chỉ thẻ đang đứng yên mới là bàn phím thật, các thẻ bên cạnh (hoặc khi Safe Mode) là hình vẽ nên vuốt không giật.
+            if (live && !safeMode) {
                 KeyboardPreview(
                     shownSettings, shownPrefs, bottomInset = 4.dp,
                     modifier = Modifier.shrinkToFit(),
@@ -124,7 +131,7 @@ private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: Gboa
             } else {
                 Box(Modifier.shrinkToFit().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).testTag("appearance_sketch")) {
                     bed?.invoke(Modifier.matchParentSize())
-                    KeyboardSketch(shownSettings, shownPrefs, tokens)
+                    KeyboardSketch(shownSettings, shownPrefs, if (safeMode) tokens.copy(photo = null, lite = true) else tokens)
                 }
             }
         }
@@ -135,10 +142,13 @@ private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: Gboa
 
 /** Đo bàn phím ở bề ngang điện thoại rồi thu nhỏ cho vừa thẻ. */
 private fun Modifier.shrinkToFit() = layout { measurable, constraints ->
-    val full = KEYBOARD_WIDTH_DP.dp.roundToPx()
+    val full = KEYBOARD_WIDTH_DP.dp.roundToPx().coerceAtLeast(1)
+    val targetWidth = if (constraints.hasBoundedWidth && constraints.maxWidth > 0) constraints.maxWidth else full
     val placeable = measurable.measure(Constraints(minWidth = full, maxWidth = full))
-    val scale = constraints.maxWidth / full.toFloat()
-    layout(constraints.maxWidth, (placeable.height * scale).roundToInt()) {
+    val scale = (targetWidth / full.toFloat()).coerceIn(0.05f, 2f)
+    val scaledHeight = (placeable.height * scale).roundToInt().coerceAtLeast(0)
+    val finalHeight = if (constraints.hasBoundedHeight) scaledHeight.coerceAtMost(constraints.maxHeight) else scaledHeight
+    layout(targetWidth, finalHeight) {
         placeable.placeWithLayer(0, 0) {
             scaleX = scale
             scaleY = scale

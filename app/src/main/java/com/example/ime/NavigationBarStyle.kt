@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.core.view.WindowCompat
+import com.example.data.LuminaCrashGuard
 import com.example.data.WallpaperBitmapCache
 import com.example.ui.KeyboardGesturesAndShield
 import com.example.ui.theme.LocalLumina
@@ -25,8 +26,10 @@ import kotlinx.coroutines.withContext
 /** Thanh điều hướng trong suốt để ảnh nền chạy tới mép dưới màn hình. */
 @Suppress("DEPRECATION")
 internal fun Window.makeNavigationBarTransparent() {
-    navigationBarColor = Color.TRANSPARENT
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) isNavigationBarContrastEnforced = false
+    runCatching {
+        navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) isNavigationBarContrastEnforced = false
+    }
 }
 
 /** Chọn biểu tượng điều hướng đậm hay trắng theo phần ảnh nằm ngay dưới nó (có fallback cho Android 7.0–7.1). */
@@ -47,19 +50,27 @@ internal fun NavigationBarIcons(window: Window?) {
     }
     LaunchedEffect(tokens.photo?.res, tokens.photo?.path, tokens.bed, tokens.lite, window, viewSize) {
         if (window == null) return@LaunchedEffect
-        val screenWidth = context.resources.displayMetrics.widthPixels
-        val width = WallpaperBitmapCache.widthFor(if (tokens.lite) screenWidth.coerceAtMost(540) else screenWidth)
-        val w = viewSize.width.coerceAtLeast(1).toFloat()
-        val h = viewSize.height.coerceAtLeast(1).toFloat()
-        val light = withContext(Dispatchers.IO) {
-            val image = tokens.photo?.let { it.cached(width, 0) ?: it.decode(context, width) }
-            bottomStripIsLight(tokens, image, w, h)
-        }
-        if (KeyboardGesturesAndShield.needsLegacyLightNavScrim(Build.VERSION.SDK_INT, light)) {
-            window.navigationBarColor = 0x66000000
-        } else {
-            window.navigationBarColor = Color.TRANSPARENT
-            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = light
+        val light = runCatching {
+            val screenWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(360)
+            val width = WallpaperBitmapCache.widthFor(if (tokens.lite) screenWidth.coerceAtMost(540) else screenWidth)
+            val w = viewSize.width.coerceAtLeast(1).toFloat()
+            val h = viewSize.height.coerceAtLeast(1).toFloat()
+            withContext(Dispatchers.IO) {
+                val image = tokens.photo?.let { runCatching { it.cached(width, 0) ?: it.decode(context, width) }.getOrNull() }
+                bottomStripIsLight(tokens, image, w, h)
+            }
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(context, "NavigationBarStyle.measure", it)
+        }.getOrDefault(!tokens.isDark)
+        runCatching {
+            if (KeyboardGesturesAndShield.needsLegacyLightNavScrim(Build.VERSION.SDK_INT, light)) {
+                window.navigationBarColor = 0x66000000
+            } else {
+                window.navigationBarColor = Color.TRANSPARENT
+                WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = light
+            }
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(context, "NavigationBarStyle.apply", it)
         }
     }
 }

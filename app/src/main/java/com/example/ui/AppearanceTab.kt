@@ -9,28 +9,38 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +64,7 @@ import com.example.ui.community.PublishForm
 import com.example.viewmodel.UseAs
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.example.data.LuminaCrashGuard
 import com.example.data.currentFirebaseUser
 import com.example.ui.components.CompactRow
 import com.example.ui.components.LuminaSheet
@@ -157,9 +169,11 @@ internal fun AppearanceTab(
 
     if (page != AppearancePage.MAIN) BackHandler { page = AppearancePage.MAIN } else if (onBack != null) BackHandler(onBack = onBack)
 
+    val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
+
     if (page == AppearancePage.MAIN) {
         val cards = remember(look, active, dark, dynamic) { lookCards(look, dark, dynamic) }
-        val selected = cards.indexOfFirst { it.look == look }.coerceAtLeast(0)
+        val selected = cards.indexOfFirst { it.look == look }.let { if (it in cards.indices) it else 0 }
         val pager = rememberPagerState(selected) { cards.size }
         val shownCards by rememberUpdatedState(cards)
         val shownAt by rememberUpdatedState(selected)
@@ -177,13 +191,63 @@ internal fun AppearanceTab(
                 ScreenTitle(AppearancePage.MAIN.title) {
                     RoundButton(Icons.Outlined.Tune, "Thêm lựa chọn", { sheet = AppearanceSheet.MORE }, Modifier.testTag("appearance_more"))
                 }
+                if (crashState.safeModeEnabled) {
+                    val tokens = LocalLumina.current
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, tokens.hairline),
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp, vertical = 4.dp)
+                            .fillMaxWidth()
+                            .testTag("appearance_safe_mode_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 52.dp)
+                                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.HealthAndSafety,
+                                contentDescription = "Chế độ tự bảo vệ",
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Đang ở Chế độ tự bảo vệ",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    "Xem trước dùng chế độ nhẹ để tránh văng app.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    LuminaCrashGuard.setSafeMode(context, false)
+                                    viewModel.showSnackbar("Đã tắt Chế độ tự bảo vệ.")
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("appearance_disable_safe_mode")
+                            ) {
+                                Text("Tắt")
+                            }
+                        }
+                    }
+                }
             }
             LookPager(cards, pager, settings, prefs)
             Text(
-                cards[selected].name, style = MaterialTheme.typography.headlineMedium, color = LocalLumina.current.ink,
+                cards.getOrNull(selected)?.name.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = LocalLumina.current.ink,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)
             )
-            LookThumbs(cards, selected, { change(cards[it].look) }, pickPhoto, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp))
+            LookThumbs(cards, selected, { idx -> cards.getOrNull(idx)?.let { change(it.look) } }, pickPhoto, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp))
             applyButton(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 14.dp))
         }
     } else if (page == AppearancePage.EDIT) {
