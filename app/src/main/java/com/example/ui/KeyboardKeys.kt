@@ -69,6 +69,7 @@ internal fun FastActionKey(
     chordingEnabled: Boolean = false,
     onChordStart: (() -> Unit)? = null,
     onChordReleaseAtRoot: ((Offset) -> Boolean)? = null,
+    rolloverController: KeyRolloverController? = null,
     onPressFeedback: () -> Unit,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
@@ -86,9 +87,11 @@ internal fun FastActionKey(
     val currentChordEnabled by rememberUpdatedState(chordingEnabled)
     val currentChordStart by rememberUpdatedState(onChordStart)
     val currentChordRelease by rememberUpdatedState(onChordReleaseAtRoot)
+    val currentRollover by rememberUpdatedState(rolloverController)
     var isPressed by remember { mutableStateOf(false) }
     var keyOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     val chordThresholdPx = with(density) { 28.dp.toPx() }
+    val cancelSlopPx = with(density) { 18.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -100,10 +103,13 @@ internal fun FastActionKey(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
+                    // Flush any held letter key BEFORE firing Space/Enter/Shift/123/Action!
+                    currentRollover?.flushPending()
                     val startPos = down.position
                     isPressed = true
                     currentFeedback()
                     var cancelled = false
+                    var slidOff = false
                     var firedLong = false
                     var enteredChording = false
                     var lastPos = startPos
@@ -111,7 +117,7 @@ internal fun FastActionKey(
                     val longJob = if (currentLongClick != null) {
                         scope.launch {
                             delay(420L)
-                            if (isPressed && !cancelled && !enteredChording) {
+                            if (isPressed && !cancelled && !slidOff && !enteredChording) {
                                 firedLong = true
                                 currentLongClick?.invoke()
                             }
@@ -138,6 +144,14 @@ internal fun FastActionKey(
                             }
                             if (enteredChording) {
                                 change.consume()
+                            } else if (!firedLong) {
+                                val outside = change.position.x < -cancelSlopPx ||
+                                    change.position.x > size.width + cancelSlopPx ||
+                                    change.position.y < -cancelSlopPx ||
+                                    change.position.y > size.height + cancelSlopPx
+                                slidOff = outside
+                                isPressed = !outside
+                                if (outside) longJob?.cancel()
                             }
                         }
                     } finally {
@@ -151,7 +165,7 @@ internal fun FastActionKey(
                                 keyOriginInRoot.y + lastPos.y
                             )
                             currentChordRelease?.invoke(rootRelease)
-                        } else {
+                        } else if (!slidOff) {
                             currentClick()
                         }
                     }
@@ -189,6 +203,12 @@ internal class KeyRolloverController {
         return token to isRapidBurst
     }
 
+    fun flushPending() {
+        val prevCommit = pendingCommit
+        pendingCommit = null
+        prevCommit?.invoke()
+    }
+
     fun clearPending(token: Long) {
         if (activeToken == token) {
             pendingCommit = null
@@ -221,6 +241,9 @@ internal fun KeyButton(
     containerWidthPx: Float = 1080f,
     trayOptions: List<String> = emptyList(),
     onBoundsChanged: ((Rect) -> Unit)? = null,
+    slideToNeighborEnabled: Boolean = false,
+    keyBoundsMap: KeyBoundsMap? = null,
+    onSlideCommitChar: ((Char) -> Unit)? = null,
     onPressFeedback: () -> Unit = {},
     onTrayTickFeedback: () -> Unit = {},
     onPopupChange: (KeyPopupOverlayState?) -> Unit,
@@ -246,11 +269,14 @@ internal fun KeyButton(
     val currentTrayTick by rememberUpdatedState(onTrayTickFeedback)
     val currentContainerLeft by rememberUpdatedState(containerLeftInRoot)
     val currentContainerWidth by rememberUpdatedState(containerWidthPx)
+    val currentSlideEnabled by rememberUpdatedState(slideToNeighborEnabled)
+    val currentSlideCommit by rememberUpdatedState(onSlideCommitChar)
 
     var isPressed by remember { mutableStateOf(false) }
     var keyRect by remember { mutableStateOf(Rect.Zero) }
 
-    val flickThresholdPx = with(density) { 26.dp.toPx() }
+    val flickThresholdPx = with(density) { 30.dp.toPx() }
+    val slideCancelMarginPx = with(density) { 42.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -272,12 +298,19 @@ internal fun KeyButton(
                     var trayMetrics: PopupTrayMetrics? = null
                     var flickCommitted = false
                     var committedByRollover = false
+                    var driftedNeighbor: Char? = null
+                    var slidFarOff = false
 
                     val rolloverPair = rolloverController?.onKeyDown {
                         if (!committedByRollover && !trayOpen && !flickCommitted) {
                             committedByRollover = true
                             onPopupChange(null)
-                            currentClick()
+                            val target = driftedNeighbor
+                            if (target != null && currentSlideCommit != null) {
+                                currentSlideCommit?.invoke(target)
+                            } else {
+                                currentClick()
+                            }
                         }
                     }
                     val rolloverToken = rolloverPair?.first ?: 0L
@@ -298,7 +331,7 @@ internal fun KeyButton(
 
                     val longPressJob = scope.launch {
                         delay(longPressDelayMs)
-                        if (isPressed && !flickCommitted && !committedByRollover && currentTrayOptions.isNotEmpty()) {
+                        if (isPressed && !flickCommitted && !committedByRollover && driftedNeighbor == null && !slidFarOff && currentTrayOptions.isNotEmpty()) {
                             rolloverController?.clearPending(rolloverToken)
                             val metrics = computePopupTrayMetrics(
                                 options = currentTrayOptions,
@@ -368,14 +401,63 @@ internal fun KeyButton(
                                 rolloverController?.clearPending(rolloverToken)
                                 break
                             } else if (currentFlickEnabled && !currentHint.isNullOrBlank() && !committedByRollover) {
-                                // Flick-Down Quick Symbol: rapid downward drag commits secondaryHint!
+                                // Flick-Down Quick Symbol: decisive steep downward drag commits secondaryHint!
                                 val dy = change.position.y - startPos.y
                                 val dx = abs(change.position.x - startPos.x)
-                                if (dy > flickThresholdPx && dy > dx * 1.4f) {
+                                if (dy > flickThresholdPx && dy > dx * 1.85f) {
                                     change.consume()
                                     rolloverController?.clearPending(rolloverToken)
                                     flickCommitted = true
                                     break
+                                }
+                            }
+                            if (!trayOpen && !flickCommitted && !committedByRollover) {
+                                val outsideKey = change.position.x < 0f || change.position.x > size.width ||
+                                    change.position.y < 0f || change.position.y > size.height
+                                if (outsideKey) {
+                                    val rootPt = Offset(keyRect.left + change.position.x, keyRect.top + change.position.y)
+                                    val neighbor = if (currentSlideEnabled && keyBoundsMap != null && currentSlideCommit != null) {
+                                        keyBoundsMap.keyAt(rootPt)
+                                    } else {
+                                        null
+                                    }
+                                    val farOut = change.position.x < -slideCancelMarginPx ||
+                                        change.position.x > size.width + slideCancelMarginPx ||
+                                        change.position.y < -slideCancelMarginPx ||
+                                        change.position.y > size.height + slideCancelMarginPx
+                                    if (neighbor != null) {
+                                        slidFarOff = false
+                                        if (driftedNeighbor != neighbor) {
+                                            driftedNeighbor = neighbor
+                                            longPressJob.cancel()
+                                            if (currentShowPopup) {
+                                                val neighborLabel = if (currentLabel.firstOrNull()?.isUpperCase() == true) {
+                                                    neighbor.uppercase()
+                                                } else {
+                                                    neighbor.toString()
+                                                }
+                                                onPopupChange(
+                                                    KeyPopupOverlayState(
+                                                        primaryLabel = neighborLabel,
+                                                        options = emptyList(),
+                                                        isTrayExpanded = false,
+                                                        centerXInRoot = rootPt.x,
+                                                        topYInRoot = keyRect.top
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    } else if (farOut) {
+                                        driftedNeighbor = null
+                                        slidFarOff = true
+                                        isPressed = false
+                                        longPressJob.cancel()
+                                        onPopupChange(null)
+                                    }
+                                } else {
+                                    driftedNeighbor = null
+                                    slidFarOff = false
+                                    isPressed = true
                                 }
                             }
                         }
@@ -386,7 +468,7 @@ internal fun KeyButton(
                         onPopupChange(null)
                     }
 
-                    if (!cancelled && !committedByRollover) {
+                    if (!cancelled && !committedByRollover && !slidFarOff) {
                         when {
                             flickCommitted && !currentHint.isNullOrBlank() -> {
                                 currentTrayTick()
@@ -394,6 +476,9 @@ internal fun KeyButton(
                             }
                             trayOpen && currentTrayOptions.isNotEmpty() -> {
                                 currentTrayCommit(currentTrayOptions[selectedIdx.coerceIn(0, currentTrayOptions.lastIndex)])
+                            }
+                            driftedNeighbor != null && currentSlideCommit != null -> {
+                                currentSlideCommit?.invoke(driftedNeighbor!!)
                             }
                             else -> {
                                 currentClick()
@@ -445,6 +530,7 @@ internal fun BackspaceKey(
     progressiveEnabled: Boolean = true,
     speed: Float = 1f,
     wordStartMs: Int = 1150,
+    rolloverController: KeyRolloverController? = null,
     onPressFeedback: () -> Unit,
     onTapDelete: () -> Unit,
     onRepeatDelete: () -> Unit,
@@ -468,6 +554,7 @@ internal fun BackspaceKey(
     val currentWordStart by rememberUpdatedState(wordStartMs)
     val currentSwipeChanged by rememberUpdatedState(onSwipeCountChanged)
     val currentCommitSwipe by rememberUpdatedState(onCommitSwipeDelete)
+    val currentRollover by rememberUpdatedState(rolloverController)
 
     var isPressed by remember { mutableStateOf(false) }
 
@@ -479,6 +566,8 @@ internal fun BackspaceKey(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
+                    // Flush any held letter key BEFORE deleting so fast 2-thumb delete removes the right char!
+                    currentRollover?.flushPending()
                     isPressed = true
                     currentFeedback()
 
@@ -486,7 +575,7 @@ internal fun BackspaceKey(
                     var swipingWords = 0
                     var didRepeat = false
                     val wordStepPx = with(density) { 46.dp.toPx() }
-                    val swipeEngagePx = with(density) { 38.dp.toPx() }
+                    val swipeEngagePx = with(density) { 34.dp.toPx() }
                     val startX = down.position.x
 
                     val firedImmediateDown = !gestureDeleteEnabled
@@ -587,6 +676,7 @@ internal fun SpacebarKey(
     fontFamily: FontFamily = FontFamily.SansSerif,
     cursorTrackpadEnabled: Boolean,
     sensitivity: Float = 1.0f,
+    rolloverController: KeyRolloverController? = null,
     onPressFeedback: () -> Unit,
     onTapSpace: () -> Unit,
     onCursorStep2D: (Int, Int) -> Unit,
@@ -603,6 +693,8 @@ internal fun SpacebarKey(
     val currentStep2D by rememberUpdatedState(onCursorStep2D)
     val currentLongPress by rememberUpdatedState(onLongPressLanguageMenu)
     val currentSensitivity by rememberUpdatedState(sensitivity)
+    val currentRollover by rememberUpdatedState(rolloverController)
+    val cancelSlopPx = with(density) { 26.dp.toPx() }
 
     var isPressed by remember { mutableStateOf(false) }
     var isTrackingCursor by remember { mutableStateOf(false) }
@@ -614,22 +706,26 @@ internal fun SpacebarKey(
             .pointerInput(cursorTrackpadEnabled) {
                 val controller = SpacebarCursorController(
                     deadzonePx = with(density) { 10.dp.toPx() },
-                    baseStepPx = with(density) { 16.dp.toPx() }
+                    baseStepPx = with(density) { 16.dp.toPx() },
+                    verticalStepPx = with(density) { 38.dp.toPx() }
                 )
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
+                    // Flush any held letter key BEFORE space so fast 2-thumb "t " never becomes " t"!
+                    currentRollover?.flushPending()
                     controller.reset()
                     isPressed = true
                     currentFeedback()
                     var didMoveCursor = false
                     var didOpenMenu = false
+                    var slidOff = false
                     var lastX = down.position.x
                     var lastY = down.position.y
 
                     val menuJob = scope.launch {
                         delay(460L)
-                        if (isPressed && !didMoveCursor && !controller.isActive) {
+                        if (isPressed && !didMoveCursor && !slidOff && !controller.isActive) {
                             didOpenMenu = true
                             currentLongPress()
                         }
@@ -645,16 +741,24 @@ internal fun SpacebarKey(
                                 val dy = change.position.y - lastY
                                 lastX = change.position.x
                                 lastY = change.position.y
-                                val stepsX = controller.onDrag(dx, dy, currentSensitivity)
+                                val (stepsX, stepsY) = controller.onDrag2D(dx, dy, currentSensitivity)
                                 if (controller.isActive) {
                                     menuJob.cancel()
                                     isTrackingCursor = true
+                                    slidOff = false
                                 }
-                                if (stepsX != 0) {
+                                if (stepsX != 0 || stepsY != 0) {
                                     change.consume()
                                     didMoveCursor = true
-                                    currentStep2D(stepsX, 0)
+                                    currentStep2D(stepsX, stepsY)
                                 }
+                            }
+                            if (!controller.isActive && !didOpenMenu) {
+                                val farOutside = change.position.y < -cancelSlopPx ||
+                                    change.position.y > size.height + cancelSlopPx
+                                slidOff = farOutside
+                                isPressed = !farOutside
+                                if (farOutside) menuJob.cancel()
                             }
                         }
                     } finally {
@@ -663,7 +767,7 @@ internal fun SpacebarKey(
                         isPressed = false
                         isTrackingCursor = false
                     }
-                    if (!didMoveCursor && !didOpenMenu) {
+                    if (!didMoveCursor && !didOpenMenu && !slidOff) {
                         currentTap()
                     }
                 }

@@ -94,7 +94,7 @@ fun PhotoLayer(photo: BedPhoto, tokens: LuminaTokens, widthPx: Int, modifier: Mo
     val bakeBlur = tokens.lite || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
     val baked = if (bakeBlur) photo.blurDp.toInt() else 0
     val width = WallpaperBitmapCache.widthFor(if (tokens.lite) widthPx.coerceAtMost(540) else widthPx)
-    val loaded by produceState(photo.cached(width, baked), photo, width, baked) {
+    val loaded by produceState(photo.cached(width, baked), photo.res, photo.path, width, baked) {
         value = photo.cached(width, baked) ?: withContext(Dispatchers.IO) { photo.decode(context, width, baked) }
     }
     val current = loaded ?: return
@@ -109,12 +109,14 @@ fun PhotoLayer(photo: BedPhoto, tokens: LuminaTokens, widthPx: Int, modifier: Mo
                 .fillMaxSize()
                 .then(if (!bakeBlur && photo.blurDp > 0.5f) Modifier.blur(photo.blurDp.dp, BlurredEdgeTreatment.Rectangle) else Modifier)
                 .drawBehind {
+                    val dstW = size.width.roundToInt().coerceAtLeast(1)
+                    val dstH = size.height.roundToInt().coerceAtLeast(1)
                     val crop = photo.crop(image, size)
                     drawImage(
                         image,
                         srcOffset = IntOffset((crop.left * image.width).roundToInt(), (crop.top * image.height).roundToInt()),
                         srcSize = IntSize((crop.width * image.width).roundToInt().coerceAtLeast(1), (crop.height * image.height).roundToInt().coerceAtLeast(1)),
-                        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                        dstSize = IntSize(dstW, dstH),
                         colorFilter = vivid,
                         filterQuality = FilterQuality.Medium
                     )

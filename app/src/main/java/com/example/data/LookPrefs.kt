@@ -1,5 +1,7 @@
 package com.example.data
 
+import androidx.compose.runtime.Immutable
+
 /** Hình của phím. [corner] là góc khi người dùng chưa kéo thanh góc. */
 enum class KeyOutline(val label: String, val corner: Float) {
     SOFT("Bo mềm", 12f),
@@ -49,6 +51,7 @@ enum class LabelCase(val label: String) {
  * Phần vẻ ngoài thêm từ bản 2.1. Chuỗi rỗng và [AUTO] nghĩa là chưa chỉnh, theo giao diện đang chọn,
  * nên máy đã cài từ trước không đổi gì sau khi cập nhật.
  */
+@Immutable
 data class LookPrefs(
     val keyOutline: String = "",
     val keyFill: String = "",

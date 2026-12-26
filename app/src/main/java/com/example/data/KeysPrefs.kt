@@ -1,5 +1,7 @@
 package com.example.data
 
+import androidx.compose.runtime.Immutable
+
 /** Các phím có thể nằm ở hàng cuối. [fixed] là phím luôn phải có để còn gõ được. */
 enum class BottomKey(val label: String, val fixed: Boolean = false) {
     SYMBOLS("Phím 123", fixed = true),
@@ -54,6 +56,7 @@ enum class DayNightMode(val label: String) {
 }
 
 /** Cách phím hoạt động, thêm từ bản 2.1. Mặc định giữ đúng cách bàn phím vẫn chạy trước đó. */
+@Immutable
 data class KeysPrefs(
     /** Rỗng: theo hai công tắc cũ "ẩn phẩy và chấm" và "phím quả cầu". */
     val bottomRow: String = "",

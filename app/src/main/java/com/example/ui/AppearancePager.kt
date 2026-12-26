@@ -34,7 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -71,7 +71,9 @@ internal fun LookPager(
 ) {
     // Trên nền sáng, thẻ mờ đi trông bạc màu nên chỉ thu nhỏ.
     val dim = if (LocalLumina.current.isDark) 0.3f else 0f
-    val cardHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).coerceIn(300f, 392f).dp
+    val density = LocalDensity.current
+    val containerHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp().value }.takeIf { it > 0f } ?: 720f
+    val cardHeight = (containerHeightDp * 0.5f).coerceIn(300f, 392f).dp
     BoxWithConstraints(modifier.fillMaxWidth()) {
         HorizontalPager(
             state = state,

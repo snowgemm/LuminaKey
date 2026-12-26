@@ -52,17 +52,23 @@ fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFille
     val tokens = LocalLumina.current
     val style = tokens.style
     val effect = style.press
+    val animatePress = effect != PressEffect.NONE && !tokens.lite
     val down = (40 / style.pressSpeed).toInt()
     val up = (140 / style.pressSpeed).toInt()
-    val press = animateFloatAsState(
-        targetValue = if (isPressed) 1f else 0f,
-        animationSpec = when {
-            effect == PressEffect.BOUNCE && !isPressed -> spring(dampingRatio = 0.35f, stiffness = 900f * style.pressSpeed * style.pressSpeed)
-            effect == PressEffect.RIPPLE -> tween(if (isPressed) down * 4 else up * 2)
-            else -> tween(if (isPressed) down else up)
-        },
-        label = "keyPress"
-    )
+    val animatedPress = if (animatePress) {
+        animateFloatAsState(
+            targetValue = if (isPressed) 1f else 0f,
+            animationSpec = when {
+                effect == PressEffect.BOUNCE && !isPressed -> spring(dampingRatio = 0.35f, stiffness = 900f * style.pressSpeed * style.pressSpeed)
+                effect == PressEffect.RIPPLE -> tween(if (isPressed) down * 4 else up * 2)
+                else -> tween(if (isPressed) down else up)
+            },
+            label = "keyPress"
+        )
+    } else {
+        null
+    }
+    val staticPress = if (effect == PressEffect.NONE || !isPressed) 0f else 1f
     val filled = !bare && (tokens.keyBackground || alwaysFilled)
     val rest = if (filled) fill else tokens.bareInk.copy(alpha = 0f)
     val pressed = remember(fill, tokens, filled) {
@@ -80,9 +86,9 @@ fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFille
     val line = if (filled && fill.alpha < 1f && style.borderDp <= 0f) tokens.keyLine else Color.Transparent
     val border = if (bare || (!tokens.keyBackground && !alwaysFilled)) Color.Transparent else style.border
     // Chỉ hiệu ứng làm phím nhúc nhích mới cần một lớp riêng cho từng phím.
-    val move = if (effect == PressEffect.SINK || effect == PressEffect.GROW || effect == PressEffect.BOUNCE) {
+    val move = if (animatePress && (effect == PressEffect.SINK || effect == PressEffect.GROW || effect == PressEffect.BOUNCE)) {
         graphicsLayer {
-            val at = press.value
+            val at = animatedPress?.value ?: staticPress
             val scale = when (effect) {
                 PressEffect.SINK -> 1f - 0.05f * at
                 PressEffect.GROW -> 1f + 0.08f * at
@@ -115,12 +121,12 @@ fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFille
         fun DrawScope.shape(color: Color) = if (plain) drawRoundRect(color, cornerRadius = radius) else drawPath(path!!, color)
         fun DrawScope.shape(brush: Brush) = if (plain) drawRoundRect(brush, cornerRadius = radius) else drawPath(path!!, brush)
         onDrawBehind {
-            val at = press.value.coerceIn(0f, 1f)
+            val at = (animatedPress?.value ?: staticPress).coerceIn(0f, 1f)
             if (shadowPx > 0f) translate(top = shadowPx * if (effect == PressEffect.SINK) 1f - at else 1f) { shape(KeyShadow) }
-            val color = if (effect == PressEffect.RIPPLE) rest else lerp(rest, pressed, at)
+            val color = if (effect == PressEffect.RIPPLE && animatePress) rest else lerp(rest, pressed, at)
             if (color.alpha > 0f) shape(color)
             shine?.let { shape(it) }
-            if (effect == PressEffect.RIPPLE && at > 0f) {
+            if (effect == PressEffect.RIPPLE && animatePress && at > 0f) {
                 clipPath(path!!) { drawCircle(pressed, size.maxDimension * 0.75f * at, alpha = if (isPressed) 1f else at) }
             }
             if (line.alpha > 0f && plain) {

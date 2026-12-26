@@ -25,3 +25,9 @@ my-upload-key.jks
 app/google-services.json
 build/
 .claude/settings.local.json
+.aistudio/
+.build-outputs/
+public/assets/aistudio/
+release-artifacts/
+*.log
+

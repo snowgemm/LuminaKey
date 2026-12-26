@@ -1,60 +1,199 @@
+<div align="center">
+
+<a href="https://snowgemm.github.io/LuminaKey/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.jpg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.jpg">
+    <img alt="LuminaKey — Bàn phím tiếng Việt cho Android" src="docs/assets/hero-dark.jpg" width="100%">
+  </picture>
+</a>
+
+<br />
+<br />
+
 # LuminaKey
 
-Bàn phím tiếng Việt cho Android, kèm app cài đặt. Viết bằng Kotlin và Jetpack Compose. Cần Android 7.0 trở lên.
+**Bàn phím tiếng Việt cho Android, viết bằng Kotlin và Jetpack Compose.**<br />
+Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo dõi ô mật khẩu.
 
-## Cài và bật
+<br />
 
-1. Cài file APK vào máy.
-2. Mở LuminaKey, bấm "Bật LuminaKey" rồi bật trong danh sách của Android.
-3. Quay lại app, bấm "Chọn LuminaKey".
+**Tiếng Việt** &nbsp;·&nbsp; [English](README.en.md)
 
-Android sẽ cảnh báo rằng bàn phím có thể đọc chữ bạn gõ. Máy hiện câu này với mọi bàn phím cài thêm.
+<br />
 
-## Có gì
+<p>
+  <a href="https://github.com/snowgemm/LuminaKey/releases/latest">
+    <img src="https://img.shields.io/github/v/release/snowgemm/LuminaKey?style=for-the-badge&color=FFC27A&labelColor=0C1312&label=T%E1%BA%A3i%20APK" alt="Phiên bản mới nhất" />
+  </a>
+  <a href="https://snowgemm.github.io/LuminaKey/">
+    <img src="https://img.shields.io/badge/Trang%20ch%E1%BB%A7-snowgemm.github.io%2FLuminaKey-19211F?style=for-the-badge&labelColor=0C1312&color=26302D" alt="Trang giới thiệu LuminaKey" />
+  </a>
+  <a href="https://github.com/snowgemm/LuminaKey/actions/workflows/build-release-apk.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/snowgemm/LuminaKey/build-release-apk.yml?style=for-the-badge&labelColor=0C1312&label=Build" alt="Trạng thái Build" />
+  </a>
+</p>
 
-- Gõ Telex hoặc VNI, giữ từ tiếng Anh, sửa dấu từ đã gõ, gõ lướt, gợi ý và tự sửa lỗi.
-- Bảng nhớ chữ và ảnh, mục ghim, mã OTP và số điện thoại dán một chạm.
-- Gõ tắt: gõ từ viết tắt rồi bấm cách, cả câu hiện ra.
-- Emoji, sticker, GIF, viết tay, quét chữ, nói thay vì gõ.
-- Dịch và viết lại câu bằng AI.
-- Đổi giao diện: màu, phông, bo góc phím, ảnh nền.
-- Một tay, phím nổi, khi xoay ngang chọn giữa, tách đôi hoặc đầy màn.
+<p>
+  <img src="https://img.shields.io/badge/Android-7.0%20%E2%80%93%2016%20(API%2024%2B)-19211F?style=flat-square&logo=android&logoColor=FFC27A" alt="Android 7.0 đến 16" />
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-19211F?style=flat-square&logo=kotlin&logoColor=FFC27A" alt="Kotlin và Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Ki%E1%BB%83m%20ch%E1%BB%A9ng%20b%E1%BB%99%20g%C3%B5-681%2F681%20t%E1%BB%AB%20%C4%91i%E1%BB%83n-19211F?style=flat-square&color=19211F&labelColor=0C1312" alt="681/681 từ điển tiếng Việt" />
+  <img src="https://img.shields.io/badge/Ri%C3%AAng%20t%C6%B0-Kh%C3%B4ng%20c%E1%BA%A7n%20%C4%91%C4%83ng%20nh%E1%BA%ADp-19211F?style=flat-square" alt="Không cần đăng nhập" />
+</p>
 
-## Riêng tư
+<p>
+  <a href="https://snowgemm.github.io/LuminaKey/">Xem trang giới thiệu</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://github.com/snowgemm/LuminaKey/releases/latest">Tải APK mới nhất</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#cài-đặt-trong-3-bước">Hướng dẫn cài</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#dành-cho-người-phát-triển">Tự biên dịch</a>
+</p>
 
-- Ô mật khẩu: không học, không lưu.
-- Chữ chỉ được gửi đi khi bạn bấm Dịch, Viết lại, Đọc chữ hoặc bật giọng nói của máy.
-- Tắt "Dịch và trợ lý viết" hoặc bật "Không dùng mạng" thì không gửi gì để dịch hay viết lại.
-- Không cần đăng nhập. Đăng nhập Google chỉ để đồng bộ cài đặt và đăng chủ đề.
+</div>
 
-## AI (không bắt buộc)
+---
 
-Dán khóa lấy ở [openrouter.ai/keys](https://openrouter.ai/keys) vào Cài đặt, mục "Dịch và trợ lý viết", phần "Tùy chọn khác". Khóa chỉ lưu trên máy.
+## Giao diện thực tế
 
-## Cập nhật
+Ảnh chụp trực tiếp toàn bộ màn hình chính, bảng công cụ, chế độ sáng/tối và **10 ảnh nền tích hợp** chia theo 5 nhóm màu (**Lục**, **Vàng**, **Xanh**, **Hồng**, **Đen**). Mọi hàng chữ gợi ý và hàng số đều tự tính độ tương phản trên nền ảnh để giữ chữ rõ ràng trên mọi màn hình.
 
-App kiểm tra bản mới trên GitHub Releases (`snowgemm/LuminaKey`, đổi được trong mục Phiên bản) và tải APK vào thư mục Tải xuống.
+<div align="center">
+  <img src="docs/ref/ui-sheet.png" alt="Giao diện LuminaKey trên 10 bộ ảnh nền thật" width="100%" />
+</div>
 
-## Cho người phát triển
+---
+
+## Điểm nổi bật
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Bộ gõ tiếng Việt đã kiểm chứng</h3>
+      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong>, chuyển giữa dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>, <code>uý</code>) và kiểu cũ (<code>hòa</code>, <code>thủy</code>, <code>úy</code>). Giữ nguyên từ tiếng Anh khi gõ song ngữ (<code>win</code>, <code>music</code>, <code>cursor</code>, <code>warm</code>), sửa dấu từ đã gõ và hỗ trợ cả Telex nhanh lẫn gõ tắt phụ âm.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Tùy biến giao diện theo ảnh thật</h3>
+      <p>10 ảnh nền chụp sẵn hoặc chọn ảnh riêng từ máy, kết hợp <strong>120 bảng màu</strong>, <strong>8 dáng phím × 6 kiểu đổ nền</strong>, <strong>32 font chữ</strong> (cả file font riêng), bo góc, độ trong, viền và âm chạm phím. Có thể xuất/nhập cả bộ giao diện dưới dạng tệp <code>.zip</code>.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Bảng nhớ, OTP và gõ nhanh</h3>
+      <p>Bảng nhớ tự co giãn hiển thị cả chữ lẫn ảnh chụp màn hình gần đây, cho phép ghim mục hay dùng và dán nhanh mã <strong>OTP</strong> hay số điện thoại. Gõ tắt tự bung cả câu sau dấu cách, kèm gõ lướt, gợi ý từ tiếp theo và tự sửa lỗi.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Gõ thoải mái ở mọi tư thế cầm máy</h3>
+      <p>Hỗ trợ chế độ một tay, phím nổi, tách đôi và <strong>xoay ngang thu gọn giữa</strong> ôm gọn khung phím. Chặn vuốt nhầm nút quay lại của hệ thống trong vùng phím, vuốt phím cách để di chuyển con trỏ hai chiều và vuốt phím Xóa để chọn xóa nguyên từ.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Đủ công cụ ngay trên bàn phím</h3>
+      <p>Emoji, sticker, GIF, bảng phím số, hàng phím lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh, nhập giọng nói và thanh chỉnh sửa văn bản có Hoàn tác / Làm lại. Không cần rời khỏi khung chat đang nhắn.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Dịch và viết lại câu (tùy chọn)</h3>
+      <p>Tích hợp dịch nhanh và viết lại câu bằng khóa OpenRouter của chính bạn lưu cục bộ trên máy. Tắt mục này hoặc bật <strong>Không dùng mạng</strong> thì ứng dụng không gửi bất kỳ ký tự nào ra ngoài.</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Kiểm chứng chất lượng bộ gõ
+
+Bộ gõ `VietnameseInputEngine` được kiểm thử tự động trong mỗi lần build CI trên toàn bộ từ điển và gần 90 vần khó tiếng Việt:
+
+| Hạng mục kiểm chứng | Kết quả | Chi tiết |
+| :--- | :---: | :--- |
+| Từ điển tiếng Việt (Telex cuối từ & giữa từ) | **681 / 681** | Đạt cả viết thường, viết hoa đầu từ, IN HOA và xóa giữa từ |
+| Từ điển tiếng Việt (VNI cuối từ & giữa từ) | **681 / 681** | Xử lý chuẩn `ươ`, `uơ`, `uă`, `oă`, `ưa`, `ưu` ở mọi vị trí gõ |
+| Vần ba và cụm chữ khó ngoài từ điển | **100%** | `ngoèo`, `ngoẹo`, `ngoáo`, `khoèo`, `giường`, `giếng`, `khuỷu`, `rượu`, `hươu`, `quốc`, `quyết` |
+| Giữ nguyên từ tiếng Anh (song ngữ VI–EN) | **459 từ điển + bộ mở rộng** | Khôi phục sạch `cursor`, `sure`, `win`, `wing`, `music`, `warm`, `suit`, `fruit`, `coin`, `point` |
+| Phím hoàn tác Telex và thanh dấu nhanh | **Đạt chuẩn** | `aaa → aa`, `ddd → dd`, `ww → w`, `tww → tw`, `uww → uw`, chạm lại nút dấu để gỡ dấu |
+
+---
+
+## Cam kết riêng tư
+
+Mọi dòng dưới đây phản ánh trực tiếp hành vi trong mã nguồn ứng dụng:
+
+| Hạng mục | Hành vi thực tế của LuminaKey |
+| :--- | :--- |
+| **Ô mật khẩu** | Không học từ, không lưu bảng nhớ, không hiện gợi ý |
+| **Chế độ ẩn danh & Không dùng mạng** | Tự bật ẩn danh ở tab riêng tư; khi bật Không dùng mạng, không gọi mạng cho dịch hay viết lại |
+| **Dữ liệu gửi ra ngoài** | Chỉ gửi đoạn chữ bạn chọn khi bạn chủ động bấm **Dịch**, **Viết lại**, **Quét chữ** hoặc nhập giọng nói của hệ thống |
+| **Tài khoản** | Dùng đầy đủ không cần đăng nhập; đăng nhập Google chỉ là tùy chọn khi muốn đồng bộ cài đặt hoặc chia sẻ giao diện cộng đồng |
+| **Khóa AI cá nhân** | Khóa OpenRouter chỉ lưu trên thiết bị, không bao giờ xuất kèm bản sao lưu hay gửi lên máy chủ trung gian |
+
+---
+
+## Cài đặt trong 3 bước
+
+Yêu cầu **Android 7.0 (API 24) trở lên** — đã kiểm tra tương thích tới **Android 16**.
+
+1. **Tải tệp APK** mới nhất từ [GitHub Releases](https://github.com/snowgemm/LuminaKey/releases/latest) hoặc [trang chủ LuminaKey](https://snowgemm.github.io/LuminaKey/) và cài vào máy.
+2. **Mở LuminaKey**, bấm **Bật LuminaKey** rồi gạt bật trong danh sách bàn phím của Android.
+3. **Quay lại ứng dụng**, bấm **Chọn LuminaKey** để bắt đầu gõ ngay.
+
+> [!NOTE]
+> Khi bật bàn phím mới, Android luôn hiển thị cảnh báo chung rằng bàn phím có thể đọc chữ bạn gõ. Hệ thống hiện thông báo này với mọi bàn phím cài thêm.
+
+### Cập nhật và khóa AI (không bắt buộc)
+
+- **Cập nhật tự động**: Ứng dụng kiểm tra bản phát hành mới trực tiếp từ GitHub Releases (`snowgemm/LuminaKey`, có thể đổi kho trong mục **Phiên bản**) và tải APK về thư mục *Tải xuống*.
+- **Dịch và viết lại bằng AI**: Dán khóa lấy miễn phí hoặc trả phí tại [openrouter.ai/keys](https://openrouter.ai/keys) vào **Cài đặt → Dịch và trợ lý viết → Tùy chọn khác**.
+
+---
+
+## Dành cho người phát triển
+
+<details>
+<summary><strong>Lệnh build, chạy kiểm thử và kiến trúc mã nguồn</strong></summary>
 
 ```bash
-scripts/check.sh                      # unit test và APK debug
-./gradlew :app:testDebugUnitTest -Pshots --tests com.example.ShotTest   # ảnh chụp màn hình vào app/build/shots
+# Chạy toàn bộ unit test và đóng gói APK debug
+scripts/check.sh
+
+# Chạy riêng kiểm chứng toàn diện bộ gõ tiếng Việt
+./gradlew :app:testDebugUnitTest --tests "com.example.VietnameseExhaustiveVerificationTest"
+
+# Xuất ảnh chụp màn hình giao diện vào app/build/shots
+./gradlew :app:testDebugUnitTest -Pshots --tests com.example.ShotTest
 ```
 
-APK debug nằm ở `app/build/outputs/apk/debug/app-debug.apk`. Bản đồ mã nguồn và quy tắc: `AGENTS.md`. Đặc tả: `docs/`.
+- Tệp APK đầu ra: `app/build/outputs/apk/debug/app-debug.apk`
+- Bản đồ mã nguồn và quy tắc phát triển: [`AGENTS.md`](AGENTS.md)
+- Đặc tả thiết kế, sản phẩm và câu chữ: [`docs/DESIGN.md`](docs/DESIGN.md), [`docs/spec/product.md`](docs/spec/product.md), [`docs/spec/copy.md`](docs/spec/copy.md)
 
-### GitHub Actions
+</details>
 
-`.github/workflows/build-release-apk.yml` đặt số phiên bản (tag `v*`, ô `release_tag` khi chạy tay, hoặc `1.1.<số lần chạy>` khi đẩy nhánh chính), chạy test, đóng gói APK và tạo GitHub Release.
+<details>
+<summary><strong>GitHub Actions (Release APK &amp; GitHub Pages)</strong></summary>
+
+Kho mã nguồn có hai quy trình tự động trong `.github/workflows/`:
+
+1. **`build-release-apk.yml`**: Tự tính số phiên bản (theo tag `v*`, ô `release_tag` khi chạy tay, hoặc tự tăng trên nhánh chính), chạy toàn bộ unit test, ký APK và tạo GitHub Release.
+2. **`deploy-pages.yml`**: Tự động triển khai website giới thiệu trong thư mục `site/` lên GitHub Pages mỗi khi cập nhật `site/` trên nhánh chính.
 
 | Secret | Cần khi | Nội dung |
-|---|---|---|
-| `KEYSTORE_BASE64` | bản release | file khóa `.jks` mã hóa Base64 một dòng |
-| `STORE_PASSWORD`, `KEY_PASSWORD` | bản release | mật khẩu kho khóa và khóa |
-| `KEY_ALIAS` | tên alias khác `upload` | tên alias |
-| `GOOGLE_SERVICES_JSON_BASE64` | đăng nhập và đồng bộ | `app/google-services.json` mã hóa Base64 |
+| :--- | :--- | :--- |
+| `KEYSTORE_BASE64` | Ký bản Release | Tệp khóa `.jks` mã hóa Base64 một dòng |
+| `STORE_PASSWORD`, `KEY_PASSWORD` | Ký bản Release | Mật khẩu kho khóa và mật khẩu khóa |
+| `KEY_ALIAS` | Alias khác `upload` | Tên alias trong keystore |
+| `GOOGLE_SERVICES_JSON_BASE64` | Đăng nhập & đồng bộ | Tệp `app/google-services.json` mã hóa Base64 |
 
-Thiếu khóa ký thì workflow đóng gói bản debug. Với bản release, thêm SHA-1 và SHA-256 (in ở phần Summary của lần chạy) vào Firebase để đăng nhập Google chạy được.
+Nếu chưa cấu hình khóa ký, workflow tự đóng gói bản Debug có thể cài trực tiếp. Với bản Release có đăng nhập Google, sao chép mã **SHA-1** và **SHA-256** (in trong phần Summary của lần chạy) vào Firebase Console.
 
-Không đưa file khóa hay `.env` vào mã nguồn.
+> [!CAUTION]
+> Không bao giờ đưa tệp keystore, `google-services.json` thật hay `.env` vào kho mã nguồn công khai.
+
+</details>
+
+---
+
+<div align="center">
+  <sub>Xây dựng bằng Kotlin &amp; Jetpack Compose cho người dùng tiếng Việt hằng ngày · <a href="https://snowgemm.github.io/LuminaKey/">Website</a> · <a href="https://github.com/snowgemm/LuminaKey/releases">Releases</a> · <a href="https://github.com/snowgemm/LuminaKey/issues">Báo lỗi</a></sub>
+</div>

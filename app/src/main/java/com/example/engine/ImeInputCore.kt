@@ -722,6 +722,7 @@ class KeyRolloverTracker {
 class HapticThrottleGuard(private val minIntervalMs: Long = 18L) {
     private var lastVibrateMs: Long = 0L
 
+    @Synchronized
     fun shouldVibrate(
         hapticEnabled: Boolean,
         ringerMode: Int,
@@ -755,12 +756,14 @@ object ProgressiveBackspacePolicy {
 }
 
 /**
- * Spacebar Cursor Deadzone & Axis Lock calculator.
- * Prevents accidental cursor jitter when simply tapping Space while delivering crisp 1-char ticks.
+ * Spacebar Cursor Deadzone, Momentum & 2D Axis-Assisted Trackpad controller.
+ * Preserves post-deadzone momentum, adds gentle velocity acceleration on fast drags,
+ * and supports decisive vertical movement on multiline editors while staying crisp in 1D.
  */
 class SpacebarCursorController(
     private val deadzonePx: Float = 18f,
-    private val baseStepPx: Float = 22f
+    private val baseStepPx: Float = 22f,
+    private val verticalStepPx: Float = 44f
 ) {
     private var lockedHorizontal: Boolean = false
     private var accumX: Float = 0f
@@ -773,24 +776,43 @@ class SpacebarCursorController(
     }
 
     /**
-     * Consumes drag delta (dx, dy) and returns how many cursor character steps to move (-N..+N).
+     * Consumes drag delta (dx, dy) and returns how many horizontal cursor character steps to move (-N..+N).
      */
-    fun onDrag(dx: Float, dy: Float, sensitivity: Float = 1.0f): Int {
+    fun onDrag(dx: Float, dy: Float, sensitivity: Float = 1.0f): Int =
+        onDrag2D(dx, dy, sensitivity).first
+
+    /**
+     * Consumes drag delta (dx, dy) and returns (stepsX, stepsY) for 2D cursor navigation.
+     */
+    fun onDrag2D(dx: Float, dy: Float, sensitivity: Float = 1.0f): Pair<Int, Int> {
         accumX += dx
         accumY += dy
         if (!lockedHorizontal) {
-            if (abs(accumX) < deadzonePx) return 0
-            if (abs(accumY) > abs(accumX) * 1.15f) return 0
+            if (abs(accumX) < deadzonePx) return 0 to 0
+            if (abs(accumY) > abs(accumX) * 1.15f) return 0 to 0
             lockedHorizontal = true
-            accumX = 0f
-            return 0
+            // Preserve leftover momentum past deadzone instead of discarding the drag
+            accumX = if (accumX > 0f) accumX - deadzonePx else accumX + deadzonePx
+            accumY = 0f
         }
-        val stepPx = (baseStepPx / sensitivity.coerceIn(0.5f, 2.0f)).coerceAtLeast(10f)
-        val steps = (accumX / stepPx).toInt()
-        if (steps != 0) {
-            accumX -= steps * stepPx
+        val baseStep = (baseStepPx / sensitivity.coerceIn(0.5f, 2.0f)).coerceAtLeast(10f)
+        // Mild velocity acceleration only on genuinely brisk swipes (> 2.5x step in a single event)
+        val accelFactor = if (abs(dx) > baseStep * 2.5f) 0.72f else 1.0f
+        val stepPx = (baseStep * accelFactor).coerceAtLeast(8f)
+        val stepsX = (accumX / stepPx).toInt()
+        if (stepsX != 0) {
+            accumX -= stepsX * stepPx
         }
-        return steps
+        // Only emit vertical steps when vertical intent clearly outweighs minor horizontal wobble
+        val vStep = (verticalStepPx / sensitivity.coerceIn(0.6f, 1.8f)).coerceAtLeast(26f)
+        val stepsY = if (abs(accumY) >= vStep && abs(accumY) > abs(dx) * 1.25f) {
+            val sy = (accumY / vStep).toInt()
+            accumY -= sy * vStep
+            sy
+        } else {
+            0
+        }
+        return stepsX to stepsY
     }
 
     val isActive: Boolean get() = lockedHorizontal

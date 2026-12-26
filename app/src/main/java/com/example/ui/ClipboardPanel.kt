@@ -10,18 +10,20 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -257,72 +259,91 @@ internal fun ClipboardKeyboardDrawer(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .weight(1f)
             ) {
-                if (pinned.isNotEmpty()) {
-                    item(span = { GridItemSpan(2) }) {
-                        Text(
-                            text = "Đã ghim (${pinned.size})",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primary,
-                            modifier = Modifier.padding(horizontal = 14.dp)
-                        )
+                val columnCount = clipboardColumnCountForWidth(maxWidth.value)
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(columnCount),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("clipboard_staggered_grid"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalItemSpacing = 6.dp
+                ) {
+                    if (pinned.isNotEmpty()) {
+                        item(key = "header_pinned", span = StaggeredGridItemSpan.FullLine) {
+                            Text(
+                                text = "Đã ghim (${pinned.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
+                        }
+                        items(
+                            items = pinned,
+                            key = { it.id },
+                            span = {
+                                if (pinned.size == 1) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane
+                            }
+                        ) { clip ->
+                            val isSelected = clip.id in selectedIds
+                            ClipboardGridCard(
+                                item = clip,
+                                isEditMode = isEditMode,
+                                isSelected = isSelected,
+                                onPaste = {
+                                    if (isEditMode) {
+                                        selectedIds = if (isSelected) selectedIds - clip.id else selectedIds + clip.id
+                                    } else if (clip.isImage && onPasteImageItem != null) {
+                                        onPasteImageItem(clip)
+                                    } else {
+                                        onPasteItem(clip.text)
+                                    }
+                                },
+                                onPasteSmartPayload = onPasteItem,
+                                onTogglePin = { onTogglePin(clip.id) },
+                                onDelete = { onDeleteItem(clip.id) }
+                            )
+                        }
                     }
-                    items(pinned, key = { it.id }, span = { GridItemSpan(if (pinned.size == 1) 2 else 1) }) { clip ->
-                        val isSelected = clip.id in selectedIds
-                        ClipboardGridCard(
-                            item = clip,
-                            isEditMode = isEditMode,
-                            isSelected = isSelected,
-                            onPaste = {
-                                if (isEditMode) {
-                                    selectedIds = if (isSelected) selectedIds - clip.id else selectedIds + clip.id
-                                } else if (clip.isImage && onPasteImageItem != null) {
-                                    onPasteImageItem(clip)
-                                } else {
-                                    onPasteItem(clip.text)
-                                }
-                            },
-                            onPasteSmartPayload = onPasteItem,
-                            onTogglePin = { onTogglePin(clip.id) },
-                            onDelete = { onDeleteItem(clip.id) }
-                        )
-                    }
-                }
-                if (recent.isNotEmpty()) {
-                    item(span = { GridItemSpan(2) }) {
-                        Text(
-                            text = "Gần đây (${recent.size})",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                        )
-                    }
-                    items(recent, key = { it.id }, span = { GridItemSpan(if (recent.size == 1) 2 else 1) }) { clip ->
-                        val isSelected = clip.id in selectedIds
-                        ClipboardGridCard(
-                            item = clip,
-                            isEditMode = isEditMode,
-                            isSelected = isSelected,
-                            onPaste = {
-                                if (isEditMode) {
-                                    selectedIds = if (isSelected) selectedIds - clip.id else selectedIds + clip.id
-                                } else if (clip.isImage && onPasteImageItem != null) {
-                                    onPasteImageItem(clip)
-                                } else {
-                                    onPasteItem(clip.text)
-                                }
-                            },
-                            onPasteSmartPayload = onPasteItem,
-                            onTogglePin = { onTogglePin(clip.id) },
-                            onDelete = { onDeleteItem(clip.id) }
-                        )
+                    if (recent.isNotEmpty()) {
+                        item(key = "header_recent", span = StaggeredGridItemSpan.FullLine) {
+                            Text(
+                                text = "Gần đây (${recent.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                            )
+                        }
+                        items(
+                            items = recent,
+                            key = { it.id },
+                            span = {
+                                if (recent.size == 1) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane
+                            }
+                        ) { clip ->
+                            val isSelected = clip.id in selectedIds
+                            ClipboardGridCard(
+                                item = clip,
+                                isEditMode = isEditMode,
+                                isSelected = isSelected,
+                                onPaste = {
+                                    if (isEditMode) {
+                                        selectedIds = if (isSelected) selectedIds - clip.id else selectedIds + clip.id
+                                    } else if (clip.isImage && onPasteImageItem != null) {
+                                        onPasteImageItem(clip)
+                                    } else {
+                                        onPasteItem(clip.text)
+                                    }
+                                },
+                                onPasteSmartPayload = onPasteItem,
+                                onTogglePin = { onTogglePin(clip.id) },
+                                onDelete = { onDeleteItem(clip.id) }
+                            )
+                        }
                     }
                 }
             }
@@ -375,7 +396,10 @@ internal fun ClipboardGridCard(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (item.isImage) 114.dp else if (smartChips.isNotEmpty()) 112.dp else 94.dp)
+                .then(
+                    if (item.isImage) Modifier.height(114.dp)
+                    else Modifier.heightIn(min = 48.dp)
+                )
                 .clip(RoundedCornerShape(20.dp))
                 .combinedClickable(
                     onClick = onPaste,
@@ -389,8 +413,9 @@ internal fun ClipboardGridCard(
     )
 ) }
                 )
+                .testTag("clipboard_card_${item.id}")
         ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = if (item.isImage) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
             val picture = thumb
             if (item.isImage && picture != null && !picture.isRecycled) {
                 Box(
@@ -445,10 +470,9 @@ internal fun ClipboardGridCard(
             } else {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -534,3 +558,6 @@ internal fun ClipboardGridCard(
         }
     }
 }
+
+internal fun clipboardColumnCountForWidth(widthDp: Float): Int =
+    if (widthDp >= 540f) 3 else 2

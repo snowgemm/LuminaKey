@@ -1,8 +1,10 @@
 package com.example.ui.theme
 
+import androidx.compose.runtime.Immutable
 import com.example.data.LandscapeLayoutMode
 
 /** Kích thước bàn phím khi xoay ngang (đơn vị dp). */
+@Immutable
 data class AdaptiveKeyboardMetrics(
     val topStripHeightDp: Float,
     val keyHeightDp: Float,
@@ -11,7 +13,11 @@ data class AdaptiveKeyboardMetrics(
     val sideInsetDp: Float,
     val contentWidthDp: Float,
     val splitGapDp: Float,
-    val totalHeightDp: Float
+    val totalHeightDp: Float,
+    val bedWidthDp: Float = contentWidthDp,
+    val hugBedToContent: Boolean = false,
+    val keyFontScaleFactor: Float = 1f,
+    val maxKeyCornerDp: Float = 16f
 )
 
 object AdaptiveKeyboardMetricsCalculator {
@@ -56,7 +62,7 @@ object AdaptiveKeyboardMetricsCalculator {
 
         val cutout = maxOf(cutoutStartDp, cutoutEndDp, 0f)
         val side = maxOf(cutout, sideMarginDp.coerceIn(0f, 20f))
-        val usable = widthDp - side * 2f
+        val usable = (widthDp - side * 2f).coerceAtLeast(320f)
         val content = when (mode) {
             LandscapeLayoutMode.CENTERED_COMPACT -> usable.coerceAtMost(660f)
             else -> usable
@@ -66,6 +72,23 @@ object AdaptiveKeyboardMetricsCalculator {
         } else {
             0f
         }
-        return AdaptiveKeyboardMetrics(STRIP, key, gap, numberRow, side, content, split, topBarDp + grid + bottomPadDp)
+        val hugBed = mode == LandscapeLayoutMode.CENTERED_COMPACT && (content + 24f) < widthDp
+        val bedWidth = if (hugBed) (content + 16f).coerceAtMost(widthDp) else widthDp
+        val fontFactor = (key / 42f).coerceIn(0.76f, 1.0f)
+        val maxCorner = (key * 0.42f).coerceIn(6f, 16f)
+        return AdaptiveKeyboardMetrics(
+            topStripHeightDp = STRIP,
+            keyHeightDp = key,
+            rowGapDp = gap,
+            showNumberRow = numberRow,
+            sideInsetDp = side,
+            contentWidthDp = content,
+            splitGapDp = split,
+            totalHeightDp = topBarDp + grid + bottomPadDp,
+            bedWidthDp = bedWidth,
+            hugBedToContent = hugBed,
+            keyFontScaleFactor = fontFactor,
+            maxKeyCornerDp = maxCorner
+        )
     }
 }

@@ -25,17 +25,21 @@ suspend fun downloadPhoto(
     val out = ByteArrayOutputStream()
     var index = 0
     var failures = 0
+    var backoffMs = retryMs.coerceAtLeast(1L)
+    val maxBackoffMs = maxOf(backoffMs, 15_000L)
     onProgress(DownloadProgress(0, item.photoBytes, !online()))
     while (index < item.photoParts) {
         if (!online()) {
             onProgress(DownloadProgress(out.size(), item.photoBytes, waiting = true))
-            delay(retryMs)
+            delay(backoffMs)
+            backoffMs = (backoffMs * 2L).coerceAtMost(maxBackoffMs)
             continue
         }
         try {
             out.write(store.photoPart(item.id, index))
             index++
             failures = 0
+            backoffMs = retryMs.coerceAtLeast(1L)
             onProgress(DownloadProgress(out.size(), item.photoBytes))
         } catch (e: CancellationException) {
             throw e
@@ -43,7 +47,8 @@ suspend fun downloadPhoto(
             throw e
         } catch (e: Exception) {
             if (online() && ++failures >= 3) throw PlainFailure("Chưa tải được ảnh. Thử lại sau nhé.")
-            delay(retryMs)
+            delay(backoffMs)
+            backoffMs = (backoffMs * 2L).coerceAtMost(maxBackoffMs)
         }
         if (out.size() > CommunityLimits.PHOTO_BYTES) throw PlainFailure("Ảnh này không đúng định dạng nên đã bỏ.")
     }

@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.LastPage
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,14 +64,44 @@ internal fun TextEditingPanel(
     isSelectionActive: Boolean,
     keyHeight: Dp,
     cornerRadius: Dp,
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
     onAction: (TextEditAction) -> Unit,
     onBackspace: () -> Unit,
     onClose: () -> Unit
 ) {
     val tileShape = RoundedCornerShape(cornerRadius)
+    val tokens = LocalLumina.current
 
     Column(Modifier.fillMaxSize().testTag("gboard_text_edit_panel")) {
-        PanelHeader("Con trỏ", onClose)
+        PanelHeader("Con trỏ", onClose) {
+            IconButton(
+                onClick = onUndo,
+                enabled = canUndo,
+                modifier = Modifier.testTag("text_edit_undo_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Undo,
+                    contentDescription = "Hoàn tác",
+                    tint = if (canUndo) tokens.ink else tokens.ink2.copy(alpha = 0.4f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            IconButton(
+                onClick = onRedo,
+                enabled = canRedo,
+                modifier = Modifier.testTag("text_edit_redo_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Redo,
+                    contentDescription = "Làm lại",
+                    tint = if (canRedo) tokens.ink else tokens.ink2.copy(alpha = 0.4f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
         val rowH = (maxHeight - 12.dp) / 3
         val sideH = (maxHeight - 18.dp) / 4

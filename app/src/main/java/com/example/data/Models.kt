@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.annotation.Keep
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -78,6 +79,7 @@ enum class CommunityThemeCategory(val displayLabel: String) {
 const val DEFAULT_THEME_ID = "a_luc"
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class KeyboardSettings(
     @DocumentId val id: String = "",
@@ -115,6 +117,7 @@ data class SharedOpenRouterConfig(
 )
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class CommunityTheme(
     @DocumentId val id: String = "",
@@ -266,6 +269,7 @@ object CuratedCommunityThemes {
 }
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class TextShortcut(
     @DocumentId val id: String = "",
@@ -279,6 +283,7 @@ data class TextShortcut(
 )
 
 @Keep
+@Immutable
 @IgnoreExtraProperties
 data class CustomThemePreset(
     @DocumentId val id: String = "",

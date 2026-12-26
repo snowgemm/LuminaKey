@@ -81,6 +81,7 @@ import com.example.ui.theme.photoTextStyle
 import com.example.viewmodel.KeyboardPanelMode
 import com.example.voice.VoiceInputState
 
+@androidx.compose.runtime.Immutable
 internal data class SuggestionSlot(
     val text: String,
     val isShortcut: Boolean = false,
@@ -188,7 +189,8 @@ internal fun TopStrip(
         // Left: [⊞] / [←]
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .width(48.dp)
+                .fillMaxHeight()
                 .clip(CircleShape)
                 .combinedClickable(onClick = onToggleToolsGrid)
                 .testTag("gboard_tools_grid_button"),
@@ -614,7 +616,8 @@ internal fun TopStrip(
             val isListening = voiceState is VoiceInputState.Listening
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .width(48.dp)
+                    .fillMaxHeight()
                     .clip(CircleShape)
                     .combinedClickable(onClick = onVoiceToggle)
                     .testTag("gboard_voice_mic_button"),

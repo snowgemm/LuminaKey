@@ -152,6 +152,7 @@ import com.example.engine.VietnameseCompositionState
 import com.example.engine.VietnameseDictionary
 import com.example.engine.VietnameseInputEngine
 import com.example.ui.InImeCameraMode
+import com.example.ui.KeyboardGesturesAndShield
 import com.example.ui.LuminaKeyboard
 import com.example.ui.usesLowLayout
 import com.example.ui.theme.LuminaKeyTheme
@@ -274,11 +275,15 @@ class LuminaInputMethodService :
     private var isToolbarPinned by mutableStateOf(true)
     private var isSensitiveField by mutableStateOf(false)
     private var isSelectionActive by mutableStateOf(false)
+    private var manualSelectMode by mutableStateOf(false)
+    private var hasEditorSelection: Boolean = false
     private var isPhysicalKeyboardAttached by mutableStateOf(false)
     /** Người dùng bấm hiện phím ảo dù đang cắm bàn phím rời; nhớ tới khi rút ra. */
     private var showKeysWithPhysical by mutableStateOf(false)
     private var currentSelStart: Int = -1
     private var currentSelEnd: Int = -1
+    private var swipeDeleteAnchorPos: Int = -1
+    private var swipeDeletePreviewActive: Boolean = false
 
     // Suggestions, inline math, emoji prediction, Smart Compose, Glide swap, undo/redo, double-space
     private var localSuggestions by mutableStateOf<List<String>>(emptyList())
@@ -331,6 +336,8 @@ class LuminaInputMethodService :
     private var floatingWidthFraction by mutableFloatStateOf(0.84f)
     private var isNearBottomDock by mutableStateOf(false)
     private var floatingWindowRect: AndroidRect = AndroidRect()
+    private var displayBoundsPx by mutableStateOf(1080 to 2200)
+    private var lastAppliedFloatingLayout: Boolean? = null
     private var keyboardSpace = DpSize(360.dp, 780.dp)
     private var lastWindowWidthPx: Float = 1080f
     private var lastWindowHeightPx: Float = 2200f
@@ -382,6 +389,8 @@ class LuminaInputMethodService :
             onFinalText = ::handleVoiceFinalText,
             onVoiceCommand = ::handleVoiceCommand
         )
+        WallpaperBitmapCache.configureMemoryLimit(applicationContext)
+        displayBoundsPx = resolveDisplayBoundsPx()
         reloadLocalConfig()
         warmBedPhoto()
     }
@@ -432,6 +441,7 @@ class LuminaInputMethodService :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        displayBoundsPx = resolveDisplayBoundsPx()
         updatePhysicalKeyboard(newConfig)
     }
 
@@ -442,6 +452,7 @@ class LuminaInputMethodService :
 
     override fun onWindowShown() {
         super.onWindowShown()
+        displayBoundsPx = resolveDisplayBoundsPx()
         updatePhysicalKeyboard(resources.configuration)
         applyFloatingWindowLayout(featurePrefs.floatingKeyboardMode)
         syncSystemClipboardIfAllowed()
@@ -478,6 +489,13 @@ class LuminaInputMethodService :
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && panelMode != KeyboardPanelMode.NONE) {
+            panelMode = KeyboardPanelMode.NONE
+            activeInputTarget = ActiveInputTarget.HOST_APP
+            manualSelectMode = false
+            isSelectionActive = hasEditorSelection
+            return true
+        }
         if (event != null && handleHardwareKey(keyCode, event)) {
             consumedHardwareKeys.add(keyCode)
             return true
@@ -550,6 +568,14 @@ class LuminaInputMethodService :
                 return b.width() to b.height()
             }
         }
+        if (wm != null) {
+            val metrics = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            runCatching { wm.defaultDisplay?.getRealMetrics(metrics) }
+            if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
+                return metrics.widthPixels to metrics.heightPixels
+            }
+        }
         val dm = resources.displayMetrics
         return dm.widthPixels.coerceAtLeast(360) to dm.heightPixels.coerceAtLeast(640)
     }
@@ -561,30 +587,40 @@ class LuminaInputMethodService :
             ViewGroup.LayoutParams.WRAP_CONTENT
         }
         val (dispW, dispH) = resolveDisplayBoundsPx()
+        displayBoundsPx = dispW to dispH
         lastWindowWidthPx = dispW.toFloat()
         lastWindowHeightPx = dispH.toFloat()
 
         val imeWindow = window?.window
+        val decor = imeWindow?.decorView
+        val modeChanged = lastAppliedFloatingLayout != floating
+        if (!modeChanged && !floating && rootComposeView?.layoutParams?.height == heightMode) {
+            return
+        }
+        lastAppliedFloatingLayout = floating
+
         imeWindow?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
         imeWindow?.setGravity(if (floating) Gravity.FILL else Gravity.BOTTOM)
 
         // CRITICAL FIX: Android SoftInputWindow wraps inputView inside android.R.id.inputArea
         // and extractFrame with WRAP_CONTENT. Walking EVERY ancestor up to decorView ensures
         // floating mode gets a true full-screen transparent canvas and never collapses to 0px!
-        val decor = imeWindow?.decorView
+        var needsRelayout = modeChanged
         var current: View? = rootComposeView
         while (current != null && current !== decor) {
             val lp = current.layoutParams
             if (lp == null) {
                 current.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
+                needsRelayout = true
             } else if (lp.height != heightMode || lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
                 lp.width = ViewGroup.LayoutParams.MATCH_PARENT
                 lp.height = heightMode
                 current.layoutParams = lp
+                needsRelayout = true
             }
             current = current.parent as? View
         }
-        decor?.requestLayout()
+        if (needsRelayout) decor?.requestLayout()
     }
 
     override fun onComputeInsets(outInsets: Insets) {
@@ -611,12 +647,13 @@ class LuminaInputMethodService :
         }
     }
 
-    /** Chỗ cửa sổ bàn phím thật sự có, đúng cả khi chia đôi màn hình. */
-    private fun measuredSpace(maxWidth: Dp, maxHeight: Dp): DpSize {
-        val (_, heightPx) = resolveDisplayBoundsPx()
-        val screenHeight = (heightPx / resources.displayMetrics.density).dp
-        return DpSize(maxWidth, if (maxHeight > 200.dp) minOf(maxHeight, screenHeight) else screenHeight)
-    }
+    /** Chỗ cửa sổ bàn phím thật sự có, không bao giờ đọc nhầm chiều cao WRAP_CONTENT của chính bàn phím. */
+    private fun measuredSpace(maxWidth: Dp): DpSize =
+        KeyboardGesturesAndShield.resolveImeViewportSpace(
+            maxWidthDp = maxWidth,
+            displayHeightPx = displayBoundsPx.second,
+            density = resources.displayMetrics.density
+        )
 
     private fun computeSafeBottomInsetDp(reportedInsetPx: Int): Dp {
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
@@ -762,7 +799,7 @@ class LuminaInputMethodService :
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.BottomCenter
                         ) {
-                            val space = measuredSpace(maxWidth, maxHeight)
+                            val space = measuredSpace(maxWidth)
                             keyboardSpace = space
                             KeyboardContent(shown, voiceState = voiceState, showAi = showAi, space = space)
                         }
@@ -813,6 +850,7 @@ class LuminaInputMethodService :
     ) {
         LuminaKeyboard(
             availableSpace = space,
+            floatingWindowRect = if (featurePrefs.floatingKeyboardMode && !floatingWindowRect.isEmpty) floatingWindowRect else null,
             settings = shown.settings,
             featurePrefs = shown.prefs,
             activeLanguage = activeLanguage,
@@ -876,6 +914,7 @@ class LuminaInputMethodService :
             onGlideWord = ::handleGlideWord,
             onBackspace = { handleBackspace(isRepeat = false) },
             onBackspaceRepeat = { handleBackspace(isRepeat = true) },
+            onSwipeDeletePreview = ::handleSwipeDeletePreview,
             onDeleteWords = ::handleDeleteWords,
             onUndo = ::handleUndo,
             onRedo = ::handleRedo,
@@ -1125,12 +1164,13 @@ class LuminaInputMethodService :
 
         isToolbarPinned = true
         isSymbolsLayer = false
-        isSelectionActive = false
+        manualSelectMode = false
+        swipeDeleteAnchorPos = -1
+        swipeDeletePreviewActive = false
         currentSelStart = editorInfo?.initialSelStart ?: -1
         currentSelEnd = editorInfo?.initialSelEnd ?: -1
-        if (currentSelStart >= 0 && currentSelEnd >= 0 && currentSelStart != currentSelEnd) {
-            isSelectionActive = true
-        }
+        hasEditorSelection = currentSelStart >= 0 && currentSelEnd >= 0 && currentSelStart != currentSelEnd
+        isSelectionActive = hasEditorSelection
         lastDeletedWordUndo = null
         lastAutoCorrectionPair = null
         lastAutoSpaceInserted = false
@@ -1177,7 +1217,8 @@ class LuminaInputMethodService :
         if (echo == SelectionEcho.STALE) return
         currentSelStart = newSelStart
         currentSelEnd = newSelEnd
-        isSelectionActive = newSelStart != newSelEnd
+        hasEditorSelection = newSelStart != newSelEnd
+        isSelectionActive = hasEditorSelection || manualSelectMode
         if (echo == SelectionEcho.LATEST && composingWord.isNotEmpty()) return
         if (echo == SelectionEcho.UNKNOWN && cursorSyncGuard.shouldIgnoreStaleSelectionUpdate(
                 composingWord = composingWord,
@@ -1525,6 +1566,10 @@ class LuminaInputMethodService :
             fetchContextualSmartReplies()
         }
         panelMode = next
+        if (next != KeyboardPanelMode.TEXT_EDIT) {
+            manualSelectMode = false
+            isSelectionActive = hasEditorSelection
+        }
         activeInputTarget = when (next) {
             KeyboardPanelMode.TRANSLATE -> ActiveInputTarget.TRANSLATE_BAR
             KeyboardPanelMode.AI -> {
@@ -2086,7 +2131,7 @@ class LuminaInputMethodService :
                 before.endsWith(" ") &&
                 featurePrefs.recomposeOnCursorReturn &&
                 !isSensitiveField &&
-                editorQuirks.supportsComposingSpan &&
+                (isMinimalDeltaEnabledForCurrentLang() || editorQuirks.supportsComposingSpan) &&
                 (activeLanguage == KeyboardLanguage.VI || activeLanguage == KeyboardLanguage.EN) &&
                 currentSelStart > 1
             ) {
@@ -2115,9 +2160,57 @@ class LuminaInputMethodService :
         }
     }
 
+    private fun handleSwipeDeletePreview(wordCount: Int) {
+        val ic = currentInputConnection ?: return
+        if (editorQuirks.isTypeNullRawKeyMode) return
+        if (wordCount <= 0) {
+            if (swipeDeletePreviewActive && swipeDeleteAnchorPos >= 0) {
+                runCatching { ic.setSelection(swipeDeleteAnchorPos, swipeDeleteAnchorPos) }
+            }
+            swipeDeletePreviewActive = false
+            swipeDeleteAnchorPos = -1
+            return
+        }
+        if (!swipeDeletePreviewActive) {
+            commitComposingRaw()
+            swipeDeleteAnchorPos = if (currentSelEnd >= 0) currentSelEnd else -1
+        }
+        val anchor = swipeDeleteAnchorPos
+        if (anchor <= 0) return
+        val before = getTextBeforeCursorCompat(ic, 240)
+        // If a preview selection is already active, reconstruct full text up to anchor
+        val selected = if (swipeDeletePreviewActive) runCatching { ic.getSelectedText(0)?.toString() }.getOrNull().orEmpty() else ""
+        val textBeforeAnchor = before + selected
+        val range = KeyboardGesturesAndShield.swipeDeletePreviewRange(textBeforeAnchor, wordCount, anchor)
+        if (range != null && !range.isEmpty()) {
+            val selEnd = (range.last + 1).coerceAtMost(anchor)
+            if (range.first < selEnd) {
+                swipeDeletePreviewActive = true
+                runCatching { ic.setSelection(range.first, selEnd) }
+            }
+        }
+    }
+
     private fun handleDeleteWords(wordCount: Int) {
         val ic = currentInputConnection ?: return
         if (wordCount <= 0) return
+
+        // If live swipe-delete selection is active, commit-delete the exact highlighted words cleanly!
+        if (swipeDeletePreviewActive) {
+            val selected = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull().orEmpty()
+            swipeDeletePreviewActive = false
+            swipeDeleteAnchorPos = -1
+            if (selected.isNotEmpty()) {
+                ic.beginBatchEdit()
+                ic.commitText("", 1)
+                ic.endBatchEdit()
+                pushUndo(selected)
+                lastDeletedWordUndo = selected.takeUnless { isSensitiveField }
+                updateAutoCapitalization()
+                refreshSuggestions()
+                return
+            }
+        }
 
         val removed = StringBuilder()
         var remaining = wordCount
@@ -2139,7 +2232,7 @@ class LuminaInputMethodService :
             }
 
             if (remaining > 0) {
-                val before = runCatching { ic.getTextBeforeCursor(160, 0)?.toString() }.getOrNull().orEmpty()
+                val before = getTextBeforeCursorCompat(ic, 160)
                 if (before.isNotEmpty()) {
                     var idx = before.length
                     while (remaining > 0 && idx > 0) {
@@ -2688,6 +2781,9 @@ class LuminaInputMethodService :
             return
         }
         val finalWord = resolveDynamicDateMacro(word) ?: word
+        val afterCursor = getTextAfterCursorCompat(ic, 2)
+        val appendSpace = KeyboardGesturesAndShield.shouldAppendTrailingSpace(afterCursor)
+        val suffix = if (appendSpace) " " else ""
         if (isMinimalDeltaWordActive && composingWord.isNotEmpty()) {
             ic.beginBatchEdit()
             if (finalWord != composingWord &&
@@ -2695,14 +2791,14 @@ class LuminaInputMethodService :
             ) {
                 ic.commitText(finalWord, 1)
             }
-            ic.commitText(" ", 1)
+            if (suffix.isNotEmpty()) ic.commitText(suffix, 1)
             ic.endBatchEdit()
         } else {
-            ic.commitText("$finalWord ", 1)
+            ic.commitText("$finalWord$suffix", 1)
         }
         recordLearnedAndBigram(finalWord)
         resetAllComposingStates()
-        lastAutoSpaceInserted = true
+        lastAutoSpaceInserted = appendSpace
         lastDeletedWordUndo = null
         scheduleSuggestionsRefresh()
     }
@@ -2815,11 +2911,33 @@ class LuminaInputMethodService :
 
     private fun handleCursorMove2D(dxSteps: Int, dySteps: Int) {
         if (dxSteps == 0 && dySteps == 0) return
+        val ic = currentInputConnection ?: return
         commitComposingRaw()
         if (dxSteps != 0) {
-            val keyCode = if (dxSteps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-            repeat(abs(dxSteps).coerceAtMost(12)) {
-                sendDpadKey(keyCode, withShift = false)
+            val steps = dxSteps.coerceIn(-12, 12)
+            var movedBySelection = false
+            if (dySteps == 0 && !editorQuirks.isTypeNullRawKeyMode &&
+                currentSelStart >= 0 && currentSelStart == currentSelEnd
+            ) {
+                val snap = InputConnectionQuirks.getSurroundingTextCompat(ic, beforeLen = 16, afterLen = 16)
+                val minPos = (currentSelStart - snap.before.length).coerceAtLeast(0)
+                val maxPos = currentSelStart + snap.after.length
+                val target = (currentSelStart + steps).coerceIn(minPos, maxPos)
+                if (target != currentSelStart) {
+                    movedBySelection = runCatching { ic.setSelection(target, target) }.getOrDefault(false)
+                    if (movedBySelection) {
+                        currentSelStart = target
+                        currentSelEnd = target
+                    }
+                } else {
+                    movedBySelection = true
+                }
+            }
+            if (!movedBySelection) {
+                val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                repeat(abs(steps)) {
+                    sendDpadKey(keyCode, withShift = false)
+                }
             }
         }
         if (dySteps != 0) {
@@ -2834,20 +2952,55 @@ class LuminaInputMethodService :
     private fun handleTextEditAction(action: TextEditAction) {
         val ic = currentInputConnection ?: return
         commitComposingRaw()
+        val extendingSelection = isSelectionActive
         when (action) {
-            TextEditAction.LEFT -> sendDpadKey(KeyEvent.KEYCODE_DPAD_LEFT, withShift = isSelectionActive)
-            TextEditAction.RIGHT -> sendDpadKey(KeyEvent.KEYCODE_DPAD_RIGHT, withShift = isSelectionActive)
-            TextEditAction.UP -> sendDpadKey(KeyEvent.KEYCODE_DPAD_UP, withShift = isSelectionActive)
-            TextEditAction.DOWN -> sendDpadKey(KeyEvent.KEYCODE_DPAD_DOWN, withShift = isSelectionActive)
-            TextEditAction.HOME -> sendDpadKey(KeyEvent.KEYCODE_MOVE_HOME, withShift = isSelectionActive)
-            TextEditAction.END -> sendDpadKey(KeyEvent.KEYCODE_MOVE_END, withShift = isSelectionActive)
-            TextEditAction.TOGGLE_SELECT -> isSelectionActive = !isSelectionActive
+            TextEditAction.LEFT -> sendDpadKey(KeyEvent.KEYCODE_DPAD_LEFT, withShift = extendingSelection)
+            TextEditAction.RIGHT -> sendDpadKey(KeyEvent.KEYCODE_DPAD_RIGHT, withShift = extendingSelection)
+            TextEditAction.UP -> sendDpadKey(KeyEvent.KEYCODE_DPAD_UP, withShift = extendingSelection)
+            TextEditAction.DOWN -> sendDpadKey(KeyEvent.KEYCODE_DPAD_DOWN, withShift = extendingSelection)
+            TextEditAction.HOME, TextEditAction.END -> {
+                val toEnd = action == TextEditAction.END
+                val handled = if (!editorQuirks.isTypeNullRawKeyMode && currentSelEnd >= 0) {
+                    val snap = InputConnectionQuirks.getSurroundingTextCompat(ic, beforeLen = 256, afterLen = 256)
+                    val target = KeyboardGesturesAndShield.lineBoundaryOffset(
+                        beforeText = snap.before,
+                        afterText = snap.after,
+                        cursorPos = currentSelEnd,
+                        toEnd = toEnd
+                    )
+                    if (target != null) {
+                        val selStart = if (extendingSelection && currentSelStart >= 0) currentSelStart else target
+                        runCatching { ic.setSelection(selStart, target) }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+                if (!handled) {
+                    sendDpadKey(
+                        if (toEnd) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME,
+                        withShift = extendingSelection
+                    )
+                }
+            }
+            TextEditAction.TOGGLE_SELECT -> {
+                val next = !isSelectionActive
+                manualSelectMode = next
+                isSelectionActive = next
+                if (!next && hasEditorSelection && currentSelEnd >= 0) {
+                    runCatching { ic.setSelection(currentSelEnd, currentSelEnd) }
+                    hasEditorSelection = false
+                }
+            }
             TextEditAction.SELECT_ALL -> {
                 ic.performContextMenuAction(android.R.id.selectAll)
+                manualSelectMode = true
                 isSelectionActive = true
             }
             TextEditAction.COPY -> {
                 ic.performContextMenuAction(android.R.id.copy)
+                manualSelectMode = false
                 isSelectionActive = false
                 imeScope.launch {
                     delay(150L)
@@ -2856,6 +3009,7 @@ class LuminaInputMethodService :
             }
             TextEditAction.CUT -> {
                 ic.performContextMenuAction(android.R.id.cut)
+                manualSelectMode = false
                 isSelectionActive = false
                 imeScope.launch {
                     delay(150L)
@@ -2864,6 +3018,7 @@ class LuminaInputMethodService :
             }
             TextEditAction.PASTE -> {
                 ic.performContextMenuAction(android.R.id.paste)
+                manualSelectMode = false
                 isSelectionActive = false
             }
         }

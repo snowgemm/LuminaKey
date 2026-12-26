@@ -1,5 +1,7 @@
 package com.example.data
 
+import androidx.compose.runtime.Immutable
+
 enum class GboardToolId(val label: String) {
     CLIPBOARD("Bảng nhớ"),
     TRANSLATE("Dịch"),
@@ -190,6 +192,7 @@ enum class KeyboardImeAction {
     DONE
 }
 
+@Immutable
 data class ClipboardItem(
     val id: String,
     val text: String,
@@ -201,6 +204,7 @@ data class ClipboardItem(
     val isImage: Boolean get() = !imagePath.isNullOrBlank()
 }
 
+@Immutable
 data class GboardFeaturePrefs(
     val glideTypingEnabled: Boolean = true,
     val voiceButtonEnabled: Boolean = true,

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -219,6 +220,7 @@ fun LuminaKeyboard(
     onGlideWord: (List<String>) -> Unit = {},
     onBackspace: () -> Unit,
     onBackspaceRepeat: () -> Unit = onBackspace,
+    onSwipeDeletePreview: (Int) -> Unit = {},
     onDeleteWords: (Int) -> Unit = {},
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
@@ -292,6 +294,8 @@ fun LuminaKeyboard(
     onTriggerHaptic: ((Boolean, KeyKind) -> Unit)? = null,
     /** Chỗ cửa sổ thật sự có. Null thì lấy theo cửa sổ đang chứa bàn phím. */
     availableSpace: DpSize? = null,
+    /** Khung cửa sổ nổi hiện tại để chặn vuốt cạnh hệ thống đúng vùng bàn phím nổi. */
+    floatingWindowRect: AndroidRect? = null,
     /** Nền thay thế, dùng khi bàn phím nằm trên tấm ảnh lớn ở tab Giao diện. */
     bed: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -339,12 +343,24 @@ fun LuminaKeyboard(
     val keyFontWeight: FontWeight = remember(featurePrefs.keyFontWeightLevel) {
         resolveKeyFontWeight(featurePrefs.keyFontWeightLevel)
     }
-    val keyFontScale = featurePrefs.keyFontScale.coerceIn(0.85f, 1.30f)
+    val keyFontScale = (featurePrefs.keyFontScale.coerceIn(0.85f, 1.30f) * (landscape?.keyFontScaleFactor ?: 1f))
+        .coerceIn(0.72f, 1.30f)
     val keyLetterSpacingSp = featurePrefs.keyLetterSpacingSp.coerceIn(-0.5f, 2.0f)
     val hintScale = featurePrefs.secondaryHintScale.coerceIn(0.75f, 1.30f)
     val showHintLabels = featurePrefs.showSecondaryHints
 
-    val corners = resolveKeyCorners(settings, featurePrefs)
+    val rawCorners = resolveKeyCorners(settings, featurePrefs)
+    val corners = if (landscape != null) {
+        val cap = landscape.maxKeyCornerDp.dp
+        rawCorners.copy(
+            letter = minOf(rawCorners.letter, cap),
+            function = minOf(rawCorners.function, cap),
+            space = minOf(rawCorners.space, cap),
+            enter = minOf(rawCorners.enter, cap)
+        )
+    } else {
+        rawCorners
+    }
     val keyCorner = corners.letter
     // Khe nằm trong vùng chạm của phím: 5.5 dp ngang và 7 dp dọc ở mức mặc định.
     val keyHorizPad = (featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 11f / 18f).dp
@@ -357,7 +373,8 @@ fun LuminaKeyboard(
 
     val symbolsStart = SymbolsStart.fromRaw(keys.symbolsStart)
     var symbolSubPage by remember(isSymbolsLayer, symbolsStart) { mutableIntStateOf(if (symbolsStart == SymbolsStart.MORE) 1 else 0) }
-    var activePopup by remember { mutableStateOf<KeyPopupOverlayState?>(null) }
+    // Keep popup inside State holder so reading it ONLY in KeyPopupOverlayHost avoids recomposing the 35-key grid!
+    val activePopupState = remember { mutableStateOf<KeyPopupOverlayState?>(null) }
     var swipeDeleteWords by remember { mutableIntStateOf(0) }
 
     // Container coordinates for popup, chording & glide positioning
@@ -374,22 +391,21 @@ fun LuminaKeyboard(
     val glideLetters = remember { mutableStateListOf<Char>() }
     var isGliding by remember { mutableStateOf(false) }
 
-    // Android 10+ System Back-Gesture Exclusion on left & right keyboard edges (≤200dp vertical limit)
-    DisposableEffect(hostView, containerWidthPx, containerHeightPx, isFloating) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isFloating && bed == null && containerWidthPx > 200f && containerHeightPx > 120f) {
-            val edgeW = with(density) { 26.dp.toPx() }.roundToInt()
-            val maxH = with(density) { 196.dp.toPx() }.roundToInt().coerceAtMost(containerHeightPx.roundToInt())
-            val topY = (containerHeightPx.roundToInt() - maxH).coerceAtLeast(0)
-            val w = containerWidthPx.roundToInt()
-            runCatching {
-                hostView.systemGestureExclusionRects = listOf(
-                    AndroidRect(0, topY, edgeW, topY + maxH),
-                    AndroidRect((w - edgeW).coerceAtLeast(0), topY, w, topY + maxH)
-                )
+    // Android 10+ Full-Keyboard System Back-Gesture Shield (IME windows are exempt from the 200dp app cap!)
+    DisposableEffect(hostView, containerWidthPx, containerHeightPx, isFloating, floatingWindowRect, bed) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && bed == null) {
+            val rects = KeyboardGesturesAndShield.exclusionRectsFor(
+                widthPx = containerWidthPx.roundToInt(),
+                heightPx = containerHeightPx.roundToInt(),
+                isFloating = isFloating,
+                floatingRect = floatingWindowRect
+            )
+            if (rects.isNotEmpty()) {
+                runCatching { hostView.systemGestureExclusionRects = rects }
             }
         }
         onDispose {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && bed == null) {
                 runCatching { hostView.systemGestureExclusionRects = emptyList() }
             }
         }
@@ -474,7 +490,7 @@ fun LuminaKeyboard(
     }
     // Bảng công cụ giữ lại thanh gợi ý ở trên.
     val keepStrip = panelMode == KeyboardPanelMode.TOOLS_GRID && landscape == null
-    var gridHeightPx by remember(space) { mutableIntStateOf(0) }
+    var gridHeightPx by remember(landscape != null, isFloating) { mutableIntStateOf(0) }
     val stripHeight = landscape?.topStripHeightDp ?: keys.stripHeightDp.toFloat()
     val aiPanel: @Composable () -> Unit = {
         AiKeyboardDrawer(
@@ -519,7 +535,15 @@ fun LuminaKeyboard(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .then(
+                    if (!isFloating && landscape != null && landscape.hugBedToContent) {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .width(landscape.bedWidthDp.dp)
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                )
                 .clip(containerShape)
                 .then(
                     if (isFloating) {
@@ -783,6 +807,16 @@ fun LuminaKeyboard(
                             isSelectionActive = isSelectionActive,
                             keyHeight = keyHeight,
                             cornerRadius = keyCorner,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = {
+                                fireKeyFeedback()
+                                onUndo()
+                            },
+                            onRedo = {
+                                fireKeyFeedback()
+                                onRedo()
+                            },
                             onAction = {
                                 fireKeyFeedback()
                                 onTextEditAction(it)
@@ -956,11 +990,11 @@ fun LuminaKeyboard(
                                                                     if (!localGliding &&
                                                                         glideLetters.size >= 2 &&
                                                                         (pos - startPos).getDistance() > glideThresholdPx &&
-                                                                        activePopup?.isTrayExpanded != true
+                                                                        activePopupState.value?.isTrayExpanded != true
                                                                     ) {
                                                                         localGliding = true
                                                                         isGliding = true
-                                                                        activePopup = null
+                                                                        activePopupState.value = null
                                                                     }
 
                                                                     if (localGliding) {
@@ -1047,7 +1081,7 @@ fun LuminaKeyboard(
                                                     trayOptions = PopupTrays.optionsFor(num, null, false, fieldType),
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
-                                                    onPopupChange = { activePopup = it },
+                                                    onPopupChange = { activePopupState.value = it },
                                                     onClick = { onPunctuationKey(num) },
                                                     onTrayCommit = { picked -> onPunctuationKey(picked) },
                                                     modifier = Modifier.weight(1f)
@@ -1070,6 +1104,12 @@ fun LuminaKeyboard(
                                         val boundsLayout = listOf(activeLanguage, latinLayout, isSymbolsLayer, symbolSubPage, space, containerWidthPx, isSplit)
                                         val showHints = !isSymbolsLayer &&
                                             (activeLanguage == KeyboardLanguage.VI || activeLanguage == KeyboardLanguage.EN)
+
+                                        val allowSlideToNeighbor = !allowGlide && !isSymbolsLayer &&
+                                            (activeLanguage == KeyboardLanguage.VI || activeLanguage == KeyboardLanguage.EN)
+                                        val onSlideNeighborChar: (Char) -> Unit = { ch ->
+                                            onCharKey(if (isShifted || isCapsLock) ch.uppercaseChar() else ch)
+                                        }
 
                                         // Row 1
                                         KeyRowWithOptionalSplit(
@@ -1096,6 +1136,9 @@ fun LuminaKeyboard(
                                                 hintScale = hintScale,
                                                 showHint = showHintLabels,
                                                 rolloverController = rolloverController,
+                                                slideToNeighborEnabled = allowSlideToNeighbor,
+                                                keyBoundsMap = if (allowSlideToNeighbor) keyBoundsMap else null,
+                                                onSlideCommitChar = if (allowSlideToNeighbor) onSlideNeighborChar else null,
                                                 flickEnabled = featurePrefs.flickKeysEnabled,
                                                 showPopup = effectiveShowPopup,
                                                 longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -1109,7 +1152,7 @@ fun LuminaKeyboard(
                                                 },
                                                 onPressFeedback = { fireKeyFeedback() },
                                                 onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
-                                                onPopupChange = { activePopup = it },
+                                                onPopupChange = { activePopupState.value = it },
                                                 onClick = {
                                                     if (isSymbolsLayer) onPunctuationKey(raw)
                                                     else onCharKey(display.first())
@@ -1148,6 +1191,9 @@ fun LuminaKeyboard(
                                                     hintScale = hintScale,
                                                     showHint = showHintLabels,
                                                     rolloverController = rolloverController,
+                                                    slideToNeighborEnabled = allowSlideToNeighbor,
+                                                    keyBoundsMap = if (allowSlideToNeighbor) keyBoundsMap else null,
+                                                    onSlideCommitChar = if (allowSlideToNeighbor) onSlideNeighborChar else null,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
                                                     showPopup = effectiveShowPopup,
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -1161,7 +1207,7 @@ fun LuminaKeyboard(
                                                     },
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
-                                                    onPopupChange = { activePopup = it },
+                                                    onPopupChange = { activePopupState.value = it },
                                                     onClick = {
                                                         if (isSymbolsLayer) onPunctuationKey(raw)
                                                         else onCharKey(display.first())
@@ -1190,6 +1236,7 @@ fun LuminaKeyboard(
                                                     else -> tokens.fnKey
                                                 },
                                                 alwaysFilled = !isSymbolsLayer && isCapsLock,
+                                                rolloverController = rolloverController,
                                                 chordingEnabled = featurePrefs.chordingEnabled && !isSymbolsLayer,
                                                 onChordStart = {
                                                     if (!isShifted && !isCapsLock) onShift()
@@ -1264,6 +1311,9 @@ fun LuminaKeyboard(
                                                     hintScale = hintScale,
                                                     showHint = showHintLabels,
                                                     rolloverController = rolloverController,
+                                                    slideToNeighborEnabled = allowSlideToNeighbor,
+                                                    keyBoundsMap = if (allowSlideToNeighbor) keyBoundsMap else null,
+                                                    onSlideCommitChar = if (allowSlideToNeighbor) onSlideNeighborChar else null,
                                                     flickEnabled = featurePrefs.flickKeysEnabled,
                                                     showPopup = effectiveShowPopup,
                                                     longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -1277,7 +1327,7 @@ fun LuminaKeyboard(
                                                     },
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
-                                                    onPopupChange = { activePopup = it },
+                                                    onPopupChange = { activePopupState.value = it },
                                                     onClick = {
                                                         if (isSymbolsLayer) onPunctuationKey(raw)
                                                         else onCharKey(display.first())
@@ -1296,6 +1346,7 @@ fun LuminaKeyboard(
                                                 progressiveEnabled = featurePrefs.progressiveBackspaceEnabled,
                                                 speed = keys.deleteSpeed,
                                                 wordStartMs = keys.wordDeleteStartMs,
+                                                rolloverController = rolloverController,
                                                 onPressFeedback = { fireKeyFeedback(kind = KeyKind.DELETE) },
                                                 onTapDelete = { onBackspace() },
                                                 onRepeatDelete = {
@@ -1307,16 +1358,19 @@ fun LuminaKeyboard(
                                                     onDeleteWords(1)
                                                 },
                                                 onSwipeCountChanged = { count ->
-                                                    if (count > 0 && count != swipeDeleteWords) {
-                                                        fireKeyFeedback(isLight = true)
+                                                    if (count != swipeDeleteWords) {
+                                                        if (count > 0) fireKeyFeedback(isLight = true)
+                                                        swipeDeleteWords = count
+                                                        onSwipeDeletePreview(count)
                                                     }
-                                                    swipeDeleteWords = count
                                                 },
                                                 onCommitSwipeDelete = { count ->
                                                     swipeDeleteWords = 0
                                                     if (count > 0) {
                                                         fireKeyFeedback()
                                                         onDeleteWords(count)
+                                                    } else {
+                                                        onSwipeDeletePreview(0)
                                                     }
                                                 },
                                                 modifier = Modifier.weight(EDGE_KEY_WEIGHT)
@@ -1346,6 +1400,7 @@ fun LuminaKeyboard(
                                                             horizPad = keyHorizPad,
                                                             vertPad = keyVertPad,
                                                             background = tokens.fnKey,
+                                                            rolloverController = rolloverController,
                                                             chordingEnabled = featurePrefs.chordingEnabled && !isSymbolsLayer && symbolsStart != SymbolsStart.NUMPAD,
                                                             onChordStart = {
                                                                 if (!isSymbolsLayer) onToggleSymbols()
@@ -1384,6 +1439,7 @@ fun LuminaKeyboard(
                                                             horizPad = keyHorizPad,
                                                             vertPad = keyVertPad,
                                                             background = tokens.fnKey,
+                                                            rolloverController = rolloverController,
                                                             onPressFeedback = { fireKeyFeedback() },
                                                             onClick = {
                                                                 if (isSymbolsLayer) {
@@ -1412,6 +1468,7 @@ fun LuminaKeyboard(
                                                                 horizPad = keyHorizPad,
                                                                 vertPad = keyVertPad,
                                                                 background = tokens.fnKey,
+                                                                rolloverController = rolloverController,
                                                                 onPressFeedback = { fireKeyFeedback() },
                                                                 onClick = { onCycleLanguage() },
                                                                 onLongClick = { onSwitchInputMethodPicker() },
@@ -1445,6 +1502,7 @@ fun LuminaKeyboard(
                                                                 fontWeight = keyFontWeight,
                                                                 fontScale = keyFontScale,
                                                                 isActionTint = true,
+                                                                rolloverController = rolloverController,
                                                                 flickEnabled = false,
                                                                 showPopup = effectiveShowPopup,
                                                                 longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -1453,7 +1511,7 @@ fun LuminaKeyboard(
                                                                 trayOptions = listOf(",", "@", "/", "-", "_"),
                                                                 onPressFeedback = { fireKeyFeedback() },
                                                                 onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
-                                                                onPopupChange = { activePopup = it },
+                                                                onPopupChange = { activePopupState.value = it },
                                                                 onClick = { onPunctuationKey(leftPunct) },
                                                                 onTrayCommit = { onPunctuationKey(it) },
                                                                 modifier = Modifier.weight(1f)
@@ -1483,6 +1541,7 @@ fun LuminaKeyboard(
                                                                 fontFamily = keyFontFamily,
                                                                 cursorTrackpadEnabled = featurePrefs.spacebarCursorEnabled,
                                                                 sensitivity = featurePrefs.spacebarSensitivity,
+                                                                rolloverController = rolloverController,
                                                                 onPressFeedback = { fireKeyFeedback(kind = KeyKind.SPACE) },
                                                                 onTapSpace = { onSpace() },
                                                                 onCursorStep2D = { dx, dy ->
@@ -1530,6 +1589,7 @@ fun LuminaKeyboard(
                                                                 fontWeight = keyFontWeight,
                                                                 fontScale = keyFontScale,
                                                                 isActionTint = true,
+                                                                rolloverController = rolloverController,
                                                                 flickEnabled = featurePrefs.flickKeysEnabled,
                                                                 showPopup = effectiveShowPopup,
                                                                 longPressDelayMs = featurePrefs.longPressDelayMs.toLong(),
@@ -1538,7 +1598,7 @@ fun LuminaKeyboard(
                                                                 trayOptions = PopupTrays.optionsFor(".", null, false, fieldType),
                                                                 onPressFeedback = { fireKeyFeedback() },
                                                                 onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
-                                                                onPopupChange = { activePopup = it },
+                                                                onPopupChange = { activePopupState.value = it },
                                                                 onClick = { onPunctuationKey(".") },
                                                                 onTrayCommit = { onPunctuationKey(it) },
                                                                 modifier = Modifier.weight(1f)
@@ -1561,6 +1621,7 @@ fun LuminaKeyboard(
                                                                 vertPad = keyVertPad,
                                                                 background = tokens.accent,
                                                                 alwaysFilled = tokens.style.enterBackground,
+                                                                rolloverController = rolloverController,
                                                                 onPressFeedback = { fireKeyFeedback() },
                                                                 onClick = { onEnter() },
                                                                 onLongClick = {
@@ -1595,6 +1656,7 @@ fun LuminaKeyboard(
                                                     else -> ExtraBottomKey(
                                                             key = bottomKey, slotHeight = slotHeight, corner = corners.function,
                                                             horizPad = keyHorizPad, vertPad = keyVertPad, listening = voiceState is VoiceInputState.Listening,
+                                                            rolloverController = rolloverController,
                                                             onPressFeedback = { fireKeyFeedback() },
                                                             onClick = {
                                                                 when (bottomKey) {
@@ -1641,19 +1703,19 @@ fun LuminaKeyboard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                             .background(
                                 if (isNearBottomDock) colors.primaryContainer.copy(alpha = 0.72f)
                                 else Color.Transparent
                             )
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Left resize handle
+                        // Left resize handle (48dp touch target)
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .pointerInput(Unit) {
                                     detectDragGestures(
@@ -1672,7 +1734,7 @@ fun LuminaKeyboard(
                                 contentDescription = "Kéo góc trái để đổi chiều rộng",
                                 tint = colors.onSurfaceVariant,
                                 modifier = Modifier
-                                    .size(16.dp)
+                                    .size(18.dp)
                                     .rotate(90f)
                             )
                         }
@@ -1681,10 +1743,12 @@ fun LuminaKeyboard(
                             onClick = onToggleFloating,
                             shape = RoundedCornerShape(12.dp),
                             color = colors.primaryContainer.copy(alpha = 0.78f),
-                            modifier = Modifier.testTag("floating_dock_back_button")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("floating_dock_back_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
@@ -1692,7 +1756,7 @@ fun LuminaKeyboard(
                                     imageVector = Icons.Outlined.Dock,
                                     contentDescription = "Ghim lại đáy màn hình",
                                     tint = colors.onPrimaryContainer,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = if (isNearBottomDock) "Thả để ghim" else "Ghim đáy",
@@ -1706,7 +1770,7 @@ fun LuminaKeyboard(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(40.dp)
+                                .height(48.dp)
                                 .onGloballyPositioned { dragBarCoords = it }
                                 .pointerInput(Unit) {
                                     awaitEachGesture {
@@ -1750,10 +1814,10 @@ fun LuminaKeyboard(
                             )
                         }
 
-                        // Right resize handle
+                        // Right resize handle (48dp touch target)
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .pointerInput(Unit) {
                                     detectDragGestures(
@@ -1772,7 +1836,7 @@ fun LuminaKeyboard(
                                 contentDescription = "Kéo để đổi độ rộng phím nổi",
                                 tint = colors.onSurfaceVariant,
                                 modifier = Modifier
-                                    .size(16.dp)
+                                    .size(18.dp)
                                     .rotate(90f)
                             )
                         }
@@ -1787,7 +1851,7 @@ fun LuminaKeyboard(
 
         // 6. Isolated Unclipped Floating Key Preview / Slide-to-Select Popup Overlay
         KeyPopupOverlayHost(
-            popupProvider = { activePopup },
+            popupProvider = { activePopupState.value },
             containerLeftInRoot = containerLeftInRoot,
             containerTopInRoot = containerTopInRoot,
             containerWidthPx = containerWidthPx,

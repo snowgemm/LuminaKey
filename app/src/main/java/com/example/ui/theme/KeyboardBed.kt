@@ -13,6 +13,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
+private data class BedCrossfadeKey(val photo: BedPhoto?, val bed: Color, val lite: Boolean)
+
 /**
  * Nền bàn phím: ảnh, hoặc một màu phẳng. [keysHeightPx] là phần dưới cùng chỉ có phím;
  * phía trên là thanh gợi ý và hàng số, chữ nằm thẳng trên ảnh. [panel]: phần trên là một bảng nhiều chữ nhỏ.
@@ -20,11 +25,26 @@ import androidx.compose.ui.platform.LocalWindowInfo
 @Composable
 fun KeyboardBed(modifier: Modifier = Modifier, keysHeightPx: Float = 0f, panel: Boolean = false) {
     val widthPx = LocalWindowInfo.current.containerSize.width
-    Box(modifier.clipToBounds().graphicsLayer {}.background(LocalLumina.current.bed)) {
-        Crossfade(LocalLumina.current, Modifier.matchParentSize(), tween(240), label = "bed") { tokens ->
-            Box(Modifier.fillMaxSize().background(tokens.bed)) {
-                tokens.photo?.let { photo ->
-                    PhotoLayer(photo, tokens, widthPx, Modifier.fillMaxSize()) { size -> keyboardBands(tokens, size, keysHeightPx, panel) }
+    val currentTokens = LocalLumina.current
+    val bedKey = BedCrossfadeKey(currentTokens.photo, currentTokens.bed, currentTokens.lite)
+    Box(modifier.clipToBounds().graphicsLayer {}.background(currentTokens.bed)) {
+        if (currentTokens.lite) {
+            Box(Modifier.fillMaxSize().background(currentTokens.bed)) {
+                currentTokens.photo?.let { photo ->
+                    PhotoLayer(photo, currentTokens, widthPx, Modifier.fillMaxSize()) { size ->
+                        keyboardBands(currentTokens, size, keysHeightPx, panel)
+                    }
+                }
+            }
+        } else {
+            Crossfade(bedKey, Modifier.matchParentSize(), tween(240), label = "bed") { state ->
+                val tokens = currentTokens
+                Box(Modifier.fillMaxSize().background(state.bed)) {
+                    state.photo?.let { photo ->
+                        PhotoLayer(photo, tokens, widthPx, Modifier.fillMaxSize()) { size ->
+                            keyboardBands(tokens, size, keysHeightPx, panel)
+                        }
+                    }
                 }
             }
         }

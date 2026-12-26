@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LuminaKey — Bàn phím tiếng Việt cho Android</title>
+  <meta
+    name="description"
+    content="Bàn phím tiếng Việt cho Android viết bằng Kotlin và Jetpack Compose. Gõ Telex và VNI chuẩn 681/681 từ điển, 10 ảnh nền thật, bảng nhớ tự co giãn, không theo dõi ô mật khẩu."
+  />
+  <meta name="theme-color" content="#0C1312" />
+
+  <!-- OpenGraph / Social Card -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://snowgemm.github.io/LuminaKey/" />
+  <meta property="og:title" content="LuminaKey — Bàn phím tiếng Việt cho Android" />
+  <meta
+    property="og:description"
+    content="Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo dõi ô mật khẩu. Hỗ trợ Android 7.0 đến 16."
+  />
+  <meta property="og:image" content="https://snowgemm.github.io/LuminaKey/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="LuminaKey — Bàn phím tiếng Việt cho Android" />
+  <meta
+    name="twitter:description"
+    content="Bàn phím tiếng Việt mã nguồn mở cho Android: bộ gõ kiểm chứng 681/681 từ điển, 10 ảnh nền thật, riêng tư minh bạch."
+  />
+  <meta name="twitter:image" content="https://snowgemm.github.io/LuminaKey/assets/og-card.jpg" />
+
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient-grid" aria-hidden="true"></div>
+
+  <!-- Floating Pill Navigation -->
+  <header class="nav-wrap">
+    <nav class="nav-pill" aria-label="Điều hướng chính">
+      <a class="brand" href="#top">
+        <img class="brand-mark" src="assets/favicon.svg" alt="" width="30" height="30" />
+        <span>LuminaKey</span>
+      </a>
+
+      <div class="nav-links">
+        <a href="#story" data-i18n="nav.story">Tính năng</a>
+        <a href="#themes" data-i18n="nav.themes">Giao diện</a>
+        <a href="#details" data-i18n="nav.details">Chi tiết</a>
+        <a href="#privacy" data-i18n="nav.privacy">Riêng tư</a>
+        <a href="#install" data-i18n="nav.install">Cài đặt</a>
+      </div>
+
+      <div class="nav-actions">
+        <div class="lang-switch" role="group" aria-label="Chọn ngôn ngữ">
+          <button type="button" class="lang-btn" data-lang="vi" aria-pressed="true">VI</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+        <a
+          class="btn btn-primary btn-nav js-apk-link"
+          href="https://github.com/snowgemm/LuminaKey/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-i18n="nav.download"
+        >
+          Tải APK
+        </a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- ====================================================================
+         1. 3D Depth Hero
+         ==================================================================== -->
+    <section class="hero">
+      <div class="hero-wordmark" id="heroWordmark" aria-hidden="true">LUMINAKEY</div>
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span data-i18n="hero.eyebrow">Mã nguồn mở · Android 7.0 đến 16</span>
+          </div>
+
+          <h1 class="hero-title">
+            <span data-i18n="hero.title1">Gõ tiếng Việt mượt tay,</span><br />
+            <span class="accent-text" data-i18n="hero.title2">ảnh nền sắc nét trên từng phím</span>
+          </h1>
+
+          <p class="hero-lead" data-i18n="hero.lead">
+            LuminaKey là bàn phím tiếng Việt cho Android viết bằng Kotlin và Jetpack Compose. Gõ Telex hoặc VNI chuẩn từng vần khó, giữ nguyên từ tiếng Anh khi nhắn tin song ngữ và không theo dõi ô mật khẩu.
+          </p>
+
+          <div class="hero-cta">
+            <a
+              class="btn btn-primary js-apk-link"
+              href="https://github.com/snowgemm/LuminaKey/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span data-i18n="hero.downloadCta">Tải APK mới nhất</span>
+              <span class="js-release-tag-inline"></span>
+            </a>
+            <a
+              class="btn btn-ghost"
+              href="https://github.com/snowgemm/LuminaKey"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="hero.githubCta"
+            >
+              Xem mã nguồn trên GitHub
+            </a>
+          </div>
+
+          <div class="release-meta">
+            <span class="mono-chip js-release-pill" data-i18n="release.loading">GitHub Releases · snowgemm/LuminaKey</span>
+            <span data-i18n="hero.noLoginNote">Cài là dùng ngay, không cần đăng nhập</span>
+          </div>
+
+          <div class="hero-metrics">
+            <div>
+              <div class="metric-value">681 / 681</div>
+              <div class="metric-label" data-i18n="metric.engine">Từ điển kiểm chứng Telex & VNI</div>
+            </div>
+            <div>
+              <div class="metric-value">10 + 120</div>
+              <div class="metric-label" data-i18n="metric.themes">Ảnh nền thật và bảng màu</div>
+            </div>
+            <div>
+              <div class="metric-value">0</div>
+              <div class="metric-label" data-i18n="metric.privacy">Ghi nhận ở ô mật khẩu</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3D Tilting Phone Mockup -->
+        <div class="hero-stage" id="heroStage">
+          <div class="stage-glow" aria-hidden="true"></div>
+          <div class="phone-rig" id="heroPhoneRig">
+            <div class="float-card float-card-a" id="heroFloatA">
+              <div class="float-icon">Ă</div>
+              <div>
+                <div class="float-title" data-i18n="float.telexTitle">Bộ gõ đã kiểm chứng</div>
+                <div class="float-sub">ngoeof → ngoèo</div>
+              </div>
+            </div>
+
+            <div class="float-card float-card-b" id="heroFloatB">
+              <div class="float-icon">4.5</div>
+              <div>
+                <div class="float-title" data-i18n="float.contrastTitle">Tự giữ chữ dễ đọc</div>
+                <div class="float-sub">WCAG ≥ 4.5:1</div>
+              </div>
+            </div>
+
+            <div class="phone-device" id="heroPhoneDevice">
+              <div class="phone-specular" aria-hidden="true"></div>
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <div class="chat-area">
+                  <div class="chat-topbar">
+                    <div class="chat-peer">
+                      <span class="chat-avatar">M</span>
+                      <span>Minh Anh</span>
+                    </div>
+                    <span class="mono-chip" style="padding:2px 7px;font-size:0.62rem;">Telex</span>
+                  </div>
+                  <div class="chat-bubble chat-in" data-i18n="chat.in1">Mai mấy giờ mình đi vậy?</div>
+                  <div class="chat-bubble chat-in" data-i18n="chat.in2">Nhớ mang áo khoác nha, trên đó lạnh lắm</div>
+                  <div class="chat-bubble chat-out" data-i18n="chat.out1">6 giờ sáng ở bến xe nhé</div>
+                  <div class="chat-input-bar">
+                    <span><span id="heroTypingText">Đường đèo hơi ngoằn ngoèo</span><span class="typing-cursor" aria-hidden="true"></span></span>
+                  </div>
+                </div>
+
+                <!-- Real photo keyboard mockup -->
+                <div class="kb-surface" id="heroKbSurface">
+                  <img class="kb-photo" src="assets/themes/nen_a_luc.webp" alt="" />
+                  <div class="kb-scrim" aria-hidden="true"></div>
+                  <div class="kb-content">
+                    <div class="kb-strip">
+                      <span class="kb-round" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg></span>
+                      <span class="kb-sug">ngoèo</span>
+                      <span class="kb-sug is-mid">ngoằn</span>
+                      <span class="kb-sug">đường</span>
+                      <span class="kb-round" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></span>
+                    </div>
+                    <div class="kb-numrow">
+                      <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span>
+                    </div>
+                    <div class="kb-row">
+                      <span class="kb-key" data-k="q">q</span><span class="kb-key" data-k="w">w</span><span class="kb-key" data-k="e">e</span><span class="kb-key" data-k="r">r</span><span class="kb-key" data-k="t">t</span><span class="kb-key" data-k="y">y</span><span class="kb-key" data-k="u">u</span><span class="kb-key" data-k="i">i</span><span class="kb-key" data-k="o">o</span><span class="kb-key" data-k="p">p</span>
+                    </div>
+                    <div class="kb-row" style="padding-inline:10px;">
+                      <span class="kb-key" data-k="a">a</span><span class="kb-key" data-k="s">s</span><span class="kb-key" data-k="d">d</span><span class="kb-key" data-k="f">f</span><span class="kb-key" data-k="g">g</span><span class="kb-key" data-k="h">h</span><span class="kb-key" data-k="j">j</span><span class="kb-key" data-k="k">k</span><span class="kb-key" data-k="l">l</span>
+                    </div>
+                    <div class="kb-row">
+                      <span class="kb-key is-fn">⇧</span><span class="kb-key" data-k="z">z</span><span class="kb-key" data-k="x">x</span><span class="kb-key" data-k="c">c</span><span class="kb-key" data-k="v">v</span><span class="kb-key" data-k="b">b</span><span class="kb-key" data-k="n">n</span><span class="kb-key" data-k="m">m</span><span class="kb-key is-fn">⌫</span>
+                    </div>
+                    <div class="kb-row">
+                      <span class="kb-key is-fn">123</span>
+                      <span class="kb-key is-fn" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span>
+                      <span class="kb-key is-space">Tiếng Việt</span>
+                      <span class="kb-key">.</span>
+                      <span class="kb-key is-enter">↑</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         2. Sticky 4-Chapter 3D Scroll Story
+         ==================================================================== -->
+    <section class="section" id="story">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="section-kicker" data-i18n="story.kicker">Trình diễn theo cuộn</div>
+          <h2 class="section-title" data-i18n="story.title">Bốn điểm khác biệt bạn cảm nhận ngay khi gõ</h2>
+          <p class="section-desc" data-i18n="story.desc">
+            Cuộn xuống hoặc chạm từng mục bên trái để quan sát khung máy 3D chuyển đổi giữa từng tính năng thực tế của LuminaKey.
+          </p>
+        </div>
+
+        <div class="story-grid">
+          <div class="story-chapters" id="storyChapters">
+            <!-- Chapter 0 -->
+            <article class="chapter is-active" data-chapter="0" tabindex="0">
+              <span class="chapter-num">01 / 04</span>
+              <h3 data-i18n="ch1.title">Bộ gõ tiếng Việt 681/681 từ điển</h3>
+              <p data-i18n="ch1.desc">
+                Xử lý gọn cả vần ba khó (ngoèo, ngoáo, khuỷu, rượu) lẫn từ tiếng Anh khi gõ song ngữ (cursor, music, win, warm). Hỗ trợ dấu kiểu mới và kiểu cũ, Telex và VNI, gõ dấu cuối từ hay giữa từ đều khớp.
+              </p>
+
+              <div class="chapter-controls">
+                <div class="seg-group" role="group" aria-label="Kiểu gõ">
+                  <button type="button" class="seg-btn" data-mode="telex" aria-pressed="true">Telex</button>
+                  <button type="button" class="seg-btn" data-mode="vni" aria-pressed="false">VNI</button>
+                </div>
+                <div class="seg-group" role="group" aria-label="Kiểu đặt dấu">
+                  <button type="button" class="seg-btn" data-tone="modern" aria-pressed="true" data-i18n="tone.modern">Dấu mới (hoà)</button>
+                  <button type="button" class="seg-btn" data-tone="classic" aria-pressed="false" data-i18n="tone.classic">Dấu cũ (hòa)</button>
+                </div>
+              </div>
+
+              <div class="rhyme-demo-grid" id="rhymeDemoGrid"></div>
+            </article>
+
+            <!-- Chapter 1 -->
+            <article class="chapter" data-chapter="1" tabindex="0">
+              <span class="chapter-num">02 / 04</span>
+              <h3 data-i18n="ch2.title">Bảng nhớ tự co giãn và dán mã OTP</h3>
+              <p data-i18n="ch2.desc">
+                Lưới so le tự co giãn theo độ dài từng đoạn chữ đã chép, hiển thị cả ảnh chụp màn hình gần đây và ghim mục hay dùng. Mã OTP hay số điện thoại vừa nhận hiện ngay thành nút dán ở đầu bảng.
+              </p>
+            </article>
+
+            <!-- Chapter 2 -->
+            <article class="chapter" data-chapter="2" tabindex="0">
+              <span class="chapter-num">03 / 04</span>
+              <h3 data-i18n="ch3.title">Xoay ngang thu gọn ôm nền, chặn vuốt nhầm</h3>
+              <p data-i18n="ch3.desc">
+                Khi xoay ngang máy, bàn phím tự thu gọn về giữa với khung nền ôm gọn đúng tỉ lệ, cỡ chữ và bo góc cân đối. Toàn bộ vùng phím chặn thao tác vuốt quay lại của hệ thống để không bị thoát nhầm khi gõ nhanh ở mép màn hình.
+              </p>
+            </article>
+
+            <!-- Chapter 3 -->
+            <article class="chapter" data-chapter="3" tabindex="0">
+              <span class="chapter-num">04 / 04</span>
+              <h3 data-i18n="ch4.title">Đủ công cụ ngay trong khung nhắn tin</h3>
+              <p data-i18n="ch4.desc">
+                Mở nhanh Bảng nhớ, Dịch, Viết lại, Quét chữ bằng máy ảnh, Viết tay tiếng Việt, bảng Con trỏ có Hoàn tác / Làm lại và chế độ Một tay. Mọi công cụ dùng chung ảnh nền và màu nhấn của bàn phím.
+              </p>
+            </article>
+          </div>
+
+          <!-- Sticky 3D Phone Stage -->
+          <div class="story-sticky">
+            <div class="stage-glow" aria-hidden="true"></div>
+            <div class="story-phone-rig" id="storyPhoneRig">
+              <div class="phone-device story-phone-device" id="storyPhoneDevice">
+                <div class="phone-specular" aria-hidden="true"></div>
+                <div class="phone-notch" aria-hidden="true"></div>
+                <div class="phone-screen">
+                  <!-- Screen 0: Vietnamese Engine -->
+                  <div class="story-screen-view is-visible" data-screen="0">
+                    <div class="chat-area">
+                      <div class="chat-topbar">
+                        <div class="chat-peer">
+                          <span class="chat-avatar">V</span>
+                          <span data-i18n="screen0.peer">Gõ song ngữ Việt – Anh</span>
+                        </div>
+                        <span class="mono-chip" id="screen0ModePill" style="padding:2px 7px;font-size:0.62rem;">Telex</span>
+                      </div>
+                      <div class="chat-bubble chat-in" data-i18n="screen0.b1">Gửi mình file nhạc với link cursor nha</div>
+                      <div class="chat-bubble chat-out" id="screen0BubbleOut">Đang mở music trên windows, đường hơi ngoèo nên tới muộn chút</div>
+                      <div class="chat-input-bar">
+                        <span id="screen0ToneSample">hoà · thuỷ · uý · khoẻ</span>
+                        <span class="mono-chip" style="padding:1px 6px;font-size:0.6rem;">681/681</span>
+                      </div>
+                    </div>
+                    <div class="kb-surface">
+                      <img class="kb-photo" src="assets/themes/nen_a_luc.webp" alt="" />
+                      <div class="kb-scrim" aria-hidden="true"></div>
+                      <div class="kb-content">
+                        <div class="kb-strip">
+                          <span class="kb-round" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg></span>
+                          <span class="kb-sug">được</span>
+                          <span class="kb-sug is-mid">ngoèo</span>
+                          <span class="kb-sug">cursor</span>
+                          <span class="kb-round" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></span>
+                        </div>
+                        <div class="kb-row">
+                          <span class="kb-key">q</span><span class="kb-key">w</span><span class="kb-key">e</span><span class="kb-key">r</span><span class="kb-key">t</span><span class="kb-key">y</span><span class="kb-key">u</span><span class="kb-key">i</span><span class="kb-key">o</span><span class="kb-key">p</span>
+                        </div>
+                        <div class="kb-row" style="padding-inline:10px;">
+                          <span class="kb-key">a</span><span class="kb-key">s</span><span class="kb-key">d</span><span class="kb-key">f</span><span class="kb-key">g</span><span class="kb-key">h</span><span class="kb-key">j</span><span class="kb-key">k</span><span class="kb-key">l</span>
+                        </div>
+                        <div class="kb-row">
+                          <span class="kb-key is-fn">⇧</span><span class="kb-key">z</span><span class="kb-key">x</span><span class="kb-key">c</span><span class="kb-key">v</span><span class="kb-key">b</span><span class="kb-key">n</span><span class="kb-key">m</span><span class="kb-key is-fn">⌫</span>
+                        </div>
+                        <div class="kb-row">
+                          <span class="kb-key is-fn">123</span><span class="kb-key is-fn">●</span><span class="kb-key is-space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter">↑</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Screen 1: Staggered Clipboard & OTP -->
+                  <div class="story-screen-view" data-screen="1">
+                    <div class="chat-area">
+                      <div class="chat-topbar">
+                        <div class="chat-peer">
+                          <span class="chat-avatar">B</span>
+                          <span data-i18n="screen1.peer">Xác nhận đơn hàng</span>
+                        </div>
+                      </div>
+                      <div class="chat-bubble chat-in" data-i18n="screen1.b1">Nhập mã OTP 6 số gửi về SMS để hoàn tất</div>
+                      <div class="chat-input-bar">
+                        <span>482913<span class="typing-cursor" aria-hidden="true"></span></span>
+                      </div>
+                    </div>
+                    <div class="kb-surface">
+                      <img class="kb-photo" src="assets/themes/nen_d_xanh.webp" alt="" />
+                      <div class="kb-scrim" aria-hidden="true"></div>
+                      <div class="clip-panel">
+                        <div class="clip-header">
+                          <span data-i18n="screen1.clipTitle">Bảng nhớ (4)</span>
+                          <span style="opacity:0.75;font-size:0.65rem;" data-i18n="screen1.autoGrid">Tự co giãn</span>
+                        </div>
+                        <div class="otp-chip">
+                          <span data-i18n="screen1.otpLabel">Mã OTP: 482913</span>
+                          <span data-i18n="screen1.paste">Dán</span>
+                        </div>
+                        <div class="clip-masonry">
+                          <div class="clip-card">
+                            <span class="clip-pin" data-i18n="screen1.pinned">Đã ghim</span>
+                            <span data-i18n="screen1.card1">Số nhà 18, ngõ 42 đường Láng, giao giờ hành chính giúp mình nhé.</span>
+                          </div>
+                          <div class="clip-card">
+                            <span data-i18n="screen1.card2">0912 345 678</span>
+                          </div>
+                          <div class="clip-card">
+                            <span data-i18n="screen1.card3">Hẹn 19h ở quán cũ</span>
+                          </div>
+                          <div class="clip-card">
+                            <span class="clip-pin" data-i18n="screen1.shot">Ảnh chụp</span>
+                            <span data-i18n="screen1.card4">Screenshot_0912.png</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Screen 2: Landscape Compact Hug-Bed -->
+                  <div class="story-screen-view" data-screen="2">
+                    <div class="landscape-stage">
+                      <div class="landscape-chat">
+                        <span data-i18n="screen2.bar">Tìm trên YouTube · Chế độ ngang thu gọn</span>
+                        <span class="mono-chip" style="padding:2px 8px;font-size:0.62rem;" data-i18n="screen2.shield">Chặn vuốt Back</span>
+                      </div>
+                      <div class="landscape-hug-bed">
+                        <div class="kb-surface">
+                          <img class="kb-photo" src="assets/themes/nen_a_vang.webp" alt="" />
+                          <div class="kb-scrim" aria-hidden="true"></div>
+                          <div class="kb-content" style="gap:4px;">
+                            <div class="kb-row">
+                              <span class="kb-key">q</span><span class="kb-key">w</span><span class="kb-key">e</span><span class="kb-key">r</span><span class="kb-key">t</span><span class="kb-key">y</span><span class="kb-key">u</span><span class="kb-key">i</span><span class="kb-key">o</span><span class="kb-key">p</span>
+                            </div>
+                            <div class="kb-row" style="padding-inline:14px;">
+                              <span class="kb-key">a</span><span class="kb-key">s</span><span class="kb-key">d</span><span class="kb-key">f</span><span class="kb-key">g</span><span class="kb-key">h</span><span class="kb-key">j</span><span class="kb-key">k</span><span class="kb-key">l</span>
+                            </div>
+                            <div class="kb-row">
+                              <span class="kb-key is-fn">⇧</span><span class="kb-key">z</span><span class="kb-key">x</span><span class="kb-key">c</span><span class="kb-key">v</span><span class="kb-key">b</span><span class="kb-key">n</span><span class="kb-key">m</span><span class="kb-key is-fn">⌫</span>
+                            </div>
+                            <div class="kb-row">
+                              <span class="kb-key is-fn">123</span><span class="kb-key is-fn">●</span><span class="kb-key is-space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter">→</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Screen 3: Tools Panel -->
+                  <div class="story-screen-view" data-screen="3">
+                    <div class="chat-area">
+                      <div class="chat-topbar">
+                        <div class="chat-peer">
+                          <span class="chat-avatar">L</span>
+                          <span data-i18n="screen3.peer">Thanh công cụ tích hợp</span>
+                        </div>
+                      </div>
+                      <div class="chat-bubble chat-in" data-i18n="screen3.b1">Nhờ bạn dịch nhanh đoạn này sang tiếng Anh giúp mình</div>
+                      <div class="chat-input-bar">
+                        <span data-i18n="screen3.input">Bấm chọn công cụ ngay bên dưới</span>
+                      </div>
+                    </div>
+                    <div class="kb-surface">
+                      <img class="kb-photo" src="assets/themes/nen_c_den.webp" alt="" />
+                      <div class="kb-scrim" aria-hidden="true"></div>
+                      <div class="kb-content">
+                        <div class="kb-strip">
+                          <span class="kb-round">✕</span>
+                          <span class="kb-sug">trường</span>
+                          <span class="kb-sug is-mid">trưa</span>
+                          <span class="kb-sug">trước</span>
+                          <span class="kb-round" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></span>
+                        </div>
+                        <div class="tools-grid-mock">
+                          <div class="tool-tile-mock"><span class="tool-sq" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V2h6v2"/></svg></span><span data-i18n="tool.clip">Bảng nhớ</span></div>
+                          <div class="tool-tile-mock"><span class="tool-sq" aria-hidden="true">文A</span><span data-i18n="tool.translate">Dịch</span></div>
+                          <div class="tool-tile-mock"><span class="tool-sq" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4l10-10-4-4L4 16v4z"/></svg></span><span data-i18n="tool.rewrite">Viết lại</span></div>
+                          <div class="tool-tile-mock"><span class="tool-sq" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M7 12h10"/></svg></span><span data-i18n="tool.ocr">Quét chữ</span></div>
+                          <div class="tool-tile-mock"><span class="tool-sq" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17c3-6 6-6 9 0s6 0 9-6"/></svg></span><span data-i18n="tool.hand">Viết tay</span></div>
+                          <div class="tool-tile-mock"><span class="tool-sq" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></span><span data-i18n="tool.cursor">Con trỏ</span></div>
+                          <div class="tool-tile-mock"><span class="tool-sq" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 17h4"/></svg></span><span data-i18n="tool.onehand">Một tay</span></div>
+                          <div class="tool-tile-mock"><span class="tool-sq" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span><span data-i18n="tool.settings">Cài đặt</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="story-dots" aria-hidden="true">
+              <span class="story-dot is-active" data-dot="0"></span>
+              <span class="story-dot" data-dot="1"></span>
+              <span class="story-dot" data-dot="2"></span>
+              <span class="story-dot" data-dot="3"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         3. Interactive 10 Real-Photo Theme Gallery
+         ==================================================================== -->
+    <section class="section" id="themes">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="section-kicker" data-i18n="themes.kicker">Ảnh thật làm nền</div>
+          <h2 class="section-title" data-i18n="themes.title">10 bộ ảnh nền có sẵn, tự giữ chữ rõ ràng trên từng phím</h2>
+          <p class="section-desc" data-i18n="themes.desc">
+            Không nền xám phẳng, không họa tiết rối mắt. Bấm từng ảnh thu nhỏ bên dưới để xem phím và màu nhấn đổi thật ngay trên trang.
+          </p>
+        </div>
+
+        <div class="theme-showcase reveal">
+          <!-- Live Full Keyboard Preview -->
+          <div class="theme-preview-shell">
+            <div class="kb-surface" id="galleryKbSurface">
+              <img class="kb-photo" id="galleryKbPhoto" src="assets/themes/nen_a_luc.webp" alt="Ảnh nền bàn phím LuminaKey" />
+              <div class="kb-scrim" id="galleryKbScrim" aria-hidden="true"></div>
+              <div class="kb-content">
+                <div class="kb-strip">
+                  <span class="kb-round" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg></span>
+                  <span class="kb-sug">trường</span>
+                  <span class="kb-sug is-mid">trưa</span>
+                  <span class="kb-sug">trước</span>
+                  <span class="kb-round" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></span>
+                </div>
+                <div class="kb-numrow">
+                  <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span>
+                </div>
+                <div class="kb-row">
+                  <span class="kb-key">q</span><span class="kb-key">w</span><span class="kb-key">e</span><span class="kb-key">r</span><span class="kb-key">t</span><span class="kb-key">y</span><span class="kb-key">u</span><span class="kb-key">i</span><span class="kb-key">o</span><span class="kb-key">p</span>
+                </div>
+                <div class="kb-row" style="padding-inline:14px;">
+                  <span class="kb-key">a</span><span class="kb-key">s</span><span class="kb-key">d</span><span class="kb-key">f</span><span class="kb-key">g</span><span class="kb-key">h</span><span class="kb-key">j</span><span class="kb-key">k</span><span class="kb-key">l</span>
+                </div>
+                <div class="kb-row">
+                  <span class="kb-key is-fn">⇧</span><span class="kb-key">z</span><span class="kb-key">x</span><span class="kb-key">c</span><span class="kb-key">v</span><span class="kb-key">b</span><span class="kb-key">n</span><span class="kb-key">m</span><span class="kb-key is-fn">⌫</span>
+                </div>
+                <div class="kb-row">
+                  <span class="kb-key is-fn">123</span><span class="kb-key is-fn" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span><span class="kb-key is-space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter">↑</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Theme Picker Controls -->
+          <div>
+            <div class="theme-meta-row">
+              <div>
+                <div class="theme-active-name" id="themeActiveName">Lục · Rừng sương</div>
+                <div style="font-size:0.86rem;color:var(--ink-2);" id="themeActiveAccent">Accent #FFC27A</div>
+              </div>
+              <span class="theme-mode-badge" id="themeModeBadge">Phím tối</span>
+            </div>
+
+            <p style="color:var(--ink-2);font-size:0.94rem;" data-i18n="themes.pickerHelp">
+              Chọn bất kỳ trong 10 ảnh nền tích hợp bên dưới. Các ảnh sáng tự chuyển sang bộ phím chữ đậm để giữ độ tương phản cao.
+            </p>
+
+            <div class="theme-thumbs" id="themeThumbs" role="group" aria-label="Chọn ảnh nền LuminaKey"></div>
+
+            <div class="theme-facts">
+              <span class="fact-chip" data-i18n="themes.fact1">120 bảng màu có sẵn</span>
+              <span class="fact-chip" data-i18n="themes.fact2">8 dáng phím × 6 kiểu nền</span>
+              <span class="fact-chip" data-i18n="themes.fact3">32 font chữ + file font riêng</span>
+              <span class="fact-chip" data-i18n="themes.fact4">Xuất &amp; nhập gói .zip</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Editorial 3-phone showcase + real app UI sheet lightbox -->
+        <div class="editorial-strip reveal">
+          <div class="editorial-card">
+            <img src="assets/og-card.jpg" alt="Ba chủ đề Lục, Vàng và Hồng của LuminaKey" loading="lazy" />
+          </div>
+          <div class="editorial-card sheet-card">
+            <div>
+              <div class="section-kicker" data-i18n="sheet.kicker">Ảnh chụp thật từ ứng dụng</div>
+              <h3 style="font-size:1.28rem;margin-bottom:8px;" data-i18n="sheet.title">Xem toàn bộ màn hình thật và 10 chủ đề</h3>
+              <p style="font-size:0.92rem;color:var(--ink-2);" data-i18n="sheet.desc">
+                Mở ảnh độ phân giải đầy đủ của màn hình Cài đặt, Giao diện, Thanh công cụ và cả 10 bộ ảnh nền thực tế.
+              </p>
+            </div>
+            <button type="button" class="sheet-thumb-btn" id="openSheetBtn" aria-label="Xem ảnh chụp giao diện thực tế">
+              <img src="assets/ui-sheet.png" alt="Bảng tổng hợp màn hình thực tế của LuminaKey" loading="lazy" />
+              <span class="sheet-overlay-pill" data-i18n="sheet.zoom">Phóng to ảnh thật</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         4. Asymmetric Bento Grid
+         ==================================================================== -->
+    <section class="section" id="details">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="section-kicker" data-i18n="bento.kicker">Chi tiết kỹ thuật</div>
+          <h2 class="section-title" data-i18n="bento.title">Chăm chút từ độ nhạy phím tới dung lượng RAM</h2>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-span-7 reveal">
+            <span class="bento-tag">GESTURES &amp; INPUT</span>
+            <h3 data-i18n="bento.c1.title">Gõ hai ngón nhanh, vuốt con trỏ và xóa nguyên từ</h3>
+            <p data-i18n="bento.c1.desc">
+              Hỗ trợ hai ngón chạm chồng nhau không rơi ký tự, giữ rồi trượt sang phím kế bên, vuốt phím cách di chuyển con trỏ hai chiều theo quán tính và vuốt trái phím Xóa kèm bôi đậm xem trước từ sắp xóa.
+            </p>
+            <div class="bento-chips">
+              <span class="mono-chip">2-thumb rollover</span>
+              <span class="mono-chip">Spacebar 2D cursor</span>
+              <span class="mono-chip">Swipe-delete preview</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-span-5 reveal">
+            <span class="bento-tag">SHORTCUTS &amp; AMOUNTS</span>
+            <h3 data-i18n="bento.c2.title">Gõ tắt cả câu và tự định dạng số tiền</h3>
+            <p data-i18n="bento.c2.desc">
+              Tạo từ viết tắt để bấm dấu cách là bung cả đoạn địa chỉ hay lời chào. Gõ nhanh 150k hay 2tr5 hiện ngay gợi ý 150.000đ, 2.500.000đ.
+            </p>
+            <div class="bento-chips">
+              <span class="mono-chip">150k → 150.000đ</span>
+              <span class="mono-chip">2tr5 → 2.500.000đ</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-span-4 reveal">
+            <span class="bento-tag">AI (OPTIONAL)</span>
+            <h3 data-i18n="bento.c3.title">Dịch và viết lại bằng khóa riêng</h3>
+            <p data-i18n="bento.c3.desc">
+              Dán khóa OpenRouter ngay trong cài đặt nếu muốn dịch nhanh hoặc đổi văn phong. Tắt mục này hoặc bật Không dùng mạng là hoàn toàn ngoại tuyến.
+            </p>
+          </article>
+
+          <article class="bento-card bento-span-4 reveal">
+            <span class="bento-tag">LAYOUTS</span>
+            <h3 data-i18n="bento.c4.title">QWERTY, Dvorak, Colemak và hàng lập trình</h3>
+            <p data-i18n="bento.c4.desc">
+              Chuyển nhanh bố cục chữ, bật hàng số riêng cho màn hình dọc, ngang hoặc ô mật khẩu, kèm hàng ký tự lập trình khi cần.
+            </p>
+          </article>
+
+          <article class="bento-card bento-span-4 reveal">
+            <span class="bento-tag">ANDROID 7 – 16</span>
+            <h3 data-i18n="bento.c5.title">Mượt trên máy cũ lẫn đời mới</h3>
+            <p data-i18n="bento.c5.desc">
+              Không dùng hiệu ứng làm mờ nặng khung hình. Bộ nhớ đệm ảnh nền tự điều chỉnh theo RAM máy và có sẵn Chế độ nhẹ cho máy cấu hình thấp.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         5. Privacy Vault & 3-Step Install
+         ==================================================================== -->
+    <section class="section" id="privacy">
+      <div class="container dual-grid">
+        <!-- Privacy -->
+        <div class="panel-card reveal">
+          <div class="section-kicker" data-i18n="privacy.kicker">Riêng tư minh bạch</div>
+          <h2 class="section-title" style="font-size:clamp(1.5rem,2.6vw,2.1rem);" data-i18n="privacy.title">Mọi cam kết đều kiểm chứng được trong mã nguồn</h2>
+
+          <ul class="privacy-list">
+            <li class="privacy-item">
+              <span class="step-badge">01</span>
+              <div>
+                <div class="item-title" data-i18n="privacy.p1.t">Không học, không lưu ở ô mật khẩu</div>
+                <div class="item-sub" data-i18n="privacy.p1.d">Tự động tắt học từ, tắt gợi ý và không ghi bảng nhớ khi con trỏ nằm trong ô mật khẩu.</div>
+              </div>
+            </li>
+            <li class="privacy-item">
+              <span class="step-badge">02</span>
+              <div>
+                <div class="item-title" data-i18n="privacy.p2.t">Không cần đăng nhập để dùng</div>
+                <div class="item-sub" data-i18n="privacy.p2.d">Đăng nhập Google chỉ là tùy chọn nếu bạn muốn đồng bộ cài đặt hoặc chia sẻ giao diện cộng đồng.</div>
+              </div>
+            </li>
+            <li class="privacy-item">
+              <span class="step-badge">03</span>
+              <div>
+                <div class="item-title" data-i18n="privacy.p3.t">Chỉ gửi chữ khi bạn chủ động bấm</div>
+                <div class="item-sub" data-i18n="privacy.p3.d">Chữ chỉ rời máy khi bạn bấm Dịch, Viết lại, Quét chữ hoặc dùng nhập giọng nói của hệ thống.</div>
+              </div>
+            </li>
+            <li class="privacy-item">
+              <span class="step-badge">04</span>
+              <div>
+                <div class="item-title" data-i18n="privacy.p4.t">Chế độ Ẩn danh và Không dùng mạng</div>
+                <div class="item-sub" data-i18n="privacy.p4.d">Tự ẩn danh trong tab riêng tư trình duyệt; chế độ Không dùng mạng khóa toàn bộ kết nối AI.</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Install -->
+        <div class="panel-card reveal" id="install">
+          <div class="section-kicker" data-i18n="install.kicker">Cài trong một phút</div>
+          <h2 class="section-title" style="font-size:clamp(1.5rem,2.6vw,2.1rem);" data-i18n="install.title">Tải APK và bật bàn phím trong 3 bước</h2>
+
+          <ol class="install-steps">
+            <li class="install-step">
+              <span class="step-badge">1</span>
+              <div>
+                <div class="item-title" data-i18n="install.s1.t">Tải tệp APK mới nhất</div>
+                <div class="item-sub" data-i18n="install.s1.d">Tải trực tiếp từ GitHub Releases chính thức (cần Android 7.0 trở lên) rồi mở tệp để cài.</div>
+              </div>
+            </li>
+            <li class="install-step">
+              <span class="step-badge">2</span>
+              <div>
+                <div class="item-title" data-i18n="install.s2.t">Bật LuminaKey trong cài đặt Android</div>
+                <div class="item-sub" data-i18n="install.s2.d">Mở app LuminaKey, bấm nút "Bật LuminaKey" và gạt bật trong danh sách bàn phím của máy.</div>
+              </div>
+            </li>
+            <li class="install-step">
+              <span class="step-badge">3</span>
+              <div>
+                <div class="item-title" data-i18n="install.s3.t">Chọn làm bàn phím mặc định</div>
+                <div class="item-sub" data-i18n="install.s3.d">Quay lại ứng dụng, bấm "Chọn LuminaKey" và bắt đầu gõ tiếng Việt ngay lập tức.</div>
+              </div>
+            </li>
+          </ol>
+
+          <p class="android-note" data-i18n="install.warning">
+            Android sẽ cảnh báo rằng bàn phím có thể đọc chữ bạn gõ. Hệ thống luôn hiện câu này với mọi bàn phím cài thêm.
+          </p>
+
+          <div class="download-box">
+            <a
+              class="btn btn-primary js-apk-link"
+              href="https://github.com/snowgemm/LuminaKey/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span data-i18n="install.cta">Tải APK từ GitHub Releases</span>
+              <span class="js-release-tag-inline"></span>
+            </a>
+            <a
+              class="btn btn-ghost"
+              href="https://github.com/snowgemm/LuminaKey/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="install.allReleases"
+            >
+              Tất cả phiên bản
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-row">
+        <a class="brand" href="#top">
+          <img class="brand-mark" src="assets/favicon.svg" alt="" width="28" height="28" />
+          <span>LuminaKey</span>
+        </a>
+        <div class="footer-links">
+          <a href="https://github.com/snowgemm/LuminaKey" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/snowgemm/LuminaKey/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/snowgemm/LuminaKey/blob/main/README.md" target="_blank" rel="noopener noreferrer">README (VI)</a>
+          <a href="https://github.com/snowgemm/LuminaKey/blob/main/README.en.md" target="_blank" rel="noopener noreferrer">README (EN)</a>
+          <a href="https://github.com/snowgemm/LuminaKey/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">Báo lỗi</a>
+        </div>
+      </div>
+      <p class="footer-note" data-i18n="footer.note">
+        LuminaKey — Bàn phím tiếng Việt cho Android xây dựng bằng Kotlin và Jetpack Compose.
+      </p>
+    </div>
+  </footer>
+
+  <!-- Full-Resolution Real UI Sheet Lightbox -->
+  <div class="lightbox" id="sheetLightbox" role="dialog" aria-modal="true" aria-label="Ảnh chụp giao diện thực tế">
+    <div class="lightbox-inner">
+      <button type="button" class="lightbox-close" id="closeSheetBtn" aria-label="Đóng">✕</button>
+      <img src="assets/ui-sheet.png" alt="Toàn bộ màn hình thực tế và 10 ảnh nền của LuminaKey" />
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

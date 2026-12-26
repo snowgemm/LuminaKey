@@ -35,11 +35,13 @@ internal fun ExtraBottomKey(
     listening: Boolean,
     onPressFeedback: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    rolloverController: KeyRolloverController? = null
 ) {
     val tokens = LocalLumina.current
     FastActionKey(
         slotHeight = slotHeight, corner = corner, horizPad = horizPad, vertPad = vertPad, background = tokens.fnKey,
+        rolloverController = rolloverController,
         onPressFeedback = onPressFeedback, onClick = onClick, modifier = modifier.testTag("key_${key.name.lowercase()}")
     ) {
         val icon = when (key) {

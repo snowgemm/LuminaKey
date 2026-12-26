@@ -40,6 +40,7 @@ internal class KeyFeedback(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "key-feedback").apply { isDaemon = true } }
     private val throttle = HapticThrottleGuard(minIntervalMs = 18L)
     private var toneGenerator: ToneGenerator? = null
+    private var toneVolume: Int = -1
     private val ownSound = OwnKeySound()
 
     @Volatile private var ringerMode = AudioManager.RINGER_MODE_NORMAL
@@ -71,6 +72,7 @@ internal class KeyFeedback(private val context: Context) {
         worker.execute {
             runCatching { toneGenerator?.release() }
             toneGenerator = null
+            toneVolume = -1
             ownSound.release()
         }
         worker.shutdown()
@@ -95,15 +97,23 @@ internal class KeyFeedback(private val context: Context) {
         val strength = prefs.vibrationFor(kind).coerceIn(0.05f, 1.0f)
         val baseDur = prefs.vibrationMsFor(kind).coerceIn(5, 60).toLong()
         onWorker {
+            val durationMs = if (isLightTick) 8L else baseDur
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isLightTick) {
-                vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val durationMs = if (isLightTick) 8L else baseDur
-                val amplitude = (strength * if (isLightTick) 130f else 235f).roundToInt().coerceIn(1, 255)
+                val ok = runCatching {
+                    vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                }.isSuccess
+                if (ok) return@onWorker
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val amplitude = if (vib.hasAmplitudeControl()) {
+                    (strength * if (isLightTick) 130f else 235f).roundToInt().coerceIn(1, 255)
+                } else {
+                    VibrationEffect.DEFAULT_AMPLITUDE
+                }
                 vib.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
             } else {
                 @Suppress("DEPRECATION")
-                vib.vibrate(if (isLightTick) 8L else baseDur)
+                vib.vibrate(durationMs)
             }
         }
     }
@@ -120,9 +130,16 @@ internal class KeyFeedback(private val context: Context) {
                 KeySoundProfile.WOOD -> am.playSoundEffect(AudioManager.FX_KEYPRESS_SPACEBAR, volume)
                 KeySoundProfile.CUSTOM -> if (!ownSound.play(prefs.keys.soundPath, volume)) am.playSoundEffect(AudioManager.FX_KEY_CLICK, volume)
                 KeySoundProfile.BUBBLE -> {
-                    val tone = toneGenerator ?: ToneGenerator(
-                        AudioManager.STREAM_SYSTEM, (volume * 45f).roundToInt().coerceIn(5, 50)
-                    ).also { toneGenerator = it }
+                    val targetVol = (volume * 45f).roundToInt().coerceIn(5, 50)
+                    val tone = if (toneGenerator != null && toneVolume == targetVol) {
+                        toneGenerator!!
+                    } else {
+                        runCatching { toneGenerator?.release() }
+                        ToneGenerator(AudioManager.STREAM_SYSTEM, targetVol).also {
+                            toneGenerator = it
+                            toneVolume = targetVol
+                        }
+                    }
                     tone.startTone(ToneGenerator.TONE_PROP_BEEP, 18)
                 }
             }

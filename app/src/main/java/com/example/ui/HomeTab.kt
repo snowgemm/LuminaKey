@@ -41,7 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -118,36 +118,38 @@ internal fun HomeTab(
     val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val update by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val short = LocalConfiguration.current.screenHeightDp < 480
-    ScrollScreen(modifier, bottomSpace = 100.dp, wide = true) {
-        PhotoHeader(minHeight = (if (short) 150.dp else 224.dp) + top) {
-            Column(
-                Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).padding(top = top + 12.dp, start = 20.dp, end = 16.dp).fillMaxWidth()
-            ) {
-                OnPhoto {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Bàn phím", style = MaterialTheme.typography.displaySmall.merge(photoTextStyle().let { TextStyle(shadow = it.shadow) }),
-                            color = LocalLumina.current.ink, modifier = Modifier.weight(1f).semantics { heading() }
-                        )
-                        if (setupDone) RoundButton(Icons.Outlined.Search, "Tìm cài đặt", { searching = true }, Modifier.testTag("settings_search"))
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val short = maxHeight < 480.dp
+        ScrollScreen(Modifier.fillMaxSize(), bottomSpace = 100.dp, wide = true) {
+            PhotoHeader(minHeight = (if (short) 150.dp else 224.dp) + top) {
+                Column(
+                    Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).padding(top = top + 12.dp, start = 20.dp, end = 16.dp).fillMaxWidth()
+                ) {
+                    OnPhoto {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Bàn phím", style = MaterialTheme.typography.displaySmall.merge(photoTextStyle().let { TextStyle(shadow = it.shadow) }),
+                                color = LocalLumina.current.ink, modifier = Modifier.weight(1f).semantics { heading() }
+                            )
+                            if (setupDone) RoundButton(Icons.Outlined.Search, "Tìm cài đặt", { searching = true }, Modifier.testTag("settings_search"))
+                        }
                     }
                 }
-            }
-            if (setupDone) {
-                TrialPill(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
-            }
-        }
-        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()) {
-            if (setupDone) {
-                HomeControls(viewModel, settings, prefs) { openGroup = SettingsGroup.TYPING }
-                Spacer(Modifier.height(10.dp))
-                (SettingsGroup.main - SettingsGroup.TYPING + SettingsGroup.VERSION).forEach { item ->
-                    CompactRow(item.title, item.shortStatus(settings, prefs, update), item.icon, { openGroup = item })
+                if (setupDone) {
+                    TrialPill(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 }
-            } else {
-                val status by viewModel.imeStatus.collectAsStateWithLifecycle()
-                SetupSteps(status)
+            }
+            Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()) {
+                if (setupDone) {
+                    HomeControls(viewModel, settings, prefs) { openGroup = SettingsGroup.TYPING }
+                    Spacer(Modifier.height(10.dp))
+                    (SettingsGroup.main - SettingsGroup.TYPING + SettingsGroup.VERSION).forEach { item ->
+                        CompactRow(item.title, item.shortStatus(settings, prefs, update), item.icon, { openGroup = item })
+                    }
+                } else {
+                    val status by viewModel.imeStatus.collectAsStateWithLifecycle()
+                    SetupSteps(status)
+                }
             }
         }
     }
