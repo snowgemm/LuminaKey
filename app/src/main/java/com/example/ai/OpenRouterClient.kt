@@ -474,7 +474,7 @@ object OpenRouterClient {
                 val errBody = readErrorBody(conn)
                 return Result.failure(OpenRouterHttpException(code, formatHttpError(code, errBody, model)))
             }
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val body = readBoundedText(conn.inputStream, MAX_RESPONSE_BYTES)
             val embeddedErr = extractBodyError(body)
             if (embeddedErr != null) {
                 return Result.failure(
@@ -564,9 +564,27 @@ object OpenRouterClient {
         return conn
     }
 
+    private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+    private const val MAX_ERROR_BYTES = 8 * 1024
+
+    internal fun readBoundedText(input: java.io.InputStream, maxBytes: Int): String {
+        input.use { stream ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            var remaining = maxBytes
+            while (remaining > 0) {
+                val n = stream.read(buf, 0, minOf(buf.size, remaining))
+                if (n <= 0) break
+                out.write(buf, 0, n)
+                remaining -= n
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
+    }
+
     private fun readErrorBody(conn: HttpURLConnection): String {
         return runCatching {
-            conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            conn.errorStream?.let { readBoundedText(it, MAX_ERROR_BYTES) }
                 ?.take(260)
                 ?: conn.responseMessage
                 ?: "Unknown error"

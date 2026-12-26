@@ -65,9 +65,12 @@ object ClipboardSmartExtractor {
         return rawUriPrefixRegex.matches(trimmed)
     }
 
+    private const val MAX_ANALYZE_CHARS = 2048
+
     fun extractSmartChips(text: String): List<ClipboardSmartChip> {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty() || isRawContentUriPollution(trimmed)) return emptyList()
+        val rawTrimmed = text.trim()
+        if (rawTrimmed.isEmpty() || isRawContentUriPollution(rawTrimmed)) return emptyList()
+        val trimmed = if (rawTrimmed.length > MAX_ANALYZE_CHARS) rawTrimmed.take(MAX_ANALYZE_CHARS) else rawTrimmed
 
         val result = mutableListOf<ClipboardSmartChip>()
         val seenPayloads = mutableSetOf<String>()

@@ -19,7 +19,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ai.OpenRouterClient
-import com.example.data.APP_OWNER_EMAIL
 import com.example.data.AiProviderMode
 import com.example.ui.components.SecondaryButton
 import com.example.ui.components.SettingsTile
@@ -77,9 +76,9 @@ internal fun WritingAssistantSection(viewModel: LuminaViewModel) {
                 viewModel.testOpenRouterConnection()
             }, button, enabled = !testing)
             testState?.takeIf { it.isNotBlank() }?.let { NoteText(it) }
-            val user = remember { com.example.data.currentFirebaseUser() }
-            if (user?.email?.equals(APP_OWNER_EMAIL, ignoreCase = true) == true) {
-                // Chỉ chủ app thấy. firestore.rules chặn người khác ghi.
+            val isAdmin by viewModel.isAppAdmin.collectAsStateWithLifecycle()
+            if (isAdmin) {
+                // Chỉ tài khoản trong /admins/{uid} mới thấy; firestore.rules chặn người khác ghi.
                 val status by viewModel.cloudAiConfigStatus.collectAsStateWithLifecycle()
                 SecondaryButton("Lưu khóa này cho mọi máy", {
                     viewModel.saveSharedOpenRouterConfigToFirebase(apiKey = OpenRouterClient.sanitizeApiKey(key), model = prefs.openRouterModel)

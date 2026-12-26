@@ -44,15 +44,15 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 )
 
 enum class AiAssistAction(val label: String, val badge: String) {
-    SPELL_GRAMMAR_CHECK("Sửa chính tả & Ngữ pháp", "Sửa ngữ pháp"),
+    SPELL_GRAMMAR_CHECK("Sửa chính tả và ngữ pháp", "Sửa ngữ pháp"),
     REWRITE_HUMANIZE("Viết tự nhiên như người", "Tự nhiên"),
     REWRITE_POLITE("Viết lại lịch sự", "Lịch sự"),
     REWRITE_PROFESSIONAL("Phong cách chuyên nghiệp", "Chuyên nghiệp"),
     REWRITE_FRIENDLY("Thân thiện tự nhiên", "Thân thiện"),
     REWRITE_CONCISE("Rút gọn súc tích", "Ngắn gọn"),
-    ELABORATE("Mở rộng & chi tiết hóa", "Mở rộng"),
+    ELABORATE("Mở rộng chi tiết", "Mở rộng"),
     EMOJIFY("Thêm biểu cảm Emoji", "Emoji"),
-    TRANSLATE_BILINGUAL("Dịch Việt ↔ Anh chuẩn", "Dịch Việt–Anh"),
+    TRANSLATE_BILINGUAL("Dịch Việt - Anh chuẩn", "Dịch Việt-Anh"),
     SMART_CONTINUE("Hoàn thiện ý tiếp theo", "Viết tiếp"),
     VOICE_POLISH("Chuốt câu giọng nói", "Chuốt giọng"),
     CUSTOM_EDIT("Chỉnh sửa theo lệnh riêng", "Tùy chỉnh")
@@ -181,19 +181,19 @@ class LuminaAiService {
     )
 
     private val writingSystemText = """
-        Bạn là chuyên gia ngôn ngữ Tiếng Việt và dịch thuật đa ngữ tích hợp trực tiếp trong bàn phím thông minh LuminaKey.
+        Bạn là chuyên gia ngôn ngữ tiếng Việt và dịch thuật đa ngữ tích hợp trong bàn phím LuminaKey.
         Tiêu chuẩn bắt buộc về ngữ pháp, chính tả và dịch thuật:
-        1. Đầu ra sạch tuyệt đối: Trả về DUY NHẤT văn bản kết quả sẵn sàng chèn ngay vào khung chat/soạn thảo. KHÔNG thêm lời chào, KHÔNG mở đầu kiểu "Bản dịch:" hay "Văn bản đã sửa:", KHÔNG giải thích, KHÔNG bọc dấu ngoặc kép thừa, KHÔNG dùng khung markdown.
-        2. Chuẩn chính tả & ngữ pháp Tiếng Việt:
+        1. Đầu ra sạch hoàn toàn: Trả về DUY NHẤT văn bản kết quả sẵn sàng chèn ngay vào khung chat hoặc soạn thảo. KHÔNG thêm lời chào, KHÔNG mở đầu kiểu "Bản dịch:" hay "Văn bản đã sửa:", KHÔNG giải thích, KHÔNG bọc dấu ngoặc kép thừa, KHÔNG dùng khung markdown.
+        2. Chuẩn chính tả và ngữ pháp tiếng Việt:
            - Đặt dấu thanh chuẩn quy tắc mới (hoà, uý, thuỷ, quý, khoẻ, duyên, truyền, được, người...).
-           - Soát kỹ lỗi hay sai: s/x, tr/ch, r/d/gi, l/n, c/k/q, i/y và dấu hỏi/ngã (chia sẻ, sửa chữa, trải nghiệm, chỉn chu, bảo đảm, dành cho vs giành giật, cọ xát, tham quan, xán lạn).
+           - Soát kỹ lỗi hay sai: s/x, tr/ch, r/d/gi, l/n, c/k/q, i/y và dấu hỏi/ngã (chia sẻ, sửa chữa, chỉn chu, bảo đảm, dành cho vs giành giật, cọ xát, tham quan, xán lạn).
            - Chuẩn dấu câu: không đặt khoảng trắng trước dấu (, . ! ? : ;), có đúng 1 khoảng trắng sau dấu câu, viết hoa đúng đầu câu và tên riêng.
            - Bảo toàn ngôi xưng hô (mình/bạn, em/anh/chị, tôi/quý khách) và ý định gốc của người viết.
-        3. Chuẩn dịch thuật tự nhiên & nửa Anh – nửa Việt thông minh:
-           - Tuyệt đối KHÔNG dịch máy từng từ (word-by-word); luôn dịch thoát ý, tự nhiên như người bản xứ, chuẩn thì (tense), giới từ và cụm từ (collocations).
-           - Khi đầu ra là Tiếng Việt, GIỮ NGUYÊN tự nhiên các thuật ngữ chuyên ngành tiếng Anh quen dùng trong công nghệ, thiết kế, công việc, game và mạng xã hội (ví dụ: API, UI/UX, Bug, Fix, Deploy, Build, Server, Client, Cache, Latency, Prompt, AI, Model, Framework, Database, Cloud, Sync, Backup, Clipboard, Font, Layout, Theme, Blur, Floating, Split, Autocorrect, Deadline, Meeting, Review, Feedback, Report, KPI, Marketing, Content, OTP, QR, Link, File, Screenshot, RAM, CPU, GPU, FPS, Ping, Lag, Meta, Rank) thay vì dịch cứng nhắc.
+        3. Chuẩn dịch thuật tự nhiên cho tin nhắn song ngữ Việt - Anh:
+           - Không dịch máy từng từ (word-by-word); luôn dịch thoát ý, tự nhiên như người bản xứ, chuẩn thì (tense), giới từ và cụm từ (collocations).
+           - Khi đầu ra là tiếng Việt, giữ nguyên tự nhiên các thuật ngữ chuyên ngành tiếng Anh quen dùng trong công nghệ, thiết kế, công việc, game và mạng xã hội (ví dụ: API, UI/UX, Bug, Fix, Deploy, Build, Server, Client, Cache, Latency, Prompt, AI, Model, Framework, Database, Cloud, Sync, Backup, Clipboard, Font, Layout, Theme, Blur, Floating, Split, Autocorrect, Deadline, Meeting, Review, Feedback, Report, KPI, Marketing, Content, OTP, QR, Link, File, Screenshot, RAM, CPU, GPU, FPS, Ping, Lag, Meta, Rank) thay vì dịch cứng nhắc.
         4. Bảo toàn chính xác tên riêng, con số, ngày giờ, URL, email, @mention, #hashtag, emoji và xuống dòng hợp lý.
-        5. Giọng văn người thật: Tránh lối viết máy móc kiểu AI (từ nối khuôn mẫu như "hơn nữa", "ngoài ra", "tổng kết lại", "không chỉ... mà còn...", "moreover", "furthermore", "delve", hay tính từ sáo rỗng). Giữ câu ngắn–dài xen kẽ tự nhiên và đi thẳng vào ý chính.
+        5. Giọng văn người thật: Tránh lối viết máy móc kiểu AI (từ nối khuôn mẫu như "hơn nữa", "ngoài ra", "tổng kết lại", "không chỉ... mà còn...", "moreover", "furthermore", "delve", hay tính từ sáo rỗng). Giữ câu ngắn và dài xen kẽ tự nhiên, đi thẳng vào ý chính.
     """.trimIndent()
 
     private val writingSystemInstruction = content {
@@ -846,7 +846,7 @@ class LuminaAiService {
             return if (!hasOpenRouter) {
                 "Trợ lý AI trên bản cài đặt này tạm thời không xác thực được và máy chủ dự phòng chưa sẵn sàng. Vui lòng thử lại sau."
             } else {
-                "Firebase AI từ chối xác thực trên bản cài đặt này. Hãy chọn chế độ 'Ưu tiên OpenRouter Free' trong Cài đặt → Autocorrect, Emoji & Trợ lý AI."
+                "Firebase AI từ chối xác thực trên bản cài đặt này. Hãy vào Cài đặt, mục Gõ và gợi ý để chuyển sang chế độ Ưu tiên OpenRouter Free."
             }
         }
 
@@ -906,7 +906,7 @@ class LuminaAiService {
 
             AiAssistAction.REWRITE_HUMANIZE -> """
                 Viết lại đoạn văn sau cho tự nhiên như người thật viết:
-                - Bỏ lối diễn đạt cứng nhắc, từ nối khuôn mẫu và giọng quảng cáo rỗng kiểu máy viết ("hơn nữa", "ngoài ra", "không chỉ... mà còn...", "tối ưu hóa", "moreover", "furthermore", "seamless", "delve").
+                - Bỏ lối diễn đạt cứng nhắc, từ nối khuôn mẫu và giọng quảng cáo rỗng kiểu máy viết ("hơn nữa", "ngoài ra", "không chỉ... mà còn...", "đột phá vượt bậc", "moreover", "furthermore", "seamless", "delve").
                 - Thay đổi nhịp độ câu ngắn–dài linh hoạt, ưu tiên động từ cụ thể và cách nói đời thường đúng ngữ cảnh.
                 - Giữ nguyên 100% ý chính, sự kiện, con số, tên riêng, thuật ngữ chuyên ngành và ngôi xưng hô ban đầu.
                 - Chỉ trả về văn bản kết quả.

@@ -49,10 +49,34 @@ import com.example.ui.theme.keySurface
 import com.example.ui.theme.photoTextStyle
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Một bộ lọc nảy phím dùng chung cho mọi phím của bàn phím. */
 internal val LocalKeyBounceFilter = staticCompositionLocalOf { KeyBounceFilter() }
+
+/**
+ * Bộ đếm phiên chạm dùng chung: tăng mỗi khi ẩn bàn phím, đổi ô nhập, đổi bảng
+ * hoặc đổi lớp phím để hủy tức thì mọi cử chỉ đang giữ (tránh kẹt sáng, kẹt lặp xóa/mũi tên).
+ */
+internal val LocalTouchResetEpoch = staticCompositionLocalOf { 0 }
+
+/**
+ * Phân biệt nhấc tay thật (UP bình thường) với hủy chạm hệ thống (ACTION_CANCEL / bị giành mất).
+ * Khi cử chỉ đang tự tiêu thụ bước di chuyển (chording, tray, swipe, trackpad), chỉ coi là bị hủy
+ * ở sự kiện nhả tay nếu change.isConsumed == true (tín hiệu ACTION_CANCEL trong Compose).
+ */
+internal fun isPointerEventCancelled(
+    pointerMissing: Boolean,
+    pressed: Boolean,
+    isConsumed: Boolean,
+    selfConsumesMove: Boolean
+): Boolean {
+    if (pointerMissing) return true
+    if (!selfConsumesMove && isConsumed) return true
+    if (selfConsumesMove && !pressed && isConsumed) return true
+    return false
+}
 
 /**
  * Phím chức năng (Shift, 123, biểu tượng, Enter): bấm, giữ, và giữ rồi trượt sang phím khác.
@@ -69,6 +93,7 @@ internal fun FastActionKey(
     chordingEnabled: Boolean = false,
     onChordStart: (() -> Unit)? = null,
     onChordReleaseAtRoot: ((Offset) -> Boolean)? = null,
+    onChordCancel: (() -> Unit)? = null,
     rolloverController: KeyRolloverController? = null,
     onPressFeedback: () -> Unit,
     onClick: () -> Unit,
@@ -78,6 +103,7 @@ internal fun FastActionKey(
 ) {
     val tokens = LocalLumina.current
     val bounceFilter = LocalKeyBounceFilter.current
+    val touchResetEpoch = LocalTouchResetEpoch.current
     val keyId = remember { Any() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -87,6 +113,7 @@ internal fun FastActionKey(
     val currentChordEnabled by rememberUpdatedState(chordingEnabled)
     val currentChordStart by rememberUpdatedState(onChordStart)
     val currentChordRelease by rememberUpdatedState(onChordReleaseAtRoot)
+    val currentChordCancel by rememberUpdatedState(onChordCancel)
     val currentRollover by rememberUpdatedState(rolloverController)
     var isPressed by remember { mutableStateOf(false) }
     var keyOriginInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -99,7 +126,7 @@ internal fun FastActionKey(
             .onGloballyPositioned { coords ->
                 keyOriginInRoot = coords.positionInRoot()
             }
-            .pointerInput(Unit) {
+            .pointerInput(touchResetEpoch) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
@@ -112,12 +139,13 @@ internal fun FastActionKey(
                     var slidOff = false
                     var firedLong = false
                     var enteredChording = false
+                    var chordResolved = false
                     var lastPos = startPos
 
                     val longJob = if (currentLongClick != null) {
                         scope.launch {
                             delay(420L)
-                            if (isPressed && !cancelled && !slidOff && !enteredChording) {
+                            if (isActive && isPressed && !cancelled && !slidOff && !enteredChording) {
                                 firedLong = true
                                 currentLongClick?.invoke()
                             }
@@ -128,46 +156,55 @@ internal fun FastActionKey(
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            lastPos = change.position
-                            if (!change.pressed) break
-                            if (change.isConsumed && !enteredChording) {
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (isPointerEventCancelled(
+                                    pointerMissing = change == null,
+                                    pressed = change?.pressed == true,
+                                    isConsumed = change?.isConsumed == true,
+                                    selfConsumesMove = enteredChording
+                                )
+                            ) {
                                 cancelled = true
                                 break
                             }
+                            val activeChange = change ?: break
+                            lastPos = activeChange.position
+                            if (!activeChange.pressed) break
                             if (currentChordEnabled && !enteredChording && !firedLong &&
-                                (change.position - startPos).getDistance() > chordThresholdPx
+                                (activeChange.position - startPos).getDistance() > chordThresholdPx
                             ) {
                                 enteredChording = true
                                 longJob?.cancel()
                                 currentChordStart?.invoke()
                             }
                             if (enteredChording) {
-                                change.consume()
+                                activeChange.consume()
                             } else if (!firedLong) {
-                                val outside = change.position.x < -cancelSlopPx ||
-                                    change.position.x > size.width + cancelSlopPx ||
-                                    change.position.y < -cancelSlopPx ||
-                                    change.position.y > size.height + cancelSlopPx
+                                val outside = activeChange.position.x < -cancelSlopPx ||
+                                    activeChange.position.x > size.width + cancelSlopPx ||
+                                    activeChange.position.y < -cancelSlopPx ||
+                                    activeChange.position.y > size.height + cancelSlopPx
                                 slidOff = outside
                                 isPressed = !outside
                                 if (outside) longJob?.cancel()
                             }
                         }
-                    } finally {
-                        longJob?.cancel()
-                        isPressed = false
-                    }
-                    if (!cancelled && !firedLong) {
-                        if (enteredChording) {
+                        if (!cancelled && !firedLong && enteredChording) {
                             val rootRelease = Offset(
                                 keyOriginInRoot.x + lastPos.x,
                                 keyOriginInRoot.y + lastPos.y
                             )
-                            currentChordRelease?.invoke(rootRelease)
-                        } else if (!slidOff) {
-                            currentClick()
+                            chordResolved = currentChordRelease?.invoke(rootRelease) == true
                         }
+                    } finally {
+                        longJob?.cancel()
+                        isPressed = false
+                        if (enteredChording && !chordResolved) {
+                            currentChordCancel?.invoke()
+                        }
+                    }
+                    if (!cancelled && !firedLong && !enteredChording && !slidOff) {
+                        currentClick()
                     }
                 }
             }
@@ -209,6 +246,12 @@ internal class KeyRolloverController {
         prevCommit?.invoke()
     }
 
+    /** Hủy sạch phím đang chờ mà không phát ký tự (dùng khi hủy chạm, đổi bảng hoặc bắt đầu lướt từ). */
+    fun cancelPending() {
+        activeToken += 1L
+        pendingCommit = null
+    }
+
     fun clearPending(token: Long) {
         if (activeToken == token) {
             pendingCommit = null
@@ -247,12 +290,14 @@ internal fun KeyButton(
     onPressFeedback: () -> Unit = {},
     onTrayTickFeedback: () -> Unit = {},
     onPopupChange: (KeyPopupOverlayState?) -> Unit,
+    onPopupDismiss: (Any) -> Unit = { onPopupChange(null) },
     onClick: () -> Unit,
     onTrayCommit: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalLumina.current
     val bounceFilter = LocalKeyBounceFilter.current
+    val touchResetEpoch = LocalTouchResetEpoch.current
     val keyId = remember { Any() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -271,6 +316,9 @@ internal fun KeyButton(
     val currentContainerWidth by rememberUpdatedState(containerWidthPx)
     val currentSlideEnabled by rememberUpdatedState(slideToNeighborEnabled)
     val currentSlideCommit by rememberUpdatedState(onSlideCommitChar)
+    val currentPopupChange by rememberUpdatedState(onPopupChange)
+    val currentPopupDismiss by rememberUpdatedState(onPopupDismiss)
+    val currentRollover by rememberUpdatedState(rolloverController)
 
     var isPressed by remember { mutableStateOf(false) }
     var keyRect by remember { mutableStateOf(Rect.Zero) }
@@ -286,7 +334,7 @@ internal fun KeyButton(
                 keyRect = r
                 onBoundsChanged?.invoke(r)
             }
-            .pointerInput(longPressDelayMs) {
+            .pointerInput(longPressDelayMs, touchResetEpoch) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
@@ -300,11 +348,12 @@ internal fun KeyButton(
                     var committedByRollover = false
                     var driftedNeighbor: Char? = null
                     var slidFarOff = false
+                    var cancelled = false
 
-                    val rolloverPair = rolloverController?.onKeyDown {
-                        if (!committedByRollover && !trayOpen && !flickCommitted) {
+                    val rolloverPair = currentRollover?.onKeyDown {
+                        if (!committedByRollover && !trayOpen && !flickCommitted && !cancelled && !slidFarOff) {
                             committedByRollover = true
-                            onPopupChange(null)
+                            currentPopupDismiss(keyId)
                             val target = driftedNeighbor
                             if (target != null && currentSlideCommit != null) {
                                 currentSlideCommit?.invoke(target)
@@ -318,21 +367,24 @@ internal fun KeyButton(
 
                     // Suppress floating popup bubble during ultra-fast bursts (>6 keys/sec) for zero UI jank
                     if (currentShowPopup && !isRapidBurst) {
-                        onPopupChange(
+                        currentPopupChange(
                             KeyPopupOverlayState(
                                 primaryLabel = currentLabel,
                                 options = currentTrayOptions,
                                 isTrayExpanded = false,
                                 centerXInRoot = keyRect.center.x,
-                                topYInRoot = keyRect.top
+                                topYInRoot = keyRect.top,
+                                ownerId = keyId
                             )
                         )
                     }
 
                     val longPressJob = scope.launch {
                         delay(longPressDelayMs)
-                        if (isPressed && !flickCommitted && !committedByRollover && driftedNeighbor == null && !slidFarOff && currentTrayOptions.isNotEmpty()) {
-                            rolloverController?.clearPending(rolloverToken)
+                        if (isActive && isPressed && !cancelled && !flickCommitted && !committedByRollover &&
+                            driftedNeighbor == null && !slidFarOff && currentTrayOptions.isNotEmpty()
+                        ) {
+                            currentRollover?.clearPending(rolloverToken)
                             val metrics = computePopupTrayMetrics(
                                 options = currentTrayOptions,
                                 centerXInRoot = keyRect.center.x,
@@ -344,30 +396,41 @@ internal fun KeyButton(
                             trayOpen = true
                             selectedIdx = metrics.defaultIndex
                             currentTrayTick()
-                            onPopupChange(
+                            currentPopupChange(
                                 KeyPopupOverlayState(
                                     primaryLabel = currentLabel,
                                     options = currentTrayOptions,
                                     selectedOptionIndex = selectedIdx,
                                     isTrayExpanded = true,
                                     centerXInRoot = keyRect.center.x,
-                                    topYInRoot = keyRect.top
+                                    topYInRoot = keyRect.top,
+                                    ownerId = keyId
                                 )
                             )
                         }
                     }
 
-                    var cancelled = false
-
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (isPointerEventCancelled(
+                                    pointerMissing = change == null,
+                                    pressed = change?.pressed == true,
+                                    isConsumed = change?.isConsumed == true,
+                                    selfConsumesMove = trayOpen
+                                )
+                            ) {
+                                cancelled = true
+                                currentRollover?.clearPending(rolloverToken)
+                                break
+                            }
+                            val activeChange = change ?: break
+                            if (!activeChange.pressed) {
                                 break
                             }
                             if (trayOpen && currentTrayOptions.isNotEmpty()) {
-                                change.consume()
+                                activeChange.consume()
                                 val metrics = trayMetrics ?: computePopupTrayMetrics(
                                     options = currentTrayOptions,
                                     centerXInRoot = keyRect.center.x,
@@ -375,7 +438,7 @@ internal fun KeyButton(
                                     containerWidthPx = currentContainerWidth,
                                     density = density
                                 )
-                                val fingerXInRoot = keyRect.left + change.position.x
+                                val fingerXInRoot = keyRect.left + activeChange.position.x
                                 val nextIdx = resolveTrayOptionIndex(
                                     metrics = metrics,
                                     optionCount = currentTrayOptions.size,
@@ -385,46 +448,43 @@ internal fun KeyButton(
                                 if (nextIdx != selectedIdx) {
                                     selectedIdx = nextIdx
                                     currentTrayTick()
-                                    onPopupChange(
+                                    currentPopupChange(
                                         KeyPopupOverlayState(
                                             primaryLabel = currentLabel,
                                             options = currentTrayOptions,
                                             selectedOptionIndex = selectedIdx,
                                             isTrayExpanded = true,
                                             centerXInRoot = keyRect.center.x,
-                                            topYInRoot = keyRect.top
+                                            topYInRoot = keyRect.top,
+                                            ownerId = keyId
                                         )
                                     )
                                 }
-                            } else if (change.isConsumed) {
-                                cancelled = true
-                                rolloverController?.clearPending(rolloverToken)
-                                break
                             } else if (currentFlickEnabled && !currentHint.isNullOrBlank() && !committedByRollover) {
                                 // Flick-Down Quick Symbol: decisive steep downward drag commits secondaryHint!
-                                val dy = change.position.y - startPos.y
-                                val dx = abs(change.position.x - startPos.x)
+                                val dy = activeChange.position.y - startPos.y
+                                val dx = abs(activeChange.position.x - startPos.x)
                                 if (dy > flickThresholdPx && dy > dx * 1.85f) {
-                                    change.consume()
-                                    rolloverController?.clearPending(rolloverToken)
+                                    activeChange.consume()
+                                    currentRollover?.clearPending(rolloverToken)
                                     flickCommitted = true
                                     break
                                 }
                             }
                             if (!trayOpen && !flickCommitted && !committedByRollover) {
-                                val outsideKey = change.position.x < 0f || change.position.x > size.width ||
-                                    change.position.y < 0f || change.position.y > size.height
+                                val outsideKey = activeChange.position.x < 0f || activeChange.position.x > size.width ||
+                                    activeChange.position.y < 0f || activeChange.position.y > size.height
                                 if (outsideKey) {
-                                    val rootPt = Offset(keyRect.left + change.position.x, keyRect.top + change.position.y)
+                                    val rootPt = Offset(keyRect.left + activeChange.position.x, keyRect.top + activeChange.position.y)
                                     val neighbor = if (currentSlideEnabled && keyBoundsMap != null && currentSlideCommit != null) {
                                         keyBoundsMap.keyAt(rootPt)
                                     } else {
                                         null
                                     }
-                                    val farOut = change.position.x < -slideCancelMarginPx ||
-                                        change.position.x > size.width + slideCancelMarginPx ||
-                                        change.position.y < -slideCancelMarginPx ||
-                                        change.position.y > size.height + slideCancelMarginPx
+                                    val farOut = activeChange.position.x < -slideCancelMarginPx ||
+                                        activeChange.position.x > size.width + slideCancelMarginPx ||
+                                        activeChange.position.y < -slideCancelMarginPx ||
+                                        activeChange.position.y > size.height + slideCancelMarginPx
                                     if (neighbor != null) {
                                         slidFarOff = false
                                         if (driftedNeighbor != neighbor) {
@@ -436,13 +496,14 @@ internal fun KeyButton(
                                                 } else {
                                                     neighbor.toString()
                                                 }
-                                                onPopupChange(
+                                                currentPopupChange(
                                                     KeyPopupOverlayState(
                                                         primaryLabel = neighborLabel,
                                                         options = emptyList(),
                                                         isTrayExpanded = false,
                                                         centerXInRoot = rootPt.x,
-                                                        topYInRoot = keyRect.top
+                                                        topYInRoot = keyRect.top,
+                                                        ownerId = keyId
                                                     )
                                                 )
                                             }
@@ -452,7 +513,8 @@ internal fun KeyButton(
                                         slidFarOff = true
                                         isPressed = false
                                         longPressJob.cancel()
-                                        onPopupChange(null)
+                                        currentRollover?.clearPending(rolloverToken)
+                                        currentPopupDismiss(keyId)
                                     }
                                 } else {
                                     driftedNeighbor = null
@@ -463,12 +525,13 @@ internal fun KeyButton(
                         }
                     } finally {
                         longPressJob.cancel()
-                        rolloverController?.clearPending(rolloverToken)
+                        currentRollover?.clearPending(rolloverToken)
                         isPressed = false
-                        onPopupChange(null)
+                        currentPopupDismiss(keyId)
                     }
 
                     if (!cancelled && !committedByRollover && !slidFarOff) {
+                        val neighbor = driftedNeighbor
                         when {
                             flickCommitted && !currentHint.isNullOrBlank() -> {
                                 currentTrayTick()
@@ -477,8 +540,8 @@ internal fun KeyButton(
                             trayOpen && currentTrayOptions.isNotEmpty() -> {
                                 currentTrayCommit(currentTrayOptions[selectedIdx.coerceIn(0, currentTrayOptions.lastIndex)])
                             }
-                            driftedNeighbor != null && currentSlideCommit != null -> {
-                                currentSlideCommit?.invoke(driftedNeighbor!!)
+                            neighbor != null && currentSlideCommit != null -> {
+                                currentSlideCommit?.invoke(neighbor)
                             }
                             else -> {
                                 currentClick()
@@ -541,6 +604,7 @@ internal fun BackspaceKey(
 ) {
     val tokens = LocalLumina.current
     val bounceFilter = LocalKeyBounceFilter.current
+    val touchResetEpoch = LocalTouchResetEpoch.current
     val keyId = remember { Any() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -562,7 +626,7 @@ internal fun BackspaceKey(
         modifier = modifier
             .height(slotHeight)
             .testTag("key_backspace")
-            .pointerInput(gestureDeleteEnabled) {
+            .pointerInput(gestureDeleteEnabled, touchResetEpoch) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
@@ -574,6 +638,7 @@ internal fun BackspaceKey(
                     var enteredSwipeMode = false
                     var swipingWords = 0
                     var didRepeat = false
+                    var cancelled = false
                     val wordStepPx = with(density) { 46.dp.toPx() }
                     val swipeEngagePx = with(density) { 34.dp.toPx() }
                     val startX = down.position.x
@@ -585,7 +650,7 @@ internal fun BackspaceKey(
 
                     val repeatJob = scope.launch {
                         delay(300L)
-                        if (isPressed && !enteredSwipeMode) {
+                        if (isActive && isPressed && !enteredSwipeMode && !cancelled) {
                             didRepeat = true
                             val holdStartMs = System.currentTimeMillis()
                             if (!firedImmediateDown) {
@@ -593,11 +658,11 @@ internal fun BackspaceKey(
                             } else {
                                 currentRepeat()
                             }
-                            while (isPressed && !enteredSwipeMode) {
+                            while (isActive && isPressed && !enteredSwipeMode && !cancelled) {
                                 val elapsed = System.currentTimeMillis() - holdStartMs
                                 val step = ProgressiveBackspacePolicy.nextStep(elapsed, currentProgressive, currentSpeed, currentWordStart.toLong())
                                 delay(step.nextDelayMs)
-                                if (!isPressed || enteredSwipeMode) break
+                                if (!isActive || !isPressed || enteredSwipeMode || cancelled) break
                                 if (step.deleteWholeWord) {
                                     currentRepeatWord()
                                 } else {
@@ -610,17 +675,28 @@ internal fun BackspaceKey(
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (isPointerEventCancelled(
+                                    pointerMissing = change == null,
+                                    pressed = change?.pressed == true,
+                                    isConsumed = change?.isConsumed == true,
+                                    selfConsumesMove = enteredSwipeMode
+                                )
+                            ) {
+                                cancelled = true
+                                break
+                            }
+                            val activeChange = change ?: break
+                            if (!activeChange.pressed) break
 
                             if (gestureDeleteEnabled && !didRepeat) {
-                                val leftDrag = startX - change.position.x
+                                val leftDrag = startX - activeChange.position.x
                                 if (!enteredSwipeMode && leftDrag > swipeEngagePx) {
                                     enteredSwipeMode = true
                                     repeatJob.cancel()
                                 }
                                 if (enteredSwipeMode) {
-                                    change.consume()
+                                    activeChange.consume()
                                     val count = if (leftDrag < swipeEngagePx * 0.45f) {
                                         0
                                     } else {
@@ -641,14 +717,16 @@ internal fun BackspaceKey(
                         }
                     }
 
-                    when {
-                        enteredSwipeMode -> {
-                            if (swipingWords > 0) {
-                                currentCommitSwipe(swipingWords)
+                    if (!cancelled) {
+                        when {
+                            enteredSwipeMode -> {
+                                if (swipingWords > 0) {
+                                    currentCommitSwipe(swipingWords)
+                                }
                             }
-                        }
-                        !didRepeat && !firedImmediateDown -> {
-                            currentTap()
+                            !didRepeat && !firedImmediateDown -> {
+                                currentTap()
+                            }
                         }
                     }
                 }
@@ -684,6 +762,7 @@ internal fun SpacebarKey(
 ) {
     val tokens = LocalLumina.current
     val bounceFilter = LocalKeyBounceFilter.current
+    val touchResetEpoch = LocalTouchResetEpoch.current
     val keyId = remember { Any() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -703,7 +782,7 @@ internal fun SpacebarKey(
         modifier = Modifier
             .fillMaxWidth()
             .height(slotHeight)
-            .pointerInput(cursorTrackpadEnabled) {
+            .pointerInput(cursorTrackpadEnabled, touchResetEpoch) {
                 val controller = SpacebarCursorController(
                     deadzonePx = with(density) { 10.dp.toPx() },
                     baseStepPx = with(density) { 16.dp.toPx() },
@@ -720,12 +799,13 @@ internal fun SpacebarKey(
                     var didMoveCursor = false
                     var didOpenMenu = false
                     var slidOff = false
+                    var cancelled = false
                     var lastX = down.position.x
                     var lastY = down.position.y
 
                     val menuJob = scope.launch {
                         delay(460L)
-                        if (isPressed && !didMoveCursor && !slidOff && !controller.isActive) {
+                        if (isActive && isPressed && !cancelled && !didMoveCursor && !slidOff && !controller.isActive) {
                             didOpenMenu = true
                             currentLongPress()
                         }
@@ -734,13 +814,24 @@ internal fun SpacebarKey(
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (isPointerEventCancelled(
+                                    pointerMissing = change == null,
+                                    pressed = change?.pressed == true,
+                                    isConsumed = change?.isConsumed == true,
+                                    selfConsumesMove = controller.isActive
+                                )
+                            ) {
+                                cancelled = true
+                                break
+                            }
+                            val activeChange = change ?: break
+                            if (!activeChange.pressed) break
                             if (cursorTrackpadEnabled && !didOpenMenu) {
-                                val dx = change.position.x - lastX
-                                val dy = change.position.y - lastY
-                                lastX = change.position.x
-                                lastY = change.position.y
+                                val dx = activeChange.position.x - lastX
+                                val dy = activeChange.position.y - lastY
+                                lastX = activeChange.position.x
+                                lastY = activeChange.position.y
                                 val (stepsX, stepsY) = controller.onDrag2D(dx, dy, currentSensitivity)
                                 if (controller.isActive) {
                                     menuJob.cancel()
@@ -748,14 +839,14 @@ internal fun SpacebarKey(
                                     slidOff = false
                                 }
                                 if (stepsX != 0 || stepsY != 0) {
-                                    change.consume()
+                                    activeChange.consume()
                                     didMoveCursor = true
                                     currentStep2D(stepsX, stepsY)
                                 }
                             }
                             if (!controller.isActive && !didOpenMenu) {
-                                val farOutside = change.position.y < -cancelSlopPx ||
-                                    change.position.y > size.height + cancelSlopPx
+                                val farOutside = activeChange.position.y < -cancelSlopPx ||
+                                    activeChange.position.y > size.height + cancelSlopPx
                                 slidOff = farOutside
                                 isPressed = !farOutside
                                 if (farOutside) menuJob.cancel()
@@ -767,7 +858,7 @@ internal fun SpacebarKey(
                         isPressed = false
                         isTrackingCursor = false
                     }
-                    if (!didMoveCursor && !didOpenMenu && !slidOff) {
+                    if (!cancelled && !didMoveCursor && !didOpenMenu && !slidOff) {
                         currentTap()
                     }
                 }
@@ -793,7 +884,8 @@ internal fun SpacebarKey(
 @Composable
 internal fun Modifier.ignoreBounce(key: Any): Modifier {
     val filter = LocalKeyBounceFilter.current
-    return pointerInput(key, filter) {
+    val touchResetEpoch = LocalTouchResetEpoch.current
+    return pointerInput(key, filter, touchResetEpoch) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (filter.accept(key, down.uptimeMillis)) return@awaitEachGesture

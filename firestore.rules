@@ -22,11 +22,18 @@ service cloud.firestore {
     }
 
     function isAppAdmin() {
-      return isSignedIn() && (
-        (request.auth.token.email == 'sn2429490@gmail.com' &&
-         request.auth.token.email_verified == true) ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isNotBanned() {
+      return isSignedIn() &&
+             !exists(/databases/$(database)/documents/bannedUsers/$(request.auth.uid));
+    }
+
+    function isValidOptionalHttpsUrl(val) {
+      return val is string &&
+             (val == '' || (val.size() <= 512 && val.matches('^https://[^\\s]+$')));
     }
 
     function isBoundedQuery(maxLimit) {
@@ -192,21 +199,110 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
-    // Console-managed admin markers (no client write or list)
-    match /admins/{adminUid} {
-      allow get: if isOwner(adminUid);
-      allow list, create, update, delete: if false;
+    // Validation Helper: App-wide announcement shown on launch (/appConfig/announcement)
+    function isValidAppAnnouncement(data) {
+      return data.keys().hasAll([
+               'enabled', 'id', 'type', 'title', 'message', 'actionLabel', 'actionUrl',
+               'dismissible', 'minVersionCode', 'maxVersionCode', 'updatedByUid', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'enabled', 'id', 'type', 'title', 'message', 'actionLabel', 'actionUrl',
+               'dismissible', 'minVersionCode', 'maxVersionCode', 'updatedByUid', 'updatedAt'
+             ]) &&
+             data.enabled is bool &&
+             data.id is string &&
+             data.id.size() >= 1 &&
+             data.id.size() <= 64 &&
+             data.id.matches('^[a-zA-Z0-9_\\-.]+$') &&
+             data.type is string &&
+             data.type in ['info', 'celebration', 'warning', 'error', 'maintenance'] &&
+             data.title is string &&
+             data.title.size() <= 120 &&
+             data.message is string &&
+             data.message.size() <= 1200 &&
+             data.actionLabel is string &&
+             data.actionLabel.size() <= 48 &&
+             isValidOptionalHttpsUrl(data.actionUrl) &&
+             data.dismissible is bool &&
+             data.minVersionCode is int &&
+             data.minVersionCode >= 0 &&
+             data.minVersionCode <= 10000000 &&
+             data.maxVersionCode is int &&
+             data.maxVersionCode >= 0 &&
+             data.maxVersionCode <= 10000000 &&
+             (data.maxVersionCode == 0 || data.maxVersionCode >= data.minVersionCode) &&
+             data.updatedByUid is string &&
+             data.updatedByUid == request.auth.uid &&
+             isValidTimestamp(data.updatedAt);
     }
 
-    // App-wide shared OpenRouter Free config:
-    // Signed-in users can read the singleton 'openrouter' doc; only verified app admin can write/delete.
+    // Validation Helper: Remote app feature controls (/appConfig/controls)
+    function isValidAppControls(data) {
+      return data.keys().hasAll([
+               'aiEnabled', 'communityEnabled', 'minSupportedVersionCode',
+               'defaultUpdateRepo', 'maintenanceMessage', 'updatedByUid', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'aiEnabled', 'communityEnabled', 'minSupportedVersionCode',
+               'defaultUpdateRepo', 'maintenanceMessage', 'updatedByUid', 'updatedAt'
+             ]) &&
+             data.aiEnabled is bool &&
+             data.communityEnabled is bool &&
+             data.minSupportedVersionCode is int &&
+             data.minSupportedVersionCode >= 0 &&
+             data.minSupportedVersionCode <= 10000000 &&
+             data.defaultUpdateRepo is string &&
+             (data.defaultUpdateRepo == '' ||
+              (data.defaultUpdateRepo.size() <= 120 &&
+               data.defaultUpdateRepo.matches('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'))) &&
+             data.maintenanceMessage is string &&
+             data.maintenanceMessage.size() <= 500 &&
+             data.updatedByUid is string &&
+             data.updatedByUid == request.auth.uid &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBannedUser(data) {
+      return data.keys().hasAll(['reason', 'bannedByUid', 'bannedAt']) &&
+             data.keys().hasOnly(['reason', 'bannedByUid', 'bannedAt']) &&
+             data.reason is string &&
+             data.reason.size() <= 240 &&
+             data.bannedByUid is string &&
+             data.bannedByUid == request.auth.uid &&
+             isValidTimestamp(data.bannedAt);
+    }
+
+    // Console-managed admin markers (no client write; owner can check self, admins can list)
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAppAdmin();
+      allow list: if isAppAdmin() && isBoundedQuery(100);
+      allow create, update, delete: if false;
+    }
+
+    // Admin-managed banned community accounts
+    match /bannedUsers/{userId} {
+      allow get: if isOwner(userId) || isAppAdmin();
+      allow list: if isAppAdmin() && isBoundedQuery(200);
+      allow create, update: if isAppAdmin() && isValidId(userId) && isValidBannedUser(incoming());
+      allow delete: if isAppAdmin() && isValidId(userId);
+    }
+
+    // App-wide singleton configs:
+    // - announcement & controls: public singleton get (so offline/no-login users see alerts & kill-switches)
+    // - openrouter: verified signed-in singleton get only
+    // - all writes/deletes strictly restricted to /admins/{uid}
     match /appConfig/{configId} {
-      allow get: if isSignedIn() && configId == 'openrouter';
+      allow get: if configId in ['announcement', 'controls'] ||
+                    (configId == 'openrouter' &&
+                     isSignedIn() &&
+                     request.auth.token.email_verified == true);
       allow list: if false;
-      allow create, update: if isAppAdmin() &&
-                               configId == 'openrouter' &&
-                               isValidSharedOpenRouterConfig(incoming());
-      allow delete: if isAppAdmin() && configId == 'openrouter';
+      allow create, update: if isAppAdmin() && (
+        (configId == 'openrouter' && isValidSharedOpenRouterConfig(incoming())) ||
+        (configId == 'announcement' && isValidAppAnnouncement(incoming())) ||
+        (configId == 'controls' && isValidAppControls(incoming()))
+      );
+      allow delete: if isAppAdmin() && configId in ['openrouter', 'announcement', 'controls'];
     }
 
     match /users/{userId} {
@@ -356,7 +452,7 @@ service cloud.firestore {
       // Count and sum queries carry no limit; everything here is public to signed-in users anyway.
       allow list: if isSignedIn();
 
-      allow create: if isSignedIn() &&
+      allow create: if isNotBanned() &&
                        isValidId(themeId) &&
                        isValidSharedLook(incoming(), request.auth.uid) &&
                        incoming().likesCount == 0 &&
@@ -364,18 +460,20 @@ service cloud.firestore {
                        incoming().get('reportsCount', 0) == 0;
 
       allow update: if isSignedIn() && isValidId(themeId) && (
-        // Author editing the words or the look, never the numbers or the photo.
-        (existing().authorUid == request.auth.uid &&
-         isValidSharedLook(incoming(), request.auth.uid) &&
-         !incoming().diff(existing()).affectedKeys().hasAny([
-           'authorUid', 'createdAt', 'likesCount', 'downloadsCount', 'reportsCount', 'photoBytes', 'photoParts'
-         ])) ||
-        counts(themeId, 'likesCount', 'likes') ||
-        counts(themeId, 'downloadsCount', 'downloads') ||
-        counts(themeId, 'reportsCount', 'reports') ||
-        uncounts(themeId) ||
-        // The owner clears reports after checking.
-        (isAppAdmin() && onlyChanges('reportsCount'))
+        // Admin clears reports after checking.
+        (isAppAdmin() && onlyChanges('reportsCount')) ||
+        (isNotBanned() && (
+          // Author editing the words or the look, never the numbers or the photo.
+          (existing().authorUid == request.auth.uid &&
+           !incoming().diff(existing()).affectedKeys().hasAny([
+             'authorUid', 'createdAt', 'likesCount', 'downloadsCount', 'reportsCount', 'photoBytes', 'photoParts'
+           ]) &&
+           isValidSharedLook(incoming(), request.auth.uid)) ||
+          counts(themeId, 'likesCount', 'likes') ||
+          counts(themeId, 'downloadsCount', 'downloads') ||
+          counts(themeId, 'reportsCount', 'reports') ||
+          uncounts(themeId)
+        ))
       );
 
       allow delete: if isSignedIn() && isValidId(themeId) &&
@@ -383,7 +481,7 @@ service cloud.firestore {
 
       match /likes/{uid} {
         allow get: if isOwner(uid);
-        allow create: if isOwner(uid) && markerCounted(themeId, 'likesCount');
+        allow create: if isOwner(uid) && isNotBanned() && markerCounted(themeId, 'likesCount');
         allow delete: if isOwner(uid) &&
                          (!existsAfter(themePath(themeId)) ||
                           getAfter(themePath(themeId)).data.likesCount == get(themePath(themeId)).data.likesCount - 1);
@@ -391,23 +489,23 @@ service cloud.firestore {
 
       match /downloads/{uid} {
         allow get: if isOwner(uid);
-        allow create: if isOwner(uid) && markerCounted(themeId, 'downloadsCount');
+        allow create: if isOwner(uid) && isNotBanned() && markerCounted(themeId, 'downloadsCount');
       }
 
       match /reports/{uid} {
         allow get: if isOwner(uid);
-        allow create: if isOwner(uid) && markerCounted(themeId, 'reportsCount');
+        allow create: if isOwner(uid) && isNotBanned() && markerCounted(themeId, 'reportsCount');
       }
     }
 
     // Photos live apart so the list stays light. 6 parts of 100 KB at most.
     match /communityPhotos/{themeId}/parts/{index} {
-      allow get: if isSignedIn() && (
+      allow get: if isSignedIn() && exists(themePath(themeId)) && (
         get(themePath(themeId)).data.get('reportsCount', 0) < 3 ||
         get(themePath(themeId)).data.authorUid == request.auth.uid ||
         isAppAdmin()
       );
-      allow create: if isSignedIn() &&
+      allow create: if isNotBanned() &&
                        index in ['0', '1', '2', '3', '4', '5'] &&
                        !exists(themePath(themeId)) &&
                        getAfter(themePath(themeId)).data.authorUid == request.auth.uid &&
@@ -415,14 +513,14 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['data']) &&
                        incoming().data is bytes &&
                        incoming().data.size() <= 102400;
-      allow delete: if isSignedIn() &&
+      allow delete: if isSignedIn() && exists(themePath(themeId)) &&
                        (get(themePath(themeId)).data.authorUid == request.auth.uid || isAppAdmin());
     }
 
-    // Who uses the community: only two times, for "total" and "active in 24 hours".
+    // Community activity timestamps: owner reads/updates self; only admins can list/inspect all users.
     match /communityUsers/{userId} {
-      allow get: if isOwner(userId);
-      allow list: if isSignedIn();
+      allow get: if isOwner(userId) || isAppAdmin();
+      allow list: if isAppAdmin();
       allow create: if isOwner(userId) &&
                        incoming().keys().hasOnly(['joinedAt', 'lastActive']) &&
                        incoming().joinedAt == request.time &&

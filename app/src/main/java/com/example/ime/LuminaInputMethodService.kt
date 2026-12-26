@@ -272,6 +272,7 @@ class LuminaInputMethodService :
     private var isCapsLock by mutableStateOf(false)
     private var isSymbolsLayer by mutableStateOf(false)
     private var panelMode by mutableStateOf(KeyboardPanelMode.NONE)
+    private var touchResetEpoch by mutableStateOf(0)
     private var isToolbarPinned by mutableStateOf(true)
     private var isSensitiveField by mutableStateOf(false)
     private var isSelectionActive by mutableStateOf(false)
@@ -467,6 +468,11 @@ class LuminaInputMethodService :
 
     override fun onWindowHidden() {
         clipboardRetryJob?.cancel()
+        consumedHardwareKeys.clear()
+        bounceFilter.reset()
+        swipeDeleteAnchorPos = -1
+        swipeDeletePreviewActive = false
+        touchResetEpoch++
         super.onWindowHidden()
     }
 
@@ -476,6 +482,7 @@ class LuminaInputMethodService :
         // Gõ bằng bàn phím rời thì khung phím không mở, nên phải nhận diện ô nhập ngay ở đây.
         if (!restarting) {
             resetAllComposingStates()
+            consumedHardwareKeys.clear()
             lastAutoCorrectionPair = null
             isSensitiveField = detectSensitiveInput(attribute)
             editorQuirks = InputConnectionQuirks.analyze(attribute)
@@ -485,15 +492,23 @@ class LuminaInputMethodService :
 
     override fun onFinishInput() {
         resetAllComposingStates()
+        consumedHardwareKeys.clear()
+        bounceFilter.reset()
+        touchResetEpoch++
         super.onFinishInput()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && panelMode != KeyboardPanelMode.NONE) {
+            commitComposingRaw()
+            translateJob?.cancel()
+            aiJob?.cancel()
+            smartReplyJob?.cancel()
             panelMode = KeyboardPanelMode.NONE
             activeInputTarget = ActiveInputTarget.HOST_APP
             manualSelectMode = false
             isSelectionActive = hasEditorSelection
+            touchResetEpoch++
             return true
         }
         if (event != null && handleHardwareKey(keyCode, event)) {
@@ -851,6 +866,7 @@ class LuminaInputMethodService :
         LuminaKeyboard(
             availableSpace = space,
             floatingWindowRect = if (featurePrefs.floatingKeyboardMode && !floatingWindowRect.isEmpty) floatingWindowRect else null,
+            touchResetEpoch = touchResetEpoch,
             settings = shown.settings,
             featurePrefs = shown.prefs,
             activeLanguage = activeLanguage,
@@ -924,15 +940,27 @@ class LuminaInputMethodService :
             onCursorMove2D = ::handleCursorMove2D,
             onEnter = ::handleEnter,
             onShift = ::handleShift,
+            onCancelShift = ::handleCancelShift,
             onInvokeTool = ::handleInvokeTool,
             onTogglePinTool = ::handleTogglePinTool,
             onSelectPanel = ::handleSelectPanel,
             onToggleSymbols = {
                 val toNumpad = !isSymbolsLayer && SymbolsStart.fromRaw(featurePrefs.keys.symbolsStart) == SymbolsStart.NUMPAD
-                isSymbolsLayer = !isSymbolsLayer && !toNumpad
-                panelMode = if (toNumpad) KeyboardPanelMode.NUMPAD else KeyboardPanelMode.NONE
-                activeInputTarget = ActiveInputTarget.HOST_APP
+                if (toNumpad) {
+                    handleSelectPanel(KeyboardPanelMode.NUMPAD)
+                } else {
+                    isSymbolsLayer = !isSymbolsLayer
+                    if (panelMode != KeyboardPanelMode.NONE &&
+                        panelMode != KeyboardPanelMode.TRANSLATE &&
+                        panelMode != KeyboardPanelMode.AI &&
+                        panelMode != KeyboardPanelMode.RESIZE
+                    ) {
+                        panelMode = KeyboardPanelMode.NONE
+                        activeInputTarget = ActiveInputTarget.HOST_APP
+                    }
+                }
             },
+            onExitSymbols = { isSymbolsLayer = false },
             onToggleInputMethod = {
                 val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) {
                     InputMethodMode.VNI
@@ -1165,8 +1193,11 @@ class LuminaInputMethodService :
         isToolbarPinned = true
         isSymbolsLayer = false
         manualSelectMode = false
+        consumedHardwareKeys.clear()
+        bounceFilter.reset()
         swipeDeleteAnchorPos = -1
         swipeDeletePreviewActive = false
+        touchResetEpoch++
         currentSelStart = editorInfo?.initialSelStart ?: -1
         currentSelEnd = editorInfo?.initialSelEnd ?: -1
         hasEditorSelection = currentSelStart >= 0 && currentSelEnd >= 0 && currentSelStart != currentSelEnd
@@ -1296,9 +1327,10 @@ class LuminaInputMethodService :
         val spanStart = (cursorPos - recovered.charsBeforeCursor).coerceAtLeast(0)
         val spanEnd = cursorPos
         cursorSyncGuard.onBeforeImeEdit(recovered.word, expectedCursorEnd = spanEnd)
-        ic.beginBatchEdit()
-        val ok = runCatching { ic.setComposingRegion(spanStart, spanEnd) }.getOrDefault(false)
-        ic.endBatchEdit()
+        var ok = false
+        InputConnectionQuirks.runBatchEdit(ic) {
+            ok = runCatching { ic.setComposingRegion(spanStart, spanEnd) }.getOrDefault(false)
+        }
         cursorSyncGuard.onAfterImeEdit()
         if (ok) {
             viState = VietnameseCompositionState(rawKeys = recovered.word, displayText = recovered.word)
@@ -1316,6 +1348,11 @@ class LuminaInputMethodService :
         clipboardSyncJob?.cancel()
         suggestionRefreshJob?.cancel()
         commitComposingRaw()
+        consumedHardwareKeys.clear()
+        bounceFilter.reset()
+        swipeDeleteAnchorPos = -1
+        swipeDeletePreviewActive = false
+        touchResetEpoch++
         inlineSuggestionViews = emptyList()
         // Periodic Dynamic User History LM time decay while keyboard goes idle
         imeScope.launch {
@@ -1546,7 +1583,22 @@ class LuminaInputMethodService :
     }
 
     private fun handleSelectPanel(target: KeyboardPanelMode) {
-        val next = if (panelMode == target) KeyboardPanelMode.NONE else target
+        val previous = panelMode
+        val next = if (previous == target) KeyboardPanelMode.NONE else target
+        if (previous != next) {
+            commitComposingRaw()
+            if (previous == KeyboardPanelMode.TRANSLATE) {
+                translateJob?.cancel()
+            }
+            if (previous == KeyboardPanelMode.AI) {
+                aiJob?.cancel()
+                smartReplyJob?.cancel()
+            }
+            if (next != KeyboardPanelMode.NONE) {
+                voiceController.stopListening()
+            }
+            touchResetEpoch++
+        }
         if (next == KeyboardPanelMode.CLIPBOARD) {
             syncSystemClipboardIfAllowed()
             scanRecentScreenshotsIfEnabled()
@@ -2091,9 +2143,9 @@ class LuminaInputMethodService :
             lastGlidedWordText = null
             lastGlidedCandidates = emptyList()
             if (beforeGlided.endsWith(glidedCopy)) {
-                ic.beginBatchEdit()
-                ic.deleteSurroundingText(glidedCopy.length, 0)
-                ic.endBatchEdit()
+                InputConnectionQuirks.runBatchEdit(ic) {
+                    ic.deleteSurroundingText(glidedCopy.length, 0)
+                }
                 pushUndo(glidedCopy, label = "Lướt chữ")
                 lastDeletedWordUndo = glidedCopy.trim().takeUnless { isSensitiveField }
                 updateAutoCapitalization()
@@ -2116,10 +2168,10 @@ class LuminaInputMethodService :
                 if (recentlySuppressedWords.size > 40) {
                     recentlySuppressedWords.remove(recentlySuppressedWords.first())
                 }
-                ic.beginBatchEdit()
-                ic.deleteSurroundingText(expectedSuffix.length, 0)
-                ic.commitText("$rawTyped ", 1)
-                ic.endBatchEdit()
+                InputConnectionQuirks.runBatchEdit(ic) {
+                    ic.deleteSurroundingText(expectedSuffix.length, 0)
+                    ic.commitText("$rawTyped ", 1)
+                }
                 refreshSuggestions()
                 return
             }
@@ -2211,9 +2263,9 @@ class LuminaInputMethodService :
             swipeDeletePreviewActive = false
             swipeDeleteAnchorPos = -1
             if (selected.isNotEmpty()) {
-                ic.beginBatchEdit()
-                ic.commitText("", 1)
-                ic.endBatchEdit()
+                InputConnectionQuirks.runBatchEdit(ic) {
+                    ic.commitText("", 1)
+                }
                 pushUndo(selected)
                 lastDeletedWordUndo = selected.takeUnless { isSensitiveField }
                 updateAutoCapitalization()
@@ -2388,16 +2440,31 @@ class LuminaInputMethodService :
                 -1
             }
             cursorSyncGuard.onBeforeImeEdit("", expectedCursorEnd = expectedSpaceEnd)
-            ic.beginBatchEdit()
-            if (postFix != null) {
-                val beforeCtx = getTextBeforeCursorCompat(ic, prevWord.length + rawWord.length + 4)
-                val targetSeq = "$prevWord $rawWord"
-                if (beforeCtx.endsWith(targetSeq)) {
-                    if (!isMinimalDeltaWordActive) ic.finishComposingText()
-                    ic.deleteSurroundingText(targetSeq.length, 0)
-                    ic.commitText("$postFix $out ", 1)
+            InputConnectionQuirks.runBatchEdit(ic) {
+                if (postFix != null) {
+                    val beforeCtx = getTextBeforeCursorCompat(ic, prevWord.length + rawWord.length + 4)
+                    val targetSeq = "$prevWord $rawWord"
+                    if (beforeCtx.endsWith(targetSeq)) {
+                        if (!isMinimalDeltaWordActive) ic.finishComposingText()
+                        ic.deleteSurroundingText(targetSeq.length, 0)
+                        ic.commitText("$postFix $out ", 1)
+                    } else if (isMinimalDeltaWordActive) {
+                        if (out != rawWord) {
+                            if (!MinimalDeltaCommit.applyAtomicDelta(ic, rawWord, out, verifyTail = true)) lastAutoCorrectionPair = null
+                        }
+                        ic.commitText(" ", 1)
+                    } else {
+                        InputConnectionQuirks.commitTextWithSuggestions(
+                            ic = ic,
+                            text = out,
+                            alternatives = suggestionAlts,
+                            allowSpan = editorQuirks.supportsComposingSpan && suggestionAlts.isNotEmpty()
+                        )
+                        ic.commitText(" ", 1)
+                    }
                 } else if (isMinimalDeltaWordActive) {
                     if (out != rawWord) {
+                        // Không khớp thì giữ nguyên chữ đang có, dấu cách vẫn được gõ.
                         if (!MinimalDeltaCommit.applyAtomicDelta(ic, rawWord, out, verifyTail = true)) lastAutoCorrectionPair = null
                     }
                     ic.commitText(" ", 1)
@@ -2410,22 +2477,7 @@ class LuminaInputMethodService :
                     )
                     ic.commitText(" ", 1)
                 }
-            } else if (isMinimalDeltaWordActive) {
-                if (out != rawWord) {
-                    // Không khớp thì giữ nguyên chữ đang có, dấu cách vẫn được gõ.
-                    if (!MinimalDeltaCommit.applyAtomicDelta(ic, rawWord, out, verifyTail = true)) lastAutoCorrectionPair = null
-                }
-                ic.commitText(" ", 1)
-            } else {
-                InputConnectionQuirks.commitTextWithSuggestions(
-                    ic = ic,
-                    text = out,
-                    alternatives = suggestionAlts,
-                    allowSpan = editorQuirks.supportsComposingSpan && suggestionAlts.isNotEmpty()
-                )
-                ic.commitText(" ", 1)
             }
-            ic.endBatchEdit()
             cursorSyncGuard.onAfterImeEdit()
 
             recordLearnedAndBigram(out)
@@ -2445,10 +2497,10 @@ class LuminaInputMethodService :
                 before.endsWith(" ") &&
                 prevChar.isLetter()
             ) {
-                ic.beginBatchEdit()
-                ic.deleteSurroundingText(1, 0)
-                ic.commitText(". ", 1)
-                ic.endBatchEdit()
+                InputConnectionQuirks.runBatchEdit(ic) {
+                    ic.deleteSurroundingText(1, 0)
+                    ic.commitText(". ", 1)
+                }
                 lastSpaceTimestampMs = 0L
                 lastAutoSpaceInserted = true
                 phantomSpace.markPhantomSpaceInserted()
@@ -2559,12 +2611,12 @@ class LuminaInputMethodService :
                 VietnameseInputEngine.shouldStripPrecedingSpace(symbol) &&
                 fieldType == KeyboardFieldType.NORMAL
             if (isMinimalDeltaWordActive) {
-                ic.beginBatchEdit()
-                if (finalWord != composingWord) {
-                    MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalWord, verifyTail = true)
+                InputConnectionQuirks.runBatchEdit(ic) {
+                    if (finalWord != composingWord) {
+                        MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalWord, verifyTail = true)
+                    }
+                    ic.commitText(if (addTrailingSpace) "$symbol " else symbol, 1)
                 }
-                ic.commitText(if (addTrailingSpace) "$symbol " else symbol, 1)
-                ic.endBatchEdit()
             } else {
                 ic.commitText(if (addTrailingSpace) "$finalWord$symbol " else "$finalWord$symbol", 1)
             }
@@ -2579,12 +2631,12 @@ class LuminaInputMethodService :
                 VietnameseInputEngine.shouldStripPrecedingSpace(symbol)
             if (shouldRetract) {
                 val before = getTextBeforeCursorCompat(ic, 2)
-                ic.beginBatchEdit()
-                if (before.endsWith(" ")) {
-                    ic.deleteSurroundingText(1, 0)
+                InputConnectionQuirks.runBatchEdit(ic) {
+                    if (before.endsWith(" ")) {
+                        ic.deleteSurroundingText(1, 0)
+                    }
+                    ic.commitText("$symbol ", 1)
                 }
-                ic.commitText("$symbol ", 1)
-                ic.endBatchEdit()
                 lastAutoSpaceInserted = true
                 phantomSpace.markPhantomSpaceInserted()
             } else {
@@ -2659,13 +2711,13 @@ class LuminaInputMethodService :
         if (!selected.isNullOrEmpty()) {
             val cycled = ShiftStateMachine.cycleSelectionCase(selected)
             pushUndo(selected, label = "Đổi kiểu chữ")
-            ic.beginBatchEdit()
-            ic.commitText(cycled, 1)
-            if (currentSelStart >= 0 && currentSelEnd >= 0) {
-                val start = minOf(currentSelStart, currentSelEnd)
-                ic.setSelection(start, start + cycled.length)
+            InputConnectionQuirks.runBatchEdit(ic) {
+                ic.commitText(cycled, 1)
+                if (currentSelStart >= 0 && currentSelEnd >= 0) {
+                    val start = minOf(currentSelStart, currentSelEnd)
+                    ic.setSelection(start, start + cycled.length)
+                }
             }
-            ic.endBatchEdit()
             return
         }
 
@@ -2673,6 +2725,14 @@ class LuminaInputMethodService :
         shiftState = ShiftStateMachine.onShiftTap(shiftState, now - lastShiftTapMs)
         syncShiftBooleansFromState()
         lastShiftTapMs = now
+    }
+
+    /** Hủy Shift tạm thời (dùng khi hủy hoặc hoàn tất thao tác giữ-kéo Shift mà không kích hoạt CapsLock). */
+    private fun handleCancelShift() {
+        if (shiftState != ShiftState.CAPS_LOCK) {
+            shiftState = ShiftState.OFF
+            syncShiftBooleansFromState()
+        }
     }
 
     private fun handleGlideWord(candidates: List<String>) {
@@ -2689,7 +2749,10 @@ class LuminaInputMethodService :
         lastGlidedWordText = chunk
         lastGlidedCandidates = candidates
         lastAutoSpaceInserted = true
-        if (!isCapsLock) isShifted = false
+        if (!isCapsLock) {
+            shiftState = ShiftState.OFF
+            syncShiftBooleansFromState()
+        }
         isToolbarPinned = false
         lastDeletedWordUndo = null
         localSuggestions = candidates
@@ -2704,10 +2767,10 @@ class LuminaInputMethodService :
             if (before.endsWith(prevChunk)) {
                 val leadingSpace = if (prevChunk.startsWith(" ")) " " else ""
                 val replacement = "$leadingSpace$word "
-                ic.beginBatchEdit()
-                ic.deleteSurroundingText(prevChunk.length, 0)
-                ic.commitText(replacement, 1)
-                ic.endBatchEdit()
+                InputConnectionQuirks.runBatchEdit(ic) {
+                    ic.deleteSurroundingText(prevChunk.length, 0)
+                    ic.commitText(replacement, 1)
+                }
                 lastGlidedWordText = replacement
                 lastGlidedWordLength = replacement.length
                 recordLearnedAndBigram(word)
@@ -2738,10 +2801,10 @@ class LuminaInputMethodService :
         if (amount != null && word == amount.formatted) {
             commitComposingRaw()
             if (getTextBeforeCursorCompat(ic, amount.typed.length).endsWith(amount.typed)) {
-                ic.beginBatchEdit()
-                ic.deleteSurroundingText(amount.typed.length, 0)
-                ic.commitText(amount.formatted, 1)
-                ic.endBatchEdit()
+                InputConnectionQuirks.runBatchEdit(ic) {
+                    ic.deleteSurroundingText(amount.typed.length, 0)
+                    ic.commitText(amount.formatted, 1)
+                }
             }
             refreshSuggestions()
             return
@@ -2795,14 +2858,14 @@ class LuminaInputMethodService :
         val appendSpace = KeyboardGesturesAndShield.shouldAppendTrailingSpace(afterCursor)
         val suffix = if (appendSpace) " " else ""
         if (isMinimalDeltaWordActive && composingWord.isNotEmpty()) {
-            ic.beginBatchEdit()
-            if (finalWord != composingWord &&
-                !MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalWord, verifyTail = true)
-            ) {
-                ic.commitText(finalWord, 1)
+            InputConnectionQuirks.runBatchEdit(ic) {
+                if (finalWord != composingWord &&
+                    !MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalWord, verifyTail = true)
+                ) {
+                    ic.commitText(finalWord, 1)
+                }
+                if (suffix.isNotEmpty()) ic.commitText(suffix, 1)
             }
-            if (suffix.isNotEmpty()) ic.commitText(suffix, 1)
-            ic.endBatchEdit()
         } else {
             ic.commitText("$finalWord$suffix", 1)
         }
@@ -3396,16 +3459,16 @@ class LuminaInputMethodService :
         if (aiOriginalSourceText.isNotEmpty()) {
             pushUndo(aiOriginalSourceText, label = "Trước AI")
         }
-        ic.beginBatchEdit()
-        if (aiTargetHadSelection) {
-            ic.commitText(state.resultText, 1)
-        } else if (aiSourceLength > 0 || aiTargetAfterLength > 0) {
-            ic.deleteSurroundingText(aiSourceLength, aiTargetAfterLength)
-            ic.commitText(state.resultText, 1)
-        } else {
-            ic.commitText(state.resultText, 1)
+        InputConnectionQuirks.runBatchEdit(ic) {
+            if (aiTargetHadSelection) {
+                ic.commitText(state.resultText, 1)
+            } else if (aiSourceLength > 0 || aiTargetAfterLength > 0) {
+                ic.deleteSurroundingText(aiSourceLength, aiTargetAfterLength)
+                ic.commitText(state.resultText, 1)
+            } else {
+                ic.commitText(state.resultText, 1)
+            }
         }
-        ic.endBatchEdit()
         aiAssistState = AiAssistUiState.Idle
         panelMode = KeyboardPanelMode.NONE
         refreshSuggestions()
@@ -3623,14 +3686,14 @@ class LuminaInputMethodService :
         } else {
             isMinimalDeltaWordActive = false
             cursorSyncGuard.onBeforeImeEdit(newWord, expectedCursorEnd = expectedEnd)
-            ic.beginBatchEdit()
-            if (newWord.isEmpty()) {
-                ic.setComposingText("", 1)
-                ic.finishComposingText()
-            } else {
-                ic.setComposingText(newWord, 1)
+            InputConnectionQuirks.runBatchEdit(ic) {
+                if (newWord.isEmpty()) {
+                    ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                } else {
+                    ic.setComposingText(newWord, 1)
+                }
             }
-            ic.endBatchEdit()
             cursorSyncGuard.onAfterImeEdit()
         }
         return applied

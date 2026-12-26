@@ -880,6 +880,59 @@ class KeyboardRepository(
         }
     }
 
+    suspend fun checkCurrentUserIsAdmin(): Boolean {
+        val fs = firestore ?: return false
+        val uid = auth?.currentUser?.uid ?: return false
+        return try {
+            fs.collection("admins").document(uid).get().await().exists()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun fetchAppAnnouncement(): AppAnnouncement? {
+        val fs = firestore ?: return null
+        return try {
+            val snap = fs.collection("appConfig").document("announcement").get().await()
+            if (!snap.exists()) null else AppAnnouncement(
+                enabled = snap.getBoolean("enabled") ?: false,
+                id = snap.getString("id").orEmpty().trim(),
+                type = snap.getString("type").orEmpty().ifBlank { "info" },
+                title = snap.getString("title").orEmpty().trim(),
+                message = snap.getString("message").orEmpty().trim(),
+                actionLabel = snap.getString("actionLabel").orEmpty().trim(),
+                actionUrl = snap.getString("actionUrl").orEmpty().trim(),
+                dismissible = snap.getBoolean("dismissible") ?: true,
+                minVersionCode = (snap.getLong("minVersionCode") ?: 0L).toInt().coerceAtLeast(0),
+                maxVersionCode = (snap.getLong("maxVersionCode") ?: 0L).toInt().coerceAtLeast(0)
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun fetchAppRemoteControls(): AppRemoteControls? {
+        val fs = firestore ?: return null
+        return try {
+            val snap = fs.collection("appConfig").document("controls").get().await()
+            if (!snap.exists()) null else AppRemoteControls(
+                aiEnabled = snap.getBoolean("aiEnabled") ?: true,
+                communityEnabled = snap.getBoolean("communityEnabled") ?: true,
+                minSupportedVersionCode = (snap.getLong("minSupportedVersionCode") ?: 0L).toInt().coerceAtLeast(0),
+                defaultUpdateRepo = snap.getString("defaultUpdateRepo").orEmpty().trim(),
+                maintenanceMessage = snap.getString("maintenanceMessage").orEmpty().trim()
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** Null khi bản cài không có Firebase. */
     val communityStore: com.example.data.community.CommunityStore? by lazy {
         firestore?.let { com.example.data.community.FirestoreCommunityStore(it) { auth?.currentUser?.uid } }
@@ -951,6 +1004,16 @@ class KeyboardRepository(
     fun exportBackupJson(): String = localMirror.exportBackupJson()
 
     fun importBackupJson(json: String): Boolean = localMirror.importBackupJson(json)
+
+    fun backupSummary(): LocalKeyboardMirror.BackupSummary = localMirror.backupSummary()
+
+    fun loadIgnoredUpdateVersion(): String = localMirror.loadIgnoredUpdateVersion()
+
+    fun saveIgnoredUpdateVersion(version: String) = localMirror.saveIgnoredUpdateVersion(version)
+
+    fun loadDismissedAnnouncementId(): String = localMirror.loadDismissedAnnouncementId()
+
+    fun saveDismissedAnnouncementId(id: String) = localMirror.saveDismissedAnnouncementId(id)
 
     fun clearAllLearnedData() = localMirror.clearAllLearnedData()
 

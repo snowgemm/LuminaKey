@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalLumina
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -71,6 +72,7 @@ internal fun NumpadKeyboardPanel(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
     val bounceFilter = LocalKeyBounceFilter.current
+    val touchResetEpoch = LocalTouchResetEpoch.current
     val numShape = RoundedCornerShape(cornerRadius)
     val scope = rememberCoroutineScope()
     val currentBackspace by rememberUpdatedState(onBackspace)
@@ -123,7 +125,7 @@ internal fun NumpadKeyboardPanel(
                     .weight(1f)
                     .height(rowHeight)
                     .testTag("numpad_backspace")
-                    .pointerInput(Unit) {
+                    .pointerInput(touchResetEpoch) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             if (!bounceFilter.accept("numpad_backspace", down.uptimeMillis)) return@awaitEachGesture
@@ -132,7 +134,7 @@ internal fun NumpadKeyboardPanel(
                             val repeatJob = scope.launch {
                                 delay(310L)
                                 var ticks = 0
-                                while (true) {
+                                while (isActive && isBackspacePressed) {
                                     currentBackspace()
                                     ticks++
                                     delay(if (ticks > 8) 34L else 68L)

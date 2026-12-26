@@ -2,8 +2,19 @@ package com.example.ui
 
 import com.example.ui.options.EditorTab
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +38,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,15 +60,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.UpdateCheckResult
 import com.example.ui.components.CompactRow
 import com.example.ui.components.RoundButton
 import com.example.ui.components.ScreenTitle
 import com.example.ui.components.ValueRow
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.photoTextStyle
+import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
 
 /** Tab Bàn phím: hai bước bật máy lần đầu, sau đó là điều khiển hay dùng và các nhóm cài đặt. */
@@ -63,6 +80,7 @@ internal fun HomeTab(
     viewModel: LuminaViewModel,
     setupDone: Boolean,
     onOpenAppearance: (EditorTab?, option: String?) -> Unit,
+    onOpenShortcuts: () -> Unit = {},
     onDetailChange: (Boolean) -> Unit,
     onSignedOut: () -> Unit,
     modifier: Modifier = Modifier
@@ -70,87 +88,238 @@ internal fun HomeTab(
     var openGroup by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
+    val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
+    val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+    val update by viewModel.updateCheckResult.collectAsStateWithLifecycle()
+    val learnedWords by viewModel.learnedWords.collectAsStateWithLifecycle()
+    val savedLooks by viewModel.savedLooks.looks.collectAsStateWithLifecycle()
+    val activeShortcuts by viewModel.activeShortcutsState.collectAsStateWithLifecycle()
+    val reduceMotion = prefs.litePerformanceMode || settings.ecoBatteryMode
+
     val group = openGroup
     val inDetail = group != null || searching
     LaunchedEffect(inDetail) { onDetailChange(inDetail) }
 
-    if (group != null) {
-        val back = {
-            focus = null
-            openGroup = if (group == SettingsGroup.LANGUAGES && !searching) SettingsGroup.TYPING else null
-        }
-        BackHandler(onBack = back)
-        Column(modifier.fillMaxSize().statusBarsPadding()) {
-            ScreenTitle(group.title, onBack = back)
-            when (group) {
-                SettingsGroup.TYPING -> TypingStyleScreen(viewModel, focus) { openGroup = SettingsGroup.LANGUAGES }
-                SettingsGroup.LANGUAGES -> LanguagesScreen(viewModel)
-                SettingsGroup.LAYOUT -> PreferencesDetailSection(viewModel, focus) { onOpenAppearance(it, null) }
-                SettingsGroup.CORRECTION -> TextCorrectionDetailSection(viewModel, focus)
-                SettingsGroup.TOOLBAR -> ToolbarSection(viewModel, focus)
-                SettingsGroup.CLIPBOARD -> ClipboardMediaAndOcrSection(viewModel, focus)
-                SettingsGroup.WRITING -> WritingAssistantSection(viewModel)
-                SettingsGroup.PRIVACY -> PrivacyPerformanceDetailSection(viewModel, focus, onSignedOut)
-                SettingsGroup.VERSION -> UpdateCenterDetailSection(viewModel)
+    val screenKey = when {
+        group != null -> "group:${group.name}"
+        searching -> "search"
+        else -> "home"
+    }
+
+    AnimatedContent(
+        targetState = screenKey,
+        transitionSpec = {
+            if (reduceMotion) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+                val forward = targetState != "home"
+                (fadeIn(tween(180)) + slideInHorizontally(tween(200)) { if (forward) it / 16 else -it / 16 }) togetherWith
+                    fadeOut(tween(120))
             }
-        }
-        return
-    }
-
-    if (searching) {
-        BackHandler { searching = false }
-        SearchScreen(
-            onBack = { searching = false },
-            onOpen = { entry ->
-                if (entry.group != null) {
-                    focus = entry.option
-                    openGroup = entry.group
-                } else {
-                    onOpenAppearance(entry.tab, entry.option)
+        },
+        label = "home_tab_transition",
+        modifier = modifier.fillMaxSize()
+    ) { key ->
+        when {
+            key.startsWith("group:") && group != null -> {
+                val back = {
+                    focus = null
+                    openGroup = if (group == SettingsGroup.LANGUAGES && !searching) SettingsGroup.TYPING else null
                 }
-            },
-            modifier = modifier
-        )
-        return
-    }
-
-    val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
-    val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
-    val update by viewModel.updateCheckResult.collectAsStateWithLifecycle()
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val short = maxHeight < 480.dp
-        ScrollScreen(Modifier.fillMaxSize(), bottomSpace = 100.dp, wide = true) {
-            PhotoHeader(minHeight = (if (short) 150.dp else 224.dp) + top) {
-                Column(
-                    Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).padding(top = top + 12.dp, start = 20.dp, end = 16.dp).fillMaxWidth()
-                ) {
-                    OnPhoto {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "Bàn phím", style = MaterialTheme.typography.displaySmall.merge(photoTextStyle().let { TextStyle(shadow = it.shadow) }),
-                                color = LocalLumina.current.ink, modifier = Modifier.weight(1f).semantics { heading() }
-                            )
-                            if (setupDone) RoundButton(Icons.Outlined.Search, "Tìm cài đặt", { searching = true }, Modifier.testTag("settings_search"))
+                BackHandler(onBack = back)
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    ScreenTitle(group.title, onBack = back)
+                    when (group) {
+                        SettingsGroup.TYPING -> TypingStyleScreen(viewModel, focus) { openGroup = SettingsGroup.LANGUAGES }
+                        SettingsGroup.LANGUAGES -> LanguagesScreen(viewModel)
+                        SettingsGroup.LAYOUT -> PreferencesDetailSection(viewModel, focus) { onOpenAppearance(it, null) }
+                        SettingsGroup.CORRECTION -> TextCorrectionDetailSection(viewModel, focus)
+                        SettingsGroup.TOOLBAR -> ToolbarSection(viewModel, focus)
+                        SettingsGroup.CLIPBOARD -> ClipboardMediaAndOcrSection(viewModel, focus)
+                        SettingsGroup.WRITING -> WritingAssistantSection(viewModel)
+                        SettingsGroup.PRIVACY -> PrivacyPerformanceDetailSection(viewModel, focus, onSignedOut)
+                        SettingsGroup.VERSION -> UpdateCenterDetailSection(viewModel)
+                    }
+                }
+            }
+            key == "search" -> {
+                BackHandler { searching = false }
+                SearchScreen(
+                    onBack = { searching = false },
+                    onOpen = { entry ->
+                        if (entry.group != null) {
+                            focus = entry.option
+                            openGroup = entry.group
+                        } else {
+                            onOpenAppearance(entry.tab, entry.option)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            else -> {
+                val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val shortcutCount = (activeShortcuts as? DataUiState.Success)?.data?.size ?: 0
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val short = maxHeight < 480.dp
+                    ScrollScreen(Modifier.fillMaxSize(), bottomSpace = 100.dp, wide = true) {
+                        PhotoHeader(minHeight = (if (short) 150.dp else 224.dp) + top) {
+                            Column(
+                                Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).padding(top = top + 12.dp, start = 20.dp, end = 16.dp).fillMaxWidth()
+                            ) {
+                                OnPhoto {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "Bàn phím", style = MaterialTheme.typography.displaySmall.merge(photoTextStyle().let { TextStyle(shadow = it.shadow) }),
+                                            color = LocalLumina.current.ink, modifier = Modifier.weight(1f).semantics { heading() }
+                                        )
+                                        if (setupDone) RoundButton(Icons.Outlined.Search, "Tìm cài đặt", { searching = true }, Modifier.testTag("settings_search"))
+                                    }
+                                }
+                            }
+                            if (setupDone) {
+                                TrialPill(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+                            }
+                        }
+                        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()) {
+                            if (setupDone) {
+                                val available = update as? UpdateCheckResult.UpdateAvailable
+                                AnimatedVisibility(
+                                    visible = available != null,
+                                    enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+                                    exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+                                ) {
+                                    if (available != null) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = RoundedCornerShape(18.dp),
+                                            modifier = Modifier
+                                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                                .fillMaxWidth()
+                                                .clickable { viewModel.openUpdateDialog() }
+                                                .testTag("home_update_banner")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .heightIn(min = 52.dp)
+                                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.SystemUpdate,
+                                                    contentDescription = "Có bản cập nhật mới",
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        "Có bản mới ${available.latestVersion}",
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                    Text(
+                                                        "Chạm để xem thay đổi và tải về",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                HomeControls(viewModel, settings, prefs) { openGroup = SettingsGroup.TYPING }
+                                PersonalOverviewStrip(
+                                    savedLookCount = savedLooks.size,
+                                    shortcutCount = shortcutCount,
+                                    learnedWordCount = learnedWords.size,
+                                    onOpenAppearance = { onOpenAppearance(null, null) },
+                                    onOpenShortcuts = onOpenShortcuts,
+                                    onOpenCorrection = { openGroup = SettingsGroup.CORRECTION }
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                (SettingsGroup.main - SettingsGroup.TYPING + SettingsGroup.VERSION).forEach { item ->
+                                    CompactRow(item.title, item.shortStatus(settings, prefs, update), item.icon, { openGroup = item })
+                                }
+                            } else {
+                                val status by viewModel.imeStatus.collectAsStateWithLifecycle()
+                                SetupSteps(status)
+                            }
                         }
                     }
                 }
-                if (setupDone) {
-                    TrialPill(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
-                }
             }
-            Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()) {
-                if (setupDone) {
-                    HomeControls(viewModel, settings, prefs) { openGroup = SettingsGroup.TYPING }
-                    Spacer(Modifier.height(10.dp))
-                    (SettingsGroup.main - SettingsGroup.TYPING + SettingsGroup.VERSION).forEach { item ->
-                        CompactRow(item.title, item.shortStatus(settings, prefs, update), item.icon, { openGroup = item })
-                    }
-                } else {
-                    val status by viewModel.imeStatus.collectAsStateWithLifecycle()
-                    SetupSteps(status)
-                }
-            }
+        }
+    }
+}
+
+@Composable
+private fun PersonalOverviewStrip(
+    savedLookCount: Int,
+    shortcutCount: Int,
+    learnedWordCount: Int,
+    onOpenAppearance: () -> Unit,
+    onOpenShortcuts: () -> Unit,
+    onOpenCorrection: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OverviewMetricPill(
+            value = "$savedLookCount",
+            label = "Chủ đề đã lưu",
+            onClick = onOpenAppearance,
+            modifier = Modifier.weight(1f).testTag("overview_looks_card")
+        )
+        OverviewMetricPill(
+            value = "$shortcutCount",
+            label = "Mẫu gõ tắt",
+            onClick = onOpenShortcuts,
+            modifier = Modifier.weight(1f).testTag("overview_shortcuts_card")
+        )
+        OverviewMetricPill(
+            value = "$learnedWordCount",
+            label = "Từ đã học",
+            onClick = onOpenCorrection,
+            modifier = Modifier.weight(1f).testTag("overview_words_card")
+        )
+    }
+}
+
+@Composable
+private fun OverviewMetricPill(
+    value: String,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lumina = LocalLumina.current
+    Surface(
+        color = lumina.key,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, lumina.hairline),
+        modifier = modifier
+            .heightIn(min = 64.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = lumina.ink
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = lumina.ink2,
+                maxLines = 1
+            )
         }
     }
 }

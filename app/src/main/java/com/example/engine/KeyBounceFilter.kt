@@ -12,6 +12,11 @@ class KeyBounceFilter {
         return !bounced
     }
 
+    fun reset() {
+        lastKey = null
+        lastDownMs = 0L
+    }
+
     private companion object {
         const val WINDOW_MS = 40L
     }

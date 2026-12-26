@@ -22,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -93,7 +94,7 @@ internal fun LabanQuickAccentBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(48.dp)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp)
             .testTag("laban_quick_accent_bar"),
@@ -101,23 +102,30 @@ internal fun LabanQuickAccentBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         LABAN_ACCENT_BAR_KEYS.forEach { (label, code) ->
-            Surface(
-                onClick = { onDirectAccent(code) },
-                shape = CircleShape,
-                color = tokens.fnKey,
-                modifier = Modifier.height(28.dp)
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 9.dp),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    onClick = { onDirectAccent(code) },
+                    shape = CircleShape,
+                    color = tokens.fnKey,
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tokens.fnInk,
-                        maxLines = 1
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.fnInk,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -138,7 +146,7 @@ internal fun ProgrammerUtilityBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(48.dp)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp)
             .testTag("programmer_utility_bar"),
@@ -146,22 +154,29 @@ internal fun ProgrammerUtilityBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         keys.forEach { k ->
-            Surface(
-                onClick = { onKey(k) },
-                shape = CircleShape,
-                color = tokens.fnKey,
-                modifier = Modifier.height(28.dp)
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    onClick = { onKey(k) },
+                    shape = CircleShape,
+                    color = tokens.fnKey,
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Text(
-                        text = k,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tokens.fnInk
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = k,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.fnInk
+                        )
+                    }
                 }
             }
         }

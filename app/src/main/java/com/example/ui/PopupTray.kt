@@ -38,8 +38,15 @@ internal data class KeyPopupOverlayState(
     val selectedOptionIndex: Int = 0,
     val isTrayExpanded: Boolean = false,
     val centerXInRoot: Float = 0f,
-    val topYInRoot: Float = 0f
+    val topYInRoot: Float = 0f,
+    val ownerId: Any? = null
 )
+
+/** Chỉ đóng khung xem trước nếu chính phím đang giữ quyền sở hữu yêu cầu đóng. */
+internal fun dismissPopupIfOwner(
+    current: KeyPopupOverlayState?,
+    ownerId: Any
+): KeyPopupOverlayState? = if (current?.ownerId === ownerId) null else current
 
 /**
  * Shared exact tray layout geometry so the touch tracker and rendered overlay

@@ -64,13 +64,13 @@ class LooksController(
 
     fun export(context: Context, uri: Uri, looks: List<SavedLook>) = work("Chưa ghi được tệp. Thử chọn chỗ khác nhé.") {
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw PlainFailure("Chưa ghi được tệp. Thử chọn chỗ khác nhé.")
-        LookFile.write(looks, out)
+        out.use { LookFile.write(looks, it) }
         ({ say(if (looks.size == 1) "Đã xuất \"${looks[0].name}\" ra tệp." else "Đã xuất ${looks.size} giao diện ra tệp.") })
     }
 
     fun import(context: Context, uri: Uri, onFonts: () -> Unit) = work("Không mở được tệp này. Thử tệp khác nhé.") {
         val input = context.contentResolver.openInputStream(uri) ?: throw PlainFailure("Không mở được tệp này. Thử tệp khác nhé.")
-        val added = LookFile.read(context, input)
+        val added = input.use { LookFile.read(context, it) }
         ({
             store(added + _looks.value)
             onFonts()

@@ -151,7 +151,7 @@ const I18N = {
     "hero.githubCta": "Xem mã nguồn trên GitHub",
     "hero.noLoginNote": "Cài là dùng ngay, không cần đăng nhập",
     "release.loading": "GitHub Releases · snowgemm/LuminaKey",
-    "metric.engine": "Từ điển kiểm chứng Telex & VNI",
+    "metric.engine": "Từ điển kiểm chứng Telex và VNI",
     "metric.themes": "Ảnh nền thật và bảng màu",
     "metric.privacy": "Ghi nhận ở ô mật khẩu",
     "float.telexTitle": "Bộ gõ đã kiểm chứng",
@@ -206,7 +206,7 @@ const I18N = {
     "themes.fact1": "120 bảng màu có sẵn",
     "themes.fact2": "8 dáng phím × 6 kiểu nền",
     "themes.fact3": "32 font chữ + file font riêng",
-    "themes.fact4": "Xuất & nhập gói .zip",
+    "themes.fact4": "Xuất và nhập gói .zip",
     "themes.darkKeys": "Phím tối",
     "themes.lightKeys": "Phím sáng",
     "sheet.kicker": "Ảnh chụp thật từ ứng dụng",
@@ -248,7 +248,8 @@ const I18N = {
     "install.allReleases": "Tất cả phiên bản",
     "footer.license": "Apache 2.0",
     "footer.issues": "Báo lỗi",
-    "footer.note": "LuminaKey — Bàn phím tiếng Việt mã nguồn mở (Apache 2.0) cho Android, viết bằng Kotlin và Jetpack Compose."
+    "footer.admin": "Quản trị",
+    "footer.note": "LuminaKey: bàn phím tiếng Việt mã nguồn mở (Apache 2.0) cho Android, viết bằng Kotlin và Jetpack Compose."
   },
   en: {
     "nav.story": "Features",
@@ -362,7 +363,8 @@ const I18N = {
     "install.allReleases": "All Releases",
     "footer.license": "Apache 2.0",
     "footer.issues": "Report Issue",
-    "footer.note": "LuminaKey — Open-source (Apache 2.0) Vietnamese keyboard for Android built with Kotlin and Jetpack Compose."
+    "footer.admin": "Admin",
+    "footer.note": "LuminaKey: open-source (Apache 2.0) Vietnamese keyboard for Android built with Kotlin and Jetpack Compose."
   }
 };
 
@@ -397,11 +399,28 @@ const RHYME_SAMPLES = {
   }
 };
 
-let currentLang = localStorage.getItem("luminakey_lang") === "en" ? "en" : "vi";
+function readStoredLang() {
+  try {
+    return localStorage.getItem("luminakey_lang") === "en" ? "en" : "vi";
+  } catch {
+    return "vi";
+  }
+}
+
+function writeStoredLang(lang) {
+  try {
+    localStorage.setItem("luminakey_lang", lang);
+  } catch {
+    // Ignore storage errors in private browsing modes
+  }
+}
+
+let currentLang = readStoredLang();
 let activeTheme = THEMES[0];
 let activeMode = "telex";
 let activeTone = "modern";
 let activeChapter = 0;
+let themeSwapTimer = null;
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -410,7 +429,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
    ========================================================================== */
 function applyLanguage(lang) {
   currentLang = lang === "en" ? "en" : "vi";
-  localStorage.setItem("luminakey_lang", currentLang);
+  writeStoredLang(currentLang);
   document.documentElement.lang = currentLang;
 
   const dict = I18N[currentLang];
@@ -423,10 +442,21 @@ function applyLanguage(lang) {
     btn.setAttribute("aria-pressed", String(btn.dataset.lang === currentLang));
   });
 
-  document.title =
-    currentLang === "en"
-      ? "LuminaKey — Vietnamese Keyboard for Android"
-      : "LuminaKey — Bàn phím tiếng Việt cho Android";
+  const isEn = currentLang === "en";
+  document.title = isEn
+    ? "LuminaKey — Vietnamese Keyboard for Android"
+    : "LuminaKey — Bàn phím tiếng Việt cho Android";
+
+  document.querySelector(".nav-pill")?.setAttribute("aria-label", isEn ? "Main navigation" : "Điều hướng chính");
+  document.querySelector(".lang-switch")?.setAttribute("aria-label", isEn ? "Choose language" : "Chọn ngôn ngữ");
+  document.getElementById("themeThumbs")?.setAttribute("aria-label", isEn ? "Choose LuminaKey photo theme" : "Chọn ảnh nền LuminaKey");
+  document.getElementById("openSheetBtn")?.setAttribute("aria-label", isEn ? "View actual app screenshots" : "Xem ảnh chụp giao diện thực tế");
+  document.getElementById("sheetLightbox")?.setAttribute("aria-label", isEn ? "Actual app screenshots" : "Ảnh chụp giao diện thực tế");
+  document.getElementById("closeSheetBtn")?.setAttribute("aria-label", isEn ? "Close" : "Đóng");
+  document.getElementById("sheetLightboxImg")?.setAttribute(
+    "alt",
+    isEn ? "Full contact sheet of real LuminaKey screens and 10 photo themes" : "Toàn bộ màn hình thực tế và 10 ảnh nền của LuminaKey"
+  );
 
   renderThemeMeta();
   renderThemeThumbLabels();
@@ -515,6 +545,13 @@ function buildThemeThumbs() {
 
 function renderThemeThumbLabels() {
   THEMES.forEach((t) => {
+    const localizedName = currentLang === "en" ? t.nameEn : t.nameVi;
+    const btn = document.querySelector(`.theme-thumb[data-theme-id="${t.id}"]`);
+    if (btn) {
+      btn.setAttribute("aria-label", localizedName);
+      const img = btn.querySelector("img");
+      if (img) img.setAttribute("alt", localizedName);
+    }
     const label = document.querySelector(`[data-thumb-group="${t.id}"]`);
     if (label) label.textContent = currentLang === "en" ? t.groupEn : t.groupVi;
   });
@@ -541,10 +578,13 @@ function selectTheme(theme) {
   const scrim = document.getElementById("galleryKbScrim");
 
   if (photo) {
+    if (themeSwapTimer) clearTimeout(themeSwapTimer);
     photo.style.opacity = "0.25";
-    setTimeout(() => {
+    themeSwapTimer = setTimeout(() => {
       photo.src = theme.photo;
+      photo.alt = currentLang === "en" ? theme.nameEn : theme.nameVi;
       photo.style.opacity = "1";
+      themeSwapTimer = null;
     }, 110);
   }
   if (scrim) scrim.style.background = theme.scrim;
@@ -768,9 +808,14 @@ const closeSheetBtn = document.getElementById("closeSheetBtn");
 
 function toggleLightbox(open) {
   if (!lightbox) return;
+  const wasOpen = lightbox.classList.contains("is-open");
   lightbox.classList.toggle("is-open", open);
   document.body.style.overflow = open ? "hidden" : "";
-  if (open && closeSheetBtn) closeSheetBtn.focus();
+  if (open && closeSheetBtn) {
+    closeSheetBtn.focus();
+  } else if (!open && wasOpen && openSheetBtn) {
+    openSheetBtn.focus();
+  }
 }
 
 openSheetBtn?.addEventListener("click", () => toggleLightbox(true));

@@ -20,6 +20,11 @@ import android.graphics.Bitmap
 import android.graphics.Rect as AndroidRect
 import android.os.Build
 import android.view.View
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -230,10 +235,12 @@ fun LuminaKeyboard(
     onCursorMove2D: (Int, Int) -> Unit = { dx, _ -> onCursorMove(dx) },
     onEnter: () -> Unit,
     onShift: () -> Unit,
+    onCancelShift: () -> Unit = {},
     onInvokeTool: (GboardToolId) -> Unit = {},
     onTogglePinTool: (GboardToolId) -> Unit = {},
     onSelectPanel: (KeyboardPanelMode) -> Unit = {},
     onToggleSymbols: () -> Unit,
+    onExitSymbols: () -> Unit = { if (isSymbolsLayer) onToggleSymbols() },
     onToggleInputMethod: () -> Unit,
     onCycleLanguage: () -> Unit,
     onSwitchInputMethodPicker: () -> Unit = {},
@@ -298,6 +305,8 @@ fun LuminaKeyboard(
     floatingWindowRect: AndroidRect? = null,
     /** Nền thay thế, dùng khi bàn phím nằm trên tấm ảnh lớn ở tab Giao diện. */
     bed: (@Composable (Modifier) -> Unit)? = null,
+    /** Bộ đếm phiên chạm từ IME Service để hủy tức thì mọi phím đang giữ khi ẩn hoặc đổi bảng. */
+    touchResetEpoch: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val menu = LocalImeOverlayMenuController.current
@@ -519,7 +528,27 @@ fun LuminaKeyboard(
     }
 
     val bounceFilter = remember { KeyBounceFilter() }
-    CompositionLocalProvider(LocalImeOverlayMenuController provides menuController, LocalKeyBounceFilter provides bounceFilter) {
+    val dismissOwnedPopup: (Any) -> Unit = remember {
+        { owner -> activePopupState.value = dismissPopupIfOwner(activePopupState.value, owner) }
+    }
+    androidx.compose.runtime.LaunchedEffect(touchResetEpoch, panelMode, activeLanguage) {
+        activePopupState.value = null
+        rollover.cancelPending()
+        bounceFilter.reset()
+        isGliding = false
+        glidePoints.clear()
+        glideLetters.clear()
+        if (swipeDeleteWords != 0) {
+            swipeDeleteWords = 0
+            onSwipeDeletePreview(0)
+        }
+        menuRequest = null
+    }
+    CompositionLocalProvider(
+        LocalImeOverlayMenuController provides menuController,
+        LocalKeyBounceFilter provides bounceFilter,
+        LocalTouchResetEpoch provides touchResetEpoch
+    ) {
     // Outer Box is UNCLIPPED so Row 1 / Number Row KeyPopupOverlay floats cleanly ABOVE the keyboard!
     Box(
         modifier = modifier
@@ -644,35 +673,52 @@ fun LuminaKeyboard(
                 }
 
                 // 3. Inline Overlay Bars (Translate, AI Assist, Resize) shown ABOVE the QWERTY keys
-                CompositionLocalProvider(LocalLumina provides bedTokens) { when (panelMode) {
-                    KeyboardPanelMode.TRANSLATE -> {
-                        InlineTranslateBar(
-                            state = inlineTranslateState,
-                            privacyBlocked = isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode,
-                            onSelectSource = onTranslateSelectSource,
-                            onSelectTarget = onTranslateSelectTarget,
-                            onSelectTone = onTranslateSelectTone,
-                            onSwapLanguages = onTranslateSwap,
-                            onInsertResult = onTranslateInsert,
-                            onClear = onTranslateClear,
-                            onClose = { onSelectPanel(KeyboardPanelMode.NONE) },
-                            compact = landscape != null
-                        )
+                val reduceImeMotion = featurePrefs.litePerformanceMode || settings.ecoBatteryMode
+                val inlineMode = when {
+                    panelMode == KeyboardPanelMode.TRANSLATE -> KeyboardPanelMode.TRANSLATE
+                    panelMode == KeyboardPanelMode.AI && !fullPanel -> KeyboardPanelMode.AI
+                    panelMode == KeyboardPanelMode.RESIZE && !fullPanel -> KeyboardPanelMode.RESIZE
+                    else -> KeyboardPanelMode.NONE
+                }
+                CompositionLocalProvider(LocalLumina provides bedTokens) {
+                    AnimatedContent(
+                        targetState = inlineMode,
+                        transitionSpec = {
+                            if (reduceImeMotion) {
+                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            } else {
+                                fadeIn(tween(140)) togetherWith fadeOut(tween(100))
+                            }
+                        },
+                        label = "ime_inline_panel_transition"
+                    ) { activeInline ->
+                        when (activeInline) {
+                            KeyboardPanelMode.TRANSLATE -> {
+                                InlineTranslateBar(
+                                    state = inlineTranslateState,
+                                    privacyBlocked = isSensitiveField || settings.incognitoMode || settings.offlinePrivacyMode,
+                                    onSelectSource = onTranslateSelectSource,
+                                    onSelectTarget = onTranslateSelectTarget,
+                                    onSelectTone = onTranslateSelectTone,
+                                    onSwapLanguages = onTranslateSwap,
+                                    onInsertResult = onTranslateInsert,
+                                    onClear = onTranslateClear,
+                                    onClose = { onSelectPanel(KeyboardPanelMode.NONE) },
+                                    compact = landscape != null
+                                )
+                            }
+                            KeyboardPanelMode.AI -> aiPanel()
+                            KeyboardPanelMode.RESIZE -> InlineResizeBar(
+                                currentScale = scale,
+                                bottomLiftDp = featurePrefs.bottomLiftDp,
+                                onScaleChange = onHeightScaleChange,
+                                onBottomLiftChange = onBottomLiftChange,
+                                onDone = { onSelectPanel(KeyboardPanelMode.NONE) }
+                            )
+                            else -> {}
+                        }
                     }
-                    KeyboardPanelMode.AI -> if (!fullPanel) {
-                        aiPanel()
-                    }
-                    KeyboardPanelMode.RESIZE -> if (!fullPanel) {
-                        InlineResizeBar(
-                            currentScale = scale,
-                            bottomLiftDp = featurePrefs.bottomLiftDp,
-                            onScaleChange = onHeightScaleChange,
-                            onBottomLiftChange = onBottomLiftChange,
-                            onDone = { onSelectPanel(KeyboardPanelMode.NONE) }
-                        )
-                    }
-                    else -> {}
-                } }
+                }
 
                 Column(
                     Modifier
@@ -952,7 +998,7 @@ fun LuminaKeyboard(
                                             .onGloballyPositioned { gridOrigin.value = it.positionInRoot() }
                                             .then(
                                                 if (allowGlide) {
-                                                    Modifier.pointerInput(activeLanguage) {
+                                                    Modifier.pointerInput(activeLanguage, touchResetEpoch) {
                                                         awaitEachGesture {
                                                             val down = awaitFirstDown(
                                                                 requireUnconsumed = false,
@@ -994,6 +1040,7 @@ fun LuminaKeyboard(
                                                                     ) {
                                                                         localGliding = true
                                                                         isGliding = true
+                                                                        rollover.cancelPending()
                                                                         activePopupState.value = null
                                                                     }
 
@@ -1082,6 +1129,7 @@ fun LuminaKeyboard(
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
                                                     onPopupChange = { activePopupState.value = it },
+                                                    onPopupDismiss = dismissOwnedPopup,
                                                     onClick = { onPunctuationKey(num) },
                                                     onTrayCommit = { picked -> onPunctuationKey(picked) },
                                                     modifier = Modifier.weight(1f)
@@ -1153,6 +1201,7 @@ fun LuminaKeyboard(
                                                 onPressFeedback = { fireKeyFeedback() },
                                                 onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
                                                 onPopupChange = { activePopupState.value = it },
+                                                onPopupDismiss = dismissOwnedPopup,
                                                 onClick = {
                                                     if (isSymbolsLayer) onPunctuationKey(raw)
                                                     else onCharKey(display.first())
@@ -1208,6 +1257,7 @@ fun LuminaKeyboard(
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
                                                     onPopupChange = { activePopupState.value = it },
+                                                    onPopupDismiss = dismissOwnedPopup,
                                                     onClick = {
                                                         if (isSymbolsLayer) onPunctuationKey(raw)
                                                         else onCharKey(display.first())
@@ -1225,6 +1275,7 @@ fun LuminaKeyboard(
                                             horizontalArrangement = Arrangement.spacedBy(0.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            var shiftChordActivated by remember { mutableStateOf(false) }
                                             FastActionKey(
                                                 slotHeight = slotHeight,
                                                 corner = corners.function,
@@ -1239,18 +1290,31 @@ fun LuminaKeyboard(
                                                 rolloverController = rolloverController,
                                                 chordingEnabled = featurePrefs.chordingEnabled && !isSymbolsLayer,
                                                 onChordStart = {
-                                                    if (!isShifted && !isCapsLock) onShift()
+                                                    if (!isShifted && !isCapsLock) {
+                                                        shiftChordActivated = true
+                                                        onShift()
+                                                    } else {
+                                                        shiftChordActivated = false
+                                                    }
                                                 },
                                                 onChordReleaseAtRoot = { rootPt ->
                                                     val target = keyBoundsMap.keyAt(rootPt)
                                                     if (target != null) {
+                                                        val shouldReset = shiftChordActivated
+                                                        shiftChordActivated = false
                                                         fireKeyFeedback()
                                                         onCharKey(target.uppercaseChar())
-                                                        if (isShifted && !isCapsLock) onShift()
+                                                        if (shouldReset) onCancelShift()
                                                         true
                                                     } else {
                                                         false
                                                     }
+                                                },
+                                                onChordCancel = {
+                                                    if (shiftChordActivated && !isCapsLock) {
+                                                        onCancelShift()
+                                                    }
+                                                    shiftChordActivated = false
                                                 },
                                                 onPressFeedback = { fireKeyFeedback() },
                                                 onClick = {
@@ -1328,6 +1392,7 @@ fun LuminaKeyboard(
                                                     onPressFeedback = { fireKeyFeedback() },
                                                     onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
                                                     onPopupChange = { activePopupState.value = it },
+                                                    onPopupDismiss = dismissOwnedPopup,
                                                     onClick = {
                                                         if (isSymbolsLayer) onPunctuationKey(raw)
                                                         else onCharKey(display.first())
@@ -1394,6 +1459,7 @@ fun LuminaKeyboard(
                                                 when (bottomKey) {
                                                     BottomKey.SYMBOLS -> {
                                                         // ?123 / ABC pill (Supports Chording: hold ?123, slide to symbol, release → auto-return ABC!)
+                                                        var symbolsChordActivated by remember { mutableStateOf(false) }
                                                         FastActionKey(
                                                             slotHeight = slotHeight,
                                                             corner = corners.function,
@@ -1403,18 +1469,30 @@ fun LuminaKeyboard(
                                                             rolloverController = rolloverController,
                                                             chordingEnabled = featurePrefs.chordingEnabled && !isSymbolsLayer && symbolsStart != SymbolsStart.NUMPAD,
                                                             onChordStart = {
-                                                                if (!isSymbolsLayer) onToggleSymbols()
+                                                                if (!isSymbolsLayer) {
+                                                                    symbolsChordActivated = true
+                                                                    onToggleSymbols()
+                                                                } else {
+                                                                    symbolsChordActivated = false
+                                                                }
                                                             },
                                                             onChordReleaseAtRoot = { rootPt ->
                                                                 val target = keyBoundsMap.keyAt(rootPt)
                                                                 if (target != null && isSymbolsLayer) {
+                                                                    symbolsChordActivated = false
                                                                     fireKeyFeedback()
                                                                     onPunctuationKey(target.toString())
-                                                                    onToggleSymbols()
+                                                                    onExitSymbols()
                                                                     true
                                                                 } else {
                                                                     false
                                                                 }
+                                                            },
+                                                            onChordCancel = {
+                                                                if (symbolsChordActivated) {
+                                                                    onExitSymbols()
+                                                                }
+                                                                symbolsChordActivated = false
                                                             },
                                                             onPressFeedback = { fireKeyFeedback() },
                                                             onClick = { onToggleSymbols() },
@@ -1512,6 +1590,7 @@ fun LuminaKeyboard(
                                                                 onPressFeedback = { fireKeyFeedback() },
                                                                 onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
                                                                 onPopupChange = { activePopupState.value = it },
+                                                                onPopupDismiss = dismissOwnedPopup,
                                                                 onClick = { onPunctuationKey(leftPunct) },
                                                                 onTrayCommit = { onPunctuationKey(it) },
                                                                 modifier = Modifier.weight(1f)
@@ -1599,6 +1678,7 @@ fun LuminaKeyboard(
                                                                 onPressFeedback = { fireKeyFeedback() },
                                                                 onTrayTickFeedback = { fireKeyFeedback(isLight = true) },
                                                                 onPopupChange = { activePopupState.value = it },
+                                                                onPopupDismiss = dismissOwnedPopup,
                                                                 onClick = { onPunctuationKey(".") },
                                                                 onTrayCommit = { onPunctuationKey(it) },
                                                                 modifier = Modifier.weight(1f)

@@ -15,8 +15,11 @@ import com.example.ai.AiStreamEvent
 import com.example.ai.LuminaAiService
 import com.example.ai.TranslateLanguage
 import com.example.ai.TranslateTone
+import com.example.BuildConfig
 import com.example.data.AiProviderMode
 import com.example.data.ApkDownloadState
+import com.example.data.AppAnnouncement
+import com.example.data.AppRemoteControls
 import com.example.data.AppUpdateDownloader
 import com.example.data.ClipboardImageStore
 import com.example.data.ClipboardItem
@@ -43,6 +46,10 @@ import com.example.data.UpdateChecker
 import com.example.data.withSharedOpenRouterKey
 import com.example.engine.OnDeviceDecoderEngine
 import com.example.engine.VietnameseInputEngine
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.google.firebase.firestore.DocumentSnapshot
@@ -382,6 +389,21 @@ class LuminaViewModel(
     private val _cloudAiConfigStatus = MutableStateFlow("Chưa đồng bộ khóa OpenRouter")
     val cloudAiConfigStatus: StateFlow<String> = _cloudAiConfigStatus.asStateFlow()
 
+    private val _isAppAdmin = MutableStateFlow(false)
+    val isAppAdmin: StateFlow<Boolean> = _isAppAdmin.asStateFlow()
+
+    private val _activeAnnouncement = MutableStateFlow<AppAnnouncement?>(null)
+    val activeAnnouncement: StateFlow<AppAnnouncement?> = _activeAnnouncement.asStateFlow()
+
+    private val _remoteControls = MutableStateFlow(AppRemoteControls())
+    val remoteControls: StateFlow<AppRemoteControls> = _remoteControls.asStateFlow()
+
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
+    private val _ignoredUpdateVersion = MutableStateFlow(repository.loadIgnoredUpdateVersion())
+    val ignoredUpdateVersion: StateFlow<String> = _ignoredUpdateVersion.asStateFlow()
+
     private val _imeStatus = MutableStateFlow(ImeStatus())
     val imeStatus: StateFlow<ImeStatus> = _imeStatus.asStateFlow()
 
@@ -448,6 +470,53 @@ class LuminaViewModel(
                     }
                 }
         }
+        refreshRemoteAdminState()
+    }
+
+    fun refreshRemoteAdminState() {
+        viewModelScope.launch {
+            _isAppAdmin.value = repository.checkCurrentUserIsAdmin()
+            val announcement = repository.fetchAppAnnouncement()
+            val dismissedId = repository.loadDismissedAnnouncementId()
+            _activeAnnouncement.value = announcement?.takeIf {
+                it.shouldShowFor(BuildConfig.VERSION_CODE, dismissedId)
+            }
+            repository.fetchAppRemoteControls()?.let { controls ->
+                _remoteControls.value = controls
+            }
+        }
+    }
+
+    fun dismissActiveAnnouncement() {
+        val current = _activeAnnouncement.value ?: return
+        if (!current.dismissible) return
+        if (current.id.isNotBlank()) {
+            repository.saveDismissedAnnouncementId(current.id)
+        }
+        _activeAnnouncement.value = null
+    }
+
+    fun openUpdateDialog() {
+        if (_updateCheckResult.value is UpdateCheckResult.UpdateAvailable) {
+            _showUpdateDialog.value = true
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
+    }
+
+    fun ignoreCurrentUpdateVersion() {
+        val available = _updateCheckResult.value as? UpdateCheckResult.UpdateAvailable ?: return
+        repository.saveIgnoredUpdateVersion(available.latestVersion)
+        _ignoredUpdateVersion.value = available.latestVersion
+        _showUpdateDialog.value = false
+        _snackbarMessage.value = "Đã bỏ qua thông báo cho bản ${available.latestVersion}."
+    }
+
+    fun clearIgnoredUpdateVersion() {
+        repository.saveIgnoredUpdateVersion("")
+        _ignoredUpdateVersion.value = ""
     }
 
     override fun onCleared() {
@@ -1817,7 +1886,8 @@ class LuminaViewModel(
 
     fun checkForAppUpdates(currentVersion: String, silentIfUpToDate: Boolean = false) {
         val prefs = _gboardFeaturePrefs.value
-        val repoSlug = prefs.updateRepoSlug
+        val remoteRepo = _remoteControls.value.defaultUpdateRepo
+        val repoSlug = prefs.updateRepoSlug.ifBlank { remoteRepo }
         val includePreReleases = prefs.includePreReleases
         viewModelScope.launch {
             if (!silentIfUpToDate) {
@@ -1829,6 +1899,12 @@ class LuminaViewModel(
                 includePreReleases = includePreReleases
             )
             _updateCheckResult.value = result
+            if (result is UpdateCheckResult.UpdateAvailable) {
+                val shouldPopup = !silentIfUpToDate || result.latestVersion != _ignoredUpdateVersion.value
+                if (shouldPopup) {
+                    _showUpdateDialog.value = true
+                }
+            }
             if (!silentIfUpToDate) {
                 when (result) {
                     is UpdateCheckResult.UpdateAvailable ->
@@ -2063,8 +2139,11 @@ class LuminaViewModel(
     fun clearAllLearnedData() {
         repository.clearAllLearnedData()
         _learnedWords.value = emptyMap()
+        _keepRawWords.value = emptySet()
         _snackbarMessage.value = "Đã xóa hết từ riêng và thói quen gõ đã học."
     }
+
+    fun backupSummary(): LocalKeyboardMirror.BackupSummary = repository.backupSummary()
 
     fun exportBackupJson(): String = repository.exportBackupJson()
 
@@ -2074,10 +2153,70 @@ class LuminaViewModel(
             _localSettings.value = repository.loadLocalSettingsFallback()
             _gboardFeaturePrefs.value = repository.loadGboardFeaturePrefs()
             _learnedWords.value = repository.loadLearnedWords()
-            _snackbarMessage.value = "Đã khôi phục cài đặt."
+            _keepRawWords.value = repository.loadKeepRawWords()
+            _recentEmojis.value = repository.loadRecentEmojis()
+            _emojiKitchenFavorites.value = repository.loadEmojiKitchenFavorites()
+            savedLooks.reload()
+            val summary = repository.backupSummary()
+            _snackbarMessage.value = "Đã khôi phục cài đặt (${summary.shortcutsCount} gõ tắt, ${summary.looksCount} chủ đề, ${summary.learnedWordsCount} từ đã học)."
         } else {
-            _snackbarMessage.value = "Mã sao lưu không hợp lệ. Kiểm tra xem bạn đã chép đủ chưa nhé."
+            _snackbarMessage.value = "Bản sao lưu không hợp lệ. Kiểm tra lại tệp hoặc đoạn mã bạn đã chọn nhé."
         }
         return ok
+    }
+
+    fun exportBackupToUri(context: Context, uri: Uri, onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = repository.exportBackupJson()
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        OutputStreamWriter(out, StandardCharsets.UTF_8).use { writer ->
+                            writer.write(payload)
+                        }
+                    } ?: return@runCatching false
+                    true
+                }.getOrDefault(false)
+            }
+            _snackbarMessage.value = if (ok) {
+                "Đã lưu tệp sao lưu vào máy."
+            } else {
+                "Chưa lưu được tệp sao lưu. Bạn thử chọn thư mục khác nhé."
+            }
+            onComplete(ok)
+        }
+    }
+
+    fun importBackupFromUri(context: Context, uri: Uri, onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val content = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        BufferedReader(InputStreamReader(input, StandardCharsets.UTF_8)).use { reader ->
+                            val sb = StringBuilder()
+                            val buf = CharArray(4096)
+                            var total = 0
+                            while (true) {
+                                val read = reader.read(buf)
+                                if (read <= 0) break
+                                total += read
+                                if (total > LocalKeyboardMirror.MAX_BACKUP_CHARS) {
+                                    return@runCatching null
+                                }
+                                sb.append(buf, 0, read)
+                            }
+                            sb.toString()
+                        }
+                    }
+                }.getOrNull()
+            }
+            val ok = if (content != null) {
+                importBackupJson(content)
+            } else {
+                _snackbarMessage.value = "Không đọc được tệp sao lưu hoặc tệp quá lớn."
+                false
+            }
+            onComplete(ok)
+        }
     }
 }

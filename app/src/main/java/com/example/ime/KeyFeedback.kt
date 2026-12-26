@@ -78,6 +78,7 @@ internal class KeyFeedback(private val context: Context) {
         worker.shutdown()
     }
 
+    @Suppress("DEPRECATION")
     private fun refresh() = onWorker {
         ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
         touchVibration = systemSwitch(Settings.System.HAPTIC_FEEDBACK_ENABLED)
@@ -131,10 +132,11 @@ internal class KeyFeedback(private val context: Context) {
                 KeySoundProfile.CUSTOM -> if (!ownSound.play(prefs.keys.soundPath, volume)) am.playSoundEffect(AudioManager.FX_KEY_CLICK, volume)
                 KeySoundProfile.BUBBLE -> {
                     val targetVol = (volume * 45f).roundToInt().coerceIn(5, 50)
-                    val tone = if (toneGenerator != null && toneVolume == targetVol) {
-                        toneGenerator!!
+                    val existingTone = toneGenerator
+                    val tone = if (existingTone != null && toneVolume == targetVol) {
+                        existingTone
                     } else {
-                        runCatching { toneGenerator?.release() }
+                        runCatching { existingTone?.release() }
                         ToneGenerator(AudioManager.STREAM_SYSTEM, targetVol).also {
                             toneGenerator = it
                             toneVolume = targetVol

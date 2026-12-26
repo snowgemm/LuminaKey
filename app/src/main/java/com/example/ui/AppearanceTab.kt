@@ -89,6 +89,8 @@ internal fun AppearanceTab(
     onRequestDone: () -> Unit,
     onBack: (() -> Unit)?,
     onDetailChange: (Boolean) -> Unit,
+    draftHistory: LookHistory? = null,
+    onDraftHistoryChange: (LookHistory) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -99,7 +101,11 @@ internal fun AppearanceTab(
     val shown = rememberShownLook(settings, prefs, looks)
     val active = remember(shown) { KeyboardLook(shown.settings, shown.prefs) }
     var saved by remember { mutableStateOf(active) }
-    var history by remember { mutableStateOf(LookHistory(active)) }
+    var history by remember { mutableStateOf(draftHistory ?: LookHistory(active)) }
+    val setHistory: (LookHistory) -> Unit = { next ->
+        history = next
+        onDraftHistoryChange(next)
+    }
     val look = history.now
     var page by rememberSaveable { mutableStateOf(AppearancePage.MAIN) }
     var sheet by remember { mutableStateOf<AppearanceSheet?>(null) }
@@ -118,18 +124,18 @@ internal fun AppearanceTab(
     // Chỗ khác đổi giao diện (bàn phím, đồng bộ, ngày đêm) thì theo, trừ khi đang xem thử dở.
     LaunchedEffect(active) {
         // Vừa bấm Dùng thì active chính là bản đang chỉnh: giữ các bước để còn hoàn tác.
-        if (history.now == saved && active != saved) history = LookHistory(active)
+        if (history.now == saved && active != saved) setHistory(LookHistory(active))
         saved = active
     }
 
     val dynamic = remember(context, dark) { systemTokens(context, dark) }
     val latest by rememberUpdatedState(history)
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        uri?.let { viewModel.savedLooks.importPhoto(context, it) { path -> history = latest.push("photo_$path", latest.now.withPhoto(path), 0L) } }
+        uri?.let { viewModel.savedLooks.importPhoto(context, it) { path -> setHistory(latest.push("photo_$path", latest.now.withPhoto(path), 0L)) } }
     }
     val pickPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     val change = { next: KeyboardLook ->
-        history = history.push("pick", next, 0L)
+        setHistory(history.push("pick", next, 0L))
     }
     val use = { next: KeyboardLook ->
         viewModel.updateSettings { next.applyTo(it) }
@@ -162,7 +168,9 @@ internal fun AppearanceTab(
                 if (at != shownAt) shownCards.getOrNull(at)?.let { change(it.look) }
             }
         }
-        LaunchedEffect(selected) { if (pager.targetPage != selected) pager.animateScrollToPage(selected) }
+        LaunchedEffect(selected, cards.size) {
+            if (selected in cards.indices && pager.targetPage != selected) pager.animateScrollToPage(selected)
+        }
 
         ScrollScreen(modifier.statusBarsPadding(), bottomSpace = 100.dp, wide = true) {
             Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp)) {
@@ -180,7 +188,7 @@ internal fun AppearanceTab(
         }
     } else if (page == AppearancePage.EDIT) {
         LookEditor(
-            viewModel, history, { history = it }, Choices(settings, prefs), { resolveKeyboardTokens(it.s, it.p, dark, dynamic) },
+            viewModel, history, setHistory, Choices(settings, prefs), { resolveKeyboardTokens(it.s, it.p, dark, dynamic) },
             editorTab, { editorTab = it; editorFocus = null }, editorFocus,
             changed = look != active, onApply = apply, onSave = { sheet = AppearanceSheet.SAVE }, onBack = { page = AppearancePage.MAIN }, modifier = modifier
         )
@@ -191,7 +199,7 @@ internal fun AppearanceTab(
             CommunityDockedPage(
                 viewModel, look, { it.tokens(dark, dynamic) }, { page = AppearancePage.MAIN }, modifier,
                 onUse = { next, how ->
-                    history = history.push("community", next, 0L)
+                    setHistory(history.push("community", next, 0L))
                     if (how == UseAs.EDIT) page = AppearancePage.EDIT else use(next)
                 }
             )

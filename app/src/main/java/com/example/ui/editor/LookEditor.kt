@@ -40,9 +40,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -108,6 +111,11 @@ internal fun LookEditor(
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var menu by remember { mutableStateOf(false) }
+    val tabStateHolder = rememberSaveableStateHolder()
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(tab) {
+        focusManager.clearFocus()
+    }
 
     CompositionLocalProvider(LocalLumina provides app) {
         BoxWithConstraints(modifier.fillMaxSize().statusBarsPadding()) {
@@ -119,12 +127,14 @@ internal fun LookEditor(
                     Modifier.padding(horizontal = 16.dp).testTag("editor_tabs")
                 )
                 Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars), contentAlignment = Alignment.TopCenter) {
-                    when (tab) {
-                        EditorTab.PHOTO -> PhotoTab(scope)
-                        EditorTab.COLOR -> ColorTab(scope)
-                        EditorTab.KEYS -> KeysTab(scope)
-                        EditorTab.TEXT -> TextTab(scope)
-                        EditorTab.TOUCH -> TouchTab(scope)
+                    tabStateHolder.SaveableStateProvider(tab) {
+                        when (tab) {
+                            EditorTab.PHOTO -> PhotoTab(scope)
+                            EditorTab.COLOR -> ColorTab(scope)
+                            EditorTab.KEYS -> KeysTab(scope)
+                            EditorTab.TEXT -> TextTab(scope)
+                            EditorTab.TOUCH -> TouchTab(scope)
+                        }
                     }
                 }
             }

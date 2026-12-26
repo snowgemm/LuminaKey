@@ -208,13 +208,78 @@ object UpdateChecker {
         }
     }
 
+    private val REPO_SLUG_REGEX = Regex("""^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$""")
+    private const val MAX_GITHUB_RESPONSE_BYTES = 1024 * 1024
+
+    fun isValidRepoSlug(repoSlug: String): Boolean {
+        val clean = repoSlug.trim().trim('/')
+        return clean.length <= 120 && REPO_SLUG_REGEX.matches(clean) && !clean.contains("..")
+    }
+
+    enum class ReleaseNoteCategory(val titleVi: String) {
+        ADDED("Thêm mới"),
+        UPDATED("Cập nhật"),
+        REMOVED("Loại bỏ"),
+        OTHER("Thay đổi khác"),
+        GENERAL("Ghi chú phát hành")
+    }
+
+    data class ReleaseNoteSection(
+        val category: ReleaseNoteCategory,
+        val items: List<String>
+    )
+
+    fun parseReleaseNotes(rawNotes: String): List<ReleaseNoteSection> {
+        val lines = rawNotes.replace("\r\n", "\n").lines()
+        val sections = linkedMapOf<ReleaseNoteCategory, MutableList<String>>()
+        var current: ReleaseNoteCategory = ReleaseNoteCategory.GENERAL
+
+        fun detectCategory(heading: String): ReleaseNoteCategory? {
+            val norm = heading.trim().trimStart('#').trim().lowercase()
+            return when {
+                norm.startsWith("added") || norm.startsWith("thêm mới") || norm.startsWith("new") -> ReleaseNoteCategory.ADDED
+                norm.startsWith("updated") || norm.startsWith("fixed") || norm.startsWith("changed") ||
+                    norm.startsWith("cập nhật") || norm.startsWith("sửa lỗi") -> ReleaseNoteCategory.UPDATED
+                norm.startsWith("removed") || norm.startsWith("deleted") || norm.startsWith("loại bỏ") -> ReleaseNoteCategory.REMOVED
+                norm.startsWith("other") || norm.startsWith("thay đổi khác") -> ReleaseNoteCategory.OTHER
+                else -> null
+            }
+        }
+
+        for (raw in lines) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("---") || trimmed.startsWith("<!--")) continue
+            if (trimmed.startsWith("#")) {
+                val detected = detectCategory(trimmed)
+                if (detected != null) {
+                    current = detected
+                }
+                continue
+            }
+            if (trimmed.startsWith("**Full Changelog**") || trimmed.startsWith("Full Changelog:")) continue
+            val bullet = trimmed
+                .removePrefix("- ")
+                .removePrefix("* ")
+                .removePrefix("\u2022 ")
+                .replace(Regex("""\*\*(.+?)\*\*"""), "$1")
+                .replace(Regex("""`([^`]+)`"""), "$1")
+                .trim()
+            if (bullet.isNotEmpty()) {
+                sections.getOrPut(current) { mutableListOf() }.add(bullet)
+            }
+        }
+        return sections.entries
+            .filter { it.value.isNotEmpty() }
+            .map { ReleaseNoteSection(it.key, it.value) }
+    }
+
     suspend fun checkLatestRelease(
         repoSlug: String,
         currentVersion: String,
         includePreReleases: Boolean = true
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         val cleanSlug = repoSlug.trim().trim('/')
-        if (cleanSlug.isEmpty() || !cleanSlug.contains("/")) {
+        if (!isValidRepoSlug(cleanSlug)) {
             return@withContext UpdateCheckResult.Error(
                 "Địa chỉ kho GitHub chưa đúng, ví dụ: snowgemm/LuminaKey."
             )
@@ -265,6 +330,21 @@ object UpdateChecker {
 
     private data class HttpFetchResult(val code: Int, val body: String)
 
+    private fun readBoundedBody(input: java.io.InputStream): String {
+        input.use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            var remaining = MAX_GITHUB_RESPONSE_BYTES
+            while (remaining > 0) {
+                val n = stream.read(buf, 0, minOf(buf.size, remaining))
+                if (n <= 0) break
+                out.write(buf, 0, n)
+                remaining -= n
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
+    }
+
     private fun fetchJson(apiUrl: String, currentVersion: String): HttpFetchResult {
         var conn: HttpURLConnection? = null
         return try {
@@ -277,7 +357,7 @@ object UpdateChecker {
             }
             val code = conn.responseCode
             val body = if (code == HttpURLConnection.HTTP_OK) {
-                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                readBoundedBody(conn.inputStream)
             } else {
                 ""
             }

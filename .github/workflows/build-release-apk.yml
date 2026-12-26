@@ -13,6 +13,10 @@ on:
         description: "Tên phiên bản Release (vd: v1.2.0, để trống sẽ tự tăng theo build)"
         required: false
         default: ""
+      release_notes:
+        description: "Ghi chú bổ sung cho bản phát hành (tùy chọn)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -24,7 +28,9 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Determine App Version
         id: version
@@ -65,7 +71,7 @@ jobs:
           java-version: "21"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Prepare Gradle, Android SDK & Debug Keystore
         run: |
@@ -213,12 +219,14 @@ jobs:
 
           mkdir -p release-artifacts
           cp "$APK_SOURCE" "release-artifacts/$APK_FILENAME"
+          APK_SHA256="$(sha256sum "release-artifacts/$APK_FILENAME" | awk '{print $1}')"
 
           echo "apk_path=release-artifacts/$APK_FILENAME" >> "$GITHUB_OUTPUT"
           echo "apk_filename=$APK_FILENAME" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK to GitHub Actions Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: LuminaKey-${{ steps.mode.outputs.build_type }}-apk-${{ steps.version.outputs.tag_name }}
           path: ${{ steps.apk.outputs.apk_path }}
@@ -236,22 +244,30 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
           APK_PATH: ${{ steps.apk.outputs.apk_path }}
+          APK_FILENAME: ${{ steps.apk.outputs.apk_filename }}
+          APK_SHA256: ${{ steps.apk.outputs.apk_sha256 }}
           BUILD_TYPE: ${{ steps.mode.outputs.build_type }}
+          EXTRA_RELEASE_NOTES: ${{ inputs.release_notes }}
           PRERELEASE: ${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') }}
         run: |
-          if [ "$BUILD_TYPE" = "release" ]; then
-            NOTES="Bản dựng tự động **Release APK đã ký số** cho **LuminaKey ${TAG_NAME}** (versionName: \`${VERSION_NAME}\`, versionCode: \`${VERSION_CODE}\`, đã qua toàn bộ kiểm thử)."
-          else
-            NOTES="Bản dựng tự động **Debug APK cài trực tiếp** cho **LuminaKey ${TAG_NAME}** (versionName: \`${VERSION_NAME}\`, versionCode: \`${VERSION_CODE}\`, đã qua toàn bộ kiểm thử). Thêm 3 Secrets khóa ký trong README.md nếu bạn muốn tự động ký Release APK."
-          fi
+          node scripts/release-notes.mjs \
+            --tag "$TAG_NAME" \
+            --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE" \
+            --build-type "$BUILD_TYPE" \
+            --apk-filename "$APK_FILENAME" \
+            --apk-sha256 "$APK_SHA256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --out release-artifacts/release-notes.md
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "$APK_PATH" --clobber
+            gh release edit "$TAG_NAME" --notes-file release-artifacts/release-notes.md
           else
             gh release create "$TAG_NAME" "$APK_PATH" \
               --prerelease="$PRERELEASE" --target "$GITHUB_SHA" \
               --title "LuminaKey $TAG_NAME (${BUILD_TYPE})" \
-              --notes "$NOTES"
+              --notes-file release-artifacts/release-notes.md
           fi
 
       - name: Write Build Summary

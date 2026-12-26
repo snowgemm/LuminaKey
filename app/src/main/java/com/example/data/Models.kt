@@ -103,8 +103,6 @@ data class KeyboardSettings(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
-const val APP_OWNER_EMAIL = "sn2429490@gmail.com"
-
 @Keep
 @IgnoreExtraProperties
 data class SharedOpenRouterConfig(
@@ -114,6 +112,46 @@ data class SharedOpenRouterConfig(
     val enabled: Boolean = true,
     val updatedByUid: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@Immutable
+@IgnoreExtraProperties
+data class AppAnnouncement(
+    val enabled: Boolean = false,
+    val id: String = "",
+    val type: String = "info",
+    val title: String = "",
+    val message: String = "",
+    val actionLabel: String = "",
+    val actionUrl: String = "",
+    val dismissible: Boolean = true,
+    val minVersionCode: Int = 0,
+    val maxVersionCode: Int = 0
+) {
+    fun shouldShowFor(versionCode: Int, dismissedId: String): Boolean {
+        if (!enabled || id.isBlank() || (title.isBlank() && message.isBlank())) return false
+        if (dismissible && dismissedId == id) return false
+        if (minVersionCode > 0 && versionCode < minVersionCode) return false
+        if (maxVersionCode > 0 && versionCode > maxVersionCode) return false
+        return true
+    }
+
+    fun safeActionUrl(): String? {
+        val clean = actionUrl.trim()
+        return clean.takeIf { it.startsWith("https://", ignoreCase = true) && !it.any(Char::isWhitespace) }
+    }
+}
+
+@Keep
+@Immutable
+@IgnoreExtraProperties
+data class AppRemoteControls(
+    val aiEnabled: Boolean = true,
+    val communityEnabled: Boolean = true,
+    val minSupportedVersionCode: Int = 0,
+    val defaultUpdateRepo: String = "",
+    val maintenanceMessage: String = ""
 )
 
 @Keep

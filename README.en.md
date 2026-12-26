@@ -138,7 +138,7 @@ Every line below maps directly to code in this repository:
 
 ## Install in 3 Steps
 
-Requires **Android 7.0 (API 24) or higher** — verified through **Android 16**.
+Requires **Android 7.0 (API 24) or higher**, verified through **Android 16**.
 
 1. **Download the latest APK** from [GitHub Releases](https://github.com/snowgemm/LuminaKey/releases/latest) or the [LuminaKey Website](https://snowgemm.github.io/LuminaKey/) and install it.
 2. **Open LuminaKey**, tap **Enable LuminaKey**, and toggle it on in Android keyboard settings.
@@ -147,10 +147,12 @@ Requires **Android 7.0 (API 24) or higher** — verified through **Android 16**.
 > [!NOTE]
 > Android displays a standard system warning whenever you enable any third-party keyboard stating it may collect typed text. This prompt is shown by Android for every custom IME.
 
-### Updates & Optional AI Key
+### Updates, File Backup & Optional AI Key
 
-- **In-App Updates**: Checks GitHub Releases (`snowgemm/LuminaKey`, configurable under **Version**) and downloads the APK straight to your Downloads folder.
+- **In-App Updater**: Shows a structured Material 3 update dialog when a new GitHub Release is available (`Added`, `Updated`, `Removed`, `Other Changes`), inline download progress to your Downloads folder, and options to postpone or skip a specific version.
+- **File Backup & Restore**: Save and restore typing settings, shortcuts, saved looks, and learned words directly as a local file via Android Storage Access Framework (zero storage permissions required).
 - **AI Translate & Rewrite**: Paste a key from [openrouter.ai/keys](https://openrouter.ai/keys) under **Settings → Translate & Rewrite → More options**.
+- **Web Admin Dashboard**: Project administrators can open `site/admin.html` (two-layer gate + Firebase Google Sign-In verified against `/admins/{uid}`) to publish app launch notices, manage shared OpenRouter config, toggle remote controls, and moderate community themes.
 
 ---
 
@@ -181,9 +183,9 @@ scripts/check.sh
 
 Three workflows automate builds, rules testing, and web publishing inside `.github/workflows/`:
 
-1. **`build-release-apk.yml`**: Computes version numbers (`v*` tags, manual `release_tag`, or auto-increment on main), runs all unit tests, signs the APK, and publishes a GitHub Release.
+1. **`build-release-apk.yml`**: Computes version numbers (`v*` tags, manual `release_tag`, or auto-increment on main), runs all unit tests, generates categorized release notes (`Added`, `Updated`, `Removed`, `Other Changes`) with APK SHA-256, signs the APK, and publishes a GitHub Release.
 2. **`test-firestore-rules.yml`**: Runs `firestore.test.js` against the Firestore Emulator on pushes and pull requests touching security rules.
-3. **`deploy-pages.yml`**: Automatically deploys the static showcase website from `site/` to GitHub Pages whenever `site/` changes on the default branch.
+3. **`deploy-pages.yml`**: Automatically deploys the static showcase website and admin console from `site/` to GitHub Pages whenever `site/` changes on the default branch.
 
 | Secret | Required For | Value |
 | :--- | :--- | :--- |

@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -75,6 +78,7 @@ import com.example.ui.theme.LocalLumina
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -131,6 +135,26 @@ internal fun ExpressionDrawer(
     var kitchenBaseEmoji by remember { mutableStateOf<String?>(null) }
     var sendingMediaId by remember { mutableStateOf<String?>(null) }
 
+    val emojiGridState = rememberLazyGridState()
+    val gifGridState = rememberLazyGridState()
+    val stickerGridState = rememberLazyGridState()
+    val kaomojiGridState = rememberLazyGridState()
+    val symbolGridState = rememberLazyGridState()
+    val touchResetEpoch = LocalTouchResetEpoch.current
+    val supportsQuickSearch = activeTab == ExpressionTab.EMOJI ||
+        activeTab == ExpressionTab.GIF ||
+        activeTab == ExpressionTab.STICKERS
+
+    LaunchedEffect(selectedCategoryId, activeFilterQuery) {
+        emojiGridState.scrollToItem(0)
+    }
+    LaunchedEffect(selectedKaomojiCat) {
+        kaomojiGridState.scrollToItem(0)
+    }
+    LaunchedEffect(selectedSymbolCat) {
+        symbolGridState.scrollToItem(0)
+    }
+
     val displayedEmojis = remember(selectedCategoryId, activeFilterQuery, recentEmojis) {
         when {
             activeFilterQuery.isNotBlank() -> EmojiCatalog.search(activeFilterQuery)
@@ -158,7 +182,7 @@ internal fun ExpressionDrawer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(38.dp)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -167,7 +191,7 @@ internal fun ExpressionDrawer(
                 modifier = Modifier
                     .weight(1f)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ExpressionTab.entries.forEach { tab ->
@@ -186,13 +210,16 @@ internal fun ExpressionDrawer(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         )
                     }
                 }
             }
 
-            if (activeTab == ExpressionTab.EMOJI || activeTab == ExpressionTab.GIF || activeTab == ExpressionTab.STICKERS) {
+            if (supportsQuickSearch) {
                 IconButton(
                     onClick = {
                         showQuickSearchChips = !showQuickSearchChips
@@ -211,11 +238,12 @@ internal fun ExpressionDrawer(
         }
 
         // Quick Search Filter Chips (zero-focus IME safe search!)
-        if (showQuickSearchChips) {
+        if (showQuickSearchChips && supportsQuickSearch) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("expr_quick_search_chips"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (activeFilterQuery.isNotBlank()) {
@@ -473,6 +501,7 @@ internal fun ExpressionDrawer(
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(8),
+                            state = emojiGridState,
                             modifier = Modifier.fillMaxSize(),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -517,6 +546,7 @@ internal fun ExpressionDrawer(
                 ExpressionTab.GIF -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
+                        state = gifGridState,
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -602,6 +632,7 @@ internal fun ExpressionDrawer(
                 ExpressionTab.STICKERS -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
+                        state = stickerGridState,
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -734,6 +765,7 @@ internal fun ExpressionDrawer(
                         }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
+                            state = kaomojiGridState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
@@ -795,6 +827,7 @@ internal fun ExpressionDrawer(
                         }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(6),
+                            state = symbolGridState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
@@ -908,13 +941,16 @@ internal fun ExpressionDrawer(
 
             val currentBackspace by rememberUpdatedState(onBackspace)
             var isExprBackspacePressed by remember { mutableStateOf(false) }
+            LaunchedEffect(touchResetEpoch) {
+                isExprBackspacePressed = false
+            }
             Box(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(if (isExprBackspacePressed) colors.primary.copy(alpha = 0.22f) else Color.Transparent)
                     .testTag("expr_backspace_button")
-                    .pointerInput(Unit) {
+                    .pointerInput(touchResetEpoch) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
                             isExprBackspacePressed = true
@@ -922,7 +958,7 @@ internal fun ExpressionDrawer(
                             val repeatJob = scope.launch {
                                 delay(310L)
                                 var ticks = 0
-                                while (true) {
+                                while (isActive && isExprBackspacePressed) {
                                     currentBackspace()
                                     ticks++
                                     delay(if (ticks > 8) 34L else 68L)

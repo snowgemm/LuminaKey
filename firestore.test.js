@@ -387,7 +387,7 @@ test("Cross-user isolation: Bob cannot read, list, create, update, delete, or ba
   );
 });
 
-test("Shared /appConfig/openrouter enforces verified admin writes, signed-in singleton reads, and blocks spoofing", async () => {
+test("Shared /appConfig/openrouter enforces /admins/{uid} writes, verified signed-in reads, and blocks spoofing", async () => {
   const ADMIN_UID = "owner_admin_001";
   const nowPast = new Date(Date.now() - 2000);
   const validConfig = (uid) => ({
@@ -398,36 +398,41 @@ test("Shared /appConfig/openrouter enforces verified admin writes, signed-in sin
     updatedAt: nowPast,
   });
 
+  // Seed /admins/{ADMIN_UID} via admin SDK bypass (Console-managed)
+  await testEnv.withSecurityRulesDisabled((ctx) =>
+    ctx.firestore().collection("admins").doc(ADMIN_UID).set({ role: "admin" })
+  );
+
   // 1. Unauthenticated user cannot read or write /appConfig/openrouter
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   await assertFails(unauthDb.collection("appConfig").doc("openrouter").get());
   await assertFails(unauthDb.collection("appConfig").doc("openrouter").set(validConfig(ADMIN_UID)));
 
-  // 2. Spoofed admin email with email_verified: false MUST be denied write
-  const spoofedAdminDb = testEnv
-    .authenticatedContext("spoof_uid", {
-      email: "sn2429490@gmail.com",
+  // 2. Unverified account CANNOT read or write /appConfig/openrouter
+  const unverifiedDb = testEnv
+    .authenticatedContext("unverified_uid", {
+      email: "user@example.com",
       email_verified: false,
     })
     .firestore();
   await assertFails(
-    spoofedAdminDb.collection("appConfig").doc("openrouter").set(validConfig("spoof_uid"))
+    unverifiedDb.collection("appConfig").doc("openrouter").set(validConfig("unverified_uid"))
   );
 
-  // 3. Regular signed-in user CANNOT write /appConfig/openrouter or /admins/{uid}
+  // 3. Regular verified user CANNOT write /appConfig/openrouter or /admins/{uid}
   const aliceDb = testEnv
     .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
     .firestore();
   await assertFails(aliceDb.collection("appConfig").doc("openrouter").set(validConfig(ALICE_UID)));
   await assertFails(aliceDb.collection("admins").doc(ALICE_UID).set({ grantedAt: nowPast }));
+  await assertFails(aliceDb.collection("admins").limit(10).get());
 
-  // 4. Verified app owner CAN write valid config; invalid / shadow / future payloads are rejected
+  // 4. Verified /admins/{uid} CAN write valid config and list admins; invalid payloads rejected
   const ownerDb = testEnv
-    .authenticatedContext(ADMIN_UID, {
-      email: "sn2429490@gmail.com",
-      email_verified: true,
-    })
+    .authenticatedContext(ADMIN_UID, { email: "admin@example.com", email_verified: true })
     .firestore();
+  await assertSucceeds(ownerDb.collection("admins").doc(ADMIN_UID).get());
+  await assertSucceeds(ownerDb.collection("admins").limit(20).get());
   await assertSucceeds(
     ownerDb.collection("appConfig").doc("openrouter").set(validConfig(ADMIN_UID))
   );
@@ -450,13 +455,67 @@ test("Shared /appConfig/openrouter enforces verified admin writes, signed-in sin
       .set({ ...validConfig(ADMIN_UID), updatedAt: new Date(Date.now() + 60000) })
   );
 
-  // 5. Regular signed-in user CAN get singleton /appConfig/openrouter, CANNOT list /appConfig or update/delete
+  // 5. Verified signed-in user CAN get singleton /appConfig/openrouter; unverified cannot; list/update/delete denied
   await assertSucceeds(aliceDb.collection("appConfig").doc("openrouter").get());
+  await assertFails(unverifiedDb.collection("appConfig").doc("openrouter").get());
   await assertFails(aliceDb.collection("appConfig").get());
   await assertFails(
     aliceDb.collection("appConfig").doc("openrouter").update({ enabled: false })
   );
   await assertFails(aliceDb.collection("appConfig").doc("openrouter").delete());
+});
+
+test("App announcement & remote controls allow public singleton get and strict admin-only writes", async () => {
+  const ADMIN_UID = "owner_admin_001";
+  const nowPast = new Date(Date.now() - 2000);
+  await testEnv.withSecurityRulesDisabled((ctx) =>
+    ctx.firestore().collection("admins").doc(ADMIN_UID).set({ role: "admin" })
+  );
+
+  const admin = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const anon = testEnv.unauthenticatedContext().firestore();
+
+  const validAnnouncement = {
+    enabled: true,
+    id: "notice_2026_12",
+    type: "celebration",
+    title: "Chào bản 2.1",
+    message: "LuminaKey vừa cập nhật nhiều sửa lỗi quan trọng.",
+    actionLabel: "Xem bản mới",
+    actionUrl: "https://github.com/snowgemm/LuminaKey/releases/latest",
+    dismissible: true,
+    minVersionCode: 0,
+    maxVersionCode: 0,
+    updatedByUid: ADMIN_UID,
+    updatedAt: nowPast,
+  };
+
+  // Non-admin cannot write
+  await assertFails(alice.collection("appConfig").doc("announcement").set({ ...validAnnouncement, updatedByUid: ALICE_UID }));
+  // Invalid URL scheme (javascript: / http:) rejected
+  await assertFails(admin.collection("appConfig").doc("announcement").set({ ...validAnnouncement, actionUrl: "javascript:alert(1)" }));
+  await assertFails(admin.collection("appConfig").doc("announcement").set({ ...validAnnouncement, actionUrl: "http://evil.example" }));
+  // Invalid type rejected
+  await assertFails(admin.collection("appConfig").doc("announcement").set({ ...validAnnouncement, type: "popup" }));
+  // Valid announcement write succeeds & is readable even without sign-in
+  await assertSucceeds(admin.collection("appConfig").doc("announcement").set(validAnnouncement));
+  await assertSucceeds(anon.collection("appConfig").doc("announcement").get());
+  await assertSucceeds(alice.collection("appConfig").doc("announcement").get());
+
+  const validControls = {
+    aiEnabled: true,
+    communityEnabled: true,
+    minSupportedVersionCode: 20000,
+    defaultUpdateRepo: "snowgemm/LuminaKey",
+    maintenanceMessage: "",
+    updatedByUid: ADMIN_UID,
+    updatedAt: nowPast,
+  };
+  await assertFails(alice.collection("appConfig").doc("controls").set({ ...validControls, updatedByUid: ALICE_UID }));
+  await assertFails(admin.collection("appConfig").doc("controls").set({ ...validControls, defaultUpdateRepo: "bad/repo?x=1" }));
+  await assertSucceeds(admin.collection("appConfig").doc("controls").set(validControls));
+  await assertSucceeds(anon.collection("appConfig").doc("controls").get());
 });
 
 
@@ -466,11 +525,16 @@ require("firebase/compat/firestore");
 
 const CAROL_UID = "carol_vn_789";
 const DAN_UID = "dan_vn_000";
+const ADMIN_OWNER_UID = "admin_owner";
 const now = () => firebase.firestore.FieldValue.serverTimestamp();
 const plus = (n) => firebase.firestore.FieldValue.increment(n);
 const bytes = (n) => firebase.firestore.Blob.fromUint8Array(new Uint8Array(n));
 const dbOf = (uid, token) => testEnv.authenticatedContext(uid, token).firestore();
-const adminDb = () => dbOf("admin_owner", { email: "sn2429490@gmail.com", email_verified: true });
+const adminDb = () => dbOf(ADMIN_OWNER_UID, { email: "admin@example.com", email_verified: true });
+const seedAdmin = () =>
+  testEnv.withSecurityRulesDisabled((c) =>
+    c.firestore().collection("admins").doc(ADMIN_OWNER_UID).set({ role: "admin" })
+  );
 const look = (db, id = "look_1") => db.collection("communityThemes").doc(id);
 const photo = (db, i, id = "look_1") => db.collection("communityPhotos").doc(id).collection("parts").doc(String(i));
 const mark = (db, kind, uid, id = "look_1") => look(db, id).collection(kind).doc(uid);
@@ -535,7 +599,8 @@ test("Community: one like and one download per account, counters cannot jump", a
   await assertFails(look(dbOf(ALICE_UID)).update("reportsCount", 0.0 + 5));
 });
 
-test("Community: three reports hide the photo until the owner clears them; delete", async () => {
+test("Community: three reports hide the photo until an admin clears them; delete", async () => {
+  await seedAdmin();
   const alice = dbOf(ALICE_UID);
   await publish(alice, ALICE_UID);
   for (const uid of [BOB_UID, CAROL_UID]) await count(dbOf(uid), uid, "reportsCount", "reports");
@@ -560,7 +625,34 @@ test("Community: looks published by older apps still open and can be liked and r
   await assertSucceeds(count(bob, BOB_UID, "reportsCount", "reports"));
 });
 
-test("Community: a user marks themselves active at most once a day, with no extra fields", async () => {
+test("Community: banned users are blocked from publishing or liking; only admins can ban", async () => {
+  await seedAdmin();
+  const admin = adminDb();
+  const alice = dbOf(ALICE_UID);
+  const bob = dbOf(BOB_UID);
+  await publish(alice, ALICE_UID);
+
+  // Regular user cannot ban anyone
+  await assertFails(alice.collection("bannedUsers").doc(BOB_UID).set({
+    reason: "spam", bannedByUid: ALICE_UID, bannedAt: new Date(Date.now() - 1000),
+  }));
+  // Admin bans Bob
+  await assertSucceeds(admin.collection("bannedUsers").doc(BOB_UID).set({
+    reason: "Đăng nội dung vi phạm", bannedByUid: ADMIN_OWNER_UID, bannedAt: new Date(Date.now() - 1000),
+  }));
+  // Bob can inspect own ban status, Alice cannot inspect Bob's ban
+  await assertSucceeds(bob.collection("bannedUsers").doc(BOB_UID).get());
+  await assertFails(alice.collection("bannedUsers").doc(BOB_UID).get());
+  // Banned Bob cannot publish or like
+  await assertFails(publish(bob, BOB_UID));
+  await assertFails(count(bob, BOB_UID, "likesCount", "likes"));
+  // Admin unbans Bob -> Bob can interact again
+  await assertSucceeds(admin.collection("bannedUsers").doc(BOB_UID).delete());
+  await assertSucceeds(count(bob, BOB_UID, "likesCount", "likes"));
+});
+
+test("Community: users mark themselves active once a day; only admins can list communityUsers", async () => {
+  await seedAdmin();
   const alice = dbOf(ALICE_UID);
   const doc = alice.collection("communityUsers").doc(ALICE_UID);
   await assertFails(doc.set({ joinedAt: now(), lastActive: now(), name: "A" }));
@@ -573,5 +665,7 @@ test("Community: a user marks themselves active at most once a day, with no extr
   await seed((db) => db.collection("communityUsers").doc(ALICE_UID).set({ joinedAt: old, lastActive: old }));
   await assertFails(doc.update({ joinedAt: now(), lastActive: now() }));
   await assertSucceeds(doc.update({ lastActive: now() }));
-  await assertSucceeds(dbOf(BOB_UID).collection("communityUsers").get());
+  // Privacy hardening: regular user CANNOT list all communityUsers; admin CAN
+  await assertFails(dbOf(BOB_UID).collection("communityUsers").get());
+  await assertSucceeds(adminDb().collection("communityUsers").get());
 });

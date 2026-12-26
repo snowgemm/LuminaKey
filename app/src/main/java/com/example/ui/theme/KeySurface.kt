@@ -118,16 +118,20 @@ fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFille
         } else {
             null
         }
-        fun DrawScope.shape(color: Color) = if (plain) drawRoundRect(color, cornerRadius = radius) else drawPath(path!!, color)
-        fun DrawScope.shape(brush: Brush) = if (plain) drawRoundRect(brush, cornerRadius = radius) else drawPath(path!!, brush)
+        fun DrawScope.shape(color: Color) {
+            if (plain || path == null) drawRoundRect(color, cornerRadius = radius) else drawPath(path, color)
+        }
+        fun DrawScope.shape(brush: Brush) {
+            if (plain || path == null) drawRoundRect(brush, cornerRadius = radius) else drawPath(path, brush)
+        }
         onDrawBehind {
             val at = (animatedPress?.value ?: staticPress).coerceIn(0f, 1f)
             if (shadowPx > 0f) translate(top = shadowPx * if (effect == PressEffect.SINK) 1f - at else 1f) { shape(KeyShadow) }
             val color = if (effect == PressEffect.RIPPLE && animatePress) rest else lerp(rest, pressed, at)
             if (color.alpha > 0f) shape(color)
             shine?.let { shape(it) }
-            if (effect == PressEffect.RIPPLE && animatePress && at > 0f) {
-                clipPath(path!!) { drawCircle(pressed, size.maxDimension * 0.75f * at, alpha = if (isPressed) 1f else at) }
+            if (effect == PressEffect.RIPPLE && animatePress && at > 0f && path != null) {
+                clipPath(path) { drawCircle(pressed, size.maxDimension * 0.75f * at, alpha = if (isPressed) 1f else at) }
             }
             if (line.alpha > 0f && plain) {
                 drawRoundRect(

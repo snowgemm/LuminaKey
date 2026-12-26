@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -93,6 +94,12 @@ internal fun ClipboardKeyboardDrawer(
     val tokens = LocalLumina.current
     var isEditMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(items) {
+        val validIds = items.mapTo(mutableSetOf()) { it.id }
+        val pruned = selectedIds.intersect(validIds)
+        if (pruned.size != selectedIds.size) selectedIds = pruned
+        if (items.isEmpty() && isEditMode) isEditMode = false
+    }
 
     val pinned = remember(items) { items.filter { it.isPinned } }
     val recent = remember(items) { items.filter { !it.isPinned } }

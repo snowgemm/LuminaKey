@@ -53,7 +53,8 @@ object RecentScreenshotsScanner {
                     val childId = if (idIdx >= 0) cursor.getString(idIdx) else continue
                     val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else "Ảnh chụp màn hình"
                     val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
-                    if (newest == null || mod > newest!!.lastModifiedMillis) {
+                    val currentNewest = newest
+                    if (currentNewest == null || mod > currentNewest.lastModifiedMillis) {
                         newest = ScreenshotEntry(
                             uri = childUri,
                             displayName = name,

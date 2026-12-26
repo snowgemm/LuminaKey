@@ -114,10 +114,10 @@ Bộ gõ `VietnameseInputEngine` được kiểm thử tự động trong mỗi 
 
 | Hạng mục kiểm chứng | Kết quả | Chi tiết |
 | :--- | :---: | :--- |
-| Từ điển tiếng Việt (Telex cuối từ & giữa từ) | **681 / 681** | Đạt cả viết thường, viết hoa đầu từ, IN HOA và xóa giữa từ |
-| Từ điển tiếng Việt (VNI cuối từ & giữa từ) | **681 / 681** | Xử lý chuẩn `ươ`, `uơ`, `uă`, `oă`, `ưa`, `ưu` ở mọi vị trí gõ |
+| Từ điển tiếng Việt (Telex cuối từ và giữa từ) | **681 / 681** | Đạt cả viết thường, viết hoa đầu từ, IN HOA và xóa giữa từ |
+| Từ điển tiếng Việt (VNI cuối từ và giữa từ) | **681 / 681** | Xử lý chuẩn `ươ`, `uơ`, `uă`, `oă`, `ưa`, `ưu` ở mọi vị trí gõ |
 | Vần ba và cụm chữ khó ngoài từ điển | **100%** | `ngoèo`, `ngoẹo`, `ngoáo`, `khoèo`, `giường`, `giếng`, `khuỷu`, `rượu`, `hươu`, `quốc`, `quyết` |
-| Tiếng Anh & chuỗi kỹ thuật (song ngữ VI–EN) | **Không nhảy dấu** | Bỏ `w → ư` đứng riêng (`www`, `was`, `two`, `win` giữ nguyên), tự bỏ dấu trong URL, email, đường dẫn và mã có `_` |
+| Tiếng Anh và chuỗi kỹ thuật (song ngữ VI–EN) | **Không nhảy dấu** | Bỏ `w → ư` đứng riêng (`www`, `was`, `two`, `win` giữ nguyên), tự bỏ dấu trong URL, email, đường dẫn và mã có `_` |
 | Phím hoàn tác Telex và thanh dấu nhanh | **Đạt chuẩn** | `aaa → aa`, `ddd → dd`, `uww → uw`, `aww → aw`, chạm lại nút dấu để gỡ dấu |
 
 ---
@@ -129,16 +129,16 @@ Mọi dòng dưới đây phản ánh trực tiếp hành vi trong mã nguồn �
 | Hạng mục | Hành vi thực tế của LuminaKey |
 | :--- | :--- |
 | **Ô mật khẩu** | Không học từ, không lưu bảng nhớ, không hiện gợi ý |
-| **Chế độ ẩn danh & Không dùng mạng** | Tự bật ẩn danh ở tab riêng tư; khi bật Không dùng mạng, khóa mọi cuộc gọi mạng cho dịch và viết lại |
+| **Chế độ ẩn danh và Không dùng mạng** | Tự bật ẩn danh ở tab riêng tư; khi bật Không dùng mạng, khóa mọi cuộc gọi mạng cho dịch và viết lại |
 | **Dữ liệu gửi ra ngoài** | Chỉ gửi đoạn chữ bạn chọn khi bạn chủ động bấm **Dịch**, **Viết lại**, **Quét chữ** hoặc nhập giọng nói của hệ thống |
 | **Tài khoản** | Dùng đầy đủ không cần đăng nhập; đăng nhập Google chỉ là tùy chọn khi muốn đồng bộ cài đặt hoặc chia sẻ giao diện cộng đồng |
-| **Khóa AI, bảng nhớ & từ đã học** | Tách riêng vào tệp `luminakey_sensitive_local.xml` và thư mục `clipboard_images/`, loại hoàn toàn khỏi Google Auto Backup và sao lưu chuyển máy |
+| **Khóa AI, bảng nhớ và từ đã học** | Tách riêng vào tệp `luminakey_sensitive_local.xml` và thư mục `clipboard_images/`, loại hoàn toàn khỏi Google Auto Backup và sao lưu chuyển máy |
 
 ---
 
 ## Cài đặt trong 3 bước
 
-Yêu cầu **Android 7.0 (API 24) trở lên** — đã kiểm tra tương thích tới **Android 16**.
+Yêu cầu **Android 7.0 (API 24) trở lên**, đã kiểm tra tương thích tới **Android 16**.
 
 1. **Tải tệp APK** mới nhất từ [GitHub Releases](https://github.com/snowgemm/LuminaKey/releases/latest) hoặc [trang chủ LuminaKey](https://snowgemm.github.io/LuminaKey/) và cài vào máy.
 2. **Mở LuminaKey**, bấm **Bật LuminaKey** rồi gạt bật trong danh sách bàn phím của Android.
@@ -147,10 +147,12 @@ Yêu cầu **Android 7.0 (API 24) trở lên** — đã kiểm tra tương thíc
 > [!NOTE]
 > Khi bật bàn phím mới, Android luôn hiển thị cảnh báo chung rằng bàn phím có thể đọc chữ bạn gõ. Hệ thống hiện thông báo này với mọi bàn phím cài thêm.
 
-### Cập nhật và khóa AI (không bắt buộc)
+### Cập nhật, sao lưu và khóa AI (không bắt buộc)
 
-- **Cập nhật tự động**: Ứng dụng kiểm tra bản phát hành mới trực tiếp từ GitHub Releases (`snowgemm/LuminaKey`, có thể đổi kho trong mục **Phiên bản**) và tải APK về thư mục *Tải xuống*.
+- **Cập nhật trong ứng dụng**: Khi có bản mới trên GitHub Releases (`snowgemm/LuminaKey`), ứng dụng hiện hộp thoại cập nhật kèm nhật ký phân nhóm (**Thêm mới**, **Cập nhật**, **Loại bỏ**, **Thay đổi khác**), thanh tiến trình tải trực tiếp về thư mục *Tải xuống*, cùng lựa chọn **Để sau** hoặc **Bỏ qua bản này**.
+- **Sao lưu và khôi phục bằng tệp**: Lưu toàn bộ cài đặt gõ, gõ tắt, chủ đề đã lưu và từ đã học thành một tệp sao lưu trên máy (không cần quyền bộ nhớ) để chuyển sang máy mới.
 - **Dịch và viết lại bằng AI**: Dán khóa lấy miễn phí hoặc trả phí tại [openrouter.ai/keys](https://openrouter.ai/keys) vào **Cài đặt → Dịch và trợ lý viết → Tùy chọn khác**.
+- **Trang quản trị Web**: Quản trị viên có thể mở `site/admin.html` (xác thực hai lớp kết hợp tài khoản Google có trong `/admins/{uid}` trên Firestore) để phát thông báo khi mở app, quản lý khóa OpenRouter dùng chung, bật/tắt tính năng từ xa và kiểm duyệt cộng đồng.
 
 ---
 
@@ -177,20 +179,20 @@ scripts/check.sh
 </details>
 
 <details>
-<summary><strong>GitHub Actions (Release APK, Kiểm thử Firestore &amp; GitHub Pages)</strong></summary>
+<summary><strong>GitHub Actions (Release APK, Kiểm thử Firestore và GitHub Pages)</strong></summary>
 
 Kho mã nguồn có ba quy trình tự động trong `.github/workflows/`:
 
-1. **`build-release-apk.yml`**: Tự tính số phiên bản (theo tag `v*`, ô `release_tag` khi chạy tay, hoặc tự tăng trên nhánh chính), chạy toàn bộ unit test, ký APK và tạo GitHub Release.
+1. **`build-release-apk.yml`**: Tự tính số phiên bản (theo tag `v*`, ô `release_tag` khi chạy tay, hoặc tự tăng trên nhánh chính), chạy toàn bộ unit test, tạo nhật ký thay đổi phân nhóm (`Added`, `Updated`, `Removed`, `Other Changes`) kèm mã SHA-256 của APK, ký và đăng GitHub Release.
 2. **`test-firestore-rules.yml`**: Chạy tự động bộ kiểm thử `firestore.test.js` trên Firestore Emulator mỗi khi sửa luật bảo mật hoặc tệp kiểm thử.
-3. **`deploy-pages.yml`**: Tự động triển khai website giới thiệu trong thư mục `site/` lên GitHub Pages mỗi khi cập nhật `site/` trên nhánh chính.
+3. **`deploy-pages.yml`**: Tự động triển khai website giới thiệu và trang quản trị trong thư mục `site/` lên GitHub Pages mỗi khi cập nhật `site/` trên nhánh chính.
 
 | Secret | Cần khi | Nội dung |
 | :--- | :--- | :--- |
 | `KEYSTORE_BASE64` | Ký bản Release | Tệp khóa `.jks` mã hóa Base64 một dòng |
 | `STORE_PASSWORD`, `KEY_PASSWORD` | Ký bản Release | Mật khẩu kho khóa và mật khẩu khóa |
 | `KEY_ALIAS` | Alias khác `upload` | Tên alias trong keystore |
-| `GOOGLE_SERVICES_JSON_BASE64` | Đăng nhập & đồng bộ | Tệp `app/google-services.json` mã hóa Base64 |
+| `GOOGLE_SERVICES_JSON_BASE64` | Đăng nhập và đồng bộ | Tệp `app/google-services.json` mã hóa Base64 |
 
 Nếu chưa cấu hình khóa ký, workflow tự đóng gói bản Debug có thể cài trực tiếp. Với bản Release có đăng nhập Google, sao chép mã **SHA-1** và **SHA-256** (in trong phần Summary của lần chạy) vào Firebase Console.
 
@@ -206,5 +208,5 @@ Nếu chưa cấu hình khóa ký, workflow tự đóng gói bản Debug có th�
 Phát hành theo giấy phép **[Apache License 2.0](LICENSE)**.
 
 <div align="center">
-  <sub>Viết bằng Kotlin &amp; Jetpack Compose cho việc gõ tiếng Việt hằng ngày · <a href="https://snowgemm.github.io/LuminaKey/">Website</a> · <a href="https://github.com/snowgemm/LuminaKey/releases">Releases</a> · <a href="LICENSE">Apache 2.0</a> · <a href="https://github.com/snowgemm/LuminaKey/issues">Báo lỗi</a></sub>
+  <sub>Viết bằng Kotlin và Jetpack Compose cho việc gõ tiếng Việt hằng ngày · <a href="https://snowgemm.github.io/LuminaKey/">Website</a> · <a href="https://github.com/snowgemm/LuminaKey/releases">Releases</a> · <a href="LICENSE">Apache 2.0</a> · <a href="https://github.com/snowgemm/LuminaKey/issues">Báo lỗi</a></sub>
 </div>

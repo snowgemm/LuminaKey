@@ -1,7 +1,13 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -58,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
+import com.example.data.UpdateCheckResult
 import com.example.ui.theme.LocalKeyboardTokens
 import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.LuminaViewModel
@@ -86,9 +95,28 @@ fun LuminaAppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
-    var inDetail by rememberSaveable { mutableStateOf(false) }
+    val activeSettings by viewModel.activeSettings.collectAsStateWithLifecycle()
+    val updateResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val apkDownloadState by viewModel.apkDownloadState.collectAsStateWithLifecycle()
+    val activeAnnouncement by viewModel.activeAnnouncement.collectAsStateWithLifecycle()
+    val reduceMotion = featurePrefs.litePerformanceMode || activeSettings.ecoBatteryMode
+    var homeInDetail by rememberSaveable { mutableStateOf(false) }
+    var appearanceInDetail by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(LuminaTab.KEYBOARD) }
     var wanted by remember { mutableStateOf<EditorRequest?>(null) }
+    var appearanceDraft by remember { mutableStateOf<LookHistory?>(null) }
+    val tabStateHolder = rememberSaveableStateHolder()
+    val focusManager = LocalFocusManager.current
+    val inDetail = when (tab) {
+        LuminaTab.KEYBOARD -> homeInDetail
+        LuminaTab.APPEARANCE -> appearanceInDetail
+        LuminaTab.SHORTCUTS -> false
+    }
+
+    LaunchedEffect(tab) {
+        focusManager.clearFocus()
+    }
 
     LaunchedEffect(Unit) {
         viewModel.refreshCustomFonts(context)
@@ -130,36 +158,77 @@ fun LuminaAppShell(
     BoxWithConstraints(Modifier.fillMaxSize().background(tokens.bed)) {
         val useRail = maxWidth >= 720.dp
         val showBar = !useRail && (tab == LuminaTab.SHORTCUTS || !inDetail)
+        BackHandler(enabled = tab != LuminaTab.KEYBOARD && !inDetail) {
+            tab = LuminaTab.KEYBOARD
+        }
         Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
             if (useRail) TabRail(tab) { tab = it }
             val body = Modifier.weight(1f).fillMaxHeight()
-            when (tab) {
-                LuminaTab.KEYBOARD -> HomeTab(
-                    viewModel = viewModel,
-                    setupDone = setupDone,
-                    onOpenAppearance = { editor, option ->
-                        wanted = EditorRequest(editor, option)
-                        tab = LuminaTab.APPEARANCE
-                    },
-                    onDetailChange = { inDetail = it },
-                    onSignedOut = onSignedOut,
-                    modifier = body
-                )
-                LuminaTab.APPEARANCE -> AppearanceTab(
-                    viewModel = viewModel,
-                    request = wanted,
-                    onRequestDone = { wanted = null },
-                    onBack = if (useRail) null else ({ tab = LuminaTab.KEYBOARD }),
-                    onDetailChange = { inDetail = it },
-                    modifier = body
-                )
-                LuminaTab.SHORTCUTS -> ShortcutsTab(viewModel = viewModel, modifier = body)
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 28 }) togetherWith fadeOut(tween(120))
+                    }
+                },
+                label = "lumina_tab_transition",
+                modifier = body
+            ) { activeTab ->
+                tabStateHolder.SaveableStateProvider(activeTab) {
+                    when (activeTab) {
+                        LuminaTab.KEYBOARD -> HomeTab(
+                            viewModel = viewModel,
+                            setupDone = setupDone,
+                            onOpenAppearance = { editor, option ->
+                                wanted = EditorRequest(editor, option)
+                                if (editor != null) appearanceInDetail = true
+                                tab = LuminaTab.APPEARANCE
+                            },
+                            onOpenShortcuts = { tab = LuminaTab.SHORTCUTS },
+                            onDetailChange = { homeInDetail = it },
+                            onSignedOut = onSignedOut,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        LuminaTab.APPEARANCE -> AppearanceTab(
+                            viewModel = viewModel,
+                            request = wanted,
+                            onRequestDone = { wanted = null },
+                            onBack = if (useRail) null else ({ tab = LuminaTab.KEYBOARD }),
+                            onDetailChange = { appearanceInDetail = it },
+                            draftHistory = appearanceDraft,
+                            onDraftHistoryChange = { appearanceDraft = it },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        LuminaTab.SHORTCUTS -> ShortcutsTab(viewModel = viewModel, modifier = Modifier.fillMaxSize())
+                    }
+                }
             }
         }
         if (showBar) FloatingTabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
         SnackbarHost(
             snackbarHostState,
             Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = if (showBar) 84.dp else 8.dp)
+        )
+    }
+
+    val announcement = activeAnnouncement
+    val availableUpdate = updateResult as? UpdateCheckResult.UpdateAvailable
+    if (announcement != null) {
+        RemoteAnnouncementDialog(
+            announcement = announcement,
+            onDismiss = viewModel::dismissActiveAnnouncement
+        )
+    } else if (showUpdateDialog && availableUpdate != null) {
+        ZalithUpdateDialog(
+            update = availableUpdate,
+            downloadState = apkDownloadState,
+            onStartDownload = { viewModel.startApkDownload(context) },
+            onCancelDownload = { viewModel.cancelApkDownload(context) },
+            onOpenDownloads = { viewModel.openDownloadsFolder(context) },
+            onIgnoreVersion = viewModel::ignoreCurrentUpdateVersion,
+            onDismiss = viewModel::dismissUpdateDialog
         )
     }
 }
@@ -218,7 +287,8 @@ private fun TabRail(selected: LuminaTab, onSelect: (LuminaTab) -> Unit) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .selectable(on, interactionSource = null, indication = null, role = Role.Tab, onClick = { onSelect(item) })
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                    .selectable(on, role = Role.Tab, onClick = { onSelect(item) })
                     .testTag(item.testTag)
                     .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

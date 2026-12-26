@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Quản trị LuminaKey</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html">
+      <img src="assets/favicon.svg" alt="" width="28" height="28" />
+      <span>LuminaKey</span>
+      <span class="brand-badge">QUẢN TRỊ</span>
+    </a>
+    <div class="topbar-actions">
+      <span id="adminUserLabel" class="muted mono"></span>
+      <button type="button" id="signOutBtn" class="btn btn-ghost btn-sm hidden">Đăng xuất Google</button>
+      <button type="button" id="lockGateBtn" class="btn btn-danger btn-sm hidden">Khóa phiên</button>
+      <a class="btn btn-ghost btn-sm" href="index.html">Về trang chủ</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Lớp 1: Xác thực mã truy cập (kiểm tra bằng SHA-256 trên trình duyệt) -->
+    <section id="gateSection" class="gate-card">
+      <h1>Khu vực quản trị LuminaKey</h1>
+      <p class="muted">
+        Nhập mã truy cập để mở bảng điều khiển. Mọi thao tác ghi lên ứng dụng đều yêu cầu thêm tài khoản Google nằm trong danh sách quản trị Firestore.
+      </p>
+      <form id="gateForm" autocomplete="off">
+        <div class="field">
+          <label for="gateCodeInput">Mã truy cập</label>
+          <input id="gateCodeInput" type="password" placeholder="Nhập mã quản trị" required />
+        </div>
+        <button type="submit" id="gateSubmitBtn" class="btn btn-primary" style="width:100%;">Mở bảng điều khiển</button>
+      </form>
+      <div id="gateStatus" class="status-bar hidden"></div>
+    </section>
+
+    <!-- Lớp 2: Cấu hình Firebase Web + Đăng nhập Google quản trị -->
+    <section id="authSection" class="hidden">
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Kết nối dự án Firebase</h2>
+          <p class="muted">
+            Dán cấu hình ứng dụng Web từ Firebase Console (Project settings → Your apps → Web app). Thông tin chỉ lưu trên trình duyệt này, không đưa lên mã nguồn công khai.
+          </p>
+          <div class="field">
+            <label for="fbConfigJson">Dán nhanh JSON cấu hình Firebase (tùy chọn)</label>
+            <textarea id="fbConfigJson" class="mono" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="fbApiKey">apiKey</label>
+              <input id="fbApiKey" type="text" class="mono" placeholder="AIza..." />
+            </div>
+            <div class="field">
+              <label for="fbAuthDomain">authDomain</label>
+              <input id="fbAuthDomain" type="text" class="mono" placeholder="project-id.firebaseapp.com" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="fbProjectId">projectId</label>
+              <input id="fbProjectId" type="text" class="mono" placeholder="project-id" />
+            </div>
+            <div class="field">
+              <label for="fbAppId">appId</label>
+              <input id="fbAppId" type="text" class="mono" placeholder="1:...:web:..." />
+            </div>
+          </div>
+          <div class="field">
+            <label for="fbDatabaseId">databaseId (để trống nếu dùng database mặc định)</label>
+            <input id="fbDatabaseId" type="text" class="mono" placeholder="(default)" />
+          </div>
+          <div class="row">
+            <button type="button" id="saveFbConfigBtn" class="btn btn-primary">Lưu cấu hình &amp; kết nối</button>
+            <button type="button" id="clearFbConfigBtn" class="btn btn-ghost">Xóa cấu hình đã lưu</button>
+          </div>
+          <div id="fbConfigStatus" class="status-bar hidden"></div>
+        </div>
+
+        <div class="panel">
+          <h2>Xác thực tài khoản quản trị</h2>
+          <p class="muted">
+            Đăng nhập bằng tài khoản Google đã được thêm vào tập hợp <code class="mono">/admins/{uid}</code> trên Firestore.
+          </p>
+          <div class="row" style="margin-top:16px;">
+            <button type="button" id="googleSignInBtn" class="btn btn-primary">Đăng nhập Google quản trị</button>
+          </div>
+          <div id="authStatus" class="status-bar hidden"></div>
+          <div id="uidHelperBox" class="status-bar hidden" style="margin-top:14px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bảng điều khiển chính sau khi vượt cả 2 lớp -->
+    <section id="dashboardSection" class="hidden">
+      <nav class="tabs" role="tablist" aria-label="Các mục quản trị">
+        <button type="button" class="tab-btn is-active" data-tab="announcement">Thông báo mở app</button>
+        <button type="button" class="tab-btn" data-tab="api">API OpenRouter</button>
+        <button type="button" class="tab-btn" data-tab="controls">Điều khiển app</button>
+        <button type="button" class="tab-btn" data-tab="users">Người dùng &amp; Khóa</button>
+        <button type="button" class="tab-btn" data-tab="themes">Chủ đề cộng đồng</button>
+        <button type="button" class="tab-btn" data-tab="releases">Bản phát hành</button>
+      </nav>
+
+      <!-- Tab 1: Thông báo khi mở app -->
+      <div class="tab-pane" data-pane="announcement">
+        <div class="grid-2">
+          <div class="panel">
+            <h2>Thông báo khi người dùng mở ứng dụng</h2>
+            <p class="muted">Phát tin chúc mừng, báo lỗi, nhắc cập nhật hoặc bảo trì trực tiếp trên màn hình ứng dụng LuminaKey.</p>
+            <div class="switch-row">
+              <div>
+                <strong>Bật hiển thị thông báo</strong>
+                <div class="muted">Tắt mục này sẽ ẩn ngay thông báo trên máy người dùng.</div>
+              </div>
+              <input id="annEnabled" type="checkbox" />
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="annId">Mã thông báo (đổi mã để hiện lại cho người đã bấm Đã hiểu)</label>
+                <input id="annId" type="text" class="mono" placeholder="notice-2026-12" />
+              </div>
+              <div class="field">
+                <label for="annType">Loại thông báo</label>
+                <select id="annType">
+                  <option value="info">Thông báo chung (info)</option>
+                  <option value="celebration">Tin vui / Chúc mừng (celebration)</option>
+                  <option value="warning">Lưu ý (warning)</option>
+                  <option value="error">Cảnh báo lỗi (error)</option>
+                  <option value="maintenance">Bảo trì (maintenance)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="annTitle">Tiêu đề</label>
+              <input id="annTitle" type="text" maxlength="120" placeholder="Ví dụ: Đã có bản LuminaKey mới" />
+            </div>
+            <div class="field">
+              <label for="annMessage">Nội dung</label>
+              <textarea id="annMessage" maxlength="1500" placeholder="Viết ngắn gọn, rõ ràng cho người dùng..."></textarea>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="annActionLabel">Nhãn nút liên kết (tùy chọn)</label>
+                <input id="annActionLabel" type="text" maxlength="48" placeholder="Xem chi tiết" />
+              </div>
+              <div class="field">
+                <label for="annActionUrl">Liên kết https:// (tùy chọn)</label>
+                <input id="annActionUrl" type="url" maxlength="400" placeholder="https://github.com/snowgemm/LuminaKey/releases" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="annMinVc">Từ versionCode (0 = mọi bản)</label>
+                <input id="annMinVc" type="number" min="0" value="0" />
+              </div>
+              <div class="field">
+                <label for="annMaxVc">Đến versionCode (0 = không giới hạn)</label>
+                <input id="annMaxVc" type="number" min="0" value="0" />
+              </div>
+            </div>
+            <div class="switch-row">
+              <div>
+                <strong>Cho phép người dùng đóng hộp thoại</strong>
+                <div class="muted">Tắt chỉ khi cần thông báo bắt buộc (nên kèm nút liên kết cập nhật).</div>
+              </div>
+              <input id="annDismissible" type="checkbox" checked />
+            </div>
+            <div class="row">
+              <button type="button" id="saveAnnBtn" class="btn btn-primary">Lưu &amp; phát thông báo</button>
+              <button type="button" id="newAnnIdBtn" class="btn btn-ghost">Tạo mã mới</button>
+              <button type="button" id="reloadAnnBtn" class="btn btn-ghost">Tải lại</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Xem trước trên điện thoại</h2>
+            <p class="muted">Nội dung sẽ hiển thị đúng kiểu hộp thoại này khi người dùng mở ứng dụng.</p>
+            <div class="notice-preview" id="annPreviewBox">
+              <span id="annPreviewBadge" class="pill pill-info">Thông báo</span>
+              <h3 id="annPreviewTitle" style="margin:10px 0 6px;">Chưa có tiêu đề</h3>
+              <p id="annPreviewMessage" class="muted" style="white-space:pre-wrap;margin:0 0 14px;">Nhập nội dung bên trái để xem trước.</p>
+              <div class="row" style="justify-content:flex-end;">
+                <span id="annPreviewAction" class="btn btn-primary btn-sm hidden"></span>
+                <span id="annPreviewDismiss" class="btn btn-ghost btn-sm">Đã hiểu</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: API OpenRouter -->
+      <div class="tab-pane hidden" data-pane="api">
+        <div class="panel" style="max-width:720px;">
+          <h2>Khóa API OpenRouter dùng chung</h2>
+          <p class="muted">
+            Lưu tại <code class="mono">/appConfig/openrouter</code>. Chỉ người dùng đã đăng nhập tài khoản Google đã xác minh mới đọc được từ ứng dụng.
+          </p>
+          <div class="switch-row">
+            <div>
+              <strong>Bật chia sẻ khóa OpenRouter</strong>
+              <div class="muted">Tắt để dừng dùng khóa dùng chung ngay lập tức trên mọi máy.</div>
+            </div>
+            <input id="orEnabled" type="checkbox" />
+          </div>
+          <div class="field">
+            <label for="orKey">OpenRouter API Key</label>
+            <input id="orKey" type="password" class="mono" maxlength="256" placeholder="sk-or-v1-..." />
+          </div>
+          <div class="field">
+            <label for="orModel">Model mặc định</label>
+            <input id="orModel" type="text" class="mono" maxlength="128" placeholder="google/gemma-3-4b-it:free" />
+          </div>
+          <div class="row">
+            <button type="button" id="saveOrBtn" class="btn btn-primary">Lưu cấu hình API</button>
+            <button type="button" id="testOrBtn" class="btn btn-ghost">Kiểm tra khóa trực tiếp</button>
+            <button type="button" id="toggleOrKeyBtn" class="btn btn-ghost">Hiện / ẩn khóa</button>
+          </div>
+          <div id="orStatus" class="status-bar hidden"></div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Điều khiển từ xa ứng dụng -->
+      <div class="tab-pane hidden" data-pane="controls">
+        <div class="panel" style="max-width:720px;">
+          <h2>Công tắc điều khiển ứng dụng từ xa</h2>
+          <p class="muted">Lưu tại <code class="mono">/appConfig/controls</code> để bật/tắt nhanh tính năng hoặc đổi kho cập nhật mặc định.</p>
+          <div class="switch-row">
+            <div>
+              <strong>Bật tính năng trợ lý AI</strong>
+              <div class="muted">Tắt khi cần tạm dừng AI trên toàn bộ ứng dụng.</div>
+            </div>
+            <input id="ctrlAiEnabled" type="checkbox" checked />
+          </div>
+          <div class="switch-row">
+            <div>
+              <strong>Bật cộng đồng chia sẻ chủ đề</strong>
+              <div class="muted">Tắt nếu cần bảo trì kho giao diện cộng đồng.</div>
+            </div>
+            <input id="ctrlCommunityEnabled" type="checkbox" checked />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ctrlMinVc">Phiên bản tối thiểu khuyến nghị (versionCode)</label>
+              <input id="ctrlMinVc" type="number" min="0" value="0" />
+            </div>
+            <div class="field">
+              <label for="ctrlRepo">Kho GitHub cập nhật mặc định</label>
+              <input id="ctrlRepo" type="text" class="mono" placeholder="snowgemm/LuminaKey" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="ctrlMaintMsg">Thông điệp bảo trì (tùy chọn)</label>
+            <textarea id="ctrlMaintMsg" maxlength="500" placeholder="Để trống nếu hệ thống hoạt động bình thường."></textarea>
+          </div>
+          <div class="row">
+            <button type="button" id="saveCtrlBtn" class="btn btn-primary">Lưu điều khiển từ xa</button>
+            <button type="button" id="reloadCtrlBtn" class="btn btn-ghost">Tải lại</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Người dùng & Khóa -->
+      <div class="tab-pane hidden" data-pane="users">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="row" style="justify-content:space-between;">
+              <h2>Người dùng cộng đồng</h2>
+              <button type="button" id="reloadUsersBtn" class="btn btn-ghost btn-sm">Làm mới</button>
+            </div>
+            <p class="muted">Chỉ quản trị mới xem được danh sách này. Có thể khóa tài khoản vi phạm để chặn đăng chủ đề hoặc báo cáo giả.</p>
+            <div id="usersList" class="list"></div>
+          </div>
+
+          <div class="panel">
+            <h2>Tài khoản bị khóa &amp; Quản trị viên</h2>
+            <p class="muted">Khóa thủ công bằng UID hoặc gỡ khóa tài khoản đang bị chặn.</p>
+            <div class="field">
+              <label for="banUidInput">UID cần khóa</label>
+              <input id="banUidInput" type="text" class="mono" placeholder="Firebase Auth UID" />
+            </div>
+            <div class="field">
+              <label for="banReasonInput">Lý do khóa</label>
+              <input id="banReasonInput" type="text" maxlength="200" placeholder="Spam hoặc vi phạm quy định cộng đồng" />
+            </div>
+            <button type="button" id="manualBanBtn" class="btn btn-danger btn-sm">Khóa UID này</button>
+            <h3 style="margin:18px 0 6px;font-size:0.98rem;">Đang bị khóa</h3>
+            <div id="bannedList" class="list"></div>
+            <h3 style="margin:18px 0 6px;font-size:0.98rem;">Danh sách quản trị viên (/admins)</h3>
+            <div id="adminsList" class="list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 5: Kiểm duyệt chủ đề cộng đồng -->
+      <div class="tab-pane hidden" data-pane="themes">
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h2>Kiểm duyệt chủ đề cộng đồng</h2>
+              <p class="muted">Xem số báo cáo, xóa báo cáo sai, xóa chủ đề vi phạm (kèm mảnh ảnh) hoặc khóa tác giả.</p>
+            </div>
+            <div class="row">
+              <label class="row muted" style="font-size:0.86rem;cursor:pointer;">
+                <input id="onlyReportedToggle" type="checkbox" />
+                Chỉ hiện chủ đề có báo cáo
+              </label>
+              <button type="button" id="reloadThemesBtn" class="btn btn-ghost btn-sm">Làm mới</button>
+            </div>
+          </div>
+          <div id="themesList" class="list"></div>
+        </div>
+      </div>
+
+      <!-- Tab 6: Bản phát hành GitHub -->
+      <div class="tab-pane hidden" data-pane="releases">
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <h2>Bản phát hành GitHub</h2>
+              <p class="muted">Theo dõi các bản dựng APK gần nhất, số lượt tải và nhật ký thay đổi từ kho GitHub.</p>
+            </div>
+            <div class="row">
+              <input id="releaseRepoInput" type="text" class="mono" value="snowgemm/LuminaKey" style="width:220px;" />
+              <button type="button" id="reloadReleasesBtn" class="btn btn-ghost btn-sm">Tải danh sách</button>
+            </div>
+          </div>
+          <div id="releasesList" class="list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

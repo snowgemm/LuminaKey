@@ -40,6 +40,7 @@ private fun KeyboardSettings.withTouchOf(o: KeyboardSettings) = copy(keyboardHei
  * Phần cài đặt mà tab Giao diện chỉnh. Xem thử trên bản này rồi mới lưu.
  * Mọi trường khác giữ mặc định, nên hai bản bằng nhau nghĩa là trông và chạm giống hệt nhau.
  */
+@ConsistentCopyVisibility
 internal data class KeyboardLook private constructor(val p: GboardFeaturePrefs, val s: KeyboardSettings) {
     fun applyTo(settings: KeyboardSettings) = settings.withLookOf(s).withTouchOf(s)
     fun applyTo(prefs: GboardFeaturePrefs) = prefs.withLookOf(p).withTouchOf(p)

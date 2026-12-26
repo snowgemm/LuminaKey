@@ -432,7 +432,7 @@ object InputConnectionQuirks {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val st = runCatching { ic.getSurroundingText(beforeLen, afterLen, 0) }.getOrNull()
             if (st != null) {
-                val full = st.text?.toString().orEmpty()
+                val full = st.text.toString()
                 val start = st.selectionStart.coerceIn(0, full.length)
                 val end = st.selectionEnd.coerceIn(0, full.length)
                 val minIdx = minOf(start, end)

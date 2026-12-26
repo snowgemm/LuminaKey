@@ -627,11 +627,20 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         val clean = word.trim()
         if (clean.isEmpty()) return loadBlockedSuggestions()
         val updated = loadBlockedSuggestions() + clean
-        val arr = JSONArray()
-        updated.forEach { arr.put(it) }
-        sensitivePrefs.edit().putString(KEY_BLOCKED_SUGGESTIONS, arr.toString()).apply()
+        saveBlockedSuggestions(updated)
         removeLearnedWord(clean)
         return updated
+    }
+
+    fun saveBlockedSuggestions(words: Set<String>) {
+        val arr = JSONArray()
+        words.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(500)
+            .forEach { arr.put(it) }
+        sensitivePrefs.edit().putString(KEY_BLOCKED_SUGGESTIONS, arr.toString()).apply()
     }
 
     fun recordNegativeFeedback(word: String): Boolean {
@@ -694,11 +703,39 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     // --- Local-First JSON Backup & Restore (Settings + Theme Studio + Shortcuts + Learned Words) ---
 
+    data class BackupSummary(
+        val looksCount: Int,
+        val shortcutsCount: Int,
+        val learnedWordsCount: Int,
+        val keepRawWordsCount: Int,
+        val blockedCount: Int
+    )
+
+    fun backupSummary(): BackupSummary = BackupSummary(
+        looksCount = loadSavedLooks().size,
+        shortcutsCount = loadShortcuts().size,
+        learnedWordsCount = loadLearnedWords().size,
+        keepRawWordsCount = loadKeepRawWords().size,
+        blockedCount = loadBlockedSuggestions().size
+    )
+
+    fun loadIgnoredUpdateVersion(): String = prefs.getString(KEY_IGNORED_UPDATE_VERSION, "").orEmpty()
+
+    fun saveIgnoredUpdateVersion(version: String) {
+        prefs.edit().putString(KEY_IGNORED_UPDATE_VERSION, version.trim().take(48)).apply()
+    }
+
+    fun loadDismissedAnnouncementId(): String = prefs.getString(KEY_DISMISSED_ANNOUNCEMENT_ID, "").orEmpty()
+
+    fun saveDismissedAnnouncementId(id: String) {
+        prefs.edit().putString(KEY_DISMISSED_ANNOUNCEMENT_ID, id.trim().take(64)).apply()
+    }
+
     fun exportBackupJson(): String {
         val s = loadSettings()
         val f = loadGboardFeaturePrefs()
         return JSONObject().apply {
-            put("version", 3)
+            put("version", 4)
             put("prefs", PrefsJson.toJson(f))
             put("looks", SavedLooks.toJson(loadSavedLooks(), withPaths = false))
             put("exportedAtMillis", System.currentTimeMillis())
@@ -720,6 +757,12 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
             })
             put("learnedWords", JSONObject().apply {
                 loadLearnedWords().forEach { (k, v) -> put(k, v) }
+            })
+            put("keepRawWords", JSONArray().apply {
+                loadKeepRawWords().sorted().forEach { put(it) }
+            })
+            put("blockedSuggestions", JSONArray().apply {
+                loadBlockedSuggestions().sorted().forEach { put(it) }
             })
             put("shortcuts", JSONArray().apply {
                 loadShortcuts().forEach { sc ->
@@ -834,10 +877,28 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                     }
                 }
             }
+            val newKeepRaw = root.optJSONArray("keepRawWords")?.let { arr ->
+                buildSet {
+                    for (i in 0 until arr.length()) {
+                        val w = arr.optString(i).trim().lowercase()
+                        if (w.isNotEmpty()) add(w)
+                    }
+                }
+            }
+            val newBlocked = root.optJSONArray("blockedSuggestions")?.let { arr ->
+                buildSet {
+                    for (i in 0 until arr.length()) {
+                        val w = arr.optString(i).trim().lowercase()
+                        if (w.isNotEmpty()) add(w)
+                    }
+                }
+            }
             newSettings?.let(::saveSettings)
             saveGboardFeaturePrefs(curF)
             if (newLooks.isNotEmpty()) saveLooks(ownLooks + newLooks)
             if (!newWords.isNullOrEmpty()) saveLearnedWords(newWords)
+            if (!newKeepRaw.isNullOrEmpty()) saveKeepRawWords(loadKeepRawWords() + newKeepRaw)
+            if (!newBlocked.isNullOrEmpty()) saveBlockedSuggestions(loadBlockedSuggestions() + newBlocked)
             if (!newShortcuts.isNullOrEmpty()) saveShortcuts(newShortcuts)
             true
         }.getOrDefault(false)
@@ -947,7 +1008,9 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         internal const val SENSITIVE_PREFS_NAME = "luminakey_sensitive_local"
         internal const val KEY_DIRECT_BOOT_MIGRATED = "direct_boot_migrated_v1"
         const val MAX_CLIPBOARD_TEXT_LENGTH = 2000
-        private const val MAX_BACKUP_CHARS = 4_000_000
+        internal const val MAX_BACKUP_CHARS = 4_000_000
+        internal const val KEY_IGNORED_UPDATE_VERSION = "ignored_update_version"
+        internal const val KEY_DISMISSED_ANNOUNCEMENT_ID = "dismissed_announcement_id"
 
         internal const val KEY_INPUT_METHOD = "input_method"
         internal const val KEY_LANGUAGE_MODE = "language_mode"

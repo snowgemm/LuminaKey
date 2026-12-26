@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.TextEditAction
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -272,6 +273,7 @@ internal fun EditPanelKey(
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
+    val touchResetEpoch = LocalTouchResetEpoch.current
     val scope = rememberCoroutineScope()
     val currentClick by rememberUpdatedState(onClick)
     var isPressed by remember { mutableStateOf(false) }
@@ -291,9 +293,9 @@ internal fun EditPanelKey(
         Surface(
             shape = shape,
             color = bg,
-                        modifier = modifier
+            modifier = modifier
                 .height(height)
-                .pointerInput(Unit) {
+                .pointerInput(touchResetEpoch) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         isPressed = true
@@ -301,7 +303,7 @@ internal fun EditPanelKey(
                         val repeatJob = scope.launch {
                             delay(310L)
                             var ticks = 0
-                            while (true) {
+                            while (isActive && isPressed) {
                                 currentClick()
                                 ticks++
                                 delay(if (ticks > 8) 36L else 68L)

@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -71,25 +72,15 @@ internal fun HandwritingCanvasPanel(
 
     fun renderStrokesToBitmap(): Bitmap? {
         val allStrokes = strokes.toList()
-        if (allStrokes.isEmpty()) return null
+        val bounds = computeStrokeBounds(allStrokes) ?: return null
+        val minX = bounds.minX
+        val minY = bounds.minY
         val bmp = Bitmap.createBitmap(640, 320, Bitmap.Config.ARGB_8888)
         val c = AndroidCanvas(bmp)
         c.drawColor(AndroidColor.WHITE)
 
-        var minX = Float.MAX_VALUE
-        var minY = Float.MAX_VALUE
-        var maxX = Float.MIN_VALUE
-        var maxY = Float.MIN_VALUE
-        allStrokes.forEach { s ->
-            s.forEach { pt ->
-                if (pt.x < minX) minX = pt.x
-                if (pt.y < minY) minY = pt.y
-                if (pt.x > maxX) maxX = pt.x
-                if (pt.y > maxY) maxY = pt.y
-            }
-        }
-        val spanX = (maxX - minX).coerceAtLeast(40f)
-        val spanY = (maxY - minY).coerceAtLeast(40f)
+        val spanX = (bounds.maxX - minX).coerceAtLeast(40f)
+        val spanY = (bounds.maxY - minY).coerceAtLeast(40f)
         val scale = minOf(560f / spanX, 240f / spanY).coerceIn(0.35f, 3.0f)
         val padX = (640f - spanX * scale) / 2f
         val padY = (320f - spanY * scale) / 2f
@@ -213,7 +204,7 @@ internal fun HandwritingCanvasPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp),
+                .height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -221,7 +212,7 @@ internal fun HandwritingCanvasPanel(
                 onClick = onClose,
                 shape = RoundedCornerShape(20.dp),
                 color = tokens.fnKey,
-                modifier = Modifier.height(40.dp)
+                modifier = Modifier.minimumInteractiveComponentSize().height(40.dp)
             ) {
                 Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     Text("ABC", style = MaterialTheme.typography.labelLarge, color = tokens.ink)
@@ -261,7 +252,7 @@ internal fun HandwritingCanvasPanel(
                     enabled = strokes.isNotEmpty(),
                     shape = RoundedCornerShape(20.dp),
                     color = tokens.fnKey,
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.minimumInteractiveComponentSize().height(40.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp),
@@ -289,7 +280,7 @@ internal fun HandwritingCanvasPanel(
                     enabled = strokes.isNotEmpty() && !isRecognizing,
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.minimumInteractiveComponentSize().height(40.dp)
                 ) {
                     if (isRecognizing) {
                         CircularProgressIndicator(
@@ -310,4 +301,30 @@ internal fun HandwritingCanvasPanel(
             }
         }
     }
+}
+
+internal data class StrokeBounds(
+    val minX: Float,
+    val minY: Float,
+    val maxX: Float,
+    val maxY: Float
+)
+
+internal fun computeStrokeBounds(strokes: List<List<Offset>>): StrokeBounds? {
+    var minX = Float.POSITIVE_INFINITY
+    var minY = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var maxY = Float.NEGATIVE_INFINITY
+    var hasPoint = false
+    for (stroke in strokes) {
+        for (pt in stroke) {
+            hasPoint = true
+            if (pt.x < minX) minX = pt.x
+            if (pt.y < minY) minY = pt.y
+            if (pt.x > maxX) maxX = pt.x
+            if (pt.y > maxY) maxY = pt.y
+        }
+    }
+    if (!hasPoint) return null
+    return StrokeBounds(minX = minX, minY = minY, maxX = maxX, maxY = maxY)
 }

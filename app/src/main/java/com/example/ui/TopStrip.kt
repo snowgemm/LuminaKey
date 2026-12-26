@@ -54,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -156,6 +157,12 @@ internal fun TopStrip(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
     var pendingBlockSuggestion by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(panelMode, suggestions) {
+        val pending = pendingBlockSuggestion
+        if (pending != null && (panelMode != KeyboardPanelMode.NONE || suggestions.none { it.text == pending })) {
+            pendingBlockSuggestion = null
+        }
+    }
 
     val isPanelOpen = panelMode != KeyboardPanelMode.NONE
     val pinnedTools = remember(featurePrefs.pinnedToolbarTools, featurePrefs.keys.hiddenTools, showAiControls) {
@@ -305,14 +312,13 @@ internal fun TopStrip(
                                     TouchTarget(
                                         onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
                                         onLongClick = {
-                                                    if (onDismissFreshClipboard != null) {
+                                                    val dismiss = onDismissFreshClipboard
+                                                    if (dismiss != null) {
                                                         menu?.show(
                                                             ImeOverlayMenuRequest(
                                                                 "Bảng nhớ",
-                                                                listOfNotNull(
-                                                                    onDismissFreshClipboard?.let { dismiss ->
-                                                                        ImeOverlayMenuItem("Ẩn gợi ý bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { dismiss() }
-                                                                    }
+                                                                listOf(
+                                                                    ImeOverlayMenuItem("Ẩn gợi ý bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { dismiss() }
                                                                 )
                                                             )
                                                         )
@@ -350,14 +356,13 @@ internal fun TopStrip(
                                             }
                                         },
                                     onLongClick = {
-                                            if (onDismissFreshClipboard != null) {
+                                            val dismiss = onDismissFreshClipboard
+                                            if (dismiss != null) {
                                                 menu?.show(
                                                     ImeOverlayMenuRequest(
                                                         "Bảng nhớ",
-                                                        listOfNotNull(
-                                                            onDismissFreshClipboard?.let { dismiss ->
-                                                                ImeOverlayMenuItem("Ẩn gợi ý bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { dismiss() }
-                                                            }
+                                                        listOf(
+                                                            ImeOverlayMenuItem("Ẩn gợi ý bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { dismiss() }
                                                         )
                                                     )
                                                 )
@@ -674,7 +679,7 @@ internal fun EmojiFastAccessBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(48.dp)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -683,7 +688,7 @@ internal fun EmojiFastAccessBar(
         emojis.forEach { emoji ->
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .combinedClickable(onClick = { onEmojiClick(emoji) }),
                 contentAlignment = Alignment.Center

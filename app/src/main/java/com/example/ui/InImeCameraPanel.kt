@@ -115,10 +115,14 @@ internal fun InImeCameraPanel(
 
     // Holds the most recent in-RAM JPEG byte snapshot — never touches MediaStore or files!
     val latestFrameRef = remember { AtomicReference<Pair<ByteArray, Int>?>(null) }
+    val boundProviderRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
+    val disposedRef = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
 
     DisposableEffect(Unit) {
         onDispose {
+            disposedRef.set(true)
+            runCatching { boundProviderRef.getAndSet(null)?.unbindAll() }
             latestFrameRef.set(null)
             analysisExecutor.shutdownNow()
         }
@@ -268,7 +272,13 @@ internal fun InImeCameraPanel(
                         cameraProviderFuture.addListener(
                             {
                                 try {
+                                    if (disposedRef.get() || analysisExecutor.isShutdown) return@addListener
                                     val cameraProvider = cameraProviderFuture.get()
+                                    if (disposedRef.get() || analysisExecutor.isShutdown) {
+                                        runCatching { cameraProvider.unbindAll() }
+                                        return@addListener
+                                    }
+                                    boundProviderRef.set(cameraProvider)
                                     val preview = Preview.Builder().build().also {
                                         it.surfaceProvider = previewView.surfaceProvider
                                     }
@@ -277,9 +287,11 @@ internal fun InImeCameraPanel(
                                         .build()
                                     analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                                         try {
-                                            val jpeg = imageProxyToSmallJpeg(imageProxy)
-                                            if (jpeg != null) {
-                                                latestFrameRef.set(jpeg to imageProxy.imageInfo.rotationDegrees)
+                                            if (!disposedRef.get()) {
+                                                val jpeg = imageProxyToSmallJpeg(imageProxy)
+                                                if (jpeg != null) {
+                                                    latestFrameRef.set(jpeg to imageProxy.imageInfo.rotationDegrees)
+                                                }
                                             }
                                         } catch (e: Exception) {
                                             Log.w(CAM_TAG, "Frame analysis skip", e)
@@ -399,6 +411,7 @@ internal fun InImeCameraPanel(
                     ),
                     modifier = Modifier
                         .weight(1f)
+                        .minimumInteractiveComponentSize()
                         .height(42.dp)
                         .testTag("camera_capture_ram_button")
                 ) {
@@ -429,6 +442,7 @@ internal fun InImeCameraPanel(
                         shape = RoundedCornerShape(20.dp),
                         color = colors.secondaryContainer,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .height(42.dp)
                             .testTag("camera_insert_all_button")
                     ) {
