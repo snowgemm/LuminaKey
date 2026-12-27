@@ -43,6 +43,7 @@ object LuminaCrashGuard {
     private const val PREFS_NAME = "luminakey_crash_guard"
     private const val KEY_SAFE_MODE = "safe_mode_enabled"
     private const val KEY_AUTO_TRIGGERED = "safe_mode_auto_triggered"
+    private const val KEY_AUTO_SAFE_VERSION = "safe_mode_auto_version_code"
     private const val KEY_CRASH_TIMESTAMPS = "recent_crash_timestamps"
     private const val LOG_FILE_NAME = "luminakey_crash_logs.json"
     private const val MAX_ENTRIES = 15
@@ -64,11 +65,7 @@ object LuminaCrashGuard {
 
     private fun storageContext(context: Context): Context {
         val app = context.applicationContext ?: context
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            runCatching { app.createDeviceProtectedStorageContext() }.getOrDefault(app)
-        } else {
-            app
-        }
+        return runCatching { app.createDeviceProtectedStorageContext() }.getOrDefault(app)
     }
 
     /** Cài đặt bộ ghi nhận sự cố (gọi ở Application, MainActivity và LuminaInputMethodService). */
@@ -101,8 +98,19 @@ object LuminaCrashGuard {
         val ctx = storageContext(context)
         val snapshot = synchronized(lock) {
             val prefs = runCatching { ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
-            val safe = prefs?.getBoolean(KEY_SAFE_MODE, false) ?: false
-            val auto = prefs?.getBoolean(KEY_AUTO_TRIGGERED, false) ?: false
+            var safe = prefs?.getBoolean(KEY_SAFE_MODE, false) ?: false
+            var auto = prefs?.getBoolean(KEY_AUTO_TRIGGERED, false) ?: false
+            val autoVersion = prefs?.getInt(KEY_AUTO_SAFE_VERSION, -1) ?: -1
+            if (safe && auto && autoVersion != BuildConfig.VERSION_CODE) {
+                safe = false
+                auto = false
+                prefs?.edit()
+                    ?.putBoolean(KEY_SAFE_MODE, false)
+                    ?.putBoolean(KEY_AUTO_TRIGGERED, false)
+                    ?.remove(KEY_AUTO_SAFE_VERSION)
+                    ?.putString(KEY_CRASH_TIMESTAMPS, "")
+                    ?.apply()
+            }
             val recent = readRecentTimestamps(prefs?.getString(KEY_CRASH_TIMESTAMPS, "").orEmpty(), System.currentTimeMillis())
             val entries = readEntriesFromDisk(ctx)
             safeModeCached = safe
@@ -132,6 +140,7 @@ object LuminaCrashGuard {
             prefs?.edit()
                 ?.putBoolean(KEY_SAFE_MODE, enableSafe)
                 ?.putBoolean(KEY_AUTO_TRIGGERED, autoTriggered)
+                ?.apply { if (autoTriggered) putInt(KEY_AUTO_SAFE_VERSION, BuildConfig.VERSION_CODE) }
                 ?.putString(KEY_CRASH_TIMESTAMPS, updatedTimestamps.joinToString(","))
                 ?.commit()
 
@@ -185,6 +194,7 @@ object LuminaCrashGuard {
                 prefs?.edit()
                     ?.putBoolean(KEY_SAFE_MODE, true)
                     ?.putBoolean(KEY_AUTO_TRIGGERED, true)
+                    ?.putInt(KEY_AUTO_SAFE_VERSION, BuildConfig.VERSION_CODE)
                     ?.apply()
             }
             val entry = CrashLogEntry(
@@ -215,6 +225,7 @@ object LuminaCrashGuard {
             prefs?.edit()
                 ?.putBoolean(KEY_SAFE_MODE, enabled)
                 ?.putBoolean(KEY_AUTO_TRIGGERED, false)
+                ?.remove(KEY_AUTO_SAFE_VERSION)
                 ?.apply { if (!enabled) putString(KEY_CRASH_TIMESTAMPS, "") }
                 ?.apply()
             safeModeCached = enabled

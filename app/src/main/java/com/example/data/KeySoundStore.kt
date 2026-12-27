@@ -3,7 +3,6 @@ package com.example.data
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.provider.OpenableColumns
 import java.io.File
 
@@ -15,8 +14,7 @@ object KeySoundStore {
     class Entry(val path: String, val name: String)
 
     private fun dir(context: Context): File {
-        val app = context.applicationContext
-        val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) app.createDeviceProtectedStorageContext() else app
+        val base = context.applicationContext.createDeviceProtectedStorageContext()
         return File(base.filesDir, "key_sounds").apply { mkdirs() }
     }
 

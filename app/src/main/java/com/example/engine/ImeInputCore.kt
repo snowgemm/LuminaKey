@@ -113,7 +113,11 @@ class PhantomSpaceController {
     }
 
     fun shouldRetractBeforePunctuation(punct: Char): Boolean {
-        return active && punct in setOf('.', ',', '!', '?', ':', ';', ')', ']')
+        if (!active) return false
+        return when (punct) {
+            '.', ',', '!', '?', ':', ';', ')', ']' -> true
+            else -> false
+        }
     }
 }
 
@@ -168,11 +172,7 @@ object MinimalDeltaCommit {
                 val delCodePoints = previousWord
                     .takeLast(delta.deleteBeforeCursor)
                     .codePointCount(0, delta.deleteBeforeCursor)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    ic.deleteSurroundingTextInCodePoints(delCodePoints, 0)
-                } else {
-                    ic.deleteSurroundingText(delta.deleteBeforeCursor, 0)
-                }
+                ic.deleteSurroundingTextInCodePoints(delCodePoints, 0)
             }
             if (delta.insertText.isNotEmpty()) {
                 ic.commitText(delta.insertText, 1)
@@ -455,7 +455,14 @@ object InputConnectionQuirks {
      * so ZWJ Emoji, flags, and skin-tone sequences are NEVER split mid-surrogate pair.
      */
     fun lastGraphemeLength(text: String): Int {
-        if (text.isEmpty()) return 0
+        val len = text.length
+        if (len == 0) return 0
+        val last = text[len - 1]
+        val code = last.code
+        // Fast path: plain ASCII or standard precomposed Latin/Vietnamese char (not surrogate/combining/ZWJ/emoji)
+        if (code in 0x0020..0x024F || code in 0x1E00..0x1EFF) {
+            if (len == 1 || text[len - 2].code != 0x200D) return 1
+        }
         val it = BreakIterator.getCharacterInstance(Locale.getDefault())
         it.setText(text)
         val end = it.last()
@@ -475,11 +482,7 @@ object InputConnectionQuirks {
         return runCatching {
             ic.beginBatchEdit()
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    ic.deleteSurroundingTextInCodePoints(codePoints, 0)
-                } else {
-                    ic.deleteSurroundingText(graphemeUtf16Len, 0)
-                }
+                ic.deleteSurroundingTextInCodePoints(codePoints, 0)
             } finally {
                 ic.endBatchEdit()
             }

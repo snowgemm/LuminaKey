@@ -439,7 +439,7 @@ $("saveAnnBtn").addEventListener("click", async () => {
       id: ($("annId").value.trim() || `notice-${Date.now()}`).slice(0, 64),
       type: $("annType").value || "info",
       title: title.slice(0, 120),
-      message: message.slice(0, 1500),
+      message: message.slice(0, 1200),
       actionLabel: $("annActionLabel").value.trim().slice(0, 48),
       actionUrl: actionUrl.slice(0, 400),
       dismissible: $("annDismissible").checked,
@@ -684,7 +684,7 @@ function renderThemesList() {
   const list = $("themesList");
   clearElement(list);
   const onlyReported = $("onlyReportedToggle").checked;
-  const rows = onlyReported ? cachedThemes.filter((t) => Number(t.reports || 0) > 0) : cachedThemes;
+  const rows = onlyReported ? cachedThemes.filter((t) => Number(t.reportsCount ?? t.reports ?? 0) > 0) : cachedThemes;
 
   if (rows.length === 0) {
     list.appendChild(makeEl("p", "muted", onlyReported ? "Không có chủ đề nào bị báo cáo." : "Chưa có chủ đề cộng đồng."));
@@ -692,6 +692,9 @@ function renderThemesList() {
   }
 
   rows.forEach((t) => {
+    const reportsCount = Number(t.reportsCount ?? t.reports ?? 0);
+    const likesCount = Number(t.likesCount ?? t.likes ?? 0);
+    const downloadsCount = Number(t.downloadsCount ?? t.downloads ?? 0);
     const item = makeEl("div", "list-item");
     const info = makeEl("div");
     info.appendChild(makeEl("strong", "", t.name || t.id));
@@ -699,18 +702,18 @@ function renderThemesList() {
       makeEl(
         "div",
         "muted",
-        `Tác giả: ${t.authorName || "Ẩn danh"} | Thích: ${t.likes || 0} | Tải: ${t.downloads || 0} | Báo cáo: ${t.reports || 0}`
+        `Tác giả: ${t.authorName || "Ẩn danh"} | Thích: ${likesCount} | Tải: ${downloadsCount} | Báo cáo: ${reportsCount}`
       )
     );
     info.appendChild(makeEl("div", "muted mono", `id: ${t.id} | uid: ${t.authorUid || "?"}`));
 
     const actions = makeEl("div", "row");
-    if (Number(t.reports || 0) > 0) {
+    if (reportsCount > 0) {
       const clearRepBtn = makeEl("button", "btn btn-ghost btn-sm", "Xóa báo cáo");
       clearRepBtn.type = "button";
       clearRepBtn.addEventListener("click", async () => {
         try {
-          await updateDoc(doc(firestoreDb, "communityThemes", t.id), { reports: 0 });
+          await updateDoc(doc(firestoreDb, "communityThemes", t.id), { reportsCount: 0 });
           showToast("Đã đặt lại số báo cáo về 0.");
           await loadCommunityThemes();
         } catch (err) {
@@ -726,7 +729,7 @@ function renderThemesList() {
       try {
         const photoParts = Number(t.photoParts || 0);
         for (let i = 0; i < photoParts; i += 1) {
-          await deleteDoc(doc(firestoreDb, "communityPhotos", `${t.id}_${i}`)).catch(() => {});
+          await deleteDoc(doc(firestoreDb, "communityPhotos", t.id, "parts", String(i))).catch(() => {});
         }
         await deleteDoc(doc(firestoreDb, "communityThemes", t.id));
         showToast(`Đã xóa chủ đề "${t.name || t.id}".`);

@@ -2,7 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -16,20 +16,16 @@ import java.io.File
 class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     private val appContext = context.applicationContext
-    private val storageContext: Context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        appContext.createDeviceProtectedStorageContext().also { dpCtx ->
-            // One-time migration from credential-encrypted storage so Direct Boot preserves settings
-            runCatching {
-                val dpPrefs = dpCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                if (!dpPrefs.getBoolean(KEY_DIRECT_BOOT_MIGRATED, false)) {
-                    dpCtx.moveSharedPreferencesFrom(appContext, PREFS_NAME)
-                    dpCtx.moveSharedPreferencesFrom(appContext, SENSITIVE_PREFS_NAME)
-                    dpPrefs.edit().putBoolean(KEY_DIRECT_BOOT_MIGRATED, true).apply()
-                }
+    private val storageContext: Context = appContext.createDeviceProtectedStorageContext().also { dpCtx ->
+        // One-time migration from credential-encrypted storage so Direct Boot preserves settings
+        runCatching {
+            val dpPrefs = dpCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!dpPrefs.getBoolean(KEY_DIRECT_BOOT_MIGRATED, false)) {
+                dpCtx.moveSharedPreferencesFrom(appContext, PREFS_NAME)
+                dpCtx.moveSharedPreferencesFrom(appContext, SENSITIVE_PREFS_NAME)
+                dpPrefs.edit { putBoolean(KEY_DIRECT_BOOT_MIGRATED, true) }
             }
         }
-    } else {
-        appContext
     }
 
     private val prefs = OwnWritesPreferences(storageContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))

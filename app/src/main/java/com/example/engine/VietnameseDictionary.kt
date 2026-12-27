@@ -2,7 +2,6 @@ package com.example.engine
 
 import com.example.data.LanguageMode
 import com.example.data.TextShortcut
-import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
@@ -305,13 +304,8 @@ object VietnameseDictionary {
     }
 
     fun suggestPhraseCompletion(textBeforeCursor: String, languageMode: LanguageMode): String? {
-        val normalized = textBeforeCursor.trimEnd().lowercase(Locale.ROOT)
-        if (normalized.length < 5) return null
-        val words = normalized.split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.size < 2) return null
-
-        val last3 = if (words.size >= 3) words.takeLast(3).joinToString(" ") else ""
-        val last2 = words.takeLast(2).joinToString(" ")
+        if (textBeforeCursor.length < 5) return null
+        val (last2, last3) = FastTextTables.extractLast2And3WordsLower(textBeforeCursor) ?: return null
 
         if (languageMode != LanguageMode.EN) {
             if (last3.isNotEmpty()) smartComposePhrasesVi[last3]?.let { return it }
@@ -329,13 +323,32 @@ object VietnameseDictionary {
         "địt", "đụ", "lồn", "cặc", "đéo", "đm", "vcl", "vl", "cc"
     )
 
-    // Pre-indexed bucket by first base ASCII letter for O(1) prefix search on low-RAM phones
-    private val viPrefixBuckets: Map<Char, List<String>> by lazy {
-        vietnameseVocab.groupBy { stripDiacritics(it).firstOrNull()?.lowercaseChar() ?: '#' }
+    private class DictEntry(
+        val word: String,
+        val lower: String,
+        val ascii: String
+    )
+
+    // Pre-indexed 27 flat buckets ('a'..'z' + '#') with precomputed lowercase & ASCII forms
+    // so hot prefix queries perform zero String lowercasing or diacritic stripping per candidate.
+    private val viPrefixBuckets: Array<Array<DictEntry>> by lazy {
+        buildBuckets(vietnameseVocab, stripAscii = true)
     }
 
-    private val enPrefixBuckets: Map<Char, List<String>> by lazy {
-        englishVocab.groupBy { it.firstOrNull()?.lowercaseChar() ?: '#' }
+    private val enPrefixBuckets: Array<Array<DictEntry>> by lazy {
+        buildBuckets(englishVocab, stripAscii = false)
+    }
+
+    private fun buildBuckets(vocab: List<String>, stripAscii: Boolean): Array<Array<DictEntry>> {
+        val grouped = Array(FastTextTables.BUCKET_COUNT) { ArrayList<DictEntry>() }
+        for (i in vocab.indices) {
+            val w = vocab[i]
+            val lower = w.lowercase(Locale.ROOT)
+            val ascii = if (stripAscii) FastTextTables.stripDiacriticsFast(lower) else lower
+            val bucketIdx = if (ascii.isNotEmpty()) FastTextTables.bucketIndex(ascii[0]) else FastTextTables.ALPHA_SIZE
+            grouped[bucketIdx].add(DictEntry(w, lower, ascii))
+        }
+        return Array(FastTextTables.BUCKET_COUNT) { idx -> grouped[idx].toTypedArray() }
     }
 
     fun isOffensive(word: String): Boolean {
@@ -343,21 +356,7 @@ object VietnameseDictionary {
         return clean in offensiveWords
     }
 
-    fun stripDiacritics(input: String): String {
-        if (input.isEmpty()) return ""
-        val normalized = Normalizer.normalize(input, Normalizer.Form.NFD)
-        val sb = StringBuilder(input.length)
-        for (c in normalized) {
-            when (c) {
-                'đ' -> sb.append('d')
-                'Đ' -> sb.append('D')
-                else -> if (Character.getType(c) != Character.NON_SPACING_MARK.toInt()) {
-                    sb.append(c)
-                }
-            }
-        }
-        return sb.toString()
-    }
+    fun stripDiacritics(input: String): String = FastTextTables.stripDiacriticsFast(input)
 
     fun predictEmoji(composingWord: String, lastCommittedWord: String): String? {
         val comp = composingWord.trim().lowercase(Locale.ROOT)
@@ -377,14 +376,25 @@ object VietnameseDictionary {
      * Evaluates quick inline math expressions ending in '=' (e.g. "125*4=" -> "500", "250+150=" -> "400").
      */
     fun evaluateInlineMath(textBeforeCursor: String): String? {
-        val trimmed = textBeforeCursor.trimEnd()
-        if (!trimmed.endsWith("=")) return null
-        val exprToken = trimmed
-            .dropLast(1)
+        // Fast-reject: avoid trimEnd() and substring allocations unless the last non-space char is '='
+        var end = textBeforeCursor.length
+        while (end > 0 && textBeforeCursor[end - 1].isWhitespace()) end--
+        if (end < 4 || textBeforeCursor[end - 1] != '=') return null
+
+        val exprToken = textBeforeCursor
+            .substring(0, end - 1)
             .takeLastWhile { it.isDigit() || it in "+-*/×÷(). " }
             .trim()
         if (exprToken.length < 3) return null
-        if (!exprToken.any { it in "+-*/×÷" }) return null
+        var hasOp = false
+        for (i in 0 until exprToken.length) {
+            val c = exprToken[i]
+            if (c == '+' || c == '-' || c == '*' || c == '/' || c == '×' || c == '÷') {
+                hasOp = true
+                break
+            }
+        }
+        if (!hasOp) return null
         val normalized = exprToken.replace('×', '*').replace('÷', '/').replace(" ", "")
         return try {
             val value = MathExprParser(normalized).parse()
@@ -416,26 +426,40 @@ object VietnameseDictionary {
         personalBigrams: Map<String, Map<String, Int>> = emptyMap(),
         vietnameseSlangExpandEnabled: Boolean = true
     ): List<String> {
-        val results = linkedSetOf<String>()
+        val results = LinkedHashSet<String>(12)
 
         // 0. Quick inline math calculator (e.g. "125*4=" -> "500")
-        evaluateInlineMath(fullText + composingWord)?.let { mathRes ->
-            results.add(mathRes)
+        if (FastTextTables.combinedEndsWithEquals(fullText, composingWord)) {
+            evaluateInlineMath(fullText + composingWord)?.let { mathRes ->
+                results.add(mathRes)
+            }
         }
 
         if (composingWord.isNotBlank()) {
             val lowerComp = composingWord.lowercase(Locale.ROOT)
-            val asciiComp = stripDiacritics(lowerComp)
-            val firstKey = asciiComp.firstOrNull() ?: '#'
+            val asciiComp = FastTextTables.stripDiacriticsFast(lowerComp)
+            val bucketIdx = if (asciiComp.isNotEmpty()) FastTextTables.bucketIndex(asciiComp[0]) else FastTextTables.ALPHA_SIZE
 
-            // 1. Exact shortcut match first
-            shortcuts.firstOrNull { it.enabled && it.trigger.trim().lowercase(Locale.ROOT) == lowerComp }
-                ?.let { results.add(it.expansion) }
+            // 1. Exact & prefix shortcut matches in a single pass
+            var exactShortcut: String? = null
+            var prefix1: String? = null
+            var prefix2: String? = null
+            for (i in shortcuts.indices) {
+                val sc = shortcuts[i]
+                if (!sc.enabled) continue
+                val trig = sc.trigger.trim().lowercase(Locale.ROOT)
+                if (exactShortcut == null && trig == lowerComp) {
+                    exactShortcut = sc.expansion
+                } else if (prefix2 == null && trig.startsWith(lowerComp)) {
+                    if (prefix1 == null) prefix1 = sc.expansion else prefix2 = sc.expansion
+                }
+            }
+            exactShortcut?.let { results.add(it) }
 
             // 1b. Laban Key Vietnamese fast-chat slang 1-tap suggestion (e.g. ko -> không, dc -> được, mn -> mọi người)
             if (vietnameseSlangExpandEnabled && languageMode != LanguageMode.EN) {
                 vietnameseSlangMap[lowerComp]?.let { expanded ->
-                    val cased = if (composingWord.first().isUpperCase()) {
+                    val cased = if (composingWord[0].isUpperCase()) {
                         expanded.replaceFirstChar { it.uppercaseChar() }
                     } else {
                         expanded
@@ -445,10 +469,8 @@ object VietnameseDictionary {
             }
 
             // 2. Prefix shortcut matches
-            shortcuts.asSequence()
-                .filter { it.enabled && it.trigger.lowercase(Locale.ROOT).startsWith(lowerComp) }
-                .take(2)
-                .forEach { results.add(it.expansion) }
+            prefix1?.let { results.add(it) }
+            prefix2?.let { results.add(it) }
 
             // 3. Auto spell / diacritic restoration + Dynamic Hitbox spatial typo recovery
             if (autoSpellCheck) {
@@ -460,49 +482,65 @@ object VietnameseDictionary {
                 )?.let { results.add(it) }
             }
 
-            // 4. User personal learned words (highest frequency first)
+            // 4. User personal learned words (top 2 by frequency without sorting entire map)
             if (learnedWords.isNotEmpty()) {
-                learnedWords.entries.asSequence()
-                    .filter { (w, _) ->
-                        val lw = w.lowercase(Locale.ROOT)
-                        (lw.startsWith(lowerComp) || stripDiacritics(lw).startsWith(asciiComp)) &&
-                            !w.equals(composingWord, ignoreCase = true)
+                var best1Word: String? = null
+                var best1Freq = Int.MIN_VALUE
+                var best2Word: String? = null
+                var best2Freq = Int.MIN_VALUE
+                for ((w, freq) in learnedWords) {
+                    if (w.equals(composingWord, ignoreCase = true)) continue
+                    val lw = w.lowercase(Locale.ROOT)
+                    if (lw.startsWith(lowerComp) || FastTextTables.stripDiacriticsFast(lw).startsWith(asciiComp)) {
+                        if (freq > best1Freq) {
+                            best2Word = best1Word
+                            best2Freq = best1Freq
+                            best1Word = w
+                            best1Freq = freq
+                        } else if (freq > best2Freq) {
+                            best2Word = w
+                            best2Freq = freq
+                        }
                     }
-                    .sortedByDescending { it.value }
-                    .take(2)
-                    .forEach { results.add(it.key) }
+                }
+                best1Word?.let { results.add(it) }
+                best2Word?.let { results.add(it) }
             }
 
-            // 5. Frequency-ranked Vietnamese prefix completions (exact diacritic match first, then ascii match)
+            // 5. Frequency-ranked Vietnamese prefix completions (pre-indexed flat array)
             if (languageMode != LanguageMode.EN) {
-                val bucket = viPrefixBuckets[firstKey].orEmpty()
-                bucket.asSequence()
-                    .filter { w ->
-                        w.lowercase(Locale.ROOT).startsWith(lowerComp) &&
-                            !w.equals(composingWord, ignoreCase = true)
+                val bucket = viPrefixBuckets[bucketIdx]
+                var added = 0
+                for (i in bucket.indices) {
+                    val entry = bucket[i]
+                    if (entry.lower.startsWith(lowerComp) && entry.lower != lowerComp) {
+                        results.add(entry.word)
+                        if (++added >= 4) break
                     }
-                    .take(4)
-                    .forEach { results.add(it) }
+                }
                 if (results.size < 4 && asciiComp == lowerComp) {
-                    bucket.asSequence()
-                        .filter { w ->
-                            stripDiacritics(w.lowercase(Locale.ROOT)).startsWith(asciiComp) &&
-                                !w.equals(composingWord, ignoreCase = true)
+                    var addedAscii = 0
+                    for (i in bucket.indices) {
+                        val entry = bucket[i]
+                        if (entry.ascii.startsWith(asciiComp) && entry.lower != lowerComp) {
+                            results.add(entry.word)
+                            if (++addedAscii >= 3) break
                         }
-                        .take(3)
-                        .forEach { results.add(it) }
+                    }
                 }
             }
 
-            // 6. English bilingual completions
+            // 6. English bilingual completions (pre-indexed flat array)
             if (languageMode != LanguageMode.VI || results.size < 3) {
-                enPrefixBuckets[firstKey].orEmpty().asSequence()
-                    .filter { w ->
-                        w.lowercase(Locale.ROOT).startsWith(lowerComp) &&
-                            !w.equals(composingWord, ignoreCase = true)
+                val bucket = enPrefixBuckets[bucketIdx]
+                var addedEn = 0
+                for (i in bucket.indices) {
+                    val entry = bucket[i]
+                    if (entry.lower.startsWith(lowerComp) && entry.lower != lowerComp) {
+                        results.add(entry.word)
+                        if (++addedEn >= 3) break
                     }
-                    .take(3)
-                    .forEach { results.add(it) }
+                }
             }
 
             // 7. Emoji prediction
@@ -515,19 +553,17 @@ object VietnameseDictionary {
                 results.add(phrase)
             }
 
-            val lastWord = fullText.trimEnd()
-                .split(Regex("\\s+"))
-                .lastOrNull()
-                ?.trim('.', ',', '!', '?', ';', ':')
-                ?.lowercase(Locale.ROOT)
-                .orEmpty()
+            val lastWord = FastTextTables.lastWordTrimmed(fullText).lowercase(Locale.ROOT)
 
             // Prioritize user's personal learned bigrams first
             if (lastWord.isNotEmpty()) {
-                personalBigrams[lastWord]?.entries
-                    ?.sortedByDescending { it.value }
-                    ?.take(3)
-                    ?.forEach { results.add(it.key) }
+                val nextMap = personalBigrams[lastWord]
+                if (!nextMap.isNullOrEmpty()) {
+                    nextMap.entries
+                        .sortedByDescending { it.value }
+                        .take(3)
+                        .forEach { results.add(it.key) }
+                }
             }
 
             nextWordBigrams[lastWord]?.forEach { results.add(it) }
@@ -537,22 +573,33 @@ object VietnameseDictionary {
 
             if (results.isEmpty()) {
                 val defaults = when (languageMode) {
-                    LanguageMode.EN -> listOf("Hello", "Thanks", "Please")
-                    LanguageMode.VI -> listOf("Xin chào", "Cảm ơn", "Được rồi")
-                    LanguageMode.VI_EN -> listOf("Xin chào", "Cảm ơn", "Hello")
+                    LanguageMode.EN -> DEFAULT_EN
+                    LanguageMode.VI -> DEFAULT_VI
+                    LanguageMode.VI_EN -> DEFAULT_VI_EN
                 }
                 results.addAll(defaults)
             }
         }
 
-        val blockedLower = blockedWords.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
-        return results
-            .filter { cand ->
-                val lc = cand.lowercase(Locale.ROOT)
-                lc !in blockedLower && (!blockOffensive || !isOffensive(lc))
+        val blockedLower: Set<String> = if (blockedWords.isEmpty()) {
+            emptySet()
+        } else {
+            blockedWords.mapTo(HashSet(blockedWords.size * 2)) { it.lowercase(Locale.ROOT) }
+        }
+        val filtered = ArrayList<String>(5)
+        for (cand in results) {
+            if (filtered.size >= 5) break
+            val lc = cand.lowercase(Locale.ROOT)
+            if ((blockedLower.isEmpty() || lc !in blockedLower) && (!blockOffensive || lc !in offensiveWords)) {
+                filtered.add(cand)
             }
-            .take(5)
+        }
+        return filtered
     }
+
+    private val DEFAULT_EN = listOf("Hello", "Thanks", "Please")
+    private val DEFAULT_VI = listOf("Xin chào", "Cảm ơn", "Được rồi")
+    private val DEFAULT_VI_EN = listOf("Xin chào", "Cảm ơn", "Hello")
 
     fun suggestAutoCorrection(word: String, languageMode: LanguageMode): String? {
         if (word.length < 2) return null

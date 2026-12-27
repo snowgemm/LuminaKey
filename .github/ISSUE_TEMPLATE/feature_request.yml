@@ -1,0 +1,28 @@
+name: Đề xuất tính năng (Feature Request)
+description: Góp ý tính năng mới hoặc cải tiến cách gõ, giao diện
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Bạn đang gặp bất tiện gì khi nhắn tin hằng ngày?
+      placeholder: "Mô tả tình huống thực tế bạn cần xử lý..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Cách bạn muốn LuminaKey hoạt động
+      placeholder: "Mô tả ngắn gọn hành vi mong muốn..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Ghi chú thêm (tùy chọn)
+      placeholder: "So sánh với bàn phím khác hoặc ảnh minh họa (không dính tin nhắn riêng tư)."
+    validations:
+      required: false

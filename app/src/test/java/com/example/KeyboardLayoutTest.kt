@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
+import com.example.ui.KeyboardCoreState
+import com.example.ui.KeyboardUiState
 import com.example.ui.LuminaKeyboard
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.viewmodel.AiAssistUiState
@@ -36,13 +38,9 @@ class KeyboardLayoutTest {
         val settings = KeyboardSettings()
         LuminaKeyTheme(settings = settings, featurePrefs = prefs) {
             LuminaKeyboard(
-                settings = settings, featurePrefs = prefs, isShifted = false, isCapsLock = false, isSymbolsLayer = false,
-                isSensitiveField = false, suggestions = emptyList(), aiSuggestions = emptyList(), spellFix = null,
-                matchingShortcutExpansion = null, isFetchingAiSuggestions = false, aiAssistState = AiAssistUiState.Idle,
-                recentEmojis = emptyList(), onCharKey = {}, onPunctuationKey = {}, onBackspace = {},
-                onSpace = {}, onEnter = {}, onShift = {}, onToggleSymbols = {}, onToggleInputMethod = {},
-                onCycleLanguage = {}, onSetOneHanded = {}, onSuggestionClick = {}, onEmojiClick = {},
-                onRunAiAction = {}, onApplyAiResult = {}, onDismissAi = {}
+                state = KeyboardUiState(
+                    core = KeyboardCoreState(settings = settings, featurePrefs = prefs)
+                )
             )
         }
     }

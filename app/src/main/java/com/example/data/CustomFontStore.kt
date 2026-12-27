@@ -3,13 +3,14 @@ package com.example.data
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
-import android.os.Build
 import android.provider.OpenableColumns
 import android.util.LruCache
 import androidx.compose.ui.text.font.FontFamily
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
 import java.util.UUID
 
 data class CustomFontEntry(
@@ -34,12 +35,7 @@ object CustomFontStore {
     private val fontCache = object : LruCache<String, FontFamily>(4) {}
 
     private fun storageContext(context: Context): Context {
-        val app = context.applicationContext
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            app.createDeviceProtectedStorageContext()
-        } else {
-            app
-        }
+        return context.applicationContext.createDeviceProtectedStorageContext()
     }
 
     private fun fontsDir(context: Context): File {
@@ -86,9 +82,9 @@ object CustomFontStore {
         }
         storageContext(context)
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_ENTRIES, arr.toString())
-            .apply()
+            .edit {
+                putString(KEY_ENTRIES, arr.toString())
+            }
     }
 
     fun isValidFontHeader(bytes: ByteArray): Boolean {
@@ -123,27 +119,32 @@ object CustomFontStore {
             val input = context.contentResolver.openInputStream(uri)
                 ?: throw IllegalArgumentException("Không đọc được tệp font này. Bạn thử chọn tệp khác nhé.")
 
-            input.use { stream ->
-                val header = ByteArray(4)
-                val readHeader = stream.read(header)
-                if (readHeader < 4 || !isValidFontHeader(header)) {
-                    throw IllegalArgumentException("Tệp này không phải font .ttf hay .otf. Hãy chọn đúng định dạng nhé.")
-                }
-                var totalBytes = readHeader.toLong()
-                destFile.outputStream().use { out ->
-                    out.write(header, 0, readHeader)
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val n = stream.read(buffer)
-                        if (n <= 0) break
-                        totalBytes += n
-                        if (totalBytes > MAX_FONT_BYTES) {
-                            destFile.delete()
-                            throw IllegalArgumentException("Tệp font nặng quá (tối đa 12 MB). Bạn chọn tệp nhẹ hơn nhé.")
+            try {
+                input.use { stream ->
+                    val header = ByteArray(4)
+                    val readHeader = readFully(stream, header)
+                    if (readHeader < 4 || !isValidFontHeader(header)) {
+                        throw IllegalArgumentException("Tệp này không phải font .ttf hay .otf. Hãy chọn đúng định dạng nhé.")
+                    }
+                    var totalBytes = readHeader.toLong()
+                    destFile.outputStream().use { out ->
+                        out.write(header, 0, readHeader)
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val n = stream.read(buffer)
+                            if (n < 0) break
+                            if (n == 0) continue
+                            totalBytes += n
+                            if (totalBytes > MAX_FONT_BYTES) {
+                                throw IllegalArgumentException("Tệp font nặng quá (tối đa 12 MB). Bạn chọn tệp nhẹ hơn nhé.")
+                            }
+                            out.write(buffer, 0, n)
                         }
-                        out.write(buffer, 0, n)
                     }
                 }
+            } catch (e: Exception) {
+                destFile.delete()
+                throw e
             }
 
             // Validate Android Typeface creation before registering
@@ -166,10 +167,44 @@ object CustomFontStore {
         }
     }
 
+    /** Reads up to [target.size] bytes even across partial SAF/pipe chunks. */
+    private fun readFully(stream: InputStream, target: ByteArray): Int {
+        var offset = 0
+        while (offset < target.size) {
+            val n = stream.read(target, offset, target.size - offset)
+            if (n < 0) break
+            offset += n
+        }
+        return offset
+    }
+
+    /** Compares two files in 8 KB streaming chunks without loading up to 24 MB into heap. */
+    private fun filesEqualStreaming(a: File, b: File): Boolean {
+        if (!a.isFile || !b.isFile || a.length() != b.length()) return false
+        val bufA = ByteArray(8192)
+        val bufB = ByteArray(8192)
+        return runCatching {
+            a.inputStream().use { inA ->
+                b.inputStream().use { inB ->
+                    while (true) {
+                        val nA = readFully(inA, bufA)
+                        val nB = readFully(inB, bufB)
+                        if (nA != nB) return@runCatching false
+                        if (nA == 0) return@runCatching true
+                        for (i in 0 until nA) {
+                            if (bufA[i] != bufB[i]) return@runCatching false
+                        }
+                    }
+                }
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     /** Đúng định dạng và máy dựng được chữ từ tệp này. */
     internal fun isUsableFont(file: File): Boolean {
         val header = ByteArray(4)
-        val read = runCatching { file.inputStream().use { it.read(header) } }.getOrDefault(-1)
+        val read = runCatching { file.inputStream().use { readFully(it, header) } }.getOrDefault(-1)
         if (read < 4 || !isValidFontHeader(header)) return false
         val loaded = runCatching { Typeface.createFromFile(file) }.getOrNull()
         return loaded != null && loaded != Typeface.DEFAULT
@@ -178,7 +213,7 @@ object CustomFontStore {
     /** Nhận một font đi kèm tệp giao diện. Font y hệt đã có thì dùng lại. */
     internal fun adoptFont(context: Context, file: File, name: String): CustomFontEntry {
         val current = listFonts(context)
-        current.firstOrNull { own -> File(own.filePath).let { it.length() == file.length() && it.readBytes().contentEquals(file.readBytes()) } }
+        current.firstOrNull { own -> filesEqualStreaming(File(own.filePath), file) }
             ?.let { return it }
         val id = "font_${UUID.randomUUID().toString().take(8)}"
         val target = File(fontsDir(context), "$id.ttf")

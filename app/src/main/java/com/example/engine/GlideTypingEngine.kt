@@ -1,64 +1,62 @@
 package com.example.engine
 
 import com.example.data.LanguageMode
+import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.hypot
 
 /**
  * Ultra-fast offline Gboard-style Glide Typing (Swipe-to-Type) path decoder.
- * - Fixes double-letter word scoring (hello, good, coffee, tốt, thầy) by collapsing
- *   consecutive identical characters in target skeletons before sequence alignment.
- * - Incorporates user Personal Dictionary and Personal/Static Bigram context for smarter ranking.
+ * - Rust-style flat memory layout: precomputed 26x26 key distance LUT, first-key bucket pruning,
+ *   primitive IntArray path/skeleton indices, and inline Top-3 tracking (zero Pair/boxing churn).
+ * - Preserves double-letter scoring (hello, good, coffee, tốt, thầy) and personal dictionary/bigram boosts.
  */
 object GlideTypingEngine {
 
-    private data class KeyCoord(val row: Float, val col: Float)
-
-    private val KEY_COORDS: Map<Char, KeyCoord> = mapOf(
-        'q' to KeyCoord(0f, 0f), 'w' to KeyCoord(0f, 1f), 'e' to KeyCoord(0f, 2f),
-        'r' to KeyCoord(0f, 3f), 't' to KeyCoord(0f, 4f), 'y' to KeyCoord(0f, 5f),
-        'u' to KeyCoord(0f, 6f), 'i' to KeyCoord(0f, 7f), 'o' to KeyCoord(0f, 8f),
-        'p' to KeyCoord(0f, 9f),
-        'a' to KeyCoord(1f, 0.35f), 's' to KeyCoord(1f, 1.35f), 'd' to KeyCoord(1f, 2.35f),
-        'f' to KeyCoord(1f, 3.35f), 'g' to KeyCoord(1f, 4.35f), 'h' to KeyCoord(1f, 5.35f),
-        'j' to KeyCoord(1f, 6.35f), 'k' to KeyCoord(1f, 7.35f), 'l' to KeyCoord(1f, 8.35f),
-        'z' to KeyCoord(2f, 1.15f), 'x' to KeyCoord(2f, 2.15f), 'c' to KeyCoord(2f, 3.15f),
-        'v' to KeyCoord(2f, 4.15f), 'b' to KeyCoord(2f, 5.15f), 'n' to KeyCoord(2f, 6.15f),
-        'm' to KeyCoord(2f, 7.15f)
-    )
-
-    private data class LexEntry(
+    private class LexEntry(
         val word: String,
-        val skeleton: String,
-        val collapsedSkeleton: String,
+        val wordLower: String,
+        val skelIdx: IntArray,
         val isVietnamese: Boolean,
-        val priority: Int
-    )
+        val priority: Int,
+        val startsUpper: Boolean
+    ) {
+        val firstIdx: Int get() = skelIdx[0]
+        val lastIdx: Int get() = skelIdx[skelIdx.size - 1]
+    }
 
-    private val LEXICON: List<LexEntry> by lazy {
-        val viEntries = VietnameseDictionary.vietnameseVocab.mapIndexedNotNull { idx, w ->
-            val skel = VietnameseDictionary.stripDiacritics(w).lowercase().filter { it in 'a'..'z' }
-            if (skel.length < 2) null
-            else LexEntry(
-                word = w,
-                skeleton = skel,
-                collapsedSkeleton = collapseRepeats(skel),
-                isVietnamese = true,
-                priority = 400 - idx.coerceAtMost(350)
+    private val LEXICON_BY_FIRST_KEY: Array<Array<LexEntry>> by lazy {
+        val buckets = Array(FastTextTables.ALPHA_SIZE) { ArrayList<LexEntry>() }
+        val viVocab = VietnameseDictionary.vietnameseVocab
+        for (idx in viVocab.indices) {
+            val w = viVocab[idx]
+            val skel = buildCollapsedAlphaIndices(w, stripDiacritics = true) ?: continue
+            buckets[skel[0]].add(
+                LexEntry(
+                    word = w,
+                    wordLower = w.lowercase(Locale.ROOT),
+                    skelIdx = skel,
+                    isVietnamese = true,
+                    priority = 400 - idx.coerceAtMost(350),
+                    startsUpper = w.isNotEmpty() && w[0].isUpperCase()
+                )
             )
         }
-        val enEntries = VietnameseDictionary.englishVocab.mapIndexedNotNull { idx, w ->
-            val skel = w.lowercase().filter { it in 'a'..'z' }
-            if (skel.length < 2) null
-            else LexEntry(
-                word = w,
-                skeleton = skel,
-                collapsedSkeleton = collapseRepeats(skel),
-                isVietnamese = false,
-                priority = 320 - idx.coerceAtMost(280)
+        val enVocab = VietnameseDictionary.englishVocab
+        for (idx in enVocab.indices) {
+            val w = enVocab[idx]
+            val skel = buildCollapsedAlphaIndices(w, stripDiacritics = false) ?: continue
+            buckets[skel[0]].add(
+                LexEntry(
+                    word = w,
+                    wordLower = w.lowercase(Locale.ROOT),
+                    skelIdx = skel,
+                    isVietnamese = false,
+                    priority = 320 - idx.coerceAtMost(280),
+                    startsUpper = w.isNotEmpty() && w[0].isUpperCase()
+                )
             )
         }
-        viEntries + enEntries
+        Array(FastTextTables.ALPHA_SIZE) { i -> buckets[i].toTypedArray() }
     }
 
     /**
@@ -73,22 +71,30 @@ object GlideTypingEngine {
         learnedWords: Map<String, Int> = emptyMap(),
         personalBigrams: Map<String, Map<String, Int>> = emptyMap()
     ): List<String> {
-        val collapsed = buildList<Char> {
-            traversedKeys.forEach { raw ->
-                val c = raw.lowercaseChar()
-                if (c in KEY_COORDS && (isEmpty() || last() != c)) {
-                    add(c)
-                }
+        // Collapse repeated keys directly into a primitive IntArray of 0..25 indices (zero Char boxing)
+        val rawSize = traversedKeys.size
+        if (rawSize < 2) return emptyList()
+        val pathIdx = IntArray(rawSize)
+        var pathLen = 0
+        var lastKeyIdx = -1
+        for (i in 0 until rawSize) {
+            val idx = FastTextTables.alphaIndex(traversedKeys[i])
+            if (idx >= 0 && idx != lastKeyIdx) {
+                pathIdx[pathLen++] = idx
+                lastKeyIdx = idx
             }
         }
-        if (collapsed.size < 2) return emptyList()
+        if (pathLen < 2) return emptyList()
 
-        val firstKey = collapsed.first()
-        val lastKey = collapsed.last()
-        val prevLower = previousWord.trim().lowercase()
-        val staticNextWords = if (prevLower.isNotEmpty()) {
-            VietnameseDictionary.nextWordBigrams[prevLower].orEmpty()
-                .mapTo(HashSet()) { it.lowercase() }
+        val firstIdx = pathIdx[0]
+        val lastIdx = pathIdx[pathLen - 1]
+        val prevLower = previousWord.trim().lowercase(Locale.ROOT)
+        val staticNextWords: Set<String> = if (prevLower.isNotEmpty()) {
+            val list = VietnameseDictionary.nextWordBigrams[prevLower]
+            if (list.isNullOrEmpty()) emptySet()
+            else HashSet<String>(list.size * 2).apply {
+                for (i in list.indices) add(list[i].lowercase(Locale.ROOT))
+            }
         } else {
             emptySet()
         }
@@ -98,143 +104,273 @@ object GlideTypingEngine {
             emptyMap()
         }
 
-        // Merge static lexicon + user's personal dictionary entries
-        val dynamicEntries = if (learnedWords.isNotEmpty()) {
-            learnedWords.entries.mapNotNull { (word, freq) ->
-                val skel = VietnameseDictionary.stripDiacritics(word).lowercase().filter { it in 'a'..'z' }
-                if (skel.length < 2) null
-                else LexEntry(
-                    word = word,
-                    skeleton = skel,
-                    collapsedSkeleton = collapseRepeats(skel),
-                    isVietnamese = word.any { it.code > 127 } || languageMode != LanguageMode.EN,
-                    priority = (360 + freq * 18).coerceAtMost(550)
+        // Inline Top-3 tracker (eliminates Pair allocations and full candidate list sorting)
+        var topWord0: String? = null
+        var topScore0 = Float.NEGATIVE_INFINITY
+        var topWord1: String? = null
+        var topScore1 = Float.NEGATIVE_INFINITY
+        var topWord2: String? = null
+        var topScore2 = Float.NEGATIVE_INFINITY
+
+        fun offerCandidate(word: String, score: Float) {
+            // Deduplicate if word already present with lower or higher score
+            if (word == topWord0) {
+                if (score > topScore0) topScore0 = score
+                return
+            }
+            if (word == topWord1) {
+                if (score > topScore1) {
+                    topScore1 = score
+                    if (topScore1 > topScore0) {
+                        val tw = topWord0; val ts = topScore0
+                        topWord0 = topWord1; topScore0 = topScore1
+                        topWord1 = tw; topScore1 = ts
+                    }
+                }
+                return
+            }
+            if (word == topWord2) {
+                if (score > topScore2) {
+                    topScore2 = score
+                    if (topScore2 > topScore1) {
+                        val tw = topWord1; val ts = topScore1
+                        topWord1 = topWord2; topScore1 = topScore2
+                        topWord2 = tw; topScore2 = ts
+                        if (topScore1 > topScore0) {
+                            val tw0 = topWord0; val ts0 = topScore0
+                            topWord0 = topWord1; topScore0 = topScore1
+                            topWord1 = tw0; topScore1 = ts0
+                        }
+                    }
+                }
+                return
+            }
+            if (score <= topScore2) return
+            if (score > topScore0) {
+                topWord2 = topWord1; topScore2 = topScore1
+                topWord1 = topWord0; topScore1 = topScore0
+                topWord0 = word; topScore0 = score
+            } else if (score > topScore1) {
+                topWord2 = topWord1; topScore2 = topScore1
+                topWord1 = word; topScore1 = score
+            } else {
+                topWord2 = word; topScore2 = score
+            }
+        }
+
+        // 1. Scan only neighbor buckets within 1.35f of firstIdx (~4-7 buckets instead of all 26)
+        val neighborBuckets = FastTextTables.glideStartNeighbors[firstIdx]
+        val lexiconBuckets = LEXICON_BY_FIRST_KEY
+        for (b in neighborBuckets.indices) {
+            val entries = lexiconBuckets[neighborBuckets[b]]
+            for (i in entries.indices) {
+                val entry = entries[i]
+                if (!matchesLanguage(entry.isVietnamese, languageMode)) continue
+                val score = scoreEntry(
+                    entry = entry,
+                    pathIdx = pathIdx,
+                    pathLen = pathLen,
+                    firstIdx = firstIdx,
+                    lastIdx = lastIdx,
+                    languageMode = languageMode,
+                    capitalizeFirst = capitalizeFirst,
+                    learnedWords = learnedWords,
+                    staticNextWords = staticNextWords,
+                    personalNextMap = personalNextMap
                 )
-            }
-        } else {
-            emptyList()
-        }
-
-        val combinedPool = if (dynamicEntries.isEmpty()) LEXICON.asSequence() else {
-            (LEXICON.asSequence() + dynamicEntries.asSequence())
-        }
-
-        val candidates = combinedPool
-            .filter { entry ->
-                when (languageMode) {
-                    LanguageMode.VI -> entry.isVietnamese
-                    LanguageMode.EN -> !entry.isVietnamese
-                    LanguageMode.VI_EN -> true
+                if (score > Float.NEGATIVE_INFINITY) {
+                    offerCandidate(entry.word, score)
                 }
             }
-            .mapNotNull { entry ->
-                val skel = entry.collapsedSkeleton
-                val startDist = keyDistance(firstKey, skel.first())
-                val endDist = keyDistance(lastKey, skel.last())
-                if (startDist > 1.35f || endDist > 1.35f) return@mapNotNull null
+        }
 
-                val seqScore = orderedPathScore(collapsed, skel)
-                if (seqScore < 0.55f) return@mapNotNull null
-
-                var detourPenalty = 0f
-                for (k in collapsed) {
-                    var minDist = Float.MAX_VALUE
-                    for (s in skel) {
-                        val d = keyDistance(k, s)
-                        if (d < minDist) minDist = d
-                    }
-                    if (minDist > 2.2f) {
-                        detourPenalty += 0.35f
-                    }
+        // 2. Evaluate user's personal dictionary entries if present
+        if (learnedWords.isNotEmpty()) {
+            for ((word, freq) in learnedWords) {
+                val skel = buildCollapsedAlphaIndices(word, stripDiacritics = true) ?: continue
+                val isVi = hasNonAscii(word) || languageMode != LanguageMode.EN
+                if (!matchesLanguage(isVi, languageMode)) continue
+                val startDist = FastTextTables.glideDistanceIdx(firstIdx, skel[0])
+                if (startDist > 1.35f) continue
+                val entry = LexEntry(
+                    word = word,
+                    wordLower = word.lowercase(Locale.ROOT),
+                    skelIdx = skel,
+                    isVietnamese = isVi,
+                    priority = (360 + freq * 18).coerceAtMost(550),
+                    startsUpper = word.isNotEmpty() && word[0].isUpperCase()
+                )
+                val score = scoreEntry(
+                    entry = entry,
+                    pathIdx = pathIdx,
+                    pathLen = pathLen,
+                    firstIdx = firstIdx,
+                    lastIdx = lastIdx,
+                    languageMode = languageMode,
+                    capitalizeFirst = capitalizeFirst,
+                    learnedWords = learnedWords,
+                    staticNextWords = staticNextWords,
+                    personalNextMap = personalNextMap
+                )
+                if (score > Float.NEGATIVE_INFINITY) {
+                    offerCandidate(entry.word, score)
                 }
-
-                val wordLower = entry.word.lowercase()
-                val lengthPenalty = abs(skel.length - collapsed.size) * 0.045f
-                val langBoost = if (languageMode == LanguageMode.VI_EN && entry.isVietnamese) 0.08f else 0f
-                val capBoost = if (capitalizeFirst && entry.word.firstOrNull()?.isUpperCase() == true) 0.08f else 0f
-                val freqBoost = entry.priority * 0.0005f
-                val learnedBoost = (learnedWords[wordLower] ?: 0).coerceAtMost(15) * 0.035f
-                val bigramBoost = when {
-                    personalNextMap.containsKey(wordLower) -> 0.45f
-                    wordLower in staticNextWords -> 0.30f
-                    else -> 0f
-                }
-
-                val totalScore = (1.5f - startDist) * 1.4f +
-                    (1.5f - endDist) * 1.4f +
-                    seqScore * 2.8f +
-                    langBoost +
-                    capBoost +
-                    freqBoost +
-                    learnedBoost +
-                    bigramBoost -
-                    lengthPenalty -
-                    detourPenalty
-
-                entry.word to totalScore
             }
-            .sortedByDescending { it.second }
-            .map { it.first }
-            .distinct()
-            .take(3)
-            .toList()
-
-        val finalList = if (candidates.isNotEmpty()) {
-            candidates
-        } else {
-            listOf(collapsed.joinToString(""))
         }
 
-        return if (capitalizeFirst) {
-            finalList.map { w -> w.replaceFirstChar { it.uppercaseChar() } }
+        val finalList = ArrayList<String>(3)
+        val w0 = topWord0
+        if (w0 != null) {
+            finalList.add(formatCap(w0, capitalizeFirst))
+            val w1 = topWord1
+            if (w1 != null) finalList.add(formatCap(w1, capitalizeFirst))
+            val w2 = topWord2
+            if (w2 != null) finalList.add(formatCap(w2, capitalizeFirst))
         } else {
-            finalList
+            val fallbackChars = CharArray(pathLen) { i -> ('a'.code + pathIdx[i]).toChar() }
+            finalList.add(formatCap(String(fallbackChars), capitalizeFirst))
         }
+        return finalList
     }
 
-    private fun collapseRepeats(input: String): String {
-        if (input.length <= 1) return input
-        val sb = StringBuilder(input.length)
-        var prev = '\u0000'
-        for (c in input) {
-            if (c != prev) {
-                sb.append(c)
-                prev = c
-            }
-        }
-        return sb.toString()
+    private fun formatCap(word: String, capitalizeFirst: Boolean): String =
+        if (capitalizeFirst) word.replaceFirstChar { it.uppercaseChar() } else word
+
+    private fun matchesLanguage(isVietnamese: Boolean, languageMode: LanguageMode): Boolean = when (languageMode) {
+        LanguageMode.VI -> isVietnamese
+        LanguageMode.EN -> !isVietnamese
+        LanguageMode.VI_EN -> true
     }
 
-    private fun orderedPathScore(path: List<Char>, collapsedTarget: String): Float {
-        if (collapsedTarget.isEmpty()) return 0f
-        var pathIdx = 0
+    private fun hasNonAscii(s: String): Boolean {
+        for (i in 0 until s.length) {
+            if (s[i].code > 127) return true
+        }
+        return false
+    }
+
+    private fun scoreEntry(
+        entry: LexEntry,
+        pathIdx: IntArray,
+        pathLen: Int,
+        firstIdx: Int,
+        lastIdx: Int,
+        languageMode: LanguageMode,
+        capitalizeFirst: Boolean,
+        learnedWords: Map<String, Int>,
+        staticNextWords: Set<String>,
+        personalNextMap: Map<String, Int>
+    ): Float {
+        val skel = entry.skelIdx
+        val startDist = FastTextTables.glideDistanceIdx(firstIdx, entry.firstIdx)
+        val endDist = FastTextTables.glideDistanceIdx(lastIdx, entry.lastIdx)
+        if (startDist > 1.35f || endDist > 1.35f) return Float.NEGATIVE_INFINITY
+
+        val seqScore = orderedPathScore(pathIdx, pathLen, skel)
+        if (seqScore < 0.55f) return Float.NEGATIVE_INFINITY
+
+        var detourPenalty = 0f
+        val skelLen = skel.size
+        for (p in 0 until pathLen) {
+            val k = pathIdx[p]
+            var minDist = Float.MAX_VALUE
+            for (s in 0 until skelLen) {
+                val d = FastTextTables.glideDistanceIdx(k, skel[s])
+                if (d < minDist) {
+                    minDist = d
+                    if (d <= 2.2f) break // Early exit: within tolerance, no detour penalty
+                }
+            }
+            if (minDist > 2.2f) {
+                detourPenalty += 0.35f
+            }
+        }
+
+        val wordLower = entry.wordLower
+        val lengthPenalty = abs(skelLen - pathLen) * 0.045f
+        val langBoost = if (languageMode == LanguageMode.VI_EN && entry.isVietnamese) 0.08f else 0f
+        val capBoost = if (capitalizeFirst && entry.startsUpper) 0.08f else 0f
+        val freqBoost = entry.priority * 0.0005f
+        val learnedBoost = if (learnedWords.isNotEmpty()) {
+            (learnedWords[wordLower] ?: 0).coerceAtMost(15) * 0.035f
+        } else {
+            0f
+        }
+        val bigramBoost = when {
+            personalNextMap.isNotEmpty() && personalNextMap.containsKey(wordLower) -> 0.45f
+            staticNextWords.isNotEmpty() && wordLower in staticNextWords -> 0.30f
+            else -> 0f
+        }
+
+        return (1.5f - startDist) * 1.4f +
+            (1.5f - endDist) * 1.4f +
+            seqScore * 2.8f +
+            langBoost +
+            capBoost +
+            freqBoost +
+            learnedBoost +
+            bigramBoost -
+            lengthPenalty -
+            detourPenalty
+    }
+
+    private fun orderedPathScore(pathIdx: IntArray, pathLen: Int, skelIdx: IntArray): Float {
+        val skelLen = skelIdx.size
+        if (skelLen == 0) return 0f
+        var cursor = 0
         var matchedWeight = 0f
-        for (ch in collapsedTarget) {
+        for (s in 0 until skelLen) {
+            val chIdx = skelIdx[s]
             var bestLocal = 0f
-            var bestIdx = pathIdx
-            for (i in pathIdx until path.size) {
-                val dist = keyDistance(path[i], ch)
+            var bestNext = cursor
+            for (i in cursor until pathLen) {
+                val dist = FastTextTables.glideDistanceIdx(pathIdx[i], chIdx)
                 if (dist == 0f) {
                     bestLocal = 1.0f
-                    bestIdx = i + 1
+                    bestNext = i + 1
                     break
                 } else if (dist <= 1.25f && bestLocal < 0.62f) {
                     bestLocal = 0.62f
-                    bestIdx = i + 1
+                    bestNext = i + 1
                 }
             }
             matchedWeight += bestLocal
             if (bestLocal > 0f) {
-                pathIdx = bestIdx.coerceAtMost(path.size - 1)
+                cursor = if (bestNext >= pathLen) pathLen - 1 else bestNext
             }
         }
-        return matchedWeight / collapsedTarget.length.toFloat()
+        return matchedWeight / skelLen.toFloat()
     }
 
-    private fun keyDistance(a: Char, b: Char): Float {
-        if (a == b) return 0f
-        val ca = KEY_COORDS[a] ?: return 5f
-        val cb = KEY_COORDS[b] ?: return 5f
-        return hypot(ca.row - cb.row, ca.col - cb.col)
+    /** Builds a deduplicated-adjacent 0..25 alpha-index array for [word], or null if < 2 alpha letters. */
+    private fun buildCollapsedAlphaIndices(word: String, stripDiacritics: Boolean): IntArray? {
+        val len = word.length
+        if (len < 2) return null
+        val tmp = IntArray(len)
+        var rawCount = 0
+        var collapsedCount = 0
+        var prev = -1
+        for (i in 0 until len) {
+            val c = word[i]
+            val idx = if (stripDiacritics) {
+                FastTextTables.alphaIndex(c)
+            } else {
+                val code = c.code
+                when {
+                    code in 'a'.code..'z'.code -> code - 'a'.code
+                    code in 'A'.code..'Z'.code -> code - 'A'.code
+                    else -> -1
+                }
+            }
+            if (idx >= 0) {
+                rawCount++
+                if (idx != prev) {
+                    tmp[collapsedCount++] = idx
+                    prev = idx
+                }
+            }
+        }
+        if (rawCount < 2 || collapsedCount == 0) return null
+        return tmp.copyOf(collapsedCount)
     }
 }

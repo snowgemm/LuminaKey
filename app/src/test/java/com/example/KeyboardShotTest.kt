@@ -14,6 +14,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle
+import com.example.ui.KeyboardCoreState
+import com.example.ui.KeyboardPanelState
+import com.example.ui.KeyboardSuggestionState
+import com.example.ui.KeyboardUiState
 import com.example.ui.LuminaKeyboard
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.ui.theme.LuminaThemes
@@ -71,16 +75,25 @@ class KeyboardShotTest {
     ) {
         LuminaKeyTheme(settings = settings, featurePrefs = prefs) {
             LuminaKeyboard(
-                settings = settings, featurePrefs = prefs, isShifted = capsLock, isCapsLock = capsLock, isSymbolsLayer = false,
-                isToolbarPinned = false, panelMode = panel, safeBottomInsetDp = 16.dp,
-                isSensitiveField = false, suggestions = listOf("trưa", "trường", "trước"),
-                aiSuggestions = emptyList(), spellFix = null, matchingShortcutExpansion = null,
-                isFetchingAiSuggestions = false, aiAssistState = if (panel == KeyboardPanelMode.AI) rewritten else AiAssistUiState.Idle,
-                clipboardItems = clips, inlineTranslateState = translated,
-                recentEmojis = emptyList(), onCharKey = {}, onPunctuationKey = {}, onBackspace = {},
-                onSpace = {}, onEnter = {}, onShift = {}, onToggleSymbols = {}, onToggleInputMethod = {},
-                onCycleLanguage = {}, onSetOneHanded = {}, onSuggestionClick = {}, onEmojiClick = {},
-                onRunAiAction = {}, onApplyAiResult = {}, onDismissAi = {}
+                state = KeyboardUiState(
+                    core = KeyboardCoreState(
+                        settings = settings,
+                        featurePrefs = prefs,
+                        isShifted = capsLock,
+                        isCapsLock = capsLock,
+                        isToolbarPinned = false,
+                        panelMode = panel,
+                        safeBottomInsetDp = 16.dp
+                    ),
+                    suggestion = KeyboardSuggestionState(
+                        suggestions = listOf("trưa", "trường", "trước")
+                    ),
+                    panel = KeyboardPanelState(
+                        aiAssistState = if (panel == KeyboardPanelMode.AI) rewritten else AiAssistUiState.Idle,
+                        clipboardItems = clips,
+                        inlineTranslateState = translated
+                    )
+                )
             )
         }
     }

@@ -87,11 +87,13 @@ fun LuminaAppShell(
     onSystemBars: (statusOnDark: Boolean, navigationOnDark: Boolean) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
-    // Hỏi máy trước khung hình đầu để người đã bật bàn phím không thấy khối hai bước chớp qua.
-    remember(viewModel) { viewModel.refreshImeStatus(context) }
+    // Hỏi máy trước khung hình đầu (không đổi state khi đang compose) để người đã bật bàn phím không thấy bước cài đặt chớp qua.
+    val initialImeStatus = remember(context) { viewModel.queryImeStatus(context) }
+    LaunchedEffect(viewModel) { viewModel.refreshImeStatus(context) }
     val imeStatus by viewModel.imeStatus.collectAsStateWithLifecycle()
     val ready = imeStatus.isEnabledInSystem && imeStatus.isSelectedDefault
-    var setupDone by remember { mutableStateOf(ready || SetupState.isDone(context)) }
+    val initialReady = initialImeStatus.isEnabledInSystem && initialImeStatus.isSelectedDefault
+    var setupDone by remember { mutableStateOf(ready || initialReady || SetupState.isDone(context)) }
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()

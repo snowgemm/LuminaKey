@@ -26,6 +26,11 @@ import com.example.data.bottomKeys
 import com.example.data.orderedTools
 import com.example.data.vibrationFor
 import com.example.engine.ProgressiveBackspacePolicy
+import com.example.ui.KeyboardCallbacks
+import com.example.ui.KeyboardCoreState
+import com.example.ui.KeyboardSuggestionState
+import com.example.ui.KeyboardTypingCallbacks
+import com.example.ui.KeyboardUiState
 import com.example.ui.LuminaKeyboard
 import com.example.ui.SuggestionSlot
 import com.example.ui.minutesToNextSwitch
@@ -60,14 +65,25 @@ class KeyOptionsTest {
         val settings = KeyboardSettings()
         LuminaKeyTheme(settings = settings, featurePrefs = prefs) {
             LuminaKeyboard(
-                settings = settings, featurePrefs = prefs, isShifted = false, isCapsLock = false, isSymbolsLayer = symbols, isToolbarPinned = false, fieldType = field,
-                isSensitiveField = false, suggestions = words, aiSuggestions = emptyList(), spellFix = null,
-                matchingShortcutExpansion = null, isFetchingAiSuggestions = false, aiAssistState = AiAssistUiState.Idle,
-                recentEmojis = emptyList(), onCharKey = { typed.append(it) }, onPunctuationKey = { typed.append(it) }, onBackspace = {},
-                onSpace = {}, onEnter = {}, onShift = {}, onToggleSymbols = { symbols = !symbols }, onToggleInputMethod = {},
-                onCycleLanguage = {}, onSetOneHanded = {}, onSuggestionClick = {}, onEmojiClick = {},
-                onGlideWord = { glided.add(it) }, onCursorMove = { typed.append(if (it < 0) "<" else ">") },
-                onRunAiAction = {}, onApplyAiResult = {}, onDismissAi = {}
+                state = KeyboardUiState(
+                    core = KeyboardCoreState(
+                        settings = settings,
+                        featurePrefs = prefs,
+                        isSymbolsLayer = symbols,
+                        isToolbarPinned = false,
+                        fieldType = field
+                    ),
+                    suggestion = KeyboardSuggestionState(suggestions = words)
+                ),
+                callbacks = KeyboardCallbacks(
+                    typing = KeyboardTypingCallbacks(
+                        onCharKey = { typed.append(it) },
+                        onPunctuationKey = { typed.append(it) },
+                        onToggleSymbols = { symbols = !symbols },
+                        onGlideWord = { glided.add(it) },
+                        onCursorMove = { typed.append(if (it < 0) "<" else ">") }
+                    )
+                )
             )
         }
     }

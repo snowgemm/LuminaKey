@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Tải bản APK mới nhất
+    url: https://github.com/snowgemm/LuminaKey/releases/latest
+    about: Kiểm tra bản phát hành mới nhất trước khi báo lỗi.
+  - name: Báo lỗ hổng bảo mật riêng tư
+    url: https://github.com/snowgemm/LuminaKey/security/advisories/new
+    about: Dùng kênh riêng tư cho lỗi bảo mật thay vì mở issue công khai.

@@ -537,8 +537,8 @@ class LuminaViewModel(
         _snackbarMessage.value = null
     }
 
-    fun refreshImeStatus(context: Context) {
-        try {
+    fun queryImeStatus(context: Context): ImeStatus {
+        return try {
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             val enabledList = imm?.enabledInputMethodList.orEmpty()
             val pkg = context.packageName
@@ -548,13 +548,18 @@ class LuminaViewModel(
                 Settings.Secure.DEFAULT_INPUT_METHOD
             ).orEmpty()
             val selected = currentDefault.contains(pkg)
-            _imeStatus.value = ImeStatus(
+            ImeStatus(
                 isEnabledInSystem = enabled,
                 isSelectedDefault = selected
             )
         } catch (e: Exception) {
             Log.w(VM_TAG, "Unable to query IME status", e)
+            _imeStatus.value
         }
+    }
+
+    fun refreshImeStatus(context: Context) {
+        _imeStatus.value = queryImeStatus(context)
     }
 
     private fun currentShortcuts(): List<TextShortcut> {

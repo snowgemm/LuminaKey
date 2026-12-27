@@ -14,14 +14,19 @@ object TypingAssists {
     private val DONG = Regex("$NOT_AFTER([1-9]\\d{3,11}) ?(?:đ|vnd)$", RegexOption.IGNORE_CASE)
 
     fun amount(textBeforeCursor: String): AmountChip? {
-        val (match, value) = THOUSANDS.find(textBeforeCursor)?.let { it to scaled(it.groupValues[1], 1_000) }
-            ?: MILLIONS.find(textBeforeCursor)?.let { m ->
+        val len = textBeforeCursor.length
+        if (len < 2) return null
+        val tailChar = textBeforeCursor[len - 1]
+        val (match, value) = when (tailChar) {
+            'k', 'K' -> THOUSANDS.find(textBeforeCursor)?.let { it to scaled(it.groupValues[1], 1_000) }
+            'đ', 'Đ', 'd', 'D' -> DONG.find(textBeforeCursor)?.let { it to it.groupValues[1].toLong() }
+            'r', 'R', in '0'..'9' -> MILLIONS.find(textBeforeCursor)?.let { m ->
                 val tail = m.groupValues[2]
                 val extra = if (tail.isEmpty()) 0L else tail.padEnd(3, '0').toLong() * 1_000
                 m to scaled(m.groupValues[1], 1_000_000) + extra
             }
-            ?: DONG.find(textBeforeCursor)?.let { it to it.groupValues[1].toLong() }
-            ?: return null
+            else -> return null
+        } ?: return null
         val grouped = value.toString().reversed().chunked(3).joinToString(".").reversed()
         return AmountChip(match.value, "${grouped}đ")
     }

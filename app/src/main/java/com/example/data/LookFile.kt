@@ -33,7 +33,7 @@ object LookFile {
             val names = HashMap<String, String>()
             fun attach(path: String, prefix: String): String {
                 val file = File(path)
-                if (path.isBlank() || !file.exists()) return ""
+                if (path.isBlank() || !file.isFile) return ""
                 return names.getOrPut(path) { "$prefix${names.size}.${file.extension.ifBlank { "bin" }}" }
             }
             val list = JSONArray()
@@ -98,22 +98,29 @@ object LookFile {
             ZipInputStream(input).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    // Tên trong tệp chỉ dùng để tra, không bao giờ thành đường dẫn trên máy.
-                    if (entry.isDirectory || files.size >= MAX_ENTRIES) throw PlainFailure(BROKEN)
-                    val limit = if (entry.name == LIST) MAX_LIST else if (entry.name.startsWith("photo")) MAX_PHOTO else MAX_FONT
-                    val file = File(temp, "f${files.size}")
-                    var size = 0L
-                    file.outputStream().use { out ->
-                        while (true) {
-                            val n = zip.read(buffer)
-                            if (n < 0) break
-                            size += n
-                            total += n
-                            if (size > limit || total > MAX_TOTAL) throw PlainFailure(TOO_BIG)
-                            out.write(buffer, 0, n)
+                    try {
+                        val entryName = entry.name
+                        // Tên trong tệp chỉ dùng để tra, không bao giờ thành đường dẫn trên máy.
+                        if (entry.isDirectory || entryName.isBlank() || entryName in files || files.size >= MAX_ENTRIES) {
+                            throw PlainFailure(BROKEN)
                         }
+                        val limit = if (entryName == LIST) MAX_LIST else if (entryName.startsWith("photo")) MAX_PHOTO else MAX_FONT
+                        val file = File(temp, "f${files.size}")
+                        var size = 0L
+                        file.outputStream().use { out ->
+                            while (true) {
+                                val n = zip.read(buffer)
+                                if (n < 0) break
+                                size += n
+                                total += n
+                                if (size > limit || total > MAX_TOTAL) throw PlainFailure(TOO_BIG)
+                                out.write(buffer, 0, n)
+                            }
+                        }
+                        files[entryName] = file
+                    } finally {
+                        runCatching { zip.closeEntry() }
                     }
-                    files[entry.name] = file
                 }
             }
         } catch (e: java.io.IOException) {

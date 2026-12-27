@@ -40,39 +40,31 @@ internal fun KeyboardPreview(
     }
     LuminaKeyTheme(settings, prefs) {
         LuminaKeyboard(
-            settings = settings,
-            featurePrefs = prefs,
-            isShifted = shifted,
-            isCapsLock = false,
-            isSymbolsLayer = symbols,
-            isToolbarPinned = false,
-            isSensitiveField = false,
-            imeAction = KeyboardImeAction.SEND,
-            suggestions = listOf("trưa", "trường", "trước"),
-            aiSuggestions = emptyList(),
-            spellFix = null,
-            matchingShortcutExpansion = null,
-            isFetchingAiSuggestions = false,
-            aiAssistState = AiAssistUiState.Idle,
-            recentEmojis = emptyList(),
-            safeBottomInsetDp = bottomInset,
-            onCharKey = { shifted = false },
-            onPunctuationKey = {},
-            onBackspace = {},
-            onSpace = {},
-            onEnter = {},
-            onShift = { shifted = !shifted },
-            onToggleSymbols = { symbols = !symbols },
-            onToggleInputMethod = {},
-            onCycleLanguage = {},
-            onSetOneHanded = {},
-            onSuggestionClick = {},
-            onEmojiClick = {},
-            onRunAiAction = {},
-            onApplyAiResult = {},
-            onDismissAi = {},
-            onPlayKeySound = { feedback?.playSound(prefs) },
-            onTriggerHaptic = feedback?.let { f -> { light, kind -> f.vibrate(settings.hapticFeedback, prefs, light, kind) } },
+            state = KeyboardUiState(
+                core = KeyboardCoreState(
+                    settings = settings,
+                    featurePrefs = prefs,
+                    isShifted = shifted,
+                    isSymbolsLayer = symbols,
+                    isToolbarPinned = false,
+                    imeAction = KeyboardImeAction.SEND,
+                    safeBottomInsetDp = bottomInset
+                ),
+                suggestion = KeyboardSuggestionState(
+                    suggestions = listOf("trưa", "trường", "trước")
+                )
+            ),
+            callbacks = KeyboardCallbacks(
+                typing = KeyboardTypingCallbacks(
+                    onCharKey = { shifted = false },
+                    onShift = { shifted = !shifted },
+                    onToggleSymbols = { symbols = !symbols },
+                    onPlayKeySound = { feedback?.playSound(prefs) },
+                    onTriggerHaptic = feedback?.let { f ->
+                        { light, kind -> f.vibrate(settings.hapticFeedback, prefs, light, kind) }
+                    }
+                )
+            ),
             availableSpace = space,
             bed = bed,
             modifier = modifier.testTag("appearance_preview")

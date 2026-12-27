@@ -15,6 +15,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
+import com.example.ui.KeyboardCoreState
+import com.example.ui.KeyboardSuggestionState
+import com.example.ui.KeyboardUiState
 import com.example.ui.LuminaKeyboard
 import com.example.ui.theme.LuminaKeyTheme
 import com.example.viewmodel.AiAssistUiState
@@ -46,14 +49,18 @@ class LayoutShotTest {
         LuminaKeyTheme(settings = settings, featurePrefs = prefs) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                 LuminaKeyboard(
-                    settings = settings, featurePrefs = prefs, isShifted = false, isCapsLock = false, isSymbolsLayer = false,
-                    isToolbarPinned = false, isPhysicalKeyboardAttached = physical, showKeysWithPhysicalKeyboard = keysShown,
-                    isSensitiveField = false, suggestions = listOf("trưa", "trường", "trước"), aiSuggestions = emptyList(), spellFix = null,
-                    matchingShortcutExpansion = null, isFetchingAiSuggestions = false, aiAssistState = AiAssistUiState.Idle,
-                    recentEmojis = emptyList(), onCharKey = {}, onPunctuationKey = {}, onBackspace = {},
-                    onSpace = {}, onEnter = {}, onShift = {}, onToggleSymbols = {}, onToggleInputMethod = {},
-                    onCycleLanguage = {}, onSetOneHanded = {}, onSuggestionClick = {}, onEmojiClick = {},
-                    onRunAiAction = {}, onApplyAiResult = {}, onDismissAi = {}
+                    state = KeyboardUiState(
+                        core = KeyboardCoreState(
+                            settings = settings,
+                            featurePrefs = prefs,
+                            isToolbarPinned = false,
+                            isPhysicalKeyboardAttached = physical,
+                            showKeysWithPhysicalKeyboard = keysShown
+                        ),
+                        suggestion = KeyboardSuggestionState(
+                            suggestions = listOf("trưa", "trường", "trước")
+                        )
+                    )
                 )
             }
         }

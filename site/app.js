@@ -14,7 +14,8 @@ const THEMES = [
     accent: "#FFC27A",
     onAccent: "#2A1A06",
     accentRgb: "255, 194, 122",
-    scrim: "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.28) 100%)"
+    scrim: "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.28) 100%)",
+    bgFallback: "#152622"
   },
   {
     id: "a_vang",
@@ -27,7 +28,8 @@ const THEMES = [
     accent: "#F6B81A",
     onAccent: "#1B1603",
     accentRgb: "246, 184, 26",
-    scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)"
+    scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)",
+    bgFallback: "#2e2214"
   },
   {
     id: "d_vang",
@@ -40,7 +42,8 @@ const THEMES = [
     accent: "#F6B81A",
     onAccent: "#1B1603",
     accentRgb: "246, 184, 26",
-    scrim: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.18) 100%)"
+    scrim: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.18) 100%)",
+    bgFallback: "#ebe0cc"
   },
   {
     id: "e_vang",
@@ -53,7 +56,8 @@ const THEMES = [
     accent: "#F6B81A",
     onAccent: "#1B1603",
     accentRgb: "246, 184, 26",
-    scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)"
+    scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)",
+    bgFallback: "#2b1d12"
   },
   {
     id: "d_xanh",
@@ -66,7 +70,8 @@ const THEMES = [
     accent: "#A9CBFF",
     onAccent: "#0A1B33",
     accentRgb: "169, 203, 255",
-    scrim: "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.28) 100%)"
+    scrim: "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.28) 100%)",
+    bgFallback: "#0e1d33"
   },
   {
     id: "a_xanh",
@@ -79,7 +84,8 @@ const THEMES = [
     accent: "#A9CBFF",
     onAccent: "#0A1B33",
     accentRgb: "169, 203, 255",
-    scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)"
+    scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)",
+    bgFallback: "#14263b"
   },
   {
     id: "b_hong",
@@ -92,7 +98,8 @@ const THEMES = [
     accent: "#B93A6B",
     onAccent: "#FFFFFF",
     accentRgb: "185, 58, 107",
-    scrim: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.18) 100%)"
+    scrim: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.18) 100%)",
+    bgFallback: "#f2dce4"
   },
   {
     id: "c_den",
@@ -105,7 +112,8 @@ const THEMES = [
     accent: "#F2F4F5",
     onAccent: "#101215",
     accentRgb: "242, 244, 245",
-    scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)"
+    scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)",
+    bgFallback: "#121417"
   },
   {
     id: "b_den",
@@ -118,7 +126,8 @@ const THEMES = [
     accent: "#F2F4F5",
     onAccent: "#101215",
     accentRgb: "242, 244, 245",
-    scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)"
+    scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)",
+    bgFallback: "#141618"
   },
   {
     id: "d_den",
@@ -131,7 +140,8 @@ const THEMES = [
     accent: "#F2F4F5",
     onAccent: "#101215",
     accentRgb: "242, 244, 245",
-    scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)"
+    scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)",
+    bgFallback: "#101215"
   }
 ];
 
@@ -215,14 +225,22 @@ const I18N = {
     "sheet.zoom": "Phóng to ảnh thật",
     "bento.kicker": "Chi tiết kỹ thuật",
     "bento.title": "Chăm chút từ độ nhạy phím tới dung lượng RAM",
+    "bento.c1.tag": "CỬ CHỈ & NHẬP LIỆU",
     "bento.c1.title": "Gõ hai ngón nhanh, vuốt con trỏ và xóa nguyên từ",
     "bento.c1.desc": "Hai ngón chạm chồng nhau không rơi chữ, vuốt phím cách di chuyển con trỏ hai chiều không vỡ emoji hay trượt dòng, và vuốt trái phím Xóa kèm bôi đậm xem trước từ sắp xóa.",
+    "bento.c1.chip1": "Gõ chồng 2 ngón",
+    "bento.c1.chip2": "Con trỏ 2 chiều giữ nguyên emoji",
+    "bento.c1.chip3": "Vuốt xóa kèm xem trước",
+    "bento.c2.tag": "GÕ TẮT & SỐ TIỀN",
     "bento.c2.title": "Gõ tắt cả câu và tự định dạng số tiền",
     "bento.c2.desc": "Tạo từ viết tắt để bấm dấu cách là bung cả đoạn địa chỉ hay lời chào. Gõ nhanh 150k hay 2tr5 hiện ngay gợi ý 150.000đ, 2.500.000đ.",
+    "bento.c3.tag": "AI (TÙY CHỌN)",
     "bento.c3.title": "Dịch và viết lại câu tự nhiên bằng khóa riêng",
     "bento.c3.desc": "Dán khóa OpenRouter của bạn để dịch nhanh, sửa lỗi hoặc viết lại theo kiểu Tự nhiên như người viết. Tắt mục này hoặc bật Không dùng mạng là hoàn toàn ngoại tuyến.",
+    "bento.c4.tag": "BỐ CỤC PHÍM",
     "bento.c4.title": "QWERTY, Dvorak, Colemak và hàng lập trình",
     "bento.c4.desc": "Chuyển nhanh bố cục chữ, bật hàng số riêng cho màn hình dọc, ngang hoặc ô mật khẩu, kèm hàng ký tự lập trình khi cần.",
+    "bento.c5.tag": "ANDROID 7 – 16",
     "bento.c5.title": "Mượt trên máy cũ lẫn đời mới",
     "bento.c5.desc": "Không dùng hiệu ứng làm mờ nặng khung hình. Bộ nhớ đệm ảnh nền tự điều chỉnh theo RAM máy và có sẵn Chế độ nhẹ cho máy cấu hình thấp.",
     "privacy.kicker": "Riêng tư minh bạch",
@@ -248,7 +266,6 @@ const I18N = {
     "install.allReleases": "Tất cả phiên bản",
     "footer.license": "Apache 2.0",
     "footer.issues": "Báo lỗi",
-    "footer.admin": "Quản trị",
     "footer.note": "LuminaKey: bàn phím tiếng Việt mã nguồn mở (Apache 2.0) cho Android, viết bằng Kotlin và Jetpack Compose."
   },
   en: {
@@ -330,14 +347,22 @@ const I18N = {
     "sheet.zoom": "Zoom full capture",
     "bento.kicker": "Engineering Craft",
     "bento.title": "Tuned from rollover precision down to bitmap RAM",
+    "bento.c1.tag": "GESTURES & INPUT",
     "bento.c1.title": "Two-thumb rollover, 2D cursor & swipe delete",
     "bento.c1.desc": "Overlapping thumb taps never drop keys. Glide the spacebar in 2D without splitting emoji or drifting across lines, or swipe left from Backspace with live word-deletion preview.",
+    "bento.c1.chip1": "2-thumb rollover",
+    "bento.c1.chip2": "Emoji-safe 2D cursor",
+    "bento.c1.chip3": "Swipe-delete preview",
+    "bento.c2.tag": "SHORTCUTS & AMOUNTS",
     "bento.c2.title": "Text shortcuts & instant currency chips",
     "bento.c2.desc": "Expand short triggers into full addresses or replies on Space. Typing 150k or 2tr5 automatically offers formatted 150.000đ and 2.500.000đ chips.",
+    "bento.c3.tag": "AI (OPTIONAL)",
     "bento.c3.title": "Natural AI translate & rewrite with your key",
     "bento.c3.desc": "Paste your own OpenRouter key to translate, polish, or Humanize drafts. Turning it off or enabling Offline Mode keeps everything 100% offline.",
+    "bento.c4.tag": "LAYOUTS",
     "bento.c4.title": "QWERTY, Dvorak, Colemak & programmer row",
     "bento.c4.desc": "Switch alpha layouts, configure the number row independently for portrait, landscape, or passwords, and toggle a dedicated programmer symbol row.",
+    "bento.c5.tag": "ANDROID 7 – 16",
     "bento.c5.title": "Smooth on Android 7 through Android 16",
     "bento.c5.desc": "No heavy live blur that drops frames on older phones. Wallpaper bitmap cache scales dynamically with device RAM alongside an optional Lite Mode.",
     "privacy.kicker": "Verifiable Privacy",
@@ -359,11 +384,10 @@ const I18N = {
     "install.s3.t": "Select LuminaKey & start typing",
     "install.s3.d": "Return to the app, tap \"Select LuminaKey\", and start typing Vietnamese right away.",
     "install.warning": "Android displays a standard privacy warning whenever you enable any third-party keyboard. This message is shown by Android for every custom IME.",
-    "install.cta": "Download APK from GitHub Releases",
+    "install.cta": "Download APK",
     "install.allReleases": "All Releases",
     "footer.license": "Apache 2.0",
     "footer.issues": "Report Issue",
-    "footer.admin": "Admin",
     "footer.note": "LuminaKey: open-source (Apache 2.0) Vietnamese keyboard for Android built with Kotlin and Jetpack Compose."
   }
 };
@@ -420,7 +444,8 @@ let activeTheme = THEMES[0];
 let activeMode = "telex";
 let activeTone = "modern";
 let activeChapter = 0;
-let themeSwapTimer = null;
+let themeRequestSeq = 0;
+const preloadedThemePhotos = new Map();
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -571,30 +596,44 @@ function renderThemeMeta() {
   }
 }
 
-function selectTheme(theme) {
+function preloadImage(src) {
+  if (preloadedThemePhotos.has(src)) {
+    return preloadedThemePhotos.get(src);
+  }
+  const promise = new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    if (typeof img.decode === "function") {
+      img.decode().then(() => resolve(true)).catch(() => resolve(false));
+    } else {
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+    }
+  });
+  preloadedThemePhotos.set(src, promise);
+  return promise;
+}
+
+function warmThemeGalleryImages() {
+  const startWarmup = () => {
+    THEMES.forEach((t) => preloadImage(t.photo));
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(startWarmup, { timeout: 1500 });
+  } else {
+    setTimeout(startWarmup, 400);
+  }
+}
+
+async function selectTheme(theme) {
   activeTheme = theme;
+  const reqId = ++themeRequestSeq;
   const surface = document.getElementById("galleryKbSurface");
   const photo = document.getElementById("galleryKbPhoto");
   const scrim = document.getElementById("galleryKbScrim");
 
-  if (photo) {
-    if (themeSwapTimer) clearTimeout(themeSwapTimer);
-    photo.style.opacity = "0.25";
-    themeSwapTimer = setTimeout(() => {
-      photo.src = theme.photo;
-      photo.alt = currentLang === "en" ? theme.nameEn : theme.nameVi;
-      photo.style.opacity = "1";
-      themeSwapTimer = null;
-    }, 110);
-  }
-  if (scrim) scrim.style.background = theme.scrim;
-  if (surface) {
-    surface.classList.toggle("is-light", theme.keys === "light");
-    surface.style.setProperty("--kb-accent", theme.accent);
-    surface.style.setProperty("--kb-on-accent", theme.onAccent);
-  }
-
-  // Sync page accent glow smoothly with selected theme
+  // Update controls, metadata, and page accent immediately for crisp responsiveness
   const root = document.documentElement;
   root.style.setProperty("--accent", theme.accent);
   root.style.setProperty("--on-accent", theme.onAccent);
@@ -603,8 +642,24 @@ function selectTheme(theme) {
   document.querySelectorAll(".theme-thumb").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.themeId === theme.id));
   });
-
   renderThemeMeta();
+
+  // Wait until the new wallpaper is decoded before flipping light/dark key contrast
+  await preloadImage(theme.photo);
+  if (reqId !== themeRequestSeq) return;
+
+  if (photo) {
+    photo.src = theme.photo;
+    photo.alt = currentLang === "en" ? theme.nameEn : theme.nameVi;
+    photo.style.opacity = "1";
+  }
+  if (scrim) scrim.style.background = theme.scrim;
+  if (surface) {
+    surface.style.backgroundColor = theme.bgFallback;
+    surface.classList.toggle("is-light", theme.keys === "light");
+    surface.style.setProperty("--kb-accent", theme.accent);
+    surface.style.setProperty("--kb-on-accent", theme.onAccent);
+  }
 }
 
 /* ==========================================================================
@@ -879,5 +934,6 @@ async function hydrateLatestRelease() {
 buildThemeThumbs();
 applyLanguage(currentLang);
 renderRhymeDemos();
+warmThemeGalleryImages();
 startMotionLoop();
 hydrateLatestRelease();

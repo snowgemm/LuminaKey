@@ -66,33 +66,61 @@ object QuantizedInt8LmScorer : OnDeviceLmScorer {
  */
 class PersonalizedSpatialModel(initialOffsets: Map<Char, Pair<Float, Float>> = emptyMap()) {
 
-    private val offsets = initialOffsets.toMutableMap()
+    private val offsetX = FloatArray(FastTextTables.ALPHA_SIZE)
+    private val offsetY = FloatArray(FastTextTables.ALPHA_SIZE)
+    private var presentMask: Int = 0
     private val sigmaX = 0.68f
-    private val sigmaY = 0.78f
+    private val invSigmaXSqHalf = -0.5f / (sigmaX * sigmaX)
+
+    init {
+        for ((ch, pair) in initialOffsets) {
+            val idx = FastTextTables.alphaIndex(ch)
+            if (idx >= 0) {
+                offsetX[idx] = pair.first
+                offsetY[idx] = pair.second
+                presentMask = presentMask or (1 shl idx)
+            }
+        }
+    }
 
     fun recordTapOffset(keyChar: Char, normDx: Float, normDy: Float) {
-        val k = keyChar.lowercaseChar()
-        if (k !in 'a'..'z') return
+        val idx = FastTextTables.alphaIndex(keyChar)
+        if (idx < 0) return
         val clampedDx = normDx.coerceIn(-0.45f, 0.45f)
         val clampedDy = normDy.coerceIn(-0.45f, 0.45f)
-        val (prevX, prevY) = offsets[k] ?: (0f to 0f)
         // Exponential moving average so adaptation is smooth & bounded
         val alpha = 0.14f
-        offsets[k] = (prevX * (1f - alpha) + clampedDx * alpha) to (prevY * (1f - alpha) + clampedDy * alpha)
+        val oneMinusAlpha = 1f - alpha
+        offsetX[idx] = offsetX[idx] * oneMinusAlpha + clampedDx * alpha
+        offsetY[idx] = offsetY[idx] * oneMinusAlpha + clampedDy * alpha
+        presentMask = presentMask or (1 shl idx)
     }
 
     fun gaussianProximity(typedChar: Char, targetChar: Char): Float {
-        val a = typedChar.lowercaseChar()
-        val b = targetChar.lowercaseChar()
-        if (a == b) return 1.0f
-        val baseDist = DynamicHitboxDecoder.keyDistance(a, b)
-        val (ox, oy) = offsets[a] ?: (0f to 0f)
-        val adjustedDist = (baseDist - hypot(ox, oy) * 0.4f).coerceAtLeast(0.15f)
-        val exponent = -0.5f * ((adjustedDist / sigmaX) * (adjustedDist / sigmaX))
+        val ia = FastTextTables.alphaIndex(typedChar)
+        val ib = FastTextTables.alphaIndex(targetChar)
+        if (ia == ib && ia >= 0) return 1.0f
+        if (typedChar.lowercaseChar() == targetChar.lowercaseChar()) return 1.0f
+        val baseDist = DynamicHitboxDecoder.keyDistance(typedChar, targetChar)
+        val adjustedDist = if (ia >= 0 && (presentMask and (1 shl ia)) != 0) {
+            (baseDist - hypot(offsetX[ia], offsetY[ia]) * 0.4f).coerceAtLeast(0.15f)
+        } else {
+            baseDist.coerceAtLeast(0.15f)
+        }
+        val exponent = invSigmaXSqHalf * adjustedDist * adjustedDist
         return exp(exponent.toDouble()).toFloat()
     }
 
-    fun exportOffsets(): Map<Char, Pair<Float, Float>> = offsets.toMap()
+    fun exportOffsets(): Map<Char, Pair<Float, Float>> {
+        if (presentMask == 0) return emptyMap()
+        val out = LinkedHashMap<Char, Pair<Float, Float>>(Integer.bitCount(presentMask) * 2)
+        for (i in 0 until FastTextTables.ALPHA_SIZE) {
+            if ((presentMask and (1 shl i)) != 0) {
+                out[('a'.code + i).toChar()] = offsetX[i] to offsetY[i]
+            }
+        }
+        return out
+    }
 }
 
 data class DecodedCandidate(
@@ -190,6 +218,50 @@ object OnDeviceDecoderEngine {
         "friend", "happy", "love", "need", "help", "send", "check", "update", "theme", "glass"
     )
 
+    private class LexiconEntry(
+        val word: String,
+        val lower: String,
+        val ascii: String
+    )
+
+    private val defaultSpatialModel = PersonalizedSpatialModel()
+
+    private val coreLexiconEntriesVi: Array<LexiconEntry> by lazy {
+        Array(coreLexiconVi.size) { i ->
+            val w = coreLexiconVi[i]
+            val lower = w.lowercase(Locale.ROOT)
+            LexiconEntry(w, lower, FastTextTables.stripDiacriticsFast(lower))
+        }
+    }
+
+    private val coreLexiconEntriesEn: Array<LexiconEntry> by lazy {
+        Array(coreLexiconEn.size) { i ->
+            val w = coreLexiconEn[i]
+            val lower = w.lowercase(Locale.ROOT)
+            LexiconEntry(w, lower, lower)
+        }
+    }
+
+    // Pre-indexed ASCII -> word split tables (eliminates per-keystroke buildSet + associateBy)
+    private val splitMapVi: Map<String, String> by lazy {
+        HashMap<String, String>(coreLexiconEntriesVi.size * 2).apply {
+            for (entry in coreLexiconEntriesVi) put(entry.ascii, entry.word)
+        }
+    }
+
+    private val splitMapEn: Map<String, String> by lazy {
+        HashMap<String, String>(coreLexiconEntriesEn.size * 2).apply {
+            for (entry in coreLexiconEntriesEn) put(entry.ascii, entry.word)
+        }
+    }
+
+    private val splitMapBoth: Map<String, String> by lazy {
+        HashMap<String, String>((coreLexiconEntriesVi.size + coreLexiconEntriesEn.size) * 2).apply {
+            for (entry in coreLexiconEntriesVi) put(entry.ascii, entry.word)
+            for (entry in coreLexiconEntriesEn) put(entry.ascii, entry.word)
+        }
+    }
+
     private val postCorrectionPairs: Map<Pair<String, String>, String> = mapOf(
         ("im" to "going") to "I'm",
         ("im" to "good") to "I'm",
@@ -245,26 +317,28 @@ object OnDeviceDecoderEngine {
         learnedWords: Map<String, Int> = emptyMap(),
         blockedSuggestions: Set<String> = emptySet(),
         recentlySuppressedWords: Set<String> = emptySet(),
-        spatialModel: PersonalizedSpatialModel = PersonalizedSpatialModel(),
+        spatialModel: PersonalizedSpatialModel = defaultSpatialModel,
         lmScorer: OnDeviceLmScorer = QuantizedInt8LmScorer
     ): List<DecodedCandidate> {
         val clean = typedWord.trim()
         if (clean.isEmpty()) return emptyList()
         val lower = clean.lowercase(Locale.ROOT)
-        val asciiLower = stripDiacritics(lower)
+        val asciiLower = FastTextTables.stripDiacriticsFast(lower)
         val suppressed = autocorrectLevel <= 0 || shouldSuppressAutocorrect(clean, isStartOfSentence, recentlySuppressedWords)
 
-        val candidates = mutableListOf<DecodedCandidate>()
+        val candidates = ArrayList<DecodedCandidate>(10)
 
         // 1. Apostrophe ε-arc bypass (im -> I'm, dont -> don't)
         if (languageMode != LanguageMode.VI) {
             apostropheBypass[lower]?.let { fixed ->
-                if (fixed.lowercase(Locale.ROOT) !in blockedSuggestions) {
+                if (blockedSuggestions.isEmpty() || fixed.lowercase(Locale.ROOT) !in blockedSuggestions) {
                     val out = if (fixed.startsWith("I'")) fixed else ShiftStateMachine.preserveCase(clean, fixed)
-                    candidates += DecodedCandidate(
-                        word = out,
-                        score = 9.5f + lmScorer.scoreCandidate(previousWord, out, languageMode),
-                        isAutocorrect = !suppressed && autocorrectLevel >= 2
+                    candidates.add(
+                        DecodedCandidate(
+                            word = out,
+                            score = 9.5f + lmScorer.scoreCandidate(previousWord, out, languageMode),
+                            isAutocorrect = !suppressed && autocorrectLevel >= 2
+                        )
                     )
                 }
             }
@@ -272,90 +346,145 @@ object OnDeviceDecoderEngine {
 
         // 2. Missing-space phrase splitting (camonban -> cảm ơn bạn, helloworld -> hello world)
         if (splitMissingSpace && clean.length >= 4) {
-            missingSpacePhrases[asciiLower]?.let { phrase ->
-                val out = ShiftStateMachine.preserveCase(clean, phrase)
-                candidates += DecodedCandidate(
-                    word = out,
-                    score = 9.2f,
-                    isAutocorrect = !suppressed && autocorrectLevel >= 2
+            val exactPhrase = missingSpacePhrases[asciiLower]
+            if (exactPhrase != null) {
+                val out = ShiftStateMachine.preserveCase(clean, exactPhrase)
+                candidates.add(
+                    DecodedCandidate(
+                        word = out,
+                        score = 9.2f,
+                        isAutocorrect = !suppressed && autocorrectLevel >= 2
+                    )
                 )
-            } ?: run {
-                // Dynamic 2-word split over core lexicon when no exact phrase matched
-                if (clean.length in 5..16) {
-                    val pool = buildSet {
-                        if (languageMode != LanguageMode.EN) addAll(coreLexiconVi)
-                        if (languageMode != LanguageMode.VI) addAll(coreLexiconEn)
-                    }
-                    val asciiMap = pool.associateBy { stripDiacritics(it) }
-                    for (cut in 2..(asciiLower.length - 2)) {
-                        val left = asciiMap[asciiLower.substring(0, cut)]
-                        val right = asciiMap[asciiLower.substring(cut)]
-                        if (left != null && right != null) {
-                            val combined = ShiftStateMachine.preserveCase(clean, "$left $right")
-                            candidates += DecodedCandidate(word = combined, score = 8.4f, isAutocorrect = false)
-                            break
-                        }
-                    }
+            } else if (clean.length in 5..16) {
+                // O(L) dynamic 2-word split over pre-indexed ASCII map (zero HashMap allocation)
+                val asciiMap = when (languageMode) {
+                    LanguageMode.VI -> splitMapVi
+                    LanguageMode.EN -> splitMapEn
+                    LanguageMode.VI_EN -> splitMapBoth
+                }
+                for (cut in 2..(asciiLower.length - 2)) {
+                    val left = asciiMap[asciiLower.substring(0, cut)] ?: continue
+                    val right = asciiMap[asciiLower.substring(cut)] ?: continue
+                    val combined = ShiftStateMachine.preserveCase(clean, "$left $right")
+                    candidates.add(DecodedCandidate(word = combined, score = 8.4f, isAutocorrect = false))
+                    break
                 }
             }
         }
 
         // 3. Learned user history prefix & exact matches (boosted by frequency)
-        learnedWords.entries
-            .asSequence()
-            .filter { (w, _) -> w.lowercase(Locale.ROOT) !in blockedSuggestions }
-            .filter { (w, _) ->
-                val wl = w.lowercase(Locale.ROOT)
-                wl.startsWith(lower) || stripDiacritics(wl).startsWith(asciiLower)
-            }
-            .sortedByDescending { it.value }
-            .take(4)
-            .forEach { (w, freq) ->
-                val out = ShiftStateMachine.preserveCase(clean, w)
-                candidates += DecodedCandidate(
-                    word = out,
-                    score = 7.0f + (freq.coerceAtMost(25) * 0.12f) + lmScorer.scoreCandidate(previousWord, out, languageMode),
-                    isAutocorrect = false
-                )
-            }
+        if (learnedWords.isNotEmpty()) {
+            learnedWords.entries
+                .asSequence()
+                .filter { (w, _) -> blockedSuggestions.isEmpty() || w.lowercase(Locale.ROOT) !in blockedSuggestions }
+                .filter { (w, _) ->
+                    val wl = w.lowercase(Locale.ROOT)
+                    wl.startsWith(lower) || FastTextTables.stripDiacriticsFast(wl).startsWith(asciiLower)
+                }
+                .sortedByDescending { it.value }
+                .take(4)
+                .forEach { (w, freq) ->
+                    val out = ShiftStateMachine.preserveCase(clean, w)
+                    candidates.add(
+                        DecodedCandidate(
+                            word = out,
+                            score = 7.0f + (freq.coerceAtMost(25) * 0.12f) + lmScorer.scoreCandidate(previousWord, out, languageMode),
+                            isAutocorrect = false
+                        )
+                    )
+                }
+        }
 
         // 4. Spatial 4-error correction (Substitution + Deletion + Insertion + Transposition)
         val spatialFix = DynamicHitboxDecoder.correctAdjacentKeySlip(clean, languageMode, learnedWords)
-        if (spatialFix != null && spatialFix.lowercase(Locale.ROOT) !in blockedSuggestions) {
-            val proxBoost = computeSpatialConfidence(asciiLower, stripDiacritics(spatialFix.lowercase(Locale.ROOT)), spatialModel)
-            candidates += DecodedCandidate(
-                word = spatialFix,
-                score = 8.0f + proxBoost + lmScorer.scoreCandidate(previousWord, spatialFix, languageMode),
-                isAutocorrect = !suppressed && autocorrectLevel >= 2
+        if (spatialFix != null && (blockedSuggestions.isEmpty() || spatialFix.lowercase(Locale.ROOT) !in blockedSuggestions)) {
+            val proxBoost = computeSpatialConfidence(asciiLower, FastTextTables.stripDiacriticsFast(spatialFix.lowercase(Locale.ROOT)), spatialModel)
+            candidates.add(
+                DecodedCandidate(
+                    word = spatialFix,
+                    score = 8.0f + proxBoost + lmScorer.scoreCandidate(previousWord, spatialFix, languageMode),
+                    isAutocorrect = !suppressed && autocorrectLevel >= 2
+                )
             )
         }
 
-        // 5. Prefix completions from active lexicons (NSS beam cap = 6)
-        val lexicon = buildList {
-            if (languageMode != LanguageMode.EN) addAll(coreLexiconVi)
-            if (languageMode != LanguageMode.VI) addAll(coreLexiconEn)
-        }
+        // 5. Prefix completions from pre-indexed active lexicons (NSS beam cap = 8, zero list rebuild)
         var beamCount = 0
-        for (word in lexicon) {
-            if (beamCount >= 8) break
-            if (word.lowercase(Locale.ROOT) in blockedSuggestions) continue
-            val wordAscii = stripDiacritics(word.lowercase(Locale.ROOT))
-            if (wordAscii.startsWith(asciiLower) && word != lower) {
-                val out = ShiftStateMachine.preserveCase(clean, word)
-                val lenPenalty = (word.length - clean.length) * 0.15f
-                candidates += DecodedCandidate(
-                    word = out,
-                    score = 6.2f - lenPenalty + lmScorer.scoreCandidate(previousWord, out, languageMode),
-                    isAutocorrect = false
-                )
-                beamCount++
-            }
+        if (languageMode != LanguageMode.EN) {
+            beamCount = collectPrefixCandidates(
+                entries = coreLexiconEntriesVi,
+                clean = clean,
+                lower = lower,
+                asciiLower = asciiLower,
+                previousWord = previousWord,
+                languageMode = languageMode,
+                blockedSuggestions = blockedSuggestions,
+                lmScorer = lmScorer,
+                out = candidates,
+                currentBeam = beamCount
+            )
+        }
+        if (languageMode != LanguageMode.VI && beamCount < 8) {
+            collectPrefixCandidates(
+                entries = coreLexiconEntriesEn,
+                clean = clean,
+                lower = lower,
+                asciiLower = asciiLower,
+                previousWord = previousWord,
+                languageMode = languageMode,
+                blockedSuggestions = blockedSuggestions,
+                lmScorer = lmScorer,
+                out = candidates,
+                currentBeam = beamCount
+            )
         }
 
-        return candidates
-            .distinctBy { it.word.lowercase(Locale.ROOT) }
-            .sortedByDescending { it.score }
-            .take(5)
+        if (candidates.size <= 1) return candidates
+        candidates.sortByDescending { it.score }
+        val deduped = ArrayList<DecodedCandidate>(5)
+        val seen = HashSet<String>(8)
+        for (i in candidates.indices) {
+            val cand = candidates[i]
+            if (seen.add(cand.word.lowercase(Locale.ROOT))) {
+                deduped.add(cand)
+                if (deduped.size >= 5) break
+            }
+        }
+        return deduped
+    }
+
+    private fun collectPrefixCandidates(
+        entries: Array<LexiconEntry>,
+        clean: String,
+        lower: String,
+        asciiLower: String,
+        previousWord: String?,
+        languageMode: LanguageMode,
+        blockedSuggestions: Set<String>,
+        lmScorer: OnDeviceLmScorer,
+        out: MutableList<DecodedCandidate>,
+        currentBeam: Int
+    ): Int {
+        var beam = currentBeam
+        for (i in entries.indices) {
+            if (beam >= 8) break
+            val entry = entries[i]
+            if (entry.lower == lower) continue
+            if (!entry.ascii.startsWith(asciiLower)) continue
+            if (blockedSuggestions.isNotEmpty() && entry.lower in blockedSuggestions) continue
+            val cased = ShiftStateMachine.preserveCase(clean, entry.word)
+            val lenPenalty = (entry.word.length - clean.length) * 0.15f
+            out.add(
+                DecodedCandidate(
+                    word = cased,
+                    score = 6.2f - lenPenalty + lmScorer.scoreCandidate(previousWord, cased, languageMode),
+                    isAutocorrect = false
+                )
+            )
+            beam++
+        }
+        return beam
     }
 
     /**
@@ -383,8 +512,9 @@ object OnDeviceDecoderEngine {
     fun isReadyForGrammarCheck(sentencePrefix: String): Boolean {
         val trimmed = sentencePrefix.trim()
         if (trimmed.length < 8) return false
-        val words = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
-        return words.size >= 3 || trimmed.last() in setOf('.', '!', '?')
+        val last = trimmed[trimmed.length - 1]
+        if (last == '.' || last == '!' || last == '?') return true
+        return FastTextTables.hasAtLeastWords(trimmed, 3)
     }
 
     private fun computeSpatialConfidence(typed: String, candidate: String, spatialModel: PersonalizedSpatialModel): Float {
@@ -396,20 +526,5 @@ object OnDeviceDecoderEngine {
         return (sum / minLen) * 1.4f
     }
 
-    fun stripDiacritics(input: String): String = buildString(input.length) {
-        for (c in input) {
-            append(
-                when (c) {
-                    'à', 'á', 'ả', 'ã', 'ạ', 'ă', 'ằ', 'ắ', 'ẳ', 'ẵ', 'ặ', 'â', 'ầ', 'ấ', 'ẩ', 'ẫ', 'ậ' -> 'a'
-                    'đ' -> 'd'
-                    'è', 'é', 'ẻ', 'ẽ', 'ẹ', 'ê', 'ề', 'ế', 'ể', 'ễ', 'ệ' -> 'e'
-                    'ì', 'í', 'ỉ', 'ĩ', 'ị' -> 'i'
-                    'ò', 'ó', 'ỏ', 'õ', 'ọ', 'ô', 'ồ', 'ố', 'ổ', 'ỗ', 'ộ', 'ơ', 'ờ', 'ớ', 'ở', 'ỡ', 'ợ' -> 'o'
-                    'ù', 'ú', 'ủ', 'ũ', 'ụ', 'ư', 'ừ', 'ứ', 'ử', 'ữ', 'ự' -> 'u'
-                    'ỳ', 'ý', 'ỷ', 'ỹ', 'ỵ' -> 'y'
-                    else -> c
-                }
-            )
-        }
-    }
+    fun stripDiacritics(input: String): String = FastTextTables.stripDiacriticsFast(input)
 }

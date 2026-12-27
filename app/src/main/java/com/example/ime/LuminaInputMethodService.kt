@@ -1,9 +1,18 @@
 package com.example.ime
 
-import com.example.ui.theme.warmKeyFont
-import com.example.ui.shownLook
-import com.example.ui.rememberShownLook
+import com.example.ui.KeyboardCallbacks
+import com.example.ui.KeyboardClipboardCallbacks
+import com.example.ui.KeyboardCoreState
+import com.example.ui.KeyboardPanelCallbacks
+import com.example.ui.KeyboardPanelState
+import com.example.ui.KeyboardSuggestionState
+import com.example.ui.KeyboardToolCallbacks
+import com.example.ui.KeyboardTypingCallbacks
+import com.example.ui.KeyboardUiState
 import com.example.ui.ShownLook
+import com.example.ui.rememberShownLook
+import com.example.ui.shownLook
+import com.example.ui.theme.warmKeyFont
 import com.example.data.minuteOfDay
 import com.example.data.SymbolsStart
 import com.example.data.SavedLook
@@ -61,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -132,6 +142,7 @@ import com.example.engine.ComposingBufferRecovery
 import com.example.engine.CursorSyncGuard
 import com.example.engine.EditorQuirksProfile
 import com.example.engine.EditorShadow
+import com.example.engine.FastTextTables
 import com.example.engine.Hangul2BeolsikEngine
 import com.example.engine.HardwareKey
 import com.example.engine.InputConnectionQuirks
@@ -273,7 +284,7 @@ class LuminaInputMethodService :
     private var isCapsLock by mutableStateOf(false)
     private var isSymbolsLayer by mutableStateOf(false)
     private var panelMode by mutableStateOf(KeyboardPanelMode.NONE)
-    private var touchResetEpoch by mutableStateOf(0)
+    private var touchResetEpoch by mutableIntStateOf(0)
     private var isToolbarPinned by mutableStateOf(true)
     private var isSensitiveField by mutableStateOf(false)
     private var isSelectionActive by mutableStateOf(false)
@@ -960,308 +971,328 @@ class LuminaInputMethodService :
         showAi: Boolean,
         space: DpSize? = null
     ) {
+        val uiState = KeyboardUiState(
+            core = KeyboardCoreState(
+                settings = shown.settings,
+                featurePrefs = shown.prefs,
+                activeLanguage = activeLanguage,
+                fieldType = fieldType,
+                imeAction = imeAction,
+                isShifted = isShifted,
+                isCapsLock = isCapsLock,
+                isSymbolsLayer = isSymbolsLayer,
+                panelMode = panelMode,
+                isToolbarPinned = isToolbarPinned,
+                isSensitiveField = isSensitiveField,
+                isSelectionActive = isSelectionActive,
+                canUndo = canUndoState,
+                canRedo = canRedoState,
+                undoHistoryEntries = undoHistoryEntries,
+                showAiControls = showAi,
+                isNearBottomDock = isNearBottomDock,
+                isPhysicalKeyboardAttached = isPhysicalKeyboardAttached,
+                showKeysWithPhysicalKeyboard = showKeysWithPhysical,
+                showProgrammerRow = editorQuirks.isTerminalOrIde && featurePrefs.perAppProgrammerRowEnabled,
+                safeBottomInsetDp = if (featurePrefs.floatingKeyboardMode) 0.dp else safeBottomInsetDp
+            ),
+            suggestion = KeyboardSuggestionState(
+                composingWord = composingWord,
+                suggestions = localSuggestions,
+                aiSuggestions = emptyList(),
+                spellFix = spellFix,
+                matchingShortcutExpansion = matchingShortcut,
+                mathResultChip = mathResultChip,
+                rawKeysChoice = rawKeysChip,
+                emojiPrediction = emojiPrediction,
+                smartComposeChip = smartComposeChip,
+                inlineSuggestionViews = inlineSuggestionViews,
+                freshClipboardChip = freshClipboardChip,
+                freshClipboardSmartChips = freshClipboardSmartChips,
+                freshClipboardIsImage = freshClipboardItem?.isImage == true,
+                lastDeletedWordUndo = lastDeletedWordUndo,
+                isFetchingAiSuggestions = false,
+                learnedWords = learnedWords,
+                personalBigrams = personalBigrams,
+                lastCommittedWord = lastCommittedWordForBigram
+            ),
+            panel = KeyboardPanelState(
+                aiAssistState = aiAssistState,
+                aiPromptText = aiPromptBuffer.fullText,
+                isAiPromptActive = activeInputTarget == ActiveInputTarget.AI_CUSTOM_PROMPT,
+                smartReplies = smartReplies,
+                inlineTranslateState = inlineTranslateState,
+                voiceState = voiceState,
+                recentEmojis = recentEmojis,
+                emojiKitchenFavorites = emojiKitchenFavorites,
+                shortcuts = shortcuts,
+                clipboardItems = clipboardItems,
+                customStickers = customStickers,
+                customGifs = customGifs,
+                isRecognizingHandwriting = isRecognizingHandwriting,
+                handwritingStatus = handwritingStatus,
+                isProcessingCamera = isProcessingCamera,
+                cameraExtractedBlocks = cameraExtractedBlocks,
+                cameraStatusMessage = cameraStatusMessage
+            )
+        )
+        val callbacks = KeyboardCallbacks(
+            typing = KeyboardTypingCallbacks(
+                onCharKey = ::handleCharKey,
+                onDirectAccent = ::handleDirectAccent,
+                onPunctuationKey = ::handlePunctuation,
+                onGlideWord = ::handleGlideWord,
+                onBackspace = { handleBackspace(isRepeat = false) },
+                onBackspaceRepeat = { handleBackspace(isRepeat = true) },
+                onSwipeDeletePreview = ::handleSwipeDeletePreview,
+                onDeleteWords = ::handleDeleteWords,
+                onUndo = ::handleUndo,
+                onRedo = ::handleRedo,
+                onRestoreUndoEntry = ::handleRestoreHistoryEntry,
+                onSpace = ::handleSpace,
+                onCursorMove = ::handleCursorMove,
+                onCursorMove2D = ::handleCursorMove2D,
+                onEnter = ::handleEnter,
+                onShift = ::handleShift,
+                onCancelShift = ::handleCancelShift,
+                onToggleSymbols = {
+                    val toNumpad = !isSymbolsLayer && SymbolsStart.fromRaw(featurePrefs.keys.symbolsStart) == SymbolsStart.NUMPAD
+                    if (toNumpad) {
+                        handleSelectPanel(KeyboardPanelMode.NUMPAD)
+                    } else {
+                        isSymbolsLayer = !isSymbolsLayer
+                        if (panelMode != KeyboardPanelMode.NONE &&
+                            panelMode != KeyboardPanelMode.TRANSLATE &&
+                            panelMode != KeyboardPanelMode.AI &&
+                            panelMode != KeyboardPanelMode.RESIZE
+                        ) {
+                            panelMode = KeyboardPanelMode.NONE
+                            activeInputTarget = ActiveInputTarget.HOST_APP
+                        }
+                    }
+                },
+                onExitSymbols = { isSymbolsLayer = false },
+                onToggleInputMethod = {
+                    val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) {
+                        InputMethodMode.VNI
+                    } else {
+                        InputMethodMode.TELEX
+                    }
+                    settings = settings.copy(inputMethod = next.name)
+                    mirror.saveSettings(settings)
+                },
+                onCycleLanguage = ::handleCycleLanguage,
+                onSelectLanguage = ::handleSelectLanguage,
+                onSwitchInputMethodPicker = {
+                    runCatching {
+                        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
+                    }
+                },
+                onToggleKatakana = {
+                    featurePrefs = featurePrefs.copy(katakanaMode = !featurePrefs.katakanaMode)
+                    mirror.saveGboardFeaturePrefs(featurePrefs)
+                },
+                onProgrammerKey = ::handleProgrammerKey,
+                onPlayKeySound = { keyFeedback.playSound(featurePrefs) },
+                onTriggerHaptic = { light, key -> keyFeedback.vibrate(settings.hapticFeedback, featurePrefs, light, key) }
+            ),
+            panel = KeyboardPanelCallbacks(
+                onInvokeTool = ::handleInvokeTool,
+                onTogglePinTool = ::handleTogglePinTool,
+                onSelectPanel = ::handleSelectPanel,
+                onSetOneHanded = { mode ->
+                    settings = settings.copy(oneHandedMode = mode.name)
+                    mirror.saveSettings(settings)
+                },
+                onMergeSplitKeyboard = {
+                    featurePrefs = featurePrefs.copy(splitKeyboardMode = false)
+                    mirror.saveGboardFeaturePrefs(featurePrefs)
+                },
+                onToggleFloating = ::toggleFloatingMode,
+                onFloatingDragDelta = { dx, dy ->
+                    val maxW = lastWindowWidthPx.coerceAtLeast(360f)
+                    val maxH = lastWindowHeightPx.coerceAtLeast(640f)
+                    floatingXFraction = (floatingXFraction + dx / maxW)
+                        .coerceIn(0f, (1f - floatingWidthFraction).coerceAtLeast(0f))
+                    floatingYFraction = (floatingYFraction + dy / maxH).coerceIn(0.04f, 0.84f)
+                    isNearBottomDock = floatingYFraction > 0.72f
+                },
+                onFloatingWidthDelta = { dx ->
+                    val maxW = lastWindowWidthPx.coerceAtLeast(360f)
+                    floatingWidthFraction = (floatingWidthFraction + dx / maxW).coerceIn(0.68f, 0.96f)
+                    floatingXFraction = floatingXFraction.coerceIn(0f, (1f - floatingWidthFraction).coerceAtLeast(0f))
+                },
+                onFloatingDragEnd = {
+                    if (isNearBottomDock) {
+                        isNearBottomDock = false
+                        toggleFloatingMode()
+                    } else {
+                        featurePrefs = featurePrefs.copy(
+                            floatingXFraction = floatingXFraction,
+                            floatingYFraction = floatingYFraction,
+                            floatingWidthFraction = floatingWidthFraction
+                        )
+                        mirror.saveGboardFeaturePrefs(featurePrefs)
+                        window?.window?.decorView?.requestLayout()
+                    }
+                },
+                onHeightScaleChange = { scale ->
+                    settings = settings.copy(keyboardHeightScale = scale.toDouble().coerceIn(0.8, 1.3))
+                    mirror.saveSettings(settings)
+                },
+                onBottomLiftChange = { liftDp ->
+                    featurePrefs = featurePrefs.copy(bottomLiftDp = liftDp.coerceIn(0, 56))
+                    mirror.saveGboardFeaturePrefs(featurePrefs)
+                },
+                onToggleKeysWithPhysicalKeyboard = { showKeysWithPhysical = !showKeysWithPhysical },
+                onSetGlobalSkinTone = { tone ->
+                    featurePrefs = featurePrefs.copy(globalEmojiSkinTone = tone)
+                    mirror.saveGboardFeaturePrefs(featurePrefs)
+                },
+                onToggleEmojiKitchenFavorite = { pairKey ->
+                    emojiKitchenFavorites = mirror.toggleEmojiKitchenFavorite(pairKey)
+                },
+                onVoiceToggle = ::handleVoiceToggle,
+                onSuggestionClick = ::handleSuggestionPicked,
+                onBlockSuggestion = { word ->
+                    blockedSuggestions = blockedSuggestions + word.trim()
+                    refreshSuggestions()
+                    imeScope.launch {
+                        val blocked = withContext(historyDispatcher + NonCancellable) { mirror.blockSuggestion(word) to mirror.loadLearnedWords() }
+                        blockedSuggestions = blocked.first
+                        learnedWords = blocked.second
+                    }
+                },
+                onEmojiClick = ::handleEmojiSelected,
+                onSendMedia = ::sendRichMediaFile,
+                onQuickShortcutInsert = ::handleQuickShortcutInsert
+            ),
+            clipboard = KeyboardClipboardCallbacks(
+                onClipboardPaste = ::handleClipboardPaste,
+                onClipboardPasteImage = { item ->
+                    item.imagePath?.let { path ->
+                        sendRichMediaFile(File(path), item.mimeType ?: "image/png", item.text.ifBlank { "Hình ảnh" })
+                    }
+                    clearFreshClipboardBar()
+                },
+                onClipboardTogglePin = { id -> clipboardItems = mirror.togglePinClipboardItem(id) },
+                onClipboardDelete = { id -> clipboardItems = mirror.deleteClipboardItem(id) },
+                onClipboardBulkPin = { ids -> clipboardItems = mirror.pinClipboardItems(ids, pinned = true) },
+                onClipboardBulkDelete = { ids -> clipboardItems = mirror.deleteClipboardItems(ids) },
+                onClipboardAddManual = { text -> clipboardItems = mirror.addClipboardItem(text = text, pinned = true) },
+                onClipboardPinCurrentSelection = ::handlePinCurrentSelectionOrClipboard,
+                onClipboardClearUnpinned = {
+                    clipboardItems = mirror.clearUnpinnedClipboardItems()
+                    clearFreshClipboardBar()
+                },
+                onClipboardToggleEnabled = { enabled ->
+                    featurePrefs = featurePrefs.copy(clipboardHistoryEnabled = enabled)
+                    mirror.saveGboardFeaturePrefs(featurePrefs)
+                },
+                onPasteFreshClipboard = {
+                    val fresh = freshClipboardItem
+                    val payload = freshClipboardPastePayload
+                    if (fresh != null && fresh.isImage && fresh.imagePath != null) {
+                        sendRichMediaFile(File(fresh.imagePath), fresh.mimeType ?: "image/png", fresh.text)
+                    } else if (!payload.isNullOrBlank()) {
+                        handleClipboardPaste(payload)
+                    } else if (!freshClipboardChip.isNullOrBlank()) {
+                        handleClipboardPaste(fresh?.text ?: freshClipboardChip.orEmpty())
+                    }
+                    clearFreshClipboardBar()
+                },
+                onPasteSmartClipboardPayload = { payload ->
+                    handleClipboardPaste(payload)
+                    clearFreshClipboardBar()
+                },
+                onDismissFreshClipboard = ::clearFreshClipboardBar
+            ),
+            tools = KeyboardToolCallbacks(
+                onTextEditAction = ::handleTextEditAction,
+                onTranslateSelectSource = { lang ->
+                    inlineTranslateState = inlineTranslateState.copy(sourceLang = lang)
+                    triggerInlineTranslateDebounced()
+                },
+                onTranslateSelectTarget = { lang ->
+                    val safeTarget = if (lang == TranslateLanguage.AUTO) TranslateLanguage.VI else lang
+                    inlineTranslateState = inlineTranslateState.copy(targetLang = safeTarget)
+                    triggerInlineTranslateDebounced()
+                },
+                onTranslateSelectTone = { tone ->
+                    inlineTranslateState = inlineTranslateState.copy(tone = tone)
+                    triggerInlineTranslateDebounced()
+                },
+                onTranslateSwap = {
+                    val nextTarget = if (inlineTranslateState.sourceLang == TranslateLanguage.AUTO) {
+                        if (inlineTranslateState.targetLang == TranslateLanguage.VI) TranslateLanguage.EN else TranslateLanguage.VI
+                    } else {
+                        inlineTranslateState.sourceLang
+                    }
+                    inlineTranslateState = inlineTranslateState.copy(
+                        sourceLang = inlineTranslateState.targetLang,
+                        targetLang = nextTarget
+                    )
+                    triggerInlineTranslateDebounced()
+                },
+                onTranslateInsert = ::handleInsertInlineTranslation,
+                onTranslateClear = {
+                    translateJob?.cancel()
+                    translateBuffer = InternalBufferEditor.clear()
+                    inlineTranslateState = inlineTranslateState.copy(
+                        inputText = "",
+                        composingWord = "",
+                        translatedText = "",
+                        isTranslating = false,
+                        error = null
+                    )
+                },
+                onRecognizeHandwriting = ::handleRecognizeHandwriting,
+                onSendHandwritingBitmap = ::handleSendHandwritingSketch,
+                onProcessCameraFrame = ::handleProcessCameraFrame,
+                onClearCameraResult = {
+                    cameraExtractedBlocks = emptyList()
+                    cameraStatusMessage = null
+                },
+                onActivateAiPrompt = {
+                    activeInputTarget = ActiveInputTarget.AI_CUSTOM_PROMPT
+                },
+                onClearAiPrompt = {
+                    aiPromptBuffer = InternalBufferEditor.clear()
+                },
+                onRunAiAction = ::handleRunAiAction,
+                onRunCustomAiEdit = { instruction ->
+                    val effective = instruction.trim().ifEmpty { aiPromptBuffer.fullText.trim() }
+                    if (effective.isNotEmpty()) {
+                        aiPromptBuffer = InternalBufferEditor.clear()
+                        activeInputTarget = ActiveInputTarget.HOST_APP
+                        handleRunCustomAiEdit(effective)
+                    }
+                },
+                onRegenerateAi = ::handleRegenerateAi,
+                onInsertSmartReply = { reply ->
+                    val ic = currentInputConnection ?: return@KeyboardToolCallbacks
+                    commitComposingRaw()
+                    ic.commitText("$reply ", 1)
+                    panelMode = KeyboardPanelMode.NONE
+                    activeInputTarget = ActiveInputTarget.HOST_APP
+                    refreshSuggestions()
+                },
+                onQuickAiFix = ::handleQuickAiFix,
+                onApplyAiResult = ::handleApplyAiResult,
+                onCopyAiResult = ::handleCopyAiResult,
+                onDismissAi = {
+                    aiJob?.cancel()
+                    aiAssistState = AiAssistUiState.Idle
+                    panelMode = KeyboardPanelMode.NONE
+                    activeInputTarget = ActiveInputTarget.HOST_APP
+                }
+            )
+        )
         LuminaKeyboard(
+            state = uiState,
+            callbacks = callbacks,
             availableSpace = space,
             floatingWindowRect = if (featurePrefs.floatingKeyboardMode && !floatingWindowRect.isEmpty) floatingWindowRect else null,
-            touchResetEpoch = touchResetEpoch,
-            settings = shown.settings,
-            featurePrefs = shown.prefs,
-            activeLanguage = activeLanguage,
-            fieldType = fieldType,
-            imeAction = imeAction,
-            isShifted = isShifted,
-            isCapsLock = isCapsLock,
-            isSymbolsLayer = isSymbolsLayer,
-            panelMode = panelMode,
-            isToolbarPinned = isToolbarPinned,
-            isSensitiveField = isSensitiveField,
-            isSelectionActive = isSelectionActive,
-            canUndo = canUndoState,
-            canRedo = canRedoState,
-            undoHistoryEntries = undoHistoryEntries,
-            composingWord = composingWord,
-            suggestions = localSuggestions,
-            aiSuggestions = emptyList(),
-            spellFix = spellFix,
-            matchingShortcutExpansion = matchingShortcut,
-            rawKeysChoice = rawKeysChip,
-            mathResultChip = mathResultChip,
-            emojiPrediction = emojiPrediction,
-            smartComposeChip = smartComposeChip,
-            freshClipboardChip = freshClipboardChip,
-            freshClipboardSmartChips = freshClipboardSmartChips,
-            freshClipboardIsImage = freshClipboardItem?.isImage == true,
-            inlineSuggestionViews = inlineSuggestionViews,
-            lastDeletedWordUndo = lastDeletedWordUndo,
-            isFetchingAiSuggestions = false,
-            isRecognizingHandwriting = isRecognizingHandwriting,
-            handwritingStatus = handwritingStatus,
-            isProcessingCamera = isProcessingCamera,
-            cameraExtractedBlocks = cameraExtractedBlocks,
-            cameraStatusMessage = cameraStatusMessage,
-            aiAssistState = aiAssistState,
-            aiPromptText = aiPromptBuffer.fullText,
-            isAiPromptActive = activeInputTarget == ActiveInputTarget.AI_CUSTOM_PROMPT,
-            smartReplies = smartReplies,
-            inlineTranslateState = inlineTranslateState,
-            voiceState = voiceState,
-            recentEmojis = recentEmojis,
-            emojiKitchenFavorites = emojiKitchenFavorites,
-            shortcuts = shortcuts,
-            clipboardItems = clipboardItems,
-            customStickers = customStickers,
-            customGifs = customGifs,
-            learnedWords = learnedWords,
-            personalBigrams = personalBigrams,
-            lastCommittedWord = lastCommittedWordForBigram,
-            showAiControls = showAi,
-            isNearBottomDock = isNearBottomDock,
-            isPhysicalKeyboardAttached = isPhysicalKeyboardAttached,
-            showKeysWithPhysicalKeyboard = showKeysWithPhysical,
-            onToggleKeysWithPhysicalKeyboard = { showKeysWithPhysical = !showKeysWithPhysical },
-            showProgrammerRow = editorQuirks.isTerminalOrIde && featurePrefs.perAppProgrammerRowEnabled,
-            safeBottomInsetDp = if (featurePrefs.floatingKeyboardMode) 0.dp else safeBottomInsetDp,
-            onCharKey = ::handleCharKey,
-            onDirectAccent = ::handleDirectAccent,
-            onPunctuationKey = ::handlePunctuation,
-            onGlideWord = ::handleGlideWord,
-            onBackspace = { handleBackspace(isRepeat = false) },
-            onBackspaceRepeat = { handleBackspace(isRepeat = true) },
-            onSwipeDeletePreview = ::handleSwipeDeletePreview,
-            onDeleteWords = ::handleDeleteWords,
-            onUndo = ::handleUndo,
-            onRedo = ::handleRedo,
-            onRestoreUndoEntry = ::handleRestoreHistoryEntry,
-            onSpace = ::handleSpace,
-            onCursorMove = ::handleCursorMove,
-            onCursorMove2D = ::handleCursorMove2D,
-            onEnter = ::handleEnter,
-            onShift = ::handleShift,
-            onCancelShift = ::handleCancelShift,
-            onInvokeTool = ::handleInvokeTool,
-            onTogglePinTool = ::handleTogglePinTool,
-            onSelectPanel = ::handleSelectPanel,
-            onToggleSymbols = {
-                val toNumpad = !isSymbolsLayer && SymbolsStart.fromRaw(featurePrefs.keys.symbolsStart) == SymbolsStart.NUMPAD
-                if (toNumpad) {
-                    handleSelectPanel(KeyboardPanelMode.NUMPAD)
-                } else {
-                    isSymbolsLayer = !isSymbolsLayer
-                    if (panelMode != KeyboardPanelMode.NONE &&
-                        panelMode != KeyboardPanelMode.TRANSLATE &&
-                        panelMode != KeyboardPanelMode.AI &&
-                        panelMode != KeyboardPanelMode.RESIZE
-                    ) {
-                        panelMode = KeyboardPanelMode.NONE
-                        activeInputTarget = ActiveInputTarget.HOST_APP
-                    }
-                }
-            },
-            onExitSymbols = { isSymbolsLayer = false },
-            onToggleInputMethod = {
-                val next = if (InputMethodMode.fromRaw(settings.inputMethod) == InputMethodMode.TELEX) {
-                    InputMethodMode.VNI
-                } else {
-                    InputMethodMode.TELEX
-                }
-                settings = settings.copy(inputMethod = next.name)
-                mirror.saveSettings(settings)
-            },
-            onCycleLanguage = ::handleCycleLanguage,
-            onSelectLanguage = ::handleSelectLanguage,
-            onSwitchInputMethodPicker = {
-                runCatching {
-                    (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
-                }
-            },
-            onToggleKatakana = {
-                featurePrefs = featurePrefs.copy(katakanaMode = !featurePrefs.katakanaMode)
-                mirror.saveGboardFeaturePrefs(featurePrefs)
-            },
-            onSetOneHanded = { mode ->
-                settings = settings.copy(oneHandedMode = mode.name)
-                mirror.saveSettings(settings)
-            },
-            onMergeSplitKeyboard = {
-                featurePrefs = featurePrefs.copy(splitKeyboardMode = false)
-                mirror.saveGboardFeaturePrefs(featurePrefs)
-            },
-            onToggleFloating = ::toggleFloatingMode,
-            onFloatingDragDelta = { dx, dy ->
-                val maxW = lastWindowWidthPx.coerceAtLeast(360f)
-                val maxH = lastWindowHeightPx.coerceAtLeast(640f)
-                floatingXFraction = (floatingXFraction + dx / maxW)
-                    .coerceIn(0f, (1f - floatingWidthFraction).coerceAtLeast(0f))
-                floatingYFraction = (floatingYFraction + dy / maxH).coerceIn(0.04f, 0.84f)
-                isNearBottomDock = floatingYFraction > 0.72f
-            },
-            onFloatingWidthDelta = { dx ->
-                val maxW = lastWindowWidthPx.coerceAtLeast(360f)
-                floatingWidthFraction = (floatingWidthFraction + dx / maxW).coerceIn(0.68f, 0.96f)
-                floatingXFraction = floatingXFraction.coerceIn(0f, (1f - floatingWidthFraction).coerceAtLeast(0f))
-            },
-            onFloatingDragEnd = {
-                if (isNearBottomDock) {
-                    isNearBottomDock = false
-                    toggleFloatingMode()
-                } else {
-                    featurePrefs = featurePrefs.copy(
-                        floatingXFraction = floatingXFraction,
-                        floatingYFraction = floatingYFraction,
-                        floatingWidthFraction = floatingWidthFraction
-                    )
-                    mirror.saveGboardFeaturePrefs(featurePrefs)
-                    window?.window?.decorView?.requestLayout()
-                }
-            },
-            onHeightScaleChange = { scale ->
-                settings = settings.copy(keyboardHeightScale = scale.toDouble().coerceIn(0.8, 1.3))
-                mirror.saveSettings(settings)
-            },
-            onBottomLiftChange = { liftDp ->
-                featurePrefs = featurePrefs.copy(bottomLiftDp = liftDp.coerceIn(0, 56))
-                mirror.saveGboardFeaturePrefs(featurePrefs)
-            },
-            onSetGlobalSkinTone = { tone ->
-                featurePrefs = featurePrefs.copy(globalEmojiSkinTone = tone)
-                mirror.saveGboardFeaturePrefs(featurePrefs)
-            },
-            onToggleEmojiKitchenFavorite = { pairKey ->
-                emojiKitchenFavorites = mirror.toggleEmojiKitchenFavorite(pairKey)
-            },
-            onVoiceToggle = ::handleVoiceToggle,
-            onSuggestionClick = ::handleSuggestionPicked,
-            onBlockSuggestion = { word ->
-                blockedSuggestions = blockedSuggestions + word.trim()
-                refreshSuggestions()
-                imeScope.launch {
-                    val blocked = withContext(historyDispatcher + NonCancellable) { mirror.blockSuggestion(word) to mirror.loadLearnedWords() }
-                    blockedSuggestions = blocked.first
-                    learnedWords = blocked.second
-                }
-            },
-            onEmojiClick = ::handleEmojiSelected,
-            onSendMedia = ::sendRichMediaFile,
-            onQuickShortcutInsert = ::handleQuickShortcutInsert,
-            onClipboardPaste = ::handleClipboardPaste,
-            onClipboardPasteImage = { item ->
-                item.imagePath?.let { path ->
-                    sendRichMediaFile(File(path), item.mimeType ?: "image/png", item.text.ifBlank { "Hình ảnh" })
-                }
-                clearFreshClipboardBar()
-            },
-            onClipboardTogglePin = { id -> clipboardItems = mirror.togglePinClipboardItem(id) },
-            onClipboardDelete = { id -> clipboardItems = mirror.deleteClipboardItem(id) },
-            onClipboardBulkPin = { ids -> clipboardItems = mirror.pinClipboardItems(ids, pinned = true) },
-            onClipboardBulkDelete = { ids -> clipboardItems = mirror.deleteClipboardItems(ids) },
-            onClipboardAddManual = { text -> clipboardItems = mirror.addClipboardItem(text = text, pinned = true) },
-            onClipboardPinCurrentSelection = ::handlePinCurrentSelectionOrClipboard,
-            onClipboardClearUnpinned = {
-                clipboardItems = mirror.clearUnpinnedClipboardItems()
-                clearFreshClipboardBar()
-            },
-            onClipboardToggleEnabled = { enabled ->
-                featurePrefs = featurePrefs.copy(clipboardHistoryEnabled = enabled)
-                mirror.saveGboardFeaturePrefs(featurePrefs)
-            },
-            onPasteFreshClipboard = {
-                val fresh = freshClipboardItem
-                val payload = freshClipboardPastePayload
-                if (fresh != null && fresh.isImage && fresh.imagePath != null) {
-                    sendRichMediaFile(File(fresh.imagePath), fresh.mimeType ?: "image/png", fresh.text)
-                } else if (!payload.isNullOrBlank()) {
-                    handleClipboardPaste(payload)
-                } else if (!freshClipboardChip.isNullOrBlank()) {
-                    handleClipboardPaste(fresh?.text ?: freshClipboardChip.orEmpty())
-                }
-                clearFreshClipboardBar()
-            },
-            onPasteSmartClipboardPayload = { payload ->
-                handleClipboardPaste(payload)
-                clearFreshClipboardBar()
-            },
-            onDismissFreshClipboard = ::clearFreshClipboardBar,
-            onTextEditAction = ::handleTextEditAction,
-            onTranslateSelectSource = { lang ->
-                inlineTranslateState = inlineTranslateState.copy(sourceLang = lang)
-                triggerInlineTranslateDebounced()
-            },
-            onTranslateSelectTarget = { lang ->
-                val safeTarget = if (lang == TranslateLanguage.AUTO) TranslateLanguage.VI else lang
-                inlineTranslateState = inlineTranslateState.copy(targetLang = safeTarget)
-                triggerInlineTranslateDebounced()
-            },
-            onTranslateSelectTone = { tone ->
-                inlineTranslateState = inlineTranslateState.copy(tone = tone)
-                triggerInlineTranslateDebounced()
-            },
-            onTranslateSwap = {
-                val nextTarget = if (inlineTranslateState.sourceLang == TranslateLanguage.AUTO) {
-                    if (inlineTranslateState.targetLang == TranslateLanguage.VI) TranslateLanguage.EN else TranslateLanguage.VI
-                } else {
-                    inlineTranslateState.sourceLang
-                }
-                inlineTranslateState = inlineTranslateState.copy(
-                    sourceLang = inlineTranslateState.targetLang,
-                    targetLang = nextTarget
-                )
-                triggerInlineTranslateDebounced()
-            },
-            onTranslateInsert = ::handleInsertInlineTranslation,
-            onTranslateClear = {
-                translateJob?.cancel()
-                translateBuffer = InternalBufferEditor.clear()
-                inlineTranslateState = inlineTranslateState.copy(
-                    inputText = "",
-                    composingWord = "",
-                    translatedText = "",
-                    isTranslating = false,
-                    error = null
-                )
-            },
-            onRecognizeHandwriting = ::handleRecognizeHandwriting,
-            onSendHandwritingBitmap = ::handleSendHandwritingSketch,
-            onProcessCameraFrame = ::handleProcessCameraFrame,
-            onClearCameraResult = {
-                cameraExtractedBlocks = emptyList()
-                cameraStatusMessage = null
-            },
-            onActivateAiPrompt = {
-                activeInputTarget = ActiveInputTarget.AI_CUSTOM_PROMPT
-            },
-            onClearAiPrompt = {
-                aiPromptBuffer = InternalBufferEditor.clear()
-            },
-            onRunAiAction = ::handleRunAiAction,
-            onRunCustomAiEdit = { instruction ->
-                val effective = instruction.trim().ifEmpty { aiPromptBuffer.fullText.trim() }
-                if (effective.isNotEmpty()) {
-                    aiPromptBuffer = InternalBufferEditor.clear()
-                    activeInputTarget = ActiveInputTarget.HOST_APP
-                    handleRunCustomAiEdit(effective)
-                }
-            },
-            onRegenerateAi = ::handleRegenerateAi,
-            onInsertSmartReply = { reply ->
-                val ic = currentInputConnection ?: return@LuminaKeyboard
-                commitComposingRaw()
-                ic.commitText("$reply ", 1)
-                panelMode = KeyboardPanelMode.NONE
-                activeInputTarget = ActiveInputTarget.HOST_APP
-                refreshSuggestions()
-            },
-            onQuickAiFix = ::handleQuickAiFix,
-            onApplyAiResult = ::handleApplyAiResult,
-            onCopyAiResult = ::handleCopyAiResult,
-            onDismissAi = {
-                aiJob?.cancel()
-                aiAssistState = AiAssistUiState.Idle
-                panelMode = KeyboardPanelMode.NONE
-                activeInputTarget = ActiveInputTarget.HOST_APP
-            },
-            onProgrammerKey = ::handleProgrammerKey,
-            onPlayKeySound = { keyFeedback.playSound(featurePrefs) },
-            onTriggerHaptic = { light, key -> keyFeedback.vibrate(settings.hapticFeedback, featurePrefs, light, key) }
+            touchResetEpoch = touchResetEpoch
         )
     }
 
@@ -3891,7 +3922,11 @@ class LuminaInputMethodService :
         }
 
         val beforeText = getTextBeforeCursorCompat(currentInputConnection, 48)
-        val evaluatedMath = VietnameseDictionary.evaluateInlineMath(beforeText + composingWord)
+        val evaluatedMath = if (FastTextTables.combinedEndsWithEquals(beforeText, composingWord)) {
+            VietnameseDictionary.evaluateInlineMath(beforeText + composingWord)
+        } else {
+            null
+        }
         mathResultChip = evaluatedMath?.let { "= $it" }
         if (fieldType == KeyboardFieldType.NORMAL) {
             val typed = if (composingWord.isNotEmpty() && !beforeText.endsWith(composingWord)) beforeText + composingWord else beforeText
@@ -3924,11 +3959,7 @@ class LuminaInputMethodService :
             null
         }
 
-        val lastCommittedWord = beforeText.trimEnd()
-            .split(Regex("\\s+"))
-            .lastOrNull()
-            ?.trim('.', ',', '!', '?', ';', ':')
-            .orEmpty()
+        val lastCommittedWord = FastTextTables.lastWordTrimmed(beforeText)
         emojiPrediction = if (featurePrefs.emojiSuggestionsEnabled) {
             VietnameseDictionary.predictEmoji(composingWord, lastCommittedWord)
         } else {
@@ -3994,7 +4025,11 @@ class LuminaInputMethodService :
             )
         val isNumPassword = inputClass == InputType.TYPE_CLASS_NUMBER &&
             variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        val noPersonalized = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        val noPersonalized = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        } else {
+            false
+        }
         return isTextPassword || isNumPassword || noPersonalized
     }
 

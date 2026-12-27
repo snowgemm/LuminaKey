@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.keySp
@@ -76,7 +77,7 @@ fun LuminaSwitch(
         Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(track), contentAlignment = Alignment.CenterStart) {
             Box(
                 Modifier
-                    .offset(x = thumbX)
+                    .offset { IntOffset(thumbX.roundToPx(), 0) }
                     .size(22.dp)
                     .background(if (checked) tokens.onAccent else Color.White, CircleShape)
             )

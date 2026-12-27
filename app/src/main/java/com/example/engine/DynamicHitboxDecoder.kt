@@ -1,27 +1,16 @@
 package com.example.engine
 
 import com.example.data.LanguageMode
-import kotlin.math.hypot
+import java.util.Locale
 
 /**
  * Gboard-inspired Dynamic Hitbox Spatial Decoder.
  *
- * Uses physical QWERTY key proximity (Euclidean key distance) to catch adjacent-key
+ * Uses a precomputed 26x26 flat QWERTY key-distance matrix to catch adjacent-key
  * fat-finger slips (e.g., "khpng" -> "không", "dupc" -> "được", "ngupi" -> "người", "helo" -> "hello")
  * without interfering with valid words or intentional slang.
  */
 object DynamicHitboxDecoder {
-
-    private val keyPositions: Map<Char, Pair<Float, Float>> = mapOf(
-        'q' to (0.0f to 0.0f), 'w' to (1.0f to 0.0f), 'e' to (2.0f to 0.0f), 'r' to (3.0f to 0.0f),
-        't' to (4.0f to 0.0f), 'y' to (5.0f to 0.0f), 'u' to (6.0f to 0.0f), 'i' to (7.0f to 0.0f),
-        'o' to (8.0f to 0.0f), 'p' to (9.0f to 0.0f),
-        'a' to (0.4f to 1.0f), 's' to (1.4f to 1.0f), 'd' to (2.4f to 1.0f), 'f' to (3.4f to 1.0f),
-        'g' to (4.4f to 1.0f), 'h' to (5.4f to 1.0f), 'j' to (6.4f to 1.0f), 'k' to (7.4f to 1.0f),
-        'l' to (8.4f to 1.0f),
-        'z' to (1.2f to 2.0f), 'x' to (2.2f to 2.0f), 'c' to (3.2f to 2.0f), 'v' to (4.2f to 2.0f),
-        'b' to (5.2f to 2.0f), 'n' to (6.2f to 2.0f), 'm' to (7.2f to 2.0f)
-    )
 
     // Only unmistakable impossible-letter fat-finger slips (NEVER valid unaccented Vietnamese words or slang!)
     private val highPrioritySlips: Map<String, String> = mapOf(
@@ -76,14 +65,23 @@ object DynamicHitboxDecoder {
         "message", "email", "great", "awesome", "keyboard", "android"
     )
 
-    fun keyDistance(a: Char, b: Char): Float {
-        val la = stripToBaseAscii(a.lowercaseChar())
-        val lb = stripToBaseAscii(b.lowercaseChar())
-        if (la == lb) return 0f
-        val pa = keyPositions[la] ?: return 4.5f
-        val pb = keyPositions[lb] ?: return 4.5f
-        return hypot(pa.first - pb.first, pa.second - pb.second)
+    private val coreVocabEnSet: Set<String> by lazy {
+        HashSet<String>(coreVocabEn.size * 2).apply {
+            for (i in coreVocabEn.indices) add(coreVocabEn[i].lowercase(Locale.ROOT))
+        }
     }
+
+    // Pre-indexed by word length (0..16) so exact-length spatial checks touch only same-length entries
+    private val coreVocabEnByLength: Array<Array<String>> by lazy {
+        val grouped = Array(17) { ArrayList<String>() }
+        for (i in coreVocabEn.indices) {
+            val w = coreVocabEn[i].lowercase(Locale.ROOT)
+            if (w.length in 5..16) grouped[w.length].add(w)
+        }
+        Array(17) { len -> grouped[len].toTypedArray() }
+    }
+
+    fun keyDistance(a: Char, b: Char): Float = FastTextTables.hitboxDistance(a, b)
 
     /**
      * Suggests a spatial adjacent-key correction ONLY for unmistakable fat-finger slips
@@ -96,46 +94,77 @@ object DynamicHitboxDecoder {
         learnedWords: Map<String, Int> = emptyMap()
     ): String? {
         val clean = typedWord.trim()
-        if (clean.length < 3 || clean.any { it.isDigit() || it == '@' || it == '/' || it == '.' }) {
-            return null
+        val len = clean.length
+        if (len < 3) return null
+        var hasNonAscii = false
+        for (i in 0 until len) {
+            val c = clean[i]
+            if (c.isDigit() || c == '@' || c == '/' || c == '.') return null
+            if (c.code > 127) hasNonAscii = true
         }
 
-        val lower = clean.lowercase()
+        val lower = clean.lowercase(Locale.ROOT)
 
-        // Never "correct" a word already learned or already in our exact vocab
-        if (learnedWords.containsKey(lower)) return null
+        // Never "correct" a word already learned
+        if (learnedWords.isNotEmpty() && learnedWords.containsKey(lower)) return null
 
         // 1. Direct high-priority slip table (only impossible-letter typos, respecting language mode)
         highPrioritySlips[lower]?.let { mapped ->
-            val isViWord = mapped.any { it.code > 127 }
+            var isViWord = false
+            for (i in 0 until mapped.length) {
+                if (mapped[i].code > 127) {
+                    isViWord = true
+                    break
+                }
+            }
             if (!(languageMode == LanguageMode.EN && isViWord)) {
                 return matchCase(clean, mapped)
             }
         }
 
         // 2. Never fuzzy-replace words that already have Vietnamese diacritics (user typed Telex/VNI intentionally!)
-        if (clean.any { it.code > 127 }) return null
+        if (hasNonAscii) return null
 
         // 3. Never fuzzy-replace in Vietnamese / VI-EN mode against a tiny word list — Vietnamese has
         // thousands of valid syllables (e.g. "tôi", "còn", "nữa", "tui", "xem") that would false-match!
-        if (languageMode != LanguageMode.EN || clean.length < 5) return null
+        if (languageMode != LanguageMode.EN || len < 5) return null
 
-        val candidatePool = (coreVocabEn + learnedWords.keys.filter { it.length >= 5 && it.all { ch -> ch.code <= 127 } }).distinct()
-        if (candidatePool.any { it.equals(lower, ignoreCase = true) }) {
-            return null
-        }
+        if (lower in coreVocabEnSet) return null
 
-        val baseLower = lower.map { stripToBaseAscii(it) }.joinToString("")
+        val baseLower = FastTextTables.stripDiacriticsFast(lower)
         var bestWord: String? = null
         var bestCost = 1.15f
 
-        for (candidate in candidatePool) {
-            val candBase = candidate.lowercase()
-            if (candBase.length != baseLower.length) continue
-            val cost = spatialSubstitutionCost(baseLower, candBase)
-            if (cost < bestCost) {
-                bestCost = cost
-                bestWord = candidate
+        if (baseLower.length < coreVocabEnByLength.size) {
+            val bucket = coreVocabEnByLength[baseLower.length]
+            for (i in bucket.indices) {
+                val candBase = bucket[i]
+                val cost = spatialSubstitutionCost(baseLower, candBase)
+                if (cost < bestCost) {
+                    bestCost = cost
+                    bestWord = candBase
+                }
+            }
+        }
+
+        if (learnedWords.isNotEmpty()) {
+            for (candidate in learnedWords.keys) {
+                if (candidate.length != baseLower.length) continue
+                var asciiOnly = true
+                for (i in 0 until candidate.length) {
+                    if (candidate[i].code > 127) {
+                        asciiOnly = false
+                        break
+                    }
+                }
+                if (!asciiOnly) continue
+                val candBase = candidate.lowercase(Locale.ROOT)
+                if (candBase == lower) return null
+                val cost = spatialSubstitutionCost(baseLower, candBase)
+                if (cost < bestCost) {
+                    bestCost = cost
+                    bestWord = candidate
+                }
             }
         }
 

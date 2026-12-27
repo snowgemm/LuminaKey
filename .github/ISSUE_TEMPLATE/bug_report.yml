@@ -1,0 +1,59 @@
+name: Báo lỗi (Bug Report)
+description: Báo lỗi văng app, không mở được bàn phím hoặc gõ sai dấu
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Cảm ơn bạn đã báo lỗi cho LuminaKey. Điền các mục dưới đây để mình tái hiện và sửa nhanh hơn.
+        Không dán mật khẩu, mã OTP hay ảnh chụp đoạn chat riêng tư vào đây.
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Phiên bản LuminaKey
+      description: Xem ở Cài đặt -> Giới thiệu hoặc trong Báo cáo chẩn đoán
+      placeholder: "vd: 20002.0.31 (code 20031)"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Dòng máy và phiên bản Android
+      placeholder: "vd: OPPO CPH2237, Android 13"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_source
+    attributes:
+      label: Nguồn cài đặt
+      options:
+        - File APK từ GitHub Releases / Actions
+        - Tự biên dịch từ mã nguồn
+        - Nguồn khác
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước gặp lỗi
+      description: Ghi rõ bạn đang mở app nào và bấm nút gì trước khi xảy ra lỗi.
+      placeholder: |
+        1. Mở ...
+        2. Bấm vào ...
+        3. Hiện tượng xảy ra: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Báo cáo chẩn đoán (nếu có)
+      description: Vào Cài đặt -> Nhật ký lỗi & tự bảo vệ -> Sao chép báo cáo rồi dán vào đây.
+      render: text
+    validations:
+      required: false

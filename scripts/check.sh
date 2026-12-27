@@ -7,6 +7,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # name|command   (install.py fills these in; keep the whole run under about 2 minutes, leave slower suites to CI)
 STEPS=(
   "gradle|./gradlew -q --console=plain :app:testDebugUnitTest :app:assembleDebug"
+  "release-notes|node --test scripts/release-notes.test.mjs"
 )
 
 fingerprint() {  # content hash of code files, the same before and after a commit
