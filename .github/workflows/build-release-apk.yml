@@ -232,7 +232,7 @@ jobs:
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK to GitHub Actions Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: LuminaKey-${{ steps.mode.outputs.build_type }}-apk-${{ steps.version.outputs.tag_name }}
           path: ${{ steps.apk.outputs.apk_path }}
