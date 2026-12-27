@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>LuminaKey — Bàn phím tiếng Việt cho Android</title>
   <meta
     name="description"
@@ -69,8 +69,44 @@
         >
           Tải APK
         </a>
+        <button
+          type="button"
+          class="nav-menu-btn"
+          id="navMenuBtn"
+          aria-expanded="false"
+          aria-controls="mobileNavDrawer"
+          aria-label="Mở menu điều hướng"
+        >
+          <svg class="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+          <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
       </div>
     </nav>
+
+    <div class="mobile-nav-drawer" id="mobileNavDrawer" hidden>
+      <div class="mobile-nav-links">
+        <a href="#story" data-i18n="nav.story">Tính năng</a>
+        <a href="#themes" data-i18n="nav.themes">Giao diện</a>
+        <a href="#details" data-i18n="nav.details">Chi tiết</a>
+        <a href="#privacy" data-i18n="nav.privacy">Riêng tư</a>
+        <a href="#install" data-i18n="nav.install">Cài đặt</a>
+      </div>
+      <a
+        class="btn btn-primary mobile-nav-cta js-apk-link"
+        href="https://github.com/snowgemm/LuminaKey/releases/latest"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <span data-i18n="hero.downloadCta">Tải APK mới nhất</span>
+        <span class="js-release-tag-inline"></span>
+      </a>
+    </div>
   </header>
 
   <main id="top">
@@ -228,6 +264,25 @@
           <p class="section-desc" data-i18n="story.desc">
             Cuộn xuống hoặc chạm từng mục bên trái để quan sát khung máy 3D chuyển đổi giữa từng tính năng thực tế của LuminaKey.
           </p>
+        </div>
+
+        <div class="story-mobile-tabs" id="storyMobileTabs" role="tablist" aria-label="Chọn mục tính năng">
+          <button type="button" class="story-mobile-tab is-active" data-chapter-tab="0" role="tab" aria-selected="true">
+            <span class="tab-idx">01</span>
+            <span data-i18n="story.tab0">Bộ gõ</span>
+          </button>
+          <button type="button" class="story-mobile-tab" data-chapter-tab="1" role="tab" aria-selected="false">
+            <span class="tab-idx">02</span>
+            <span data-i18n="story.tab1">Bảng nhớ</span>
+          </button>
+          <button type="button" class="story-mobile-tab" data-chapter-tab="2" role="tab" aria-selected="false">
+            <span class="tab-idx">03</span>
+            <span data-i18n="story.tab2">Xoay ngang</span>
+          </button>
+          <button type="button" class="story-mobile-tab" data-chapter-tab="3" role="tab" aria-selected="false">
+            <span class="tab-idx">04</span>
+            <span data-i18n="story.tab3">Công cụ</span>
+          </button>
         </div>
 
         <div class="story-grid">
@@ -452,11 +507,11 @@
               </div>
             </div>
 
-            <div class="story-dots" aria-hidden="true">
-              <span class="story-dot is-active" data-dot="0"></span>
-              <span class="story-dot" data-dot="1"></span>
-              <span class="story-dot" data-dot="2"></span>
-              <span class="story-dot" data-dot="3"></span>
+            <div class="story-dots" role="group" aria-label="Chuyển mục tính năng">
+              <button type="button" class="story-dot is-active" data-dot="0" aria-label="Mục 1" aria-pressed="true"></button>
+              <button type="button" class="story-dot" data-dot="1" aria-label="Mục 2" aria-pressed="false"></button>
+              <button type="button" class="story-dot" data-dot="2" aria-label="Mục 3" aria-pressed="false"></button>
+              <button type="button" class="story-dot" data-dot="3" aria-label="Mục 4" aria-pressed="false"></button>
             </div>
           </div>
         </div>

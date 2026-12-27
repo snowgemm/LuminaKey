@@ -172,6 +172,10 @@ const I18N = {
     "story.kicker": "Trình diễn theo cuộn",
     "story.title": "Bốn điểm khác biệt bạn cảm nhận ngay khi gõ",
     "story.desc": "Cuộn xuống hoặc chạm từng mục bên trái để quan sát khung máy 3D chuyển đổi giữa từng tính năng thực tế của LuminaKey.",
+    "story.tab0": "Bộ gõ",
+    "story.tab1": "Bảng nhớ",
+    "story.tab2": "Xoay ngang",
+    "story.tab3": "Công cụ",
     "ch1.title": "Bộ gõ tiếng Việt 681/681 từ điển",
     "ch1.desc": "Xử lý gọn cả vần ba khó (ngoèo, ngoáo, khuỷu, rượu) lẫn từ tiếng Anh, URL và email (www, was, two, cursor, https://, user@gmail.com). Bỏ quy tắc w → ư đứng riêng nên không nhảy dấu vặt khi nhắn tin song ngữ.",
     "tone.modern": "Dấu mới (hoà)",
@@ -294,6 +298,10 @@ const I18N = {
     "story.kicker": "Scroll-Driven Showcase",
     "story.title": "Four details you notice from the very first sentence",
     "story.desc": "Scroll or click any chapter on the left to watch the 3D phone transition through LuminaKey's real capabilities.",
+    "story.tab0": "Engine",
+    "story.tab1": "Clipboard",
+    "story.tab2": "Landscape",
+    "story.tab3": "Tools",
     "ch1.title": "681 / 681 Verified Vietnamese Engine",
     "ch1.desc": "Handles tricky triphthongs (ngoèo, ngoáo, khuỷu, rượu) while leaving English words, URLs, and emails untouched (www, was, two, cursor, https://, user@gmail.com). Standalone w → ư is gone so bilingual chat never flickers.",
     "tone.modern": "Modern (hoà)",
@@ -474,6 +482,12 @@ function applyLanguage(lang) {
 
   document.querySelector(".nav-pill")?.setAttribute("aria-label", isEn ? "Main navigation" : "Điều hướng chính");
   document.querySelector(".lang-switch")?.setAttribute("aria-label", isEn ? "Choose language" : "Chọn ngôn ngữ");
+  document.getElementById("storyMobileTabs")?.setAttribute("aria-label", isEn ? "Choose feature chapter" : "Chọn mục tính năng");
+  document.querySelector(".story-dots")?.setAttribute("aria-label", isEn ? "Switch feature chapter" : "Chuyển mục tính năng");
+  document.querySelectorAll(".story-dot").forEach((dot, idx) => {
+    dot.setAttribute("aria-label", isEn ? `Chapter ${idx + 1}` : `Mục ${idx + 1}`);
+  });
+  updateMobileNavAria();
   document.getElementById("themeThumbs")?.setAttribute("aria-label", isEn ? "Choose LuminaKey photo theme" : "Chọn ảnh nền LuminaKey");
   document.getElementById("openSheetBtn")?.setAttribute("aria-label", isEn ? "View actual app screenshots" : "Xem ảnh chụp giao diện thực tế");
   document.getElementById("sheetLightbox")?.setAttribute("aria-label", isEn ? "Actual app screenshots" : "Ảnh chụp giao diện thực tế");
@@ -487,6 +501,53 @@ function applyLanguage(lang) {
   renderThemeThumbLabels();
   renderRhymeDemos();
 }
+
+/* Mobile Navigation Drawer */
+const navMenuBtn = document.getElementById("navMenuBtn");
+const mobileNavDrawer = document.getElementById("mobileNavDrawer");
+const navWrap = document.querySelector(".nav-wrap");
+
+function updateMobileNavAria() {
+  if (!navMenuBtn) return;
+  const isOpen = navMenuBtn.getAttribute("aria-expanded") === "true";
+  const isEn = currentLang === "en";
+  navMenuBtn.setAttribute(
+    "aria-label",
+    isOpen
+      ? (isEn ? "Close navigation menu" : "Đóng menu điều hướng")
+      : (isEn ? "Open navigation menu" : "Mở menu điều hướng")
+  );
+}
+
+function setMobileNavOpen(open) {
+  if (!navMenuBtn || !mobileNavDrawer) return;
+  navMenuBtn.setAttribute("aria-expanded", String(open));
+  mobileNavDrawer.hidden = !open;
+  updateMobileNavAria();
+}
+
+navMenuBtn?.addEventListener("click", () => {
+  const isOpen = navMenuBtn.getAttribute("aria-expanded") === "true";
+  setMobileNavOpen(!isOpen);
+});
+
+mobileNavDrawer?.querySelectorAll("a").forEach((link) => {
+  link.addEventListener("click", () => setMobileNavOpen(false));
+});
+
+document.addEventListener("click", (e) => {
+  if (!mobileNavDrawer || mobileNavDrawer.hidden) return;
+  if (navWrap && !navWrap.contains(e.target)) {
+    setMobileNavOpen(false);
+  }
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && mobileNavDrawer && !mobileNavDrawer.hidden) {
+    setMobileNavOpen(false);
+    navMenuBtn?.focus();
+  }
+});
 
 document.querySelectorAll(".lang-btn").forEach((btn) => {
   btn.addEventListener("click", () => applyLanguage(btn.dataset.lang));
@@ -663,23 +724,37 @@ async function selectTheme(theme) {
 }
 
 /* ==========================================================================
-   4. Sticky 4-Chapter 3D Scroll Story Controller
+   4. Sticky 4-Chapter 3D Scroll Story Controller (Desktop Scroll + Mobile Tabs/Swipe)
    ========================================================================== */
 const chapters = Array.from(document.querySelectorAll(".chapter"));
 const screens = Array.from(document.querySelectorAll(".story-screen-view"));
 const dots = Array.from(document.querySelectorAll(".story-dot"));
+const mobileTabs = Array.from(document.querySelectorAll(".story-mobile-tab"));
 const storyDevice = document.getElementById("storyPhoneDevice");
+const mobileLayoutMq = window.matchMedia("(max-width: 980px)");
 
-function setChapter(index) {
-  if (index === activeChapter && storyDevice) return;
-  activeChapter = index;
+function setChapter(index, { scrollTabIntoView = false } = {}) {
+  const clamped = Math.max(0, Math.min(chapters.length - 1, index));
+  if (clamped === activeChapter && storyDevice) return;
+  activeChapter = clamped;
 
-  chapters.forEach((ch, i) => ch.classList.toggle("is-active", i === index));
-  screens.forEach((sc, i) => sc.classList.toggle("is-visible", i === index));
-  dots.forEach((d, i) => d.classList.toggle("is-active", i === index));
+  chapters.forEach((ch, i) => ch.classList.toggle("is-active", i === clamped));
+  screens.forEach((sc, i) => sc.classList.toggle("is-visible", i === clamped));
+  dots.forEach((d, i) => {
+    d.classList.toggle("is-active", i === clamped);
+    d.setAttribute("aria-pressed", String(i === clamped));
+  });
+  mobileTabs.forEach((tab, i) => {
+    const active = i === clamped;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+    if (active && scrollTabIntoView && mobileLayoutMq.matches) {
+      tab.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "nearest", inline: "center" });
+    }
+  });
 
   if (storyDevice) {
-    storyDevice.classList.toggle("is-landscape", index === 2);
+    storyDevice.classList.toggle("is-landscape", clamped === 2);
   }
 }
 
@@ -693,8 +768,47 @@ chapters.forEach((ch, idx) => {
   });
 });
 
+mobileTabs.forEach((tab, idx) => {
+  tab.addEventListener("click", () => setChapter(idx, { scrollTabIntoView: true }));
+});
+
+dots.forEach((dot, idx) => {
+  dot.addEventListener("click", () => setChapter(idx, { scrollTabIntoView: true }));
+});
+
+// Touch swipe left/right on the story phone mockup on mobile
+if (storyDevice) {
+  let touchStartX = 0;
+  let touchStartY = 0;
+  storyDevice.addEventListener(
+    "touchstart",
+    (e) => {
+      if (!mobileLayoutMq.matches || e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    },
+    { passive: true }
+  );
+  storyDevice.addEventListener(
+    "touchend",
+    (e) => {
+      if (!mobileLayoutMq.matches || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        const next = dx < 0 ? activeChapter + 1 : activeChapter - 1;
+        if (next >= 0 && next < chapters.length) {
+          setChapter(next, { scrollTabIntoView: true });
+        }
+      }
+    },
+    { passive: true }
+  );
+}
+
 const chapterObserver = new IntersectionObserver(
   (entries) => {
+    if (mobileLayoutMq.matches) return;
     entries.forEach((entry) => {
       if (entry.isIntersecting) {
         const idx = Number(entry.target.dataset.chapter);
@@ -747,9 +861,24 @@ window.addEventListener(
   { passive: true }
 );
 
+const desktopMotionMq = window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 981px)");
+
+function shouldRun3DMotion() {
+  return !reducedMotion && desktopMotionMq.matches;
+}
+
+function reset3DTransforms() {
+  if (heroRig) heroRig.style.transform = "";
+  if (heroWordmark) heroWordmark.style.transform = "";
+  if (heroFloatA) heroFloatA.style.transform = "";
+  if (heroFloatB) heroFloatB.style.transform = "";
+  if (storyRig) storyRig.style.transform = "";
+}
+
 function tick3D() {
-  if (document.hidden || reducedMotion) {
+  if (document.hidden || !shouldRun3DMotion()) {
     motion.rafId = null;
+    if (!shouldRun3DMotion()) reset3DTransforms();
     return;
   }
 
@@ -805,10 +934,28 @@ function tick3D() {
 }
 
 function startMotionLoop() {
-  if (!reducedMotion && !motion.rafId) {
+  if (shouldRun3DMotion() && !motion.rafId) {
     motion.rafId = requestAnimationFrame(tick3D);
+  } else if (!shouldRun3DMotion()) {
+    reset3DTransforms();
   }
 }
+
+desktopMotionMq.addEventListener?.("change", () => {
+  if (shouldRun3DMotion()) {
+    startMotionLoop();
+  } else {
+    if (motion.rafId) {
+      cancelAnimationFrame(motion.rafId);
+      motion.rafId = null;
+    }
+    reset3DTransforms();
+  }
+});
+
+mobileLayoutMq.addEventListener?.("change", (e) => {
+  if (!e.matches) setMobileNavOpen(false);
+});
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) startMotionLoop();
@@ -833,11 +980,16 @@ if (!reducedMotion) {
 }
 
 document.querySelectorAll(".bento-card").forEach((card) => {
-  card.addEventListener("pointermove", (e) => {
-    const rect = card.getBoundingClientRect();
-    card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-    card.style.setProperty("--my", `${e.clientY - rect.top}px`);
-  });
+  card.addEventListener(
+    "pointermove",
+    (e) => {
+      if (e.pointerType !== "mouse") return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+      card.style.setProperty("--my", `${e.clientY - rect.top}px`);
+    },
+    { passive: true }
+  );
 });
 
 /* ==========================================================================
