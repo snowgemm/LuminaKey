@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
  * - ExpressionDrawer tab switching (quick-search chip bar visibility)
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
+@Config(sdk = [36], qualifiers = "w360dp-h780dp-xhdpi")
 class StuckKeyAndTabSwitchingTest {
 
     @get:Rule

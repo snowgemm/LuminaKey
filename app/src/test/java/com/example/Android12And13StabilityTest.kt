@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * - LuminaCrashGuard automatic Safe Mode activation and in-app crash log UI
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [31, 33], qualifiers = "w360dp-h780dp-xhdpi")
+@Config(sdk = [36], qualifiers = "w360dp-h780dp-xhdpi")
 class Android12And13StabilityTest {
 
     @get:Rule

@@ -171,7 +171,7 @@ const I18N = {
     "chat.out1": "6 giờ sáng ở bến xe nhé",
     "story.kicker": "Trình diễn theo cuộn",
     "story.title": "Bốn điểm khác biệt bạn cảm nhận ngay khi gõ",
-    "story.desc": "Cuộn xuống hoặc chạm từng mục bên trái để quan sát khung máy 3D chuyển đổi giữa từng tính năng thực tế của LuminaKey.",
+    "story.desc": "Cuộn xuống hoặc chạm từng mục để quan sát khung máy 3D chuyển đổi giữa từng tính năng thực tế của LuminaKey.",
     "story.tab0": "Bộ gõ",
     "story.tab1": "Bảng nhớ",
     "story.tab2": "Xoay ngang",
@@ -297,7 +297,7 @@ const I18N = {
     "chat.out1": "6 AM at the bus station",
     "story.kicker": "Scroll-Driven Showcase",
     "story.title": "Four details you notice from the very first sentence",
-    "story.desc": "Scroll or click any chapter on the left to watch the 3D phone transition through LuminaKey's real capabilities.",
+    "story.desc": "Scroll or tap any chapter to watch the 3D phone transition through LuminaKey's real capabilities.",
     "story.tab0": "Engine",
     "story.tab1": "Clipboard",
     "story.tab2": "Landscape",
@@ -744,11 +744,13 @@ function setChapter(index, { scrollTabIntoView = false } = {}) {
     d.classList.toggle("is-active", i === clamped);
     d.setAttribute("aria-pressed", String(i === clamped));
   });
+  const tabsContainer = document.getElementById("storyMobileTabs");
+  const tabsScrollable = tabsContainer ? tabsContainer.scrollWidth > tabsContainer.clientWidth + 2 : false;
   mobileTabs.forEach((tab, i) => {
     const active = i === clamped;
     tab.classList.toggle("is-active", active);
     tab.setAttribute("aria-selected", String(active));
-    if (active && scrollTabIntoView && mobileLayoutMq.matches) {
+    if (active && scrollTabIntoView && mobileLayoutMq.matches && tabsScrollable) {
       tab.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "nearest", inline: "center" });
     }
   });

@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * - Humanize AI rewrite action availability
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class PreReleaseFixesTest {
 
     private fun typeTelex(input: String): String {
