@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LuminaKey Showcase — Interactive 3D Scroll, 10-Theme Switcher, I18n & Releases
+   LuminaKey Showcase — Interactive Story, 10-Theme Switcher, I18n & Releases
    ========================================================================== */
 
 const THEMES = [
@@ -13,7 +13,6 @@ const THEMES = [
     keys: "dark",
     accent: "#FFC27A",
     onAccent: "#2A1A06",
-    accentRgb: "255, 194, 122",
     scrim: "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.28) 100%)",
     bgFallback: "#152622"
   },
@@ -27,7 +26,6 @@ const THEMES = [
     keys: "dark",
     accent: "#F6B81A",
     onAccent: "#1B1603",
-    accentRgb: "246, 184, 26",
     scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)",
     bgFallback: "#2e2214"
   },
@@ -41,7 +39,6 @@ const THEMES = [
     keys: "light",
     accent: "#F6B81A",
     onAccent: "#1B1603",
-    accentRgb: "246, 184, 26",
     scrim: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.18) 100%)",
     bgFallback: "#ebe0cc"
   },
@@ -55,7 +52,6 @@ const THEMES = [
     keys: "dark",
     accent: "#F6B81A",
     onAccent: "#1B1603",
-    accentRgb: "246, 184, 26",
     scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)",
     bgFallback: "#2b1d12"
   },
@@ -69,7 +65,6 @@ const THEMES = [
     keys: "dark",
     accent: "#A9CBFF",
     onAccent: "#0A1B33",
-    accentRgb: "169, 203, 255",
     scrim: "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.28) 100%)",
     bgFallback: "#0e1d33"
   },
@@ -83,7 +78,6 @@ const THEMES = [
     keys: "dark",
     accent: "#A9CBFF",
     onAccent: "#0A1B33",
-    accentRgb: "169, 203, 255",
     scrim: "linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.40) 100%)",
     bgFallback: "#14263b"
   },
@@ -97,7 +91,6 @@ const THEMES = [
     keys: "light",
     accent: "#B93A6B",
     onAccent: "#FFFFFF",
-    accentRgb: "185, 58, 107",
     scrim: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.18) 100%)",
     bgFallback: "#f2dce4"
   },
@@ -111,7 +104,6 @@ const THEMES = [
     keys: "dark",
     accent: "#F2F4F5",
     onAccent: "#101215",
-    accentRgb: "242, 244, 245",
     scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)",
     bgFallback: "#121417"
   },
@@ -125,7 +117,6 @@ const THEMES = [
     keys: "dark",
     accent: "#F2F4F5",
     onAccent: "#101215",
-    accentRgb: "242, 244, 245",
     scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)",
     bgFallback: "#141618"
   },
@@ -139,7 +130,6 @@ const THEMES = [
     keys: "dark",
     accent: "#F2F4F5",
     onAccent: "#101215",
-    accentRgb: "242, 244, 245",
     scrim: "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.24) 100%)",
     bgFallback: "#101215"
   }
@@ -149,48 +139,37 @@ const I18N = {
   vi: {
     "nav.story": "Tính năng",
     "nav.themes": "Giao diện",
-    "nav.details": "Chi tiết",
-    "nav.privacy": "Riêng tư",
+    "nav.privacy": "Quyền riêng tư",
     "nav.install": "Cài đặt",
     "nav.download": "Tải APK",
-    "hero.eyebrow": "Mã nguồn mở · Android 7.0 đến 16",
-    "hero.title1": "Gõ tiếng Việt mượt tay,",
-    "hero.title2": "ảnh nền sắc nét trên từng phím",
-    "hero.lead": "LuminaKey là bàn phím tiếng Việt cho Android viết bằng Kotlin và Jetpack Compose. Gõ Telex hoặc VNI chuẩn từng vần khó, giữ nguyên từ tiếng Anh khi nhắn tin song ngữ và không theo dõi ô mật khẩu.",
-    "hero.downloadCta": "Tải APK mới nhất",
-    "hero.githubCta": "Xem mã nguồn trên GitHub",
-    "hero.noLoginNote": "Cài là dùng ngay, không cần đăng nhập",
-    "release.loading": "GitHub Releases · snowgemm/LuminaKey",
-    "metric.engine": "Từ điển kiểm chứng Telex và VNI",
-    "metric.themes": "Ảnh nền thật và bảng màu",
-    "metric.privacy": "Ghi nhận ở ô mật khẩu",
-    "float.telexTitle": "Bộ gõ đã kiểm chứng",
-    "float.contrastTitle": "Tự giữ chữ dễ đọc",
+    "hero.title": "Bàn phím tiếng Việt gọn nhẹ cho Android",
+    "hero.lead": "Gõ Telex, VNI chuẩn vần và giữ nguyên từ tiếng Anh. Tùy biến ảnh nền dễ đọc, mã nguồn mở, không theo dõi mật khẩu.",
+    "hero.downloadCta": "Tải APK",
+    "hero.githubCta": "Mã nguồn GitHub",
+    "hero.metaFallback": "Android 7.0+ · Miễn phí, không cần đăng nhập",
     "chat.in1": "Mai mấy giờ mình đi vậy?",
     "chat.in2": "Nhớ mang áo khoác nha, trên đó lạnh lắm",
     "chat.out1": "6 giờ sáng ở bến xe nhé",
-    "story.kicker": "Trình diễn theo cuộn",
-    "story.title": "Bốn điểm khác biệt bạn cảm nhận ngay khi gõ",
-    "story.desc": "Cuộn xuống hoặc chạm từng mục để quan sát khung máy 3D chuyển đổi giữa từng tính năng thực tế của LuminaKey.",
+    "story.title": "Tính năng dùng hằng ngày",
     "story.tab0": "Bộ gõ",
-    "story.tab1": "Bảng nhớ",
+    "story.tab1": "Bộ nhớ tạm",
     "story.tab2": "Xoay ngang",
     "story.tab3": "Công cụ",
-    "ch1.title": "Bộ gõ tiếng Việt 681/681 từ điển",
-    "ch1.desc": "Xử lý gọn cả vần ba khó (ngoèo, ngoáo, khuỷu, rượu) lẫn từ tiếng Anh, URL và email (www, was, two, cursor, https://, user@gmail.com). Bỏ quy tắc w → ư đứng riêng nên không nhảy dấu vặt khi nhắn tin song ngữ.",
+    "ch1.title": "Gõ tiếng Việt và song ngữ chính xác",
+    "ch1.desc": "Xử lý đúng các vần khó (ngoèo, ngoáo, khuỷu, rượu) và giữ nguyên từ tiếng Anh, đường dẫn hay email (was, cursor, https://). Hỗ trợ Telex, VNI cùng kiểu bỏ dấu cũ và mới.",
     "tone.modern": "Dấu mới (hoà)",
     "tone.classic": "Dấu cũ (hòa)",
-    "ch2.title": "Bảng nhớ tự co giãn và dán mã OTP",
-    "ch2.desc": "Lưới so le tự co giãn theo độ dài từng đoạn chữ đã chép, hiển thị cả ảnh chụp màn hình gần đây và ghim mục hay dùng. Mã OTP hay số điện thoại vừa nhận hiện ngay thành nút dán ở đầu bảng.",
-    "ch3.title": "Xoay ngang thu gọn ôm nền, chặn vuốt nhầm",
-    "ch3.desc": "Khi xoay ngang máy, bàn phím tự thu gọn về giữa với khung nền ôm gọn đúng tỉ lệ, cỡ chữ và bo góc cân đối. Toàn bộ vùng phím chặn thao tác vuốt quay lại của hệ thống để không bị thoát nhầm khi gõ nhanh ở mép màn hình.",
-    "ch4.title": "Đủ công cụ ngay trong khung nhắn tin",
-    "ch4.desc": "Mở nhanh Bảng nhớ, Dịch, Viết lại, Quét chữ bằng máy ảnh, Viết tay tiếng Việt, bảng Con trỏ có Hoàn tác / Làm lại và chế độ Một tay. Mọi công cụ dùng chung ảnh nền và màu nhấn của bàn phím.",
+    "ch2.title": "Bộ nhớ tạm gọn gàng, dán nhanh mã OTP",
+    "ch2.desc": "Lưu cả đoạn chữ lẫn ảnh chụp màn hình gần đây và cho phép ghim mục hay dùng. Tự nhận diện mã OTP hoặc số điện thoại để dán bằng một chạm.",
+    "ch3.title": "Thu gọn khi xoay ngang, tránh vuốt nhầm",
+    "ch3.desc": "Khi cầm ngang máy, bàn phím tự thu về giữa màn hình để dễ với tay và khóa thao tác vuốt quay lại ở mép phím, tránh thoát nhầm ứng dụng.",
+    "ch4.title": "Tích hợp công cụ ngay trên bàn phím",
+    "ch4.desc": "Mở nhanh Bộ nhớ tạm, Dịch, Viết lại, Quét chữ bằng máy ảnh, Viết tay tiếng Việt, bảng Con trỏ có Hoàn tác / Làm lại và chế độ Một tay. Mọi công cụ dùng chung ảnh nền và màu nhấn của bàn phím.",
     "screen0.peer": "Gõ song ngữ Việt – Anh",
     "screen0.b1": "Gửi mình file nhạc với link cursor nha",
     "screen1.peer": "Xác nhận đơn hàng",
     "screen1.b1": "Nhập mã OTP 6 số gửi về SMS để hoàn tất",
-    "screen1.clipTitle": "Bảng nhớ (4)",
+    "screen1.clipTitle": "Bộ nhớ tạm (4)",
     "screen1.autoGrid": "Tự co giãn",
     "screen1.otpLabel": "Mã OTP: 482913",
     "screen1.paste": "Dán",
@@ -205,7 +184,7 @@ const I18N = {
     "screen3.peer": "Thanh công cụ tích hợp",
     "screen3.b1": "Nhờ bạn dịch nhanh đoạn này sang tiếng Anh giúp mình",
     "screen3.input": "Bấm chọn công cụ ngay bên dưới",
-    "tool.clip": "Bảng nhớ",
+    "tool.clip": "Bộ nhớ tạm",
     "tool.translate": "Dịch",
     "tool.rewrite": "Viết lại",
     "tool.ocr": "Quét chữ",
@@ -213,9 +192,8 @@ const I18N = {
     "tool.cursor": "Con trỏ",
     "tool.onehand": "Một tay",
     "tool.settings": "Cài đặt",
-    "themes.kicker": "Ảnh thật làm nền",
-    "themes.title": "10 bộ ảnh nền có sẵn, tự giữ chữ rõ ràng trên từng phím",
-    "themes.desc": "Không nền xám phẳng, không họa tiết rối mắt. Bấm từng ảnh thu nhỏ bên dưới để xem phím và màu nhấn đổi thật ngay trên trang.",
+    "themes.title": "Giao diện ảnh nền, dễ đọc trên mọi tông màu",
+    "themes.desc": "Chọn từ 10 ảnh nền tích hợp sẵn hoặc ảnh cá nhân. Bàn phím tự điều chỉnh độ tương phản chữ và màu phím theo độ sáng của ảnh.",
     "themes.pickerHelp": "Chọn bất kỳ trong 10 ảnh nền tích hợp bên dưới. Các ảnh sáng tự chuyển sang bộ phím chữ đậm để giữ độ tương phản cao.",
     "themes.fact1": "120 bảng màu có sẵn",
     "themes.fact2": "8 dáng phím × 6 kiểu nền",
@@ -223,42 +201,31 @@ const I18N = {
     "themes.fact4": "Xuất và nhập gói .zip",
     "themes.darkKeys": "Phím tối",
     "themes.lightKeys": "Phím sáng",
-    "sheet.kicker": "Ảnh chụp thật từ ứng dụng",
-    "sheet.title": "Xem toàn bộ màn hình thật và 10 chủ đề",
-    "sheet.desc": "Mở ảnh độ phân giải đầy đủ của màn hình Cài đặt, Giao diện, Thanh công cụ và cả 10 bộ ảnh nền thực tế.",
-    "sheet.zoom": "Phóng to ảnh thật",
-    "bento.kicker": "Chi tiết kỹ thuật",
-    "bento.title": "Chăm chút từ độ nhạy phím tới dung lượng RAM",
-    "bento.c1.tag": "CỬ CHỈ & NHẬP LIỆU",
+    "sheet.title": "Ảnh chụp thực tế từ ứng dụng",
+    "sheet.desc": "Màn hình Cài đặt, Giao diện, Thanh công cụ và toàn bộ 10 bộ ảnh nền thực tế trên Android.",
+    "sheet.zoom": "Xem ảnh đầy đủ",
+    "bento.title": "Chi tiết kỹ thuật",
     "bento.c1.title": "Gõ hai ngón nhanh, vuốt con trỏ và xóa nguyên từ",
     "bento.c1.desc": "Hai ngón chạm chồng nhau không rơi chữ, vuốt phím cách di chuyển con trỏ hai chiều không vỡ emoji hay trượt dòng, và vuốt trái phím Xóa kèm bôi đậm xem trước từ sắp xóa.",
-    "bento.c1.chip1": "Gõ chồng 2 ngón",
-    "bento.c1.chip2": "Con trỏ 2 chiều giữ nguyên emoji",
-    "bento.c1.chip3": "Vuốt xóa kèm xem trước",
-    "bento.c2.tag": "GÕ TẮT & SỐ TIỀN",
-    "bento.c2.title": "Gõ tắt cả câu và tự định dạng số tiền",
-    "bento.c2.desc": "Tạo từ viết tắt để bấm dấu cách là bung cả đoạn địa chỉ hay lời chào. Gõ nhanh 150k hay 2tr5 hiện ngay gợi ý 150.000đ, 2.500.000đ.",
-    "bento.c3.tag": "AI (TÙY CHỌN)",
-    "bento.c3.title": "Dịch và viết lại câu tự nhiên bằng khóa riêng",
-    "bento.c3.desc": "Dán khóa OpenRouter của bạn để dịch nhanh, sửa lỗi hoặc viết lại theo kiểu Tự nhiên như người viết. Tắt mục này hoặc bật Không dùng mạng là hoàn toàn ngoại tuyến.",
-    "bento.c4.tag": "BỐ CỤC PHÍM",
+    "bento.c2.title": "Gõ tắt và định dạng số tiền",
+    "bento.c2.desc": "Tạo từ viết tắt để bấm dấu cách là bung cả đoạn địa chỉ hay lời chào. Gõ nhanh 150k hay 2tr5 hiện ngay gợi ý 150.000₫, 2.500.000₫.",
+    "bento.c3.title": "Hỗ trợ AI bằng API key riêng (tùy chọn)",
+    "bento.c3.desc": "Nhập API key OpenRouter của bạn để dịch nhanh hoặc chỉnh câu. Nếu không dùng hoặc bật chế độ ngoại tuyến, bàn phím không kết nối mạng.",
     "bento.c4.title": "QWERTY, Dvorak, Colemak và hàng lập trình",
     "bento.c4.desc": "Chuyển nhanh bố cục chữ, bật hàng số riêng cho màn hình dọc, ngang hoặc ô mật khẩu, kèm hàng ký tự lập trình khi cần.",
-    "bento.c5.tag": "ANDROID 7 – 16",
-    "bento.c5.title": "Mượt trên máy cũ lẫn đời mới",
+    "bento.c5.title": "Nhẹ máy, hỗ trợ Android 7 đến 16",
     "bento.c5.desc": "Không dùng hiệu ứng làm mờ nặng khung hình. Bộ nhớ đệm ảnh nền tự điều chỉnh theo RAM máy và có sẵn Chế độ nhẹ cho máy cấu hình thấp.",
-    "privacy.kicker": "Riêng tư minh bạch",
-    "privacy.title": "Mọi cam kết đều kiểm chứng được trong mã nguồn",
-    "privacy.p1.t": "Không học, không lưu ở ô mật khẩu",
-    "privacy.p1.d": "Tự động tắt học từ, tắt gợi ý và không ghi bảng nhớ khi con trỏ nằm trong ô mật khẩu.",
-    "privacy.p2.t": "Không cần đăng nhập để dùng",
+    "privacy.title": "Quyền riêng tư minh bạch",
+    "privacy.subtitle": "Toàn bộ mã nguồn công khai trên GitHub để kiểm chứng.",
+    "privacy.p1.t": "Không ghi nhận ở ô mật khẩu",
+    "privacy.p1.d": "Tự động tắt học từ, tắt gợi ý và không ghi bộ nhớ tạm khi con trỏ nằm trong ô mật khẩu.",
+    "privacy.p2.t": "Không bắt buộc đăng nhập",
     "privacy.p2.d": "Đăng nhập Google chỉ là tùy chọn nếu bạn muốn đồng bộ cài đặt hoặc chia sẻ giao diện cộng đồng.",
     "privacy.p3.t": "Chỉ gửi chữ khi bạn chủ động bấm",
     "privacy.p3.d": "Chữ chỉ rời máy khi bạn bấm Dịch, Viết lại, Quét chữ hoặc dùng nhập giọng nói của hệ thống.",
     "privacy.p4.t": "Dữ liệu nhạy cảm nằm gọn trên máy",
-    "privacy.p4.d": "Khóa AI, bảng nhớ và từ đã học được tách khỏi Google Auto Backup; chế độ Ẩn danh và Không dùng mạng bật ngay khi cần.",
-    "install.kicker": "Cài trong một phút",
-    "install.title": "Tải APK và bật bàn phím trong 3 bước",
+    "privacy.p4.d": "Khóa AI, bộ nhớ tạm và từ đã học được tách khỏi Google Auto Backup; chế độ Ẩn danh và Không dùng mạng bật ngay khi cần.",
+    "install.title": "Cài đặt trong 3 bước",
     "install.s1.t": "Tải tệp APK mới nhất",
     "install.s1.d": "Tải trực tiếp từ GitHub Releases chính thức (cần Android 7.0 trở lên) rồi mở tệp để cài.",
     "install.s2.t": "Bật LuminaKey trong cài đặt Android",
@@ -266,8 +233,8 @@ const I18N = {
     "install.s3.t": "Chọn làm bàn phím mặc định",
     "install.s3.d": "Quay lại ứng dụng, bấm \"Chọn LuminaKey\" và bắt đầu gõ tiếng Việt ngay lập tức.",
     "install.warning": "Android sẽ cảnh báo rằng bàn phím có thể đọc chữ bạn gõ. Hệ thống luôn hiện câu này với mọi bàn phím cài thêm.",
-    "install.cta": "Tải APK từ GitHub Releases",
-    "install.allReleases": "Tất cả phiên bản",
+    "install.cta": "Tải APK",
+    "install.allReleases": "Các phiên bản khác",
     "footer.license": "Apache 2.0",
     "footer.issues": "Báo lỗi",
     "footer.note": "LuminaKey: bàn phím tiếng Việt mã nguồn mở (Apache 2.0) cho Android, viết bằng Kotlin và Jetpack Compose."
@@ -275,42 +242,31 @@ const I18N = {
   en: {
     "nav.story": "Features",
     "nav.themes": "Themes",
-    "nav.details": "Details",
     "nav.privacy": "Privacy",
     "nav.install": "Install",
     "nav.download": "Get APK",
-    "hero.eyebrow": "Open Source · Android 7.0 to 16",
-    "hero.title1": "Fluid Vietnamese typing,",
-    "hero.title2": "real photography behind every key",
-    "hero.lead": "LuminaKey is a Vietnamese Android keyboard built with Kotlin and Jetpack Compose. Verified Telex and VNI typing across complex rhymes, automatic English preservation, and zero password field tracking.",
-    "hero.downloadCta": "Download Latest APK",
-    "hero.githubCta": "View Source on GitHub",
-    "hero.noLoginNote": "Install and type immediately, no account required",
-    "release.loading": "GitHub Releases · snowgemm/LuminaKey",
-    "metric.engine": "Dictionary words verified (Telex & VNI)",
-    "metric.themes": "Curated photos & color palettes",
-    "metric.privacy": "Tracking in password fields",
-    "float.telexTitle": "Verified Vietnamese Engine",
-    "float.contrastTitle": "Auto-Legible Contrast",
+    "hero.title": "Lightweight Vietnamese keyboard for Android",
+    "hero.lead": "Accurate Telex and VNI typing that leaves English words untouched. Custom legible photo themes, open source, and zero password tracking.",
+    "hero.downloadCta": "Download APK",
+    "hero.githubCta": "GitHub Source",
+    "hero.metaFallback": "Android 7.0+ · Free, no account required",
     "chat.in1": "What time are we heading out tomorrow?",
     "chat.in2": "Bring a jacket, it gets cold up there",
     "chat.out1": "6 AM at the bus station",
-    "story.kicker": "Scroll-Driven Showcase",
-    "story.title": "Four details you notice from the very first sentence",
-    "story.desc": "Scroll or tap any chapter to watch the 3D phone transition through LuminaKey's real capabilities.",
-    "story.tab0": "Engine",
+    "story.title": "Built for everyday typing",
+    "story.tab0": "Typing",
     "story.tab1": "Clipboard",
     "story.tab2": "Landscape",
     "story.tab3": "Tools",
-    "ch1.title": "681 / 681 Verified Vietnamese Engine",
-    "ch1.desc": "Handles tricky triphthongs (ngoèo, ngoáo, khuỷu, rượu) while leaving English words, URLs, and emails untouched (www, was, two, cursor, https://, user@gmail.com). Standalone w → ư is gone so bilingual chat never flickers.",
+    "ch1.title": "Accurate Vietnamese and bilingual typing",
+    "ch1.desc": "Handles tricky Vietnamese rhymes (ngoèo, ngoáo, khuỷu, rượu) while keeping English words, links, and emails intact (was, cursor, https://). Supports Telex, VNI, and both modern and classic tone styles.",
     "tone.modern": "Modern (hoà)",
     "tone.classic": "Classic (hòa)",
-    "ch2.title": "Auto-Sizing Clipboard & Instant OTP",
-    "ch2.desc": "Staggered multi-column clipboard adapts cleanly to short and long clips, includes recent screenshots and pins, and surfaces incoming SMS OTP codes right at the top.",
-    "ch3.title": "Compact Landscape & Edge Back Shield",
-    "ch3.desc": "In landscape, the keyboard centers cleanly with a tightly hugging background bed and balanced key scaling. The entire keyboard zone shields against accidental Android system Back gestures.",
-    "ch4.title": "Built-In Tools Without Leaving Chat",
+    "ch2.title": "Tidy clipboard with one-tap OTP paste",
+    "ch2.desc": "Keeps recent text clips and screenshots with pinning for frequent items. Automatically detects OTP codes and phone numbers for one-tap pasting.",
+    "ch3.title": "Compact in landscape, shielded from back swipes",
+    "ch3.desc": "When rotated horizontally, the keyboard centers within comfortable thumb reach and blocks accidental edge back-gestures over the keys.",
+    "ch4.title": "Everyday tools built into the keyboard",
     "ch4.desc": "Jump directly to Clipboard, Translate, Rewrite, Camera Text Scan, Vietnamese Handwriting, 2D Cursor with Undo/Redo, and One-Handed mode — all matching your chosen photo theme.",
     "screen0.peer": "Bilingual VI – EN Typing",
     "screen0.b1": "Send me the music file and cursor link",
@@ -339,9 +295,8 @@ const I18N = {
     "tool.cursor": "Cursor",
     "tool.onehand": "One-hand",
     "tool.settings": "Settings",
-    "themes.kicker": "Real Photography",
-    "themes.title": "10 bundled real-photo themes with guaranteed legibility",
-    "themes.desc": "No flat gray defaults or noisy procedural backgrounds. Tap any thumbnail below to switch the live keyboard preview and accent palette.",
+    "themes.title": "Photo themes that stay legible on any tone",
+    "themes.desc": "Choose from 10 bundled photos or your own image. Key colors and label contrast adjust automatically to your wallpaper brightness.",
     "themes.pickerHelp": "Pick any of the 10 bundled photos below. Bright photos automatically switch to dark-ink light keys to preserve strong contrast.",
     "themes.fact1": "120 curated palettes",
     "themes.fact2": "8 key shapes × 6 fills",
@@ -349,33 +304,23 @@ const I18N = {
     "themes.fact4": "Export & import .zip looks",
     "themes.darkKeys": "Dark keys",
     "themes.lightKeys": "Light keys",
-    "sheet.kicker": "Actual App Captures",
-    "sheet.title": "Inspect every real screen & all 10 themes",
-    "sheet.desc": "Open the full-resolution contact sheet of Settings, Theme Pager, Tools Panel, and all 10 real photo keyboards.",
-    "sheet.zoom": "Zoom full capture",
-    "bento.kicker": "Engineering Craft",
-    "bento.title": "Tuned from rollover precision down to bitmap RAM",
-    "bento.c1.tag": "GESTURES & INPUT",
+    "sheet.title": "Real app screenshots",
+    "sheet.desc": "Actual Android captures of Settings, Theme Picker, Tools Panel, and all 10 bundled photo keyboards.",
+    "sheet.zoom": "View full image",
+    "bento.title": "Technical details",
     "bento.c1.title": "Two-thumb rollover, 2D cursor & swipe delete",
     "bento.c1.desc": "Overlapping thumb taps never drop keys. Glide the spacebar in 2D without splitting emoji or drifting across lines, or swipe left from Backspace with live word-deletion preview.",
-    "bento.c1.chip1": "2-thumb rollover",
-    "bento.c1.chip2": "Emoji-safe 2D cursor",
-    "bento.c1.chip3": "Swipe-delete preview",
-    "bento.c2.tag": "SHORTCUTS & AMOUNTS",
-    "bento.c2.title": "Text shortcuts & instant currency chips",
-    "bento.c2.desc": "Expand short triggers into full addresses or replies on Space. Typing 150k or 2tr5 automatically offers formatted 150.000đ and 2.500.000đ chips.",
-    "bento.c3.tag": "AI (OPTIONAL)",
-    "bento.c3.title": "Natural AI translate & rewrite with your key",
-    "bento.c3.desc": "Paste your own OpenRouter key to translate, polish, or Humanize drafts. Turning it off or enabling Offline Mode keeps everything 100% offline.",
-    "bento.c4.tag": "LAYOUTS",
+    "bento.c2.title": "Text shortcuts and currency formatting",
+    "bento.c2.desc": "Expand short triggers into full addresses or replies on Space. Typing 150k or 2tr5 automatically offers formatted 150.000₫ and 2.500.000₫ suggestions.",
+    "bento.c3.title": "Optional AI tools with your own API key",
+    "bento.c3.desc": "Add your own OpenRouter API key to translate or polish text. If unused or in Offline Mode, the keyboard stays completely offline.",
     "bento.c4.title": "QWERTY, Dvorak, Colemak & programmer row",
     "bento.c4.desc": "Switch alpha layouts, configure the number row independently for portrait, landscape, or passwords, and toggle a dedicated programmer symbol row.",
-    "bento.c5.tag": "ANDROID 7 – 16",
-    "bento.c5.title": "Smooth on Android 7 through Android 16",
+    "bento.c5.title": "Lightweight across Android 7 to 16",
     "bento.c5.desc": "No heavy live blur that drops frames on older phones. Wallpaper bitmap cache scales dynamically with device RAM alongside an optional Lite Mode.",
-    "privacy.kicker": "Verifiable Privacy",
-    "privacy.title": "Every promise is enforced in open source code",
-    "privacy.p1.t": "Zero learning in password fields",
+    "privacy.title": "Transparent privacy",
+    "privacy.subtitle": "Full source code is public on GitHub for independent review.",
+    "privacy.p1.t": "No recording in password fields",
     "privacy.p1.d": "Automatically disables learning, predictions, and clipboard capture inside password inputs.",
     "privacy.p2.t": "No account required",
     "privacy.p2.d": "Google Sign-In is optional and only used if you choose to sync settings or share community themes.",
@@ -383,8 +328,7 @@ const I18N = {
     "privacy.p3.d": "Outbound requests happen only when you tap Translate, Rewrite, Text Scan, or system voice input.",
     "privacy.p4.t": "Sensitive data stays off cloud backup",
     "privacy.p4.d": "AI keys, clipboard history, and learned words live in a backup-excluded local store, alongside Incognito and Offline Mode.",
-    "install.kicker": "Ready in One Minute",
-    "install.title": "Install APK & enable in 3 steps",
+    "install.title": "Install in 3 steps",
     "install.s1.t": "Download the latest APK",
     "install.s1.d": "Grab the latest build from official GitHub Releases (Android 7.0+) and install it.",
     "install.s2.t": "Enable LuminaKey in Android Settings",
@@ -393,7 +337,7 @@ const I18N = {
     "install.s3.d": "Return to the app, tap \"Select LuminaKey\", and start typing Vietnamese right away.",
     "install.warning": "Android displays a standard privacy warning whenever you enable any third-party keyboard. This message is shown by Android for every custom IME.",
     "install.cta": "Download APK",
-    "install.allReleases": "All Releases",
+    "install.allReleases": "Other versions",
     "footer.license": "Apache 2.0",
     "footer.issues": "Report Issue",
     "footer.note": "LuminaKey: open-source (Apache 2.0) Vietnamese keyboard for Android built with Kotlin and Jetpack Compose."
@@ -453,9 +397,25 @@ let activeMode = "telex";
 let activeTone = "modern";
 let activeChapter = 0;
 let themeRequestSeq = 0;
+let latestApkSizeBytes = null;
 const preloadedThemePhotos = new Map();
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function renderHeroMeta() {
+  const el = document.querySelector(".js-hero-meta");
+  if (!el) return;
+  const isEn = currentLang === "en";
+  if (typeof latestApkSizeBytes === "number" && latestApkSizeBytes > 0) {
+    const mbRaw = (latestApkSizeBytes / (1024 * 1024)).toFixed(1);
+    const mb = isEn ? mbRaw : mbRaw.replace(".", ",");
+    el.textContent = isEn
+      ? `Android 7.0+ · ${mb} MB · Free, no account required`
+      : `Android 7.0+ · ${mb} MB · Miễn phí, không cần đăng nhập`;
+  } else {
+    el.textContent = I18N[currentLang]["hero.metaFallback"];
+  }
+}
 
 /* ==========================================================================
    1. Bilingual I18n Engine
@@ -477,26 +437,29 @@ function applyLanguage(lang) {
 
   const isEn = currentLang === "en";
   document.title = isEn
-    ? "LuminaKey — Vietnamese Keyboard for Android"
-    : "LuminaKey — Bàn phím tiếng Việt cho Android";
+    ? "LuminaKey — Lightweight Vietnamese keyboard for Android"
+    : "LuminaKey — Bàn phím tiếng Việt gọn nhẹ cho Android";
 
-  document.querySelector(".nav-pill")?.setAttribute("aria-label", isEn ? "Main navigation" : "Điều hướng chính");
+  document.querySelector(".nav-bar")?.setAttribute("aria-label", isEn ? "Main navigation" : "Điều hướng chính");
   document.querySelector(".lang-switch")?.setAttribute("aria-label", isEn ? "Choose language" : "Chọn ngôn ngữ");
   document.getElementById("storyMobileTabs")?.setAttribute("aria-label", isEn ? "Choose feature chapter" : "Chọn mục tính năng");
   document.querySelector(".story-dots")?.setAttribute("aria-label", isEn ? "Switch feature chapter" : "Chuyển mục tính năng");
   document.querySelectorAll(".story-dot").forEach((dot, idx) => {
-    dot.setAttribute("aria-label", isEn ? `Chapter ${idx + 1}` : `Mục ${idx + 1}`);
+    dot.setAttribute("aria-label", isEn ? `Feature ${idx + 1}` : `Mục ${idx + 1}`);
   });
   updateMobileNavAria();
   document.getElementById("themeThumbs")?.setAttribute("aria-label", isEn ? "Choose LuminaKey photo theme" : "Chọn ảnh nền LuminaKey");
-  document.getElementById("openSheetBtn")?.setAttribute("aria-label", isEn ? "View actual app screenshots" : "Xem ảnh chụp giao diện thực tế");
+  const openLabel = isEn ? "View actual app screenshots" : "Xem ảnh chụp giao diện thực tế";
+  document.getElementById("openSheetBtn")?.setAttribute("aria-label", openLabel);
+  document.getElementById("openSheetFrameBtn")?.setAttribute("aria-label", openLabel);
   document.getElementById("sheetLightbox")?.setAttribute("aria-label", isEn ? "Actual app screenshots" : "Ảnh chụp giao diện thực tế");
   document.getElementById("closeSheetBtn")?.setAttribute("aria-label", isEn ? "Close" : "Đóng");
   document.getElementById("sheetLightboxImg")?.setAttribute(
     "alt",
-    isEn ? "Full contact sheet of real LuminaKey screens and 10 photo themes" : "Toàn bộ màn hình thực tế và 10 ảnh nền của LuminaKey"
+    isEn ? "Real LuminaKey app screens and all 10 photo themes" : "Ảnh chụp thực tế các màn hình và 10 bộ ảnh nền của LuminaKey"
   );
 
+  renderHeroMeta();
   renderThemeMeta();
   renderThemeThumbLabels();
   renderRhymeDemos();
@@ -505,7 +468,7 @@ function applyLanguage(lang) {
 /* Mobile Navigation Drawer */
 const navMenuBtn = document.getElementById("navMenuBtn");
 const mobileNavDrawer = document.getElementById("mobileNavDrawer");
-const navWrap = document.querySelector(".nav-wrap");
+const siteHeader = document.querySelector(".site-header");
 
 function updateMobileNavAria() {
   if (!navMenuBtn) return;
@@ -537,7 +500,7 @@ mobileNavDrawer?.querySelectorAll("a").forEach((link) => {
 
 document.addEventListener("click", (e) => {
   if (!mobileNavDrawer || mobileNavDrawer.hidden) return;
-  if (navWrap && !navWrap.contains(e.target)) {
+  if (siteHeader && !siteHeader.contains(e.target)) {
     setMobileNavOpen(false);
   }
 });
@@ -694,18 +657,11 @@ async function selectTheme(theme) {
   const photo = document.getElementById("galleryKbPhoto");
   const scrim = document.getElementById("galleryKbScrim");
 
-  // Update controls, metadata, and page accent immediately for crisp responsiveness
-  const root = document.documentElement;
-  root.style.setProperty("--accent", theme.accent);
-  root.style.setProperty("--on-accent", theme.onAccent);
-  root.style.setProperty("--accent-rgb", theme.accentRgb);
-
   document.querySelectorAll(".theme-thumb").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.themeId === theme.id));
   });
   renderThemeMeta();
 
-  // Wait until the new wallpaper is decoded before flipping light/dark key contrast
   await preloadImage(theme.photo);
   if (reqId !== themeRequestSeq) return;
 
@@ -724,7 +680,7 @@ async function selectTheme(theme) {
 }
 
 /* ==========================================================================
-   4. Sticky 4-Chapter 3D Scroll Story Controller (Desktop Scroll + Mobile Tabs/Swipe)
+   4. 4-Chapter Interactive Story Controller (Desktop Scroll + Mobile Tabs/Swipe)
    ========================================================================== */
 const chapters = Array.from(document.querySelectorAll(".chapter"));
 const screens = Array.from(document.querySelectorAll(".story-screen-view"));
@@ -824,7 +780,7 @@ const chapterObserver = new IntersectionObserver(
 chapters.forEach((ch) => chapterObserver.observe(ch));
 
 /* ==========================================================================
-   5. Smooth Lerp 3D Perspective & Specular Lighting Engine
+   5. Subtle Desktop Perspective Motion
    ========================================================================== */
 const motion = {
   targetMouseX: 0,
@@ -838,9 +794,6 @@ const motion = {
 
 const heroRig = document.getElementById("heroPhoneRig");
 const heroDevice = document.getElementById("heroPhoneDevice");
-const heroWordmark = document.getElementById("heroWordmark");
-const heroFloatA = document.getElementById("heroFloatA");
-const heroFloatB = document.getElementById("heroFloatB");
 const storyRig = document.getElementById("storyPhoneRig");
 
 const lerp = (a, b, f) => a + (b - a) * f;
@@ -871,9 +824,6 @@ function shouldRun3DMotion() {
 
 function reset3DTransforms() {
   if (heroRig) heroRig.style.transform = "";
-  if (heroWordmark) heroWordmark.style.transform = "";
-  if (heroFloatA) heroFloatA.style.transform = "";
-  if (heroFloatB) heroFloatB.style.transform = "";
   if (storyRig) storyRig.style.transform = "";
 }
 
@@ -891,44 +841,29 @@ function tick3D() {
   const heroProgress = Math.min(1, motion.scroll / Math.max(1, window.innerHeight));
 
   if (heroRig) {
-    const rx = motion.mouseY * -10 + heroProgress * 8;
-    const ry = motion.mouseX * 14 - 8 + heroProgress * 12;
-    const tz = heroProgress * -30;
-    const ty = heroProgress * -18;
-    heroRig.style.transform = `translate3d(0, ${ty.toFixed(2)}px, ${tz.toFixed(2)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    const rx = motion.mouseY * -6 + heroProgress * 4;
+    const ry = motion.mouseX * 9 - 4 + heroProgress * 6;
+    const ty = heroProgress * -12;
+    heroRig.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
   }
 
   if (heroDevice) {
-    const sx = 50 + motion.mouseX * 36;
-    const sy = 28 + motion.mouseY * 32;
+    const sx = 50 + motion.mouseX * 32;
+    const sy = 28 + motion.mouseY * 28;
     heroDevice.style.setProperty("--sx", `${sx.toFixed(1)}%`);
     heroDevice.style.setProperty("--sy", `${sy.toFixed(1)}%`);
   }
 
-  if (heroWordmark) {
-    const shiftX = motion.mouseX * -28;
-    const shiftY = motion.scroll * 0.22;
-    heroWordmark.style.transform = `translate3d(calc(-50% + ${shiftX.toFixed(1)}px), calc(-50% + ${shiftY.toFixed(1)}px), 0)`;
-  }
-
-  if (heroFloatA) {
-    heroFloatA.style.transform = `translate3d(${(motion.mouseX * -14).toFixed(1)}px, ${(motion.mouseY * -12).toFixed(1)}px, 65px)`;
-  }
-
-  if (heroFloatB) {
-    heroFloatB.style.transform = `translate3d(${(motion.mouseX * -22).toFixed(1)}px, ${(motion.mouseY * -18).toFixed(1)}px, 90px)`;
-  }
-
   if (storyRig) {
     const chapterAngles = [
-      { rx: 4, ry: -10 },
-      { rx: -4, ry: 9 },
-      { rx: 8, ry: -4 },
-      { rx: 3, ry: -8 }
+      { rx: 3, ry: -6 },
+      { rx: -2, ry: 6 },
+      { rx: 5, ry: -3 },
+      { rx: 2, ry: -5 }
     ];
     const target = chapterAngles[activeChapter] || chapterAngles[0];
-    const srx = target.rx + motion.mouseY * -6;
-    const sry = target.ry + motion.mouseX * 8;
+    const srx = target.rx + motion.mouseY * -4;
+    const sry = target.ry + motion.mouseX * 5;
     storyRig.style.transform = `rotateX(${srx.toFixed(2)}deg) rotateY(${sry.toFixed(2)}deg)`;
   }
 
@@ -964,7 +899,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 /* ==========================================================================
-   6. Subtle Hero Key Tap Animation & Bento Specular Tracking
+   6. Subtle Hero Key Tap Animation
    ========================================================================== */
 const heroKeySeq = ["n", "g", "o", "e", "o", "f", "d", "u", "o", "w", "c", "j"];
 let keyTick = 0;
@@ -980,19 +915,6 @@ if (!reducedMotion) {
     setTimeout(() => keyEl.classList.remove("is-pressed"), 170);
   }, 540);
 }
-
-document.querySelectorAll(".bento-card").forEach((card) => {
-  card.addEventListener(
-    "pointermove",
-    (e) => {
-      if (e.pointerType !== "mouse") return;
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-      card.style.setProperty("--my", `${e.clientY - rect.top}px`);
-    },
-    { passive: true }
-  );
-});
 
 /* ==========================================================================
    7. Scroll Reveal Observer & UI Sheet Lightbox
@@ -1013,21 +935,25 @@ document.querySelectorAll(".reveal").forEach((el) => revealObserver.observe(el))
 
 const lightbox = document.getElementById("sheetLightbox");
 const openSheetBtn = document.getElementById("openSheetBtn");
+const openSheetFrameBtn = document.getElementById("openSheetFrameBtn");
 const closeSheetBtn = document.getElementById("closeSheetBtn");
+let lastLightboxTrigger = null;
 
-function toggleLightbox(open) {
+function toggleLightbox(open, triggerEl = null) {
   if (!lightbox) return;
   const wasOpen = lightbox.classList.contains("is-open");
+  if (open && triggerEl) lastLightboxTrigger = triggerEl;
   lightbox.classList.toggle("is-open", open);
   document.body.style.overflow = open ? "hidden" : "";
   if (open && closeSheetBtn) {
     closeSheetBtn.focus();
-  } else if (!open && wasOpen && openSheetBtn) {
-    openSheetBtn.focus();
+  } else if (!open && wasOpen && lastLightboxTrigger) {
+    lastLightboxTrigger.focus();
   }
 }
 
-openSheetBtn?.addEventListener("click", () => toggleLightbox(true));
+openSheetBtn?.addEventListener("click", () => toggleLightbox(true, openSheetBtn));
+openSheetFrameBtn?.addEventListener("click", () => toggleLightbox(true, openSheetFrameBtn));
 closeSheetBtn?.addEventListener("click", () => toggleLightbox(false));
 lightbox?.addEventListener("click", (e) => {
   if (e.target === lightbox) toggleLightbox(false);
@@ -1070,10 +996,10 @@ async function hydrateLatestRelease() {
       document.querySelectorAll(".js-release-tag-inline").forEach((el) => {
         el.textContent = `(${tag})`;
       });
-      const sizeText = apk?.size ? ` · ${(apk.size / (1024 * 1024)).toFixed(1)} MB` : "";
-      document.querySelectorAll(".js-release-pill").forEach((el) => {
-        el.textContent = `${tag}${sizeText} · GitHub Releases`;
-      });
+    }
+    if (typeof apk?.size === "number" && apk.size > 0) {
+      latestApkSizeBytes = apk.size;
+      renderHeroMeta();
     }
   } catch {
     // Graceful static fallback already wired in HTML hrefs

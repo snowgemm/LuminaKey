@@ -18,6 +18,11 @@ dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
     google()
+    mavenLocal {
+      content {
+        includeModule("org.robolectric", "android-all-instrumented")
+      }
+    }
     mavenCentral()
   }
 }
