@@ -54,7 +54,7 @@ class EveryPreferenceTest {
         is Boolean -> listOf(!value)
         is Int -> listOf(value + 1, value - 1)
         is Float -> listOf(0.7f, value + 0.13f, value - 0.13f)
-        is String -> listOf("en", "UNDO")
+        is String -> listOf("en", "UNDO", "SPLIT_THUMB")
         else -> error("Kiểu lạ: $value")
     }
 

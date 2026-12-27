@@ -243,7 +243,7 @@ internal fun readFeaturePrefs(
         progressiveBackspaceEnabled = prefs.getBoolean(KEY_PROGRESSIVE_BS, true),
         spacebarSensitivity = prefs.getFloat(KEY_SPACEBAR_SENSITIVITY, 1.0f).coerceIn(0.5f, 2.0f),
         vibrationDurationMs = prefs.getInt(KEY_VIBRATION_DURATION_MS, 20).coerceIn(8, 60),
-        landscapeLayout = prefs.getString(KEY_LANDSCAPE_LAYOUT, null) ?: "CENTERED_COMPACT",
+        landscapeLayout = LandscapeLayoutMode.fromRaw(prefs.getString(KEY_LANDSCAPE_LAYOUT, null)).name,
         writingAssistEnabled = prefs.getBoolean(KEY_WRITING_ASSIST, true),
         splitGapDp = prefs.getInt(KEY_SPLIT_GAP_DP, 44).coerceIn(24, 96),
         sideMarginDp = prefs.getInt(KEY_SIDE_MARGIN_DP, 2).coerceIn(0, 20),

@@ -3,16 +3,17 @@ package com.example
 import com.example.data.LandscapeLayoutMode
 import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Bàn phím xoay ngang: không quá nửa màn hình, hai lề bằng nhau, né lỗ camera 40dp ở bất kỳ bên nào. */
+/** Bàn phím xoay ngang: trải đầy ảnh nền sát mép, không quá nửa màn hình, phím tự né lỗ camera từng bên. */
 class LandscapeGeometryTest {
     private val screens = listOf(640f to 360f, 850f to 390f, 915f to 412f)
 
     private fun compute(
         width: Float, height: Float, start: Float = 0f, end: Float = 0f,
-        mode: LandscapeLayoutMode = LandscapeLayoutMode.CENTERED_COMPACT, numberRow: Boolean = false, scale: Float = 1f
+        mode: LandscapeLayoutMode = LandscapeLayoutMode.FULL_WIDTH, numberRow: Boolean = false, scale: Float = 1f
     ) = AdaptiveKeyboardMetricsCalculator.compute(
         widthDp = width, viewportHeightDp = height, wantNumberRow = numberRow, heightScale = scale, rowGapDp = 4f,
         sideMarginDp = 4f, cutoutStartDp = start, cutoutEndDp = end, bottomPadDp = 4f, mode = mode, splitGapDp = 80f
@@ -33,26 +34,45 @@ class LandscapeGeometryTest {
             val metrics = AdaptiveKeyboardMetricsCalculator.compute(
                 widthDp = width, viewportHeightDp = height, wantNumberRow = false, heightScale = 1.3f, rowGapDp = 4f,
                 sideMarginDp = 4f, cutoutStartDp = 40f, cutoutEndDp = 0f, bottomPadDp = 4f,
-                mode = LandscapeLayoutMode.CENTERED_COMPACT, splitGapDp = 80f, topBarDp = 56f
+                mode = LandscapeLayoutMode.FULL_WIDTH, splitGapDp = 80f, topBarDp = 56f
             )
             assertTrue("$width x $height: ${metrics.totalHeightDp}", metrics.totalHeightDp <= height * 0.5f)
         }
     }
 
     @Test
-    fun cutoutOnEitherSideGivesEqualInsetsThatClearIt() {
+    fun cutoutDodgesIndependentlyPerSideWhileBedStaysFullWidth() {
         for ((width, height) in screens) {
-            val left = compute(width, height, start = 40f)
-            val right = compute(width, height, end = 40f)
-            assertEquals(left, right)
-            assertEquals(40f, left.sideInsetDp, 0.01f)
-            assertTrue(left.contentWidthDp <= width - 80f)
+            val leftCutout = compute(width, height, start = 40f, end = 0f)
+            assertEquals(40f, leftCutout.startInsetDp, 0.01f)
+            assertEquals(4f, leftCutout.endInsetDp, 0.01f)
+            assertEquals(width, leftCutout.bedWidthDp, 0.01f)
+            assertFalse(leftCutout.hugBedToContent)
+            assertEquals(width - 44f, leftCutout.contentWidthDp, 0.01f)
+
+            val rightCutout = compute(width, height, start = 0f, end = 40f)
+            assertEquals(4f, rightCutout.startInsetDp, 0.01f)
+            assertEquals(40f, rightCutout.endInsetDp, 0.01f)
+            assertEquals(width, rightCutout.bedWidthDp, 0.01f)
+            assertEquals(width - 44f, rightCutout.contentWidthDp, 0.01f)
         }
     }
 
     @Test
-    fun centeredCompactLimitsWidthAndFullUsesIt() {
-        assertEquals(660f, compute(915f, 412f).contentWidthDp, 0.01f)
-        assertEquals(915f - 8f, compute(915f, 412f, mode = LandscapeLayoutMode.FULL_WIDTH).contentWidthDp, 0.01f)
+    fun fullWidthAndSplitThumbModesAndLegacyFallback() {
+        val full = compute(915f, 412f, mode = LandscapeLayoutMode.FULL_WIDTH)
+        assertEquals(915f - 8f, full.contentWidthDp, 0.01f)
+        assertEquals(0f, full.splitGapDp, 0.01f)
+        assertEquals(915f, full.bedWidthDp, 0.01f)
+
+        val split = compute(915f, 412f, mode = LandscapeLayoutMode.SPLIT_THUMB)
+        assertEquals(915f, split.bedWidthDp, 0.01f)
+        assertFalse(split.hugBedToContent)
+        assertTrue("SPLIT_THUMB should reserve positive split gap", split.splitGapDp > 0f)
+
+        // Legacy preference value falls back gracefully without crashing
+        assertEquals(LandscapeLayoutMode.FULL_WIDTH, LandscapeLayoutMode.fromRaw("CENTERED_COMPACT"))
+        assertEquals(LandscapeLayoutMode.FULL_WIDTH, LandscapeLayoutMode.fromRaw("UNKNOWN_MODE"))
+        assertEquals(LandscapeLayoutMode.SPLIT_THUMB, LandscapeLayoutMode.fromRaw("SPLIT_THUMB"))
     }
 }

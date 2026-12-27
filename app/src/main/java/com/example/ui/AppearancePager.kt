@@ -1,9 +1,9 @@
 package com.example.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,8 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,13 +47,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
 import com.example.data.LuminaCrashGuard
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.ui.theme.LuminaTokens
 import com.example.ui.theme.PhotoLayer
 import kotlin.math.absoluteValue
@@ -61,9 +65,10 @@ private const val NEIGHBOUR_SCALE = 0.86f
 private val CardWidth = 258.dp
 
 /** Một thẻ trong dãy giao diện. [name] là tên hiện dưới thẻ, [spoken] phân biệt các ảnh cùng màu. */
+@Immutable
 internal data class LookCard(val key: String, val name: String, val spoken: String, val look: KeyboardLook, val tokens: LuminaTokens)
 
-/** Dãy thẻ cao, vuốt ngang để đổi. Mỗi thẻ là một ảnh và bàn phím thật thu nhỏ. */
+/** Dãy thẻ cao, vuốt ngang để đổi. Mỗi thẻ dùng hình vẽ GPU chuẩn tỷ lệ nên vuốt 60/120fps không khựng. */
 @Composable
 internal fun LookPager(
     cards: List<LookCard>,
@@ -80,6 +85,7 @@ internal fun LookPager(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         HorizontalPager(
             state = state,
+            beyondViewportPageCount = 1,
             contentPadding = PaddingValues(horizontal = ((maxWidth - CardWidth) / 2).coerceAtLeast(0.dp)),
             key = { cards.getOrNull(it)?.key ?: it },
             modifier = Modifier.fillMaxWidth().height(cardHeight)
@@ -98,13 +104,13 @@ internal fun LookPager(
                     .clip(RoundedCornerShape(30.dp))
                     .background(card.tokens.bed)
                     .clearAndSetSemantics { contentDescription = "Xem thử ${card.spoken}" }
-            ) { LookCardBody(card, settings, prefs, live = page == state.settledPage) }
+            ) { LookCardBody(card, settings, prefs) }
         }
     }
 }
 
 @Composable
-private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: GboardFeaturePrefs, live: Boolean) {
+private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: GboardFeaturePrefs) {
     val density = LocalDensity.current
     val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
     val safeMode = crashState.safeModeEnabled
@@ -116,28 +122,21 @@ private fun LookCardBody(card: LookCard, settings: KeyboardSettings, prefs: Gboa
     }
     val shownSettings = remember(settings, card.look) { card.look.applyTo(settings).docked() }
     val shownPrefs = remember(prefs, card.look) { card.look.applyTo(prefs).docked() }
-    val bed: (@Composable (Modifier) -> Unit)? =
-        if (tokens.photo == null || safeMode) null else ({ slot -> Box(slot.background(tokens.bed.copy(alpha = 0.58f))) })
+    val hasPhotoBed = tokens.photo != null && !safeMode
+    val sketchTokens = remember(tokens, safeMode) { if (safeMode) tokens.copy(photo = null, lite = true) else tokens }
     CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            // Chỉ thẻ đang đứng yên mới là bàn phím thật, các thẻ bên cạnh (hoặc khi Safe Mode) là hình vẽ nên vuốt không giật.
-            if (live && !safeMode) {
-                KeyboardPreview(
-                    shownSettings, shownPrefs, bottomInset = 4.dp,
-                    modifier = Modifier.shrinkToFit(),
-                    space = DpSize(KEYBOARD_WIDTH_DP.dp, 780.dp),
-                    bed = bed
-                )
-            } else {
-                Box(Modifier.shrinkToFit().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).testTag("appearance_sketch")) {
-                    bed?.invoke(Modifier.matchParentSize())
-                    KeyboardSketch(shownSettings, shownPrefs, if (safeMode) tokens.copy(photo = null, lite = true) else tokens)
-                }
+            Box(
+                Modifier
+                    .shrinkToFit()
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .background(if (hasPhotoBed) tokens.bed.copy(alpha = 0.58f) else tokens.bed)
+                    .testTag("appearance_sketch")
+            ) {
+                KeyboardSketch(shownSettings, shownPrefs, sketchTokens)
             }
         }
     }
-    // Lớp che để vuốt trên bàn phím nhỏ vẫn là vuốt đổi thẻ.
-    Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) {})
 }
 
 /** Đo bàn phím ở bề ngang điện thoại rồi thu nhỏ cho vừa thẻ. */
@@ -161,23 +160,39 @@ private fun Modifier.shrinkToFit() = layout { measurable, constraints ->
 @Composable
 internal fun LookThumbs(cards: List<LookCard>, selected: Int, onSelect: (Int) -> Unit, onAddPhoto: () -> Unit, modifier: Modifier = Modifier) {
     val app = LocalLumina.current
-    val scroll = rememberScrollState()
+    val reduce = LocalReduceMotion.current
+    val listState = rememberLazyListState()
     val density = LocalDensity.current
+    val thumbSizePx = remember(density) { with(density) { 46.dp.roundToPx() } }
     Row(modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         BoxWithConstraints(Modifier.weight(1f)) {
-            val half = with(density) { (maxWidth / 2).toPx() }
-            LaunchedEffect(selected, scroll.maxValue) {
-                scroll.animateScrollTo((with(density) { (16 + 58 * selected + 28).dp.toPx() } - half).roundToInt().coerceAtLeast(0))
+            val halfPx = with(density) { (maxWidth / 2 - 28.dp).roundToPx() }.coerceAtLeast(0)
+            LaunchedEffect(selected, cards.size) {
+                if (selected in cards.indices) {
+                    if (reduce) listState.scrollToItem(selected, -halfPx)
+                    else listState.animateScrollToItem(selected, -halfPx)
+                }
             }
-            Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                cards.forEachIndexed { index, card ->
+            LazyRow(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                itemsIndexed(cards, key = { _, item -> item.key }) { index, card ->
+                    val isSelected = index == selected
+                    val ringColor by animateColorAsState(
+                        targetValue = if (isSelected) app.ink else Color.Transparent,
+                        animationSpec = LuminaMotion.colorSpec(reduce),
+                        label = "thumb_ring"
+                    )
                     Box(
                         Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .selectable(index == selected, role = Role.RadioButton) { onSelect(index) }
+                            .selectable(isSelected, role = Role.RadioButton) { onSelect(index) }
                             .semantics { contentDescription = card.spoken }
-                            .border(2.5.dp, if (index == selected) app.ink else Color.Transparent, CircleShape)
+                            .border(2.5.dp, ringColor, CircleShape)
                             .padding(5.dp)
                             .clip(CircleShape)
                             .background(card.tokens.bed),
@@ -186,7 +201,7 @@ internal fun LookThumbs(cards: List<LookCard>, selected: Int, onSelect: (Int) ->
                         val photo = card.tokens.photo
                         if (photo != null) {
                             PhotoLayer(
-                                photo.copy(scrimTop = 0f, scrimBottom = 0f), card.tokens, with(density) { 46.dp.roundToPx() }, Modifier.fillMaxSize()
+                                photo.copy(scrimTop = 0f, scrimBottom = 0f), card.tokens, thumbSizePx, Modifier.fillMaxSize()
                             ) { emptyList() }
                         } else {
                             Box(Modifier.size(18.dp).background(card.tokens.accent, CircleShape))

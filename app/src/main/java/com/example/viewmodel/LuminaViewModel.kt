@@ -143,7 +143,7 @@ data class PlaygroundState(
     val panelMode: KeyboardPanelMode = KeyboardPanelMode.NONE,
     val isToolbarPinned: Boolean = true,
     val isSensitivePreviewMode: Boolean = false,
-    val localSuggestions: List<String> = listOf("Xin chào", "Cảm ơn", "Hôm nay", "Được nhé"),
+    val localSuggestions: List<String> = emptyList(),
     val aiSuggestions: List<String> = emptyList(),
     val spellFixSuggestion: String? = null,
     val matchingShortcutExpansion: String? = null,

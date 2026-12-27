@@ -3,6 +3,8 @@ package com.example.ui
 import com.example.data.isToolHidden
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -77,10 +79,21 @@ import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.ui.theme.keySp
 import com.example.ui.theme.photoTextStyle
 import com.example.viewmodel.KeyboardPanelMode
 import com.example.voice.VoiceInputState
+
+private enum class TopStripCenterMode {
+    SWIPE_DELETE,
+    BLOCK_CONFIRM,
+    FRESH_CLIPBOARD,
+    INLINE_AUTOFILL,
+    PINNED_TOOLS,
+    SUGGESTIONS
+}
 
 @androidx.compose.runtime.Immutable
 internal data class SuggestionSlot(
@@ -156,6 +169,7 @@ internal fun TopStrip(
     val menu = LocalImeOverlayMenuController.current
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
     var pendingBlockSuggestion by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(panelMode, suggestions) {
         val pending = pendingBlockSuggestion
@@ -210,15 +224,27 @@ internal fun TopStrip(
             )
         }
 
-        // Center area
-        Box(
+        // Center area — chỉ crossfade khi đổi chế độ (4 công cụ <-> gợi ý <-> bảng nhớ), không nhấp nháy khi đổi từ.
+        val centerMode = when {
+            swipeDeleteCount > 0 -> TopStripCenterMode.SWIPE_DELETE
+            pendingBlockSuggestion != null -> TopStripCenterMode.BLOCK_CONFIRM
+            (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&
+                featurePrefs.clipboardHistoryEnabled -> TopStripCenterMode.FRESH_CLIPBOARD
+            inlineSuggestionViews.isNotEmpty() && panelMode == KeyboardPanelMode.NONE -> TopStripCenterMode.INLINE_AUTOFILL
+            showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank()) -> TopStripCenterMode.PINNED_TOOLS
+            else -> TopStripCenterMode.SUGGESTIONS
+        }
+        AnimatedContent(
+            targetState = centerMode,
+            transitionSpec = { LuminaMotion.imeStripTransform(reduce) },
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                swipeDeleteCount > 0 -> {
+            label = "top_strip_center_mode"
+        ) { mode ->
+            when (mode) {
+                TopStripCenterMode.SWIPE_DELETE -> {
                     Surface(
                         shape = CircleShape,
                         color = colors.errorContainer,
@@ -238,7 +264,7 @@ internal fun TopStrip(
                     }
                 }
 
-                pendingBlockSuggestion != null -> {
+                TopStripCenterMode.BLOCK_CONFIRM -> {
                     val wordToBlock = pendingBlockSuggestion.orEmpty()
                     Box(Modifier.fillMaxSize().testTag("gboard_block_suggestion_confirm"), contentAlignment = Alignment.Center) {
                         Box(Modifier.fillMaxWidth().height(36.dp).background(colors.errorContainer, CircleShape))
@@ -293,8 +319,7 @@ internal fun TopStrip(
                 }
 
 
-                (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&
-                    featurePrefs.clipboardHistoryEnabled -> {
+                TopStripCenterMode.FRESH_CLIPBOARD -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -396,7 +421,7 @@ internal fun TopStrip(
                     }
                 }
 
-                inlineSuggestionViews.isNotEmpty() && panelMode == KeyboardPanelMode.NONE -> {
+                TopStripCenterMode.INLINE_AUTOFILL -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -420,7 +445,7 @@ internal fun TopStrip(
                     }
                 }
 
-                showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank()) -> {
+                TopStripCenterMode.PINNED_TOOLS -> {
                     // 4 Pinned Tools evenly distributed
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -429,10 +454,15 @@ internal fun TopStrip(
                     ) {
                         pinnedTools.forEach { tool ->
                             val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode)
+                            val toolBg by animateColorAsState(
+                                targetValue = if (isActive) tokens.round else Color.Transparent,
+                                animationSpec = LuminaMotion.colorSpec(reduce, 110),
+                                label = "pinned_tool_bg"
+                            )
                             TouchTarget(
                                 onClick = { onInvokeTool(tool) },
                                 modifier = Modifier.testTag("pinned_tool_${tool.name.lowercase()}"),
-                                visual = Modifier.size(44.dp).background(if (isActive) tokens.round else Color.Transparent)
+                                visual = Modifier.size(44.dp).background(toolBg)
                             ) {
                                 Icon(
                                     imageVector = tool.icon(),
@@ -445,7 +475,7 @@ internal fun TopStrip(
                     }
                 }
 
-                else -> {
+                TopStripCenterMode.SUGGESTIONS -> {
                     // Authentic 3-Column Suggestion Strip + optional Smart Compose / 1-tap AI Fix
                     val effectiveSlots = remember(suggestions, smartComposeChip) {
                         val base = suggestions.toMutableList()
@@ -658,11 +688,22 @@ private fun StripDisc(
     fill: Color = LocalLumina.current.round,
     tint: Color = LocalLumina.current.ink
 ) {
+    val reduce = LocalReduceMotion.current
+    val animatedFill by animateColorAsState(
+        targetValue = fill,
+        animationSpec = LuminaMotion.colorSpec(reduce, 110),
+        label = "strip_disc_fill"
+    )
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = LuminaMotion.colorSpec(reduce, 110),
+        label = "strip_disc_tint"
+    )
     Box(
-        Modifier.size(if (size < 48f) 32.dp else 38.dp).background(fill, CircleShape),
+        Modifier.size(if (size < 48f) 32.dp else 38.dp).background(animatedFill, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(if (size < 48f) 18.dp else 20.dp))
+        Icon(icon, contentDescription, tint = animatedTint, modifier = Modifier.size(if (size < 48f) 18.dp else 20.dp))
     }
 }
 

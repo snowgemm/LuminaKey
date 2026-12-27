@@ -3,9 +3,11 @@ package com.example.ui
 import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -42,7 +44,8 @@ import com.example.voice.VoiceInputState
 import java.io.File
 
 /** Core keyboard configuration, active layers, and hardware flags. */
-class KeyboardCoreState(
+@Immutable
+data class KeyboardCoreState(
     val settings: KeyboardSettings,
     val featurePrefs: GboardFeaturePrefs = GboardFeaturePrefs(),
     val activeLanguage: KeyboardLanguage = KeyboardLanguage.VI,
@@ -67,7 +70,8 @@ class KeyboardCoreState(
 )
 
 /** Suggestions, clipboard preview chips, and language model context. */
-class KeyboardSuggestionState(
+@Immutable
+data class KeyboardSuggestionState(
     val composingWord: String = "",
     val suggestions: List<String> = emptyList(),
     val aiSuggestions: List<String> = emptyList(),
@@ -89,7 +93,8 @@ class KeyboardSuggestionState(
 )
 
 /** Data displayed inside secondary keyboard panels (AI, Translate, Emoji, Clipboard, OCR, Handwriting). */
-class KeyboardPanelState(
+@Immutable
+data class KeyboardPanelState(
     val aiAssistState: AiAssistUiState = AiAssistUiState.Idle,
     val aiPromptText: String = "",
     val isAiPromptActive: Boolean = false,
@@ -110,13 +115,15 @@ class KeyboardPanelState(
 )
 
 /** Top-level immutable state container passed into [LuminaKeyboard]. */
-class KeyboardUiState(
+@Immutable
+data class KeyboardUiState(
     val core: KeyboardCoreState,
     val suggestion: KeyboardSuggestionState = KeyboardSuggestionState(),
     val panel: KeyboardPanelState = KeyboardPanelState()
 )
 
 /** Key typing, editing, layer switching, and haptic/sound feedback callbacks. */
+@Immutable
 class KeyboardTypingCallbacks(
     val onCharKey: (Char) -> Unit = {},
     val onPunctuationKey: (String) -> Unit = {},
@@ -148,6 +155,7 @@ class KeyboardTypingCallbacks(
 )
 
 /** Toolbar, panel navigation, floating/resize controls, and emoji/suggestion actions. */
+@Immutable
 class KeyboardPanelCallbacks(
     val onInvokeTool: (GboardToolId) -> Unit = {},
     val onTogglePinTool: (GboardToolId) -> Unit = {},
@@ -172,6 +180,7 @@ class KeyboardPanelCallbacks(
 )
 
 /** Clipboard panel and fresh clipboard bar actions. */
+@Immutable
 class KeyboardClipboardCallbacks(
     val onClipboardPaste: (String) -> Unit = {},
     val onClipboardPasteImage: ((ClipboardItem) -> Unit)? = null,
@@ -189,6 +198,7 @@ class KeyboardClipboardCallbacks(
 )
 
 /** Text editing, Translate, Handwriting, Camera OCR, and AI assistant callbacks. */
+@Immutable
 class KeyboardToolCallbacks(
     val onTextEditAction: (TextEditAction) -> Unit = {},
     val onTranslateSelectSource: (TranslateLanguage) -> Unit = {},
@@ -214,6 +224,7 @@ class KeyboardToolCallbacks(
 )
 
 /** Top-level callback container passed into [LuminaKeyboard]. */
+@Immutable
 class KeyboardCallbacks(
     val typing: KeyboardTypingCallbacks = KeyboardTypingCallbacks(),
     val panel: KeyboardPanelCallbacks = KeyboardPanelCallbacks(),
@@ -222,7 +233,8 @@ class KeyboardCallbacks(
 )
 
 /** Internal computed layout/visual metrics shared across sub-composables without bloating lambda captures. */
-internal class KeyboardLayoutSpec(
+@Immutable
+internal data class KeyboardLayoutSpec(
     val isFloating: Boolean,
     val oneHanded: OneHandedMode,
     val scale: Float,
@@ -257,6 +269,7 @@ internal class KeyboardLayoutSpec(
 )
 
 /** Internal mutable runtime holders scoped to a single [LuminaKeyboard] composition. */
+@Stable
 internal class KeyboardRuntimeState(
     val symbolSubPage: MutableIntState,
     val activePopupState: MutableState<KeyPopupOverlayState?>,

@@ -118,7 +118,8 @@ fun LuminaKeyTheme(
         else resolveKeyFontFamily(featurePrefs.keyFontStyle, featurePrefs.customFontPath)
     }
     val typography = remember(fontFamily) { buildLuminaTypography(fontFamily) }
-    ProvideLumina(tokens, typography, content)
+    val reduceMotion = tokens.lite || settings.ecoBatteryMode
+    ProvideLumina(tokens, typography, reduceMotion, content)
 }
 
 private val AppTypography by lazy { buildLuminaTypography() }
@@ -139,16 +140,25 @@ fun LuminaAppTheme(
         resolveKeyboardTokens(settings, featurePrefs, dark, systemTokens(context, dark))
     }
     val app = remember(keyboard, dark) { LuminaThemes.app(dark, keyboard) }
-    CompositionLocalProvider(LocalKeyboardTokens provides keyboard) { ProvideLumina(app, AppTypography, content) }
+    val reduceMotion = featurePrefs.litePerformanceMode || settings.ecoBatteryMode
+    CompositionLocalProvider(LocalKeyboardTokens provides keyboard) {
+        ProvideLumina(app, AppTypography, reduceMotion, content)
+    }
 }
 
 @Composable
-private fun ProvideLumina(tokens: LuminaTokens, typography: Typography, content: @Composable () -> Unit) {
+private fun ProvideLumina(
+    tokens: LuminaTokens,
+    typography: Typography,
+    reduceMotion: Boolean = tokens.lite,
+    content: @Composable () -> Unit
+) {
     val scheme = remember(tokens) { tokens.toColorScheme() }
     MaterialTheme(colorScheme = scheme, typography = typography) {
         CompositionLocalProvider(
             LocalLumina provides tokens,
             LocalContentColor provides tokens.ink,
+            LocalReduceMotion provides reduceMotion,
             content = content
         )
     }

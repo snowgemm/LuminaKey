@@ -51,8 +51,8 @@ internal val layoutOptions: List<Option> = listOf(
         listOf(OneHandedMode.NONE.name to "Tắt", OneHandedMode.LEFT.name to "Trái", OneHandedMode.RIGHT.name to "Phải"),
         get = { OneHandedMode.fromRaw(it.s.oneHandedMode).name }, set = { s { copy(oneHandedMode = it) } }),
     Pick("landscape_layout", "Kiểu bàn phím khi xoay ngang", "Phím xếp thế nào lúc cầm máy ngang", gestures,
-        listOf(LandscapeLayoutMode.CENTERED_COMPACT.name to "Giữa", LandscapeLayoutMode.SPLIT_THUMB.name to "Tách đôi", LandscapeLayoutMode.FULL_WIDTH.name to "Đầy màn"),
-        "tách đôi giữa đầy màn", get = { LandscapeLayoutMode.fromRaw(it.p.landscapeLayout).name }, set = { p { copy(landscapeLayout = it) } }),
+        listOf(LandscapeLayoutMode.FULL_WIDTH.name to "Đầy màn", LandscapeLayoutMode.SPLIT_THUMB.name to "Tách đôi"),
+        "tách đôi đầy màn ngang", get = { LandscapeLayoutMode.fromRaw(it.p.landscapeLayout).name }, set = { p { copy(landscapeLayout = it) } }),
     Special("bottom_row", "Phím ở hàng cuối", "Chọn phím và đổi thứ tự quanh phím cách", more, "ẩn phẩy chấm quả cầu đổi ngôn ngữ emoji micro mũi tên") {
         p { copy(hideCommaPeriod = false, showGlobeKey = false) }.keys { copy(bottomRow = "") }
     },

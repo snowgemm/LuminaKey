@@ -1,20 +1,15 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -22,6 +17,8 @@ import com.example.data.GboardToolId
 import com.example.data.KeyKind
 import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.viewmodel.KeyboardPanelMode
 
 @Composable
@@ -59,7 +56,7 @@ internal fun LuminaKeyboardInlineBar(
     layout: KeyboardLayoutSpec
 ) {
     val core = state.core
-    val reduceImeMotion = core.featurePrefs.litePerformanceMode || core.settings.ecoBatteryMode
+    val reduceImeMotion = LocalReduceMotion.current
     val inlineMode = when {
         core.panelMode == KeyboardPanelMode.TRANSLATE -> KeyboardPanelMode.TRANSLATE
         core.panelMode == KeyboardPanelMode.AI && !layout.fullPanel -> KeyboardPanelMode.AI
@@ -69,13 +66,7 @@ internal fun LuminaKeyboardInlineBar(
     CompositionLocalProvider(LocalLumina provides layout.bedTokens) {
         AnimatedContent(
             targetState = inlineMode,
-            transitionSpec = {
-                if (reduceImeMotion) {
-                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                } else {
-                    fadeIn(tween(140)) togetherWith fadeOut(tween(100))
-                }
-            },
+            transitionSpec = { LuminaMotion.imeStripTransform(reduceImeMotion) },
             label = "ime_inline_panel_transition"
         ) { activeInline ->
             when (activeInline) {
@@ -113,7 +104,8 @@ internal fun ColumnScope.LuminaKeyboardFullPanelHost(
     state: KeyboardUiState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
-    runtime: KeyboardRuntimeState
+    runtime: KeyboardRuntimeState,
+    panelModeOverride: KeyboardPanelMode = state.core.panelMode
 ) {
     val core = state.core
     val density = LocalDensity.current
@@ -129,18 +121,24 @@ internal fun ColumnScope.LuminaKeyboardFullPanelHost(
         layout.keyHeight * rows + layout.keyVertPad * (if (rows > 4f) 10 else 8)
     }
 
+    val keepStripForPanel = panelModeOverride == KeyboardPanelMode.TOOLS_GRID && layout.landscape == null
     Box(
         Modifier
-            .align(Alignment.CenterHorizontally)
-            .then(layout.landscape?.let { Modifier.width(it.contentWidthDp.dp) } ?: Modifier.fillMaxWidth())
-            .height(if (layout.keepStrip) measured else layout.stripHeight.dp + measured)
+            .fillMaxWidth()
+            .then(
+                layout.landscape?.let {
+                    Modifier.padding(start = it.startInsetDp.dp, end = it.endInsetDp.dp)
+                } ?: Modifier
+            )
+            .height(if (keepStripForPanel) measured else layout.stripHeight.dp + measured)
     ) {
         CompositionLocalProvider(LocalLumina provides layout.bedTokens) {
             LuminaFullPanelContent(
                 state = state,
                 callbacks = callbacks,
                 layout = layout,
-                runtime = runtime
+                runtime = runtime,
+                panelMode = panelModeOverride
             )
         }
     }
@@ -151,7 +149,8 @@ private fun LuminaFullPanelContent(
     state: KeyboardUiState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
-    runtime: KeyboardRuntimeState
+    runtime: KeyboardRuntimeState,
+    panelMode: KeyboardPanelMode
 ) {
     val core = state.core
     val panel = state.panel
@@ -162,7 +161,7 @@ private fun LuminaFullPanelContent(
     val toolCb = callbacks.tools
     val closePanel = { panelCb.onSelectPanel(KeyboardPanelMode.NONE) }
 
-    when (core.panelMode) {
+    when (panelMode) {
         KeyboardPanelMode.AI -> LuminaAiPanel(state = state, callbacks = callbacks)
         KeyboardPanelMode.RESIZE -> Box(Modifier.verticalScroll(rememberScrollState())) {
             InlineResizeBar(

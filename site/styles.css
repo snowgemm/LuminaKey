@@ -976,14 +976,14 @@ img {
   display: block;
 }
 
-/* Landscape compact mockup inside Chapter 3 */
+/* Landscape full-width edge-to-edge mockup inside Chapter 3 */
 .landscape-stage {
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   background: #121315;
-  padding: 16px 26px 8px;
+  padding: 0;
 }
 
 .landscape-chat {
@@ -992,6 +992,7 @@ img {
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+  margin: 14px 16px 0 32px;
   padding: 8px 14px;
   border-radius: 999px;
   background: #1a1c21;
@@ -1012,27 +1013,26 @@ img {
   white-space: nowrap;
 }
 
-.landscape-hug-bed {
-  width: 78%;
-  margin-inline: auto;
-  border-radius: 18px;
+.landscape-full-bed {
+  width: 100%;
+  border-radius: 16px 16px 0 0;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.42);
 }
 
-.landscape-hug-bed .kb-surface {
-  border-radius: 18px;
-  padding: 6px 6px 7px;
+.landscape-full-bed .kb-surface {
+  border-radius: 16px 16px 0 0;
+  padding: 6px 8px 8px 28px;
 }
 
-.landscape-hug-bed .kb-key {
+.landscape-full-bed .kb-key {
   height: 24px;
   font-size: 0.68rem;
   border-radius: 7px;
 }
 
-.landscape-hug-bed .kb-key svg {
+.landscape-full-bed .kb-key svg {
   width: 12px;
   height: 12px;
 }
@@ -1963,30 +1963,31 @@ img {
   }
 
   .landscape-stage {
-    padding: 10px 12px 6px 24px;
+    padding: 0;
   }
 
   .landscape-chat {
+    margin: 9px 10px 0 22px;
     padding: 6px 10px;
     font-size: 0.64rem;
     gap: 6px;
   }
 
-  .landscape-hug-bed {
-    width: 92%;
-    border-radius: 14px;
+  .landscape-full-bed {
+    width: 100%;
+    border-radius: 14px 14px 0 0;
   }
 
-  .landscape-hug-bed .kb-surface {
-    border-radius: 14px;
-    padding: 5px 5px 6px;
+  .landscape-full-bed .kb-surface {
+    border-radius: 14px 14px 0 0;
+    padding: 5px 6px 6px 22px;
   }
 
-  .landscape-hug-bed .kb-row {
+  .landscape-full-bed .kb-row {
     gap: 3px;
   }
 
-  .landscape-hug-bed .kb-key {
+  .landscape-full-bed .kb-key {
     height: 21px;
     font-size: 0.62rem;
     border-radius: 6px;

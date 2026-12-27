@@ -223,7 +223,7 @@ class VietnameseExhaustiveVerificationTest {
         // theme->thêm, test->tét, car->cả, two->tưo for twongf=tường, use->úe for usee=uế).
         val expectedVietnameseTelexCollisions = setOf(
             "of", "as", "this", "his", "her", "or", "there", "if", "see", "now",
-            "its", "use", "two", "how", "these", "most", "us", "yes", "test",
+            "its", "use", "two", "how", "these", "most", "us", "yes", "test", "rust",
             "theme", "photo", "gif", "room", "car", "bus", "town", "soon", "here", "busy"
         )
 

@@ -48,8 +48,8 @@ class ImeUpgradesAndCompatTest {
     }
 
     @Test
-    fun landscapeCenteredCompactHugsBedAndScalesTypographyAndCorners() {
-        val metrics = AdaptiveKeyboardMetricsCalculator.compute(
+    fun landscapeFullWidthSpansEdgeToEdgeAndDodgesCutoutPerSide() {
+        val fullWidth = AdaptiveKeyboardMetricsCalculator.compute(
             widthDp = 914f,
             viewportHeightDp = 411f,
             wantNumberRow = true,
@@ -59,16 +59,17 @@ class ImeUpgradesAndCompatTest {
             cutoutStartDp = 32f,
             cutoutEndDp = 0f,
             bottomPadDp = 10f,
-            mode = LandscapeLayoutMode.CENTERED_COMPACT,
+            mode = LandscapeLayoutMode.FULL_WIDTH,
             splitGapDp = 44f
         )
-        assertTrue("CENTERED_COMPACT should hug the bed tightly around content", metrics.hugBedToContent)
-        assertTrue("Bed width must stay narrower than full screen width", metrics.bedWidthDp < 914f)
-        assertTrue("Bed width must wrap content with small margin", metrics.bedWidthDp >= metrics.contentWidthDp)
-        assertTrue("Landscape key font scale factor should scale down proportionally", metrics.keyFontScaleFactor in 0.76f..1.0f)
-        assertTrue("Landscape max key corner should prevent pill-like distortion", metrics.maxKeyCornerDp in 6f..16f)
+        assertFalse("FULL_WIDTH should span the full screen width edge-to-edge", fullWidth.hugBedToContent)
+        assertEquals(914f, fullWidth.bedWidthDp, 0.5f)
+        assertEquals(32f, fullWidth.startInsetDp, 0.1f)
+        assertEquals(2f, fullWidth.endInsetDp, 0.1f)
+        assertTrue("Landscape key font scale factor should scale down proportionally", fullWidth.keyFontScaleFactor in 0.76f..1.0f)
+        assertTrue("Landscape max key corner should prevent pill-like distortion", fullWidth.maxKeyCornerDp in 6f..16f)
 
-        val fullWidth = AdaptiveKeyboardMetricsCalculator.compute(
+        val split = AdaptiveKeyboardMetricsCalculator.compute(
             widthDp = 914f,
             viewportHeightDp = 411f,
             wantNumberRow = true,
@@ -76,13 +77,16 @@ class ImeUpgradesAndCompatTest {
             rowGapDp = 5.5f,
             sideMarginDp = 2f,
             cutoutStartDp = 0f,
-            cutoutEndDp = 0f,
+            cutoutEndDp = 32f,
             bottomPadDp = 10f,
-            mode = LandscapeLayoutMode.FULL_WIDTH,
+            mode = LandscapeLayoutMode.SPLIT_THUMB,
             splitGapDp = 44f
         )
-        assertFalse("FULL_WIDTH should span the full screen width", fullWidth.hugBedToContent)
-        assertEquals(914f, fullWidth.bedWidthDp, 0.5f)
+        assertFalse("SPLIT_THUMB should keep full edge-to-edge wallpaper bed", split.hugBedToContent)
+        assertEquals(914f, split.bedWidthDp, 0.5f)
+        assertEquals(2f, split.startInsetDp, 0.1f)
+        assertEquals(32f, split.endInsetDp, 0.1f)
+        assertTrue("SPLIT_THUMB should reserve positive split gap", split.splitGapDp > 0f)
     }
 
     @Test

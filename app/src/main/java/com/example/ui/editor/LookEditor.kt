@@ -4,6 +4,7 @@ import com.example.ui.options.resetAll
 import com.example.ui.options.anyChanged
 import com.example.ui.components.LuminaSheet
 import com.example.ui.components.CompactRow
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -63,6 +64,8 @@ import com.example.ui.options.Choices
 import com.example.ui.options.EditorTab
 import com.example.ui.options.OptionCatalog
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.ui.theme.keySp
 import com.example.ui.theme.LuminaThemes
 import com.example.ui.theme.LuminaTokens
@@ -107,6 +110,7 @@ internal fun LookEditor(
     val scope = EditorScope(viewModel, look, now, tokens, focus, { step, next -> onHistory(history.push(step, next, System.currentTimeMillis())) }, onSave)
     // App giữ màu của mình, chỉ màu nhấn đi theo bàn phím đang chỉnh.
     val app = LuminaThemes.app(LocalLumina.current.isDark, tokens)
+    val reduce = LocalReduceMotion.current
     val typing = WindowInsets.isImeVisible
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -127,13 +131,27 @@ internal fun LookEditor(
                     Modifier.padding(horizontal = 16.dp).testTag("editor_tabs")
                 )
                 Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars), contentAlignment = Alignment.TopCenter) {
-                    tabStateHolder.SaveableStateProvider(tab) {
-                        when (tab) {
-                            EditorTab.PHOTO -> PhotoTab(scope)
-                            EditorTab.COLOR -> ColorTab(scope)
-                            EditorTab.KEYS -> KeysTab(scope)
-                            EditorTab.TEXT -> TextTab(scope)
-                            EditorTab.TOUCH -> TouchTab(scope)
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            LuminaMotion.sharedAxisX(
+                                forward = targetState.ordinal >= initialState.ordinal,
+                                reduce = reduce,
+                                durationMs = LuminaMotion.EDITOR_TAB_MS,
+                                slideFraction = 0.10f
+                            )
+                        },
+                        label = "editor_tab_transition",
+                        modifier = Modifier.fillMaxSize()
+                    ) { activeTab ->
+                        tabStateHolder.SaveableStateProvider(activeTab) {
+                            when (activeTab) {
+                                EditorTab.PHOTO -> PhotoTab(scope)
+                                EditorTab.COLOR -> ColorTab(scope)
+                                EditorTab.KEYS -> KeysTab(scope)
+                                EditorTab.TEXT -> TextTab(scope)
+                                EditorTab.TOUCH -> TouchTab(scope)
+                            }
                         }
                     }
                 }

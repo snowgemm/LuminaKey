@@ -5,8 +5,9 @@ import com.example.ui.theme.resolveKeyCorners
 import com.example.ui.theme.keyPath
 import com.example.data.bottomKeys
 import com.example.data.BottomKey
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -28,14 +28,14 @@ import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
 import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
 import com.example.ui.theme.LuminaTokens
-import com.example.ui.theme.resolveKeyCorner
 import com.example.ui.theme.resolveKeyFontFamily
 import com.example.ui.theme.resolveKeyFontWeight
 
 private enum class SketchRole { LETTER, FUNCTION, SPACE, ENTER }
 private class SketchKey(val label: String, val row: Int, val start: Float, val weight: Float, val fill: Color, val ink: Color, val role: SketchRole)
+private class CachedSketchKey(val x: Float, val y: Float, val path: Path, val fill: Color)
 
-/** Hình vẽ các phím cho thẻ chưa được chọn: cùng kích thước với bàn phím thật nhưng chỉ là một lần vẽ. */
+/** Hình vẽ các phím cho thẻ giao diện: cùng kích thước với bàn phím thật, cache Path trên GPU nên vuốt 60/120fps không giật. */
 @Composable
 internal fun KeyboardSketch(settings: KeyboardSettings, prefs: GboardFeaturePrefs, tokens: LuminaTokens, modifier: Modifier = Modifier) {
     val numberRow = settings.showNumberRow
@@ -59,18 +59,22 @@ internal fun KeyboardSketch(settings: KeyboardSettings, prefs: GboardFeaturePref
                 return@drawWithCache onDrawBehind {}
             }
             val unit = size.width / 10f
+            val padXPx = padX.dp.toPx()
+            val padYPx = padY.dp.toPx()
+            val keyHeightPx = keyHeight.dp.toPx().coerceAtLeast(1f)
+            val slotPx = slot.dp.toPx()
+            val stripPx = strip.dp.toPx()
+            val numberSlotPx = numberSlot.dp.toPx()
+            val rowsTop = (strip + numberSlot).dp.toPx()
+            fun top(row: Int) = rowsTop + slotPx * row
+
             val texts = keys.filter { it.label.isNotEmpty() }.map { it to measurer.measure(it.label, if (it.label.length > 1) style.copy(fontSize = 14.sp) else style) }
             val numbers = if (numberRow) ROW_NUMBERS.map { measurer.measure(it, style.copy(fontSize = 17.sp)) } else emptyList()
             val words = listOf("trường", "trưa", "trước").map { measurer.measure(it, style.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium)) }
-            val rowsTop = (strip + numberSlot).dp.toPx()
-            fun top(row: Int) = rowsTop + slot.dp.toPx() * row
-            onDrawBehind {
-                words.forEachIndexed { i, text ->
-                    drawText(text, tokens.stripInk, Offset(size.width * (i * 0.29f + 0.21f) - text.size.width / 2f, (strip / 2f).dp.toPx() - text.size.height / 2f))
-                }
-                numbers.forEachIndexed { i, text ->
-                    drawText(text, tokens.bareInk, Offset(unit * (i + 0.5f) - text.size.width / 2f, strip.dp.toPx() + (numberSlot.dp.toPx() - text.size.height) / 2f))
-                }
+            val borderStroke = if (tokens.style.borderDp > 0f) Stroke(tokens.style.borderDp.dp.toPx()) else null
+
+            // Cache sẵn toàn bộ Path phím một lần duy nhất trong drawWithCache, không cấp phát trong onDrawBehind.
+            val cachedKeys = buildList(keys.size) {
                 keys.forEach { key ->
                     if (if (key.role == SketchRole.ENTER) tokens.style.enterBackground else tokens.keyBackground) {
                         val corner = when (key.role) {
@@ -79,18 +83,30 @@ internal fun KeyboardSketch(settings: KeyboardSettings, prefs: GboardFeaturePref
                             SketchRole.SPACE -> corners.space
                             SketchRole.ENTER -> corners.enter
                         }
-                        val area = Size((unit * key.weight - padX.dp.toPx() * 2).coerceAtLeast(1f), keyHeight.dp.toPx().coerceAtLeast(1f))
+                        val area = Size((unit * key.weight - padXPx * 2).coerceAtLeast(1f), keyHeightPx)
                         val path = keyPath(tokens.style.outline, area, corner.toPx().coerceIn(0f, area.minDimension / 2f))
-                        translate(unit * key.start + padX.dp.toPx(), top(key.row) + padY.dp.toPx()) {
-                            drawPath(path, key.fill)
-                            if (tokens.style.borderDp > 0f) drawPath(path, tokens.style.border, style = Stroke(tokens.style.borderDp.dp.toPx()))
-                        }
+                        add(CachedSketchKey(unit * key.start + padXPx, top(key.row) + padYPx, path, key.fill))
+                    }
+                }
+            }
+
+            onDrawBehind {
+                words.forEachIndexed { i, text ->
+                    drawText(text, tokens.stripInk, Offset(size.width * (i * 0.29f + 0.21f) - text.size.width / 2f, stripPx / 2f - text.size.height / 2f))
+                }
+                numbers.forEachIndexed { i, text ->
+                    drawText(text, tokens.bareInk, Offset(unit * (i + 0.5f) - text.size.width / 2f, stripPx + (numberSlotPx - text.size.height) / 2f))
+                }
+                cachedKeys.forEach { key ->
+                    translate(key.x, key.y) {
+                        drawPath(key.path, key.fill)
+                        if (borderStroke != null) drawPath(key.path, tokens.style.border, style = borderStroke)
                     }
                 }
                 texts.forEach { (key, text) ->
                     drawText(
                         text, key.ink,
-                        Offset(unit * (key.start + key.weight / 2) - text.size.width / 2f, top(key.row) + (slot.dp.toPx() - text.size.height) / 2f)
+                        Offset(unit * (key.start + key.weight / 2) - text.size.width / 2f, top(key.row) + (slotPx - text.size.height) / 2f)
                     )
                 }
             }

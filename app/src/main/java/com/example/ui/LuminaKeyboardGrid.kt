@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -52,6 +54,8 @@ import com.example.engine.LanguageKeyRows
 import com.example.engine.MultiLanguageLayouts
 import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.ui.theme.keySp
 import com.example.ui.theme.readableOn
 import com.example.viewmodel.KeyboardPanelMode
@@ -128,8 +132,11 @@ internal fun ColumnScope.LuminaKeyboardGrid(
         modifier = Modifier.then(
             if (layout.landscape != null) {
                 Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(layout.landscape.contentWidthDp.dp)
+                    .fillMaxWidth()
+                    .padding(
+                        start = layout.landscape.startInsetDp.dp,
+                        end = layout.landscape.endInsetDp.dp
+                    )
             } else {
                 Modifier
                     .fillMaxWidth()
@@ -315,13 +322,24 @@ private fun LuminaAlphaAndSymbolRows(
     allowGlide: Boolean
 ) {
     val core = state.core
+    val reduce = LocalReduceMotion.current
     val slotHeight = layout.keyHeight + layout.keyVertPad * 2
     val isSplit = if (layout.landscape != null) {
         layout.landscape.splitGapDp > 0f && layout.oneHanded == OneHandedMode.NONE
     } else {
         core.featurePrefs.splitKeyboardMode && !layout.isFloating && layout.oneHanded == OneHandedMode.NONE
     }
-    val splitGap = layout.landscape?.splitGapDp?.dp ?: core.featurePrefs.splitGapDp.coerceIn(20, 96).dp
+    val targetSplitGap = if (isSplit) {
+        layout.landscape?.splitGapDp?.dp ?: core.featurePrefs.splitGapDp.coerceIn(20, 96).dp
+    } else {
+        0.dp
+    }
+    val splitGap by animateDpAsState(
+        targetValue = targetSplitGap,
+        animationSpec = LuminaMotion.dpSpec(reduce, 150),
+        label = "keyboard_split_gap"
+    )
+    val showSplitGap = splitGap > 0.5.dp
     val showNumRow = !core.isSymbolsLayer && (
         (core.settings.showNumberRow && (layout.landscape == null || layout.landscape.showNumberRow)) ||
             (core.isSensitiveField && core.featurePrefs.dynamicPasswordNumberRow) ||
@@ -330,12 +348,12 @@ private fun LuminaAlphaAndSymbolRows(
 
     if (showNumRow) {
         KeyRowWithOptionalSplit(
-            splitMode = isSplit,
+            splitMode = showSplitGap,
             splitGap = splitGap,
             keys = ROW_NUMBERS,
             splitIndex = 5,
             onMergeSplit = callbacks.panel.onMergeSplitKeyboard,
-            showMergeIcon = true
+            showMergeIcon = isSplit && splitGap >= 20.dp
         ) { _, num ->
             KeyButton(
                 label = num,
@@ -394,12 +412,12 @@ private fun LuminaAlphaAndSymbolRows(
 
     // Row 1
     KeyRowWithOptionalSplit(
-        splitMode = isSplit,
+        splitMode = showSplitGap,
         splitGap = splitGap,
         keys = rows.row1,
         splitIndex = rows.row1.size / 2,
         onMergeSplit = callbacks.panel.onMergeSplitKeyboard,
-        showMergeIcon = !showNumRow
+        showMergeIcon = !showNumRow && isSplit && splitGap >= 20.dp
     ) { idx, raw ->
         CharacterGridKey(
             raw = raw,
@@ -424,7 +442,7 @@ private fun LuminaAlphaAndSymbolRows(
         if (needsIndent) Spacer(modifier = Modifier.weight(0.5f))
         val splitAt = rows.row2.size / 2
         rows.row2.forEachIndexed { idx, raw ->
-            if (isSplit && idx == splitAt) Spacer(modifier = Modifier.width(splitGap))
+            if (showSplitGap && idx == splitAt) Spacer(modifier = Modifier.width(splitGap))
             CharacterGridKey(
                 raw = raw,
                 sub = if (showHints) ROW_2_SUB.getOrNull(idx) else null,
@@ -449,7 +467,7 @@ private fun LuminaAlphaAndSymbolRows(
         ShiftActionKey(state, callbacks, layout, runtime, slotHeight)
         val splitAt = rows.row3.size / 2
         rows.row3.forEachIndexed { idx, raw ->
-            if (isSplit && idx == splitAt) Spacer(modifier = Modifier.width(splitGap))
+            if (showSplitGap && idx == splitAt) Spacer(modifier = Modifier.width(splitGap))
             CharacterGridKey(
                 raw = raw,
                 sub = if (showHints) ROW_3_SUB.getOrNull(idx) else null,
@@ -537,18 +555,38 @@ private fun RowScope.ShiftActionKey(
 ) {
     val core = state.core
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
     var shiftChordActivated by remember { mutableStateOf(false) }
+    val targetBg = when {
+        !core.isSymbolsLayer && core.isCapsLock -> tokens.bareInk
+        !core.isSymbolsLayer && core.isShifted -> tokens.key
+        else -> tokens.fnKey
+    }
+    val animatedBg by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = LuminaMotion.colorSpec(reduce, 110),
+        label = "shift_bg"
+    )
+    val targetTint = when {
+        core.isCapsLock -> readableOn(
+            tokens.bareInk.copy(alpha = 1f),
+            if (tokens.photo == null || !tokens.isDark) tokens.bed else Color.Black
+        )
+        core.isShifted -> tokens.ink
+        else -> tokens.fnInk
+    }
+    val animatedTint by animateColorAsState(
+        targetValue = targetTint,
+        animationSpec = LuminaMotion.colorSpec(reduce, 110),
+        label = "shift_tint"
+    )
 
     FastActionKey(
         slotHeight = slotHeight,
         corner = layout.corners.function,
         horizPad = layout.keyHorizPad,
         vertPad = layout.keyVertPad,
-        background = when {
-            !core.isSymbolsLayer && core.isCapsLock -> tokens.bareInk
-            !core.isSymbolsLayer && core.isShifted -> tokens.key
-            else -> tokens.fnKey
-        },
+        background = animatedBg,
         alwaysFilled = !core.isSymbolsLayer && core.isCapsLock,
         rolloverController = runtime.rolloverController,
         chordingEnabled = core.featurePrefs.chordingEnabled && !core.isSymbolsLayer,
@@ -605,14 +643,7 @@ private fun RowScope.ShiftActionKey(
                     core.isShifted -> "Chữ hoa"
                     else -> "Chữ thường"
                 },
-                tint = when {
-                    core.isCapsLock -> readableOn(
-                        tokens.bareInk.copy(alpha = 1f),
-                        if (tokens.photo == null || !tokens.isDark) tokens.bed else Color.Black
-                    )
-                    core.isShifted -> tokens.ink
-                    else -> tokens.fnInk
-                },
+                tint = animatedTint,
                 modifier = Modifier.size(22.dp)
             )
         }

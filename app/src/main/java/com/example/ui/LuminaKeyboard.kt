@@ -2,15 +2,27 @@ package com.example.ui
 
 import android.graphics.Rect as AndroidRect
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +54,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
 import com.example.data.KeyKind
 import com.example.data.LandscapeLayoutMode
 import com.example.data.LandscapeNumberRow
@@ -52,6 +65,8 @@ import com.example.engine.KeyBounceFilter
 import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
 import com.example.ui.theme.KeyboardBed
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.ui.theme.onBed
 import com.example.ui.theme.resolveKeyCorners
 import com.example.ui.theme.resolveKeyFontFamily
@@ -177,7 +192,7 @@ private fun rememberKeyboardLayoutSpec(
     val oneHanded = OneHandedMode.fromRaw(core.settings.oneHandedMode)
     val scale = core.settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
     val space = availableSpace ?: with(density) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
-    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val cutout = WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues()
     val compactBar = core.panelMode == KeyboardPanelMode.TRANSLATE ||
         (core.panelMode == KeyboardPanelMode.AI && state.panel.isAiPromptActive)
 
@@ -361,6 +376,7 @@ private fun LuminaKeyboardScaffold(
 ) {
     val core = state.core
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
     val density = LocalDensity.current
     val mergedSuggestions = rememberMergedSuggestions(state.suggestion, core.featurePrefs.keys.suggestionCount)
 
@@ -379,15 +395,7 @@ private fun LuminaKeyboardScaffold(
     ) {
         Box(
             modifier = Modifier
-                .then(
-                    if (!layout.isFloating && layout.landscape != null && layout.landscape.hugBedToContent) {
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .width(layout.landscape.bedWidthDp.dp)
-                    } else {
-                        Modifier.fillMaxWidth()
-                    }
-                )
+                .fillMaxWidth()
                 .clip(layout.containerShape)
                 .then(
                     if (layout.isFloating) {
@@ -423,8 +431,8 @@ private fun LuminaKeyboardScaffold(
                         mergedSuggestions = mergedSuggestions,
                         modifier = layout.landscape?.let {
                             Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .width(it.contentWidthDp.dp)
+                                .fillMaxWidth()
+                                .padding(start = it.startInsetDp.dp, end = it.endInsetDp.dp)
                         } ?: Modifier
                     )
                 }
@@ -433,26 +441,46 @@ private fun LuminaKeyboardScaffold(
 
                 LuminaKeyboardInlineBar(state = state, callbacks = callbacks, layout = layout)
 
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged {
-                            if (core.panelMode == KeyboardPanelMode.NONE && !layout.keysHidden) {
-                                runtime.gridHeightPx.intValue = it.height
-                            }
-                        }
-                ) {
-                    LuminaKeyboardUtilityBars(state = state, callbacks = callbacks, layout = layout, runtime = runtime)
-                    if (layout.fullPanel) {
-                        LuminaKeyboardFullPanelHost(state = state, callbacks = callbacks, layout = layout, runtime = runtime)
-                    } else {
-                        LuminaKeyboardGrid(
-                            state = state,
-                            callbacks = callbacks,
-                            layout = layout,
-                            runtime = runtime,
-                            touchResetEpoch = touchResetEpoch
+                val activeFullPanel = if (layout.fullPanel) core.panelMode else KeyboardPanelMode.NONE
+                AnimatedContent(
+                    targetState = activeFullPanel,
+                    transitionSpec = {
+                        LuminaMotion.imePanelTransform(
+                            openingPanel = targetState != KeyboardPanelMode.NONE,
+                            reduce = reduce
                         )
+                    },
+                    label = "ime_full_panel_transition"
+                ) { panelTarget ->
+                    if (panelTarget != KeyboardPanelMode.NONE) {
+                        Column(Modifier.fillMaxWidth()) {
+                            LuminaKeyboardFullPanelHost(
+                                state = state,
+                                callbacks = callbacks,
+                                layout = layout,
+                                runtime = runtime,
+                                panelModeOverride = panelTarget
+                            )
+                        }
+                    } else {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged {
+                                    if (core.panelMode == KeyboardPanelMode.NONE && !layout.keysHidden) {
+                                        runtime.gridHeightPx.intValue = it.height
+                                    }
+                                }
+                        ) {
+                            LuminaKeyboardUtilityBars(state = state, callbacks = callbacks, layout = layout, runtime = runtime)
+                            LuminaKeyboardGrid(
+                                state = state,
+                                callbacks = callbacks,
+                                layout = layout,
+                                runtime = runtime,
+                                touchResetEpoch = touchResetEpoch
+                            )
+                        }
                     }
                 }
 
@@ -468,12 +496,24 @@ private fun LuminaKeyboardScaffold(
             }
         }
 
-        runtime.menuRequest.value?.let { request ->
-            ActiveImeOverlayMenu(
-                request = request,
-                onDismiss = { runtime.menuRequest.value = null },
-                modifier = Modifier.matchParentSize()
-            )
+        val activeMenu = runtime.menuRequest.value
+        val lastMenu = remember { mutableStateOf<ImeOverlayMenuRequest?>(null) }
+        if (activeMenu != null) lastMenu.value = activeMenu
+        AnimatedVisibility(
+            visible = activeMenu != null,
+            enter = LuminaMotion.imeOverlayEnter(reduce),
+            exit = LuminaMotion.imeOverlayExit(reduce),
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(95f)
+        ) {
+            lastMenu.value?.let { request ->
+                ActiveImeOverlayMenu(
+                    request = request,
+                    onDismiss = { runtime.menuRequest.value = null },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         KeyPopupOverlayHost(
@@ -549,29 +589,45 @@ private fun VoiceStatusBanner(
     voiceState: VoiceInputState,
     languageLabel: String
 ) {
-    if (voiceState !is VoiceInputState.Listening && voiceState !is VoiceInputState.Error) return
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (voiceState is VoiceInputState.Error) colors.errorContainer else colors.primaryContainer.copy(alpha = 0.7f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+    val reduce = LocalReduceMotion.current
+    val visible = voiceState is VoiceInputState.Listening || voiceState is VoiceInputState.Error
+    val lastVisible = remember { mutableStateOf<VoiceInputState>(VoiceInputState.Idle) }
+    if (visible) lastVisible.value = voiceState
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reduce) EnterTransition.None else {
+            fadeIn(tween(110, easing = LuminaMotion.EmphasizedDecelerate)) +
+                expandVertically(tween(120, easing = LuminaMotion.EmphasizedDecelerate))
+        },
+        exit = if (reduce) ExitTransition.None else {
+            fadeOut(tween(80, easing = FastOutLinearInEasing)) +
+                shrinkVertically(tween(90, easing = FastOutLinearInEasing))
+        }
     ) {
-        Text(
-            text = when (voiceState) {
-                is VoiceInputState.Listening -> voiceState.partialText.ifBlank {
-                    "Đang nghe $languageLabel. Nói “dấu chấm”, “xuống dòng”, “gửi” hoặc “xóa”"
-                }
-                is VoiceInputState.Error -> voiceState.message
-                VoiceInputState.Idle -> ""
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = if (voiceState is VoiceInputState.Error) colors.onErrorContainer else colors.onPrimaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
+        val shown = lastVisible.value
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (shown is VoiceInputState.Error) colors.errorContainer else colors.primaryContainer.copy(alpha = 0.7f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = when (shown) {
+                    is VoiceInputState.Listening -> shown.partialText.ifBlank {
+                        "Đang nghe $languageLabel. Nói “dấu chấm”, “xuống dòng”, “gửi” hoặc “xóa”"
+                    }
+                    is VoiceInputState.Error -> shown.message
+                    VoiceInputState.Idle -> ""
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (shown is VoiceInputState.Error) colors.onErrorContainer else colors.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
     }
 }
 

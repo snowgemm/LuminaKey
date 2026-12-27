@@ -17,7 +17,9 @@ data class AdaptiveKeyboardMetrics(
     val bedWidthDp: Float = contentWidthDp,
     val hugBedToContent: Boolean = false,
     val keyFontScaleFactor: Float = 1f,
-    val maxKeyCornerDp: Float = 16f
+    val maxKeyCornerDp: Float = 16f,
+    val startInsetDp: Float = sideInsetDp,
+    val endInsetDp: Float = sideInsetDp
 )
 
 object AdaptiveKeyboardMetricsCalculator {
@@ -28,7 +30,7 @@ object AdaptiveKeyboardMetricsCalculator {
 
     /**
      * Cả bàn phím (thanh gợi ý, các hàng phím, lề dưới) không quá nửa màn hình.
-     * Lề hai bên bằng nhau, đủ né lỗ camera ở bất kỳ bên nào.
+     * Nền luôn trải kín 100% mép màn hình; các phím tự né lỗ camera và thanh điều hướng độc lập từng bên.
      */
     fun compute(
         widthDp: Float,
@@ -60,20 +62,16 @@ object AdaptiveKeyboardMetricsCalculator {
         val key = keyFor(numberRow)
         val grid = key * 4 + gap * 4 + if (numberRow) key * NUMBER_ROW_RATIO + gap else 0f
 
-        val cutout = maxOf(cutoutStartDp, cutoutEndDp, 0f)
-        val side = maxOf(cutout, sideMarginDp.coerceIn(0f, 20f))
-        val usable = (widthDp - side * 2f).coerceAtLeast(320f)
-        val content = when (mode) {
-            LandscapeLayoutMode.CENTERED_COMPACT -> usable.coerceAtMost(660f)
-            else -> usable
-        }
+        val margin = sideMarginDp.coerceIn(0f, 20f)
+        val startInset = maxOf(cutoutStartDp.coerceAtLeast(0f), margin)
+        val endInset = maxOf(cutoutEndDp.coerceAtLeast(0f), margin)
+        val side = maxOf(startInset, endInset)
+        val usable = (widthDp - startInset - endInset).coerceAtLeast(320f)
         val split = if (mode == LandscapeLayoutMode.SPLIT_THUMB && usable >= 520f) {
             splitGapDp.coerceIn(32f, usable * 0.22f)
         } else {
             0f
         }
-        val hugBed = mode == LandscapeLayoutMode.CENTERED_COMPACT && (content + 24f) < widthDp
-        val bedWidth = if (hugBed) (content + 16f).coerceAtMost(widthDp) else widthDp
         val fontFactor = (key / 42f).coerceIn(0.76f, 1.0f)
         val maxCorner = (key * 0.42f).coerceIn(6f, 16f)
         return AdaptiveKeyboardMetrics(
@@ -82,13 +80,15 @@ object AdaptiveKeyboardMetricsCalculator {
             rowGapDp = gap,
             showNumberRow = numberRow,
             sideInsetDp = side,
-            contentWidthDp = content,
+            contentWidthDp = usable,
             splitGapDp = split,
             totalHeightDp = topBarDp + grid + bottomPadDp,
-            bedWidthDp = bedWidth,
-            hugBedToContent = hugBed,
+            bedWidthDp = widthDp,
+            hugBedToContent = false,
             keyFontScaleFactor = fontFactor,
-            maxKeyCornerDp = maxCorner
+            maxKeyCornerDp = maxCorner,
+            startInsetDp = startInset,
+            endInsetDp = endInset
         )
     }
 }

@@ -31,13 +31,12 @@ enum class KeyboardVisualStyle(val label: String, val subtitle: String) {
 
 /** Cách xếp phím khi xoay ngang máy. Dùng bởi AdaptiveKeyboardMetrics. */
 enum class LandscapeLayoutMode {
-    CENTERED_COMPACT,
-    SPLIT_THUMB,
-    FULL_WIDTH;
+    FULL_WIDTH,
+    SPLIT_THUMB;
 
     companion object {
         fun fromRaw(raw: String?): LandscapeLayoutMode =
-            entries.firstOrNull { it.name == raw } ?: CENTERED_COMPACT
+            entries.firstOrNull { it.name == raw } ?: FULL_WIDTH
     }
 }
 
@@ -292,7 +291,7 @@ data class GboardFeaturePrefs(
     val spacebarSensitivity: Float = 1.0f,
     val vibrationDurationMs: Int = 20,
     val writingAssistEnabled: Boolean = true,
-    val landscapeLayout: String = LandscapeLayoutMode.CENTERED_COMPACT.name,
+    val landscapeLayout: String = LandscapeLayoutMode.FULL_WIDTH.name,
     val splitGapDp: Int = 44,
     val sideMarginDp: Int = 2,
     val clipboardTtlMinutes: Int = 60,

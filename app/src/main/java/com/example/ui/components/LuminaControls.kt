@@ -3,8 +3,7 @@ package com.example.ui.components
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
@@ -50,8 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.ui.theme.keySp
 import com.example.ui.theme.readableOn
+import kotlin.math.roundToInt
 
 private val QuietTrack = Color(0xFF78848F)
 
@@ -64,8 +67,22 @@ fun LuminaSwitch(
     enabled: Boolean = true
 ) {
     val tokens = LocalLumina.current
-    val track by animateColorAsState(if (checked) tokens.accent else QuietTrack.copy(alpha = 0.4f), tween(160), label = "track")
-    val thumbX by animateDpAsState(if (checked) 24.dp else 4.dp, tween(160), label = "thumb")
+    val reduce = LocalReduceMotion.current
+    val track by animateColorAsState(
+        targetValue = if (checked) tokens.accent else QuietTrack.copy(alpha = 0.4f),
+        animationSpec = LuminaMotion.colorSpec(reduce),
+        label = "track"
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) tokens.onAccent else Color.White,
+        animationSpec = LuminaMotion.colorSpec(reduce),
+        label = "thumb_color"
+    )
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = LuminaMotion.calmSpring(reduce),
+        label = "thumb"
+    )
     val touch = if (onCheckedChange != null) {
         Modifier
             .minimumInteractiveComponentSize()
@@ -77,9 +94,9 @@ fun LuminaSwitch(
         Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(track), contentAlignment = Alignment.CenterStart) {
             Box(
                 Modifier
-                    .offset { IntOffset(thumbX.roundToPx(), 0) }
+                    .offset { IntOffset((4.dp.toPx() + 20.dp.toPx() * progress).roundToInt(), 0) }
                     .size(22.dp)
-                    .background(if (checked) tokens.onAccent else Color.White, CircleShape)
+                    .background(thumbColor, CircleShape)
             )
         }
     }
@@ -94,6 +111,7 @@ fun SegmentedControl(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
     Row(
         modifier
             .fillMaxWidth()
@@ -104,7 +122,16 @@ fun SegmentedControl(
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
-            val fill by animateColorAsState(tokens.ink.copy(alpha = if (selected) 1f else 0f), tween(160), label = "segment")
+            val fill by animateColorAsState(
+                targetValue = tokens.ink.copy(alpha = if (selected) 1f else 0f),
+                animationSpec = LuminaMotion.colorSpec(reduce),
+                label = "segment_fill"
+            )
+            val textColor by animateColorAsState(
+                targetValue = if (selected) tokens.bed else tokens.ink2,
+                animationSpec = LuminaMotion.colorSpec(reduce),
+                label = "segment_text"
+            )
             Box(
                 Modifier
                     .weight(1f)
@@ -127,7 +154,7 @@ fun SegmentedControl(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     fontSize = keySp(14.5f),
-                    color = if (selected) tokens.bed else tokens.ink2,
+                    color = textColor,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -173,9 +200,14 @@ private fun ButtonBody(
     weight: FontWeight
 ) {
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shown by animateColorAsState(if (pressed) tokens.pressed(fill) else fill, tween(if (pressed) 40 else 140), label = "button")
+    val shown by animateColorAsState(
+        targetValue = if (pressed) tokens.pressed(fill) else fill,
+        animationSpec = LuminaMotion.colorSpec(reduce, if (pressed) 40 else 130),
+        label = "button"
+    )
     Box(
         modifier
             .clip(CircleShape)
@@ -199,11 +231,22 @@ fun ChoiceChip(
     fontFamily: FontFamily? = null
 ) {
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
+    val chipBg by animateColorAsState(
+        targetValue = if (selected) tokens.ink else tokens.round,
+        animationSpec = LuminaMotion.colorSpec(reduce),
+        label = "chip_bg"
+    )
+    val chipText by animateColorAsState(
+        targetValue = if (selected) tokens.bed else tokens.ink,
+        animationSpec = LuminaMotion.colorSpec(reduce),
+        label = "chip_text"
+    )
     Box(
         modifier
             .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .background(if (selected) tokens.ink else tokens.round)
+            .background(chipBg)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 40.dp)
             .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -213,7 +256,7 @@ fun ChoiceChip(
             text,
             style = MaterialTheme.typography.labelLarge,
             fontFamily = fontFamily ?: MaterialTheme.typography.labelLarge.fontFamily,
-            color = if (selected) tokens.bed else tokens.ink,
+            color = chipText,
             maxLines = 1
         )
     }
@@ -223,6 +266,17 @@ fun ChoiceChip(
 @Composable
 fun ColorDot(color: Color, name: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
+    val ringColor by animateColorAsState(
+        targetValue = tokens.ink.copy(alpha = if (selected) 1f else 0.22f),
+        animationSpec = LuminaMotion.colorSpec(reduce),
+        label = "color_dot_ring"
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = LuminaMotion.controlSpec(reduce),
+        label = "color_dot_check"
+    )
     Box(
         modifier
             .size(48.dp)
@@ -233,15 +287,23 @@ fun ColorDot(color: Color, name: String, selected: Boolean, onClick: () -> Unit,
         Box(
             Modifier
                 .size(36.dp)
-                .background(tokens.ink.copy(alpha = if (selected) 1f else 0.22f), CircleShape)
+                .background(ringColor, CircleShape)
                 .padding(if (selected) 2.dp else 1.dp)
                 .background(color, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (selected) {
+            if (checkScale > 0.01f) {
                 Icon(
-                    Icons.Outlined.Check, contentDescription = name,
-                    tint = readableOn(color, tokens.ink), modifier = Modifier.size(18.dp)
+                    Icons.Outlined.Check,
+                    contentDescription = if (selected) name else null,
+                    tint = readableOn(color, tokens.ink),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            scaleX = checkScale
+                            scaleY = checkScale
+                            alpha = checkScale
+                        }
                 )
             }
         }

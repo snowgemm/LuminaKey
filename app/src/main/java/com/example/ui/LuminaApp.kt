@@ -2,12 +2,17 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +74,8 @@ import com.example.BuildConfig
 import com.example.data.UpdateCheckResult
 import com.example.ui.theme.LocalKeyboardTokens
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.viewmodel.LuminaViewModel
 import kotlinx.coroutines.delay
 
@@ -102,7 +109,7 @@ fun LuminaAppShell(
     val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val apkDownloadState by viewModel.apkDownloadState.collectAsStateWithLifecycle()
     val activeAnnouncement by viewModel.activeAnnouncement.collectAsStateWithLifecycle()
-    val reduceMotion = featurePrefs.litePerformanceMode || activeSettings.ecoBatteryMode
+    val reduceMotion = LocalReduceMotion.current
     var homeInDetail by rememberSaveable { mutableStateOf(false) }
     var appearanceInDetail by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(LuminaTab.KEYBOARD) }
@@ -168,13 +175,7 @@ fun LuminaAppShell(
             val body = Modifier.weight(1f).fillMaxHeight()
             AnimatedContent(
                 targetState = tab,
-                transitionSpec = {
-                    if (reduceMotion) {
-                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                    } else {
-                        (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 28 }) togetherWith fadeOut(tween(120))
-                    }
-                },
+                transitionSpec = { LuminaMotion.tabFadeThrough(reduceMotion) },
                 label = "lumina_tab_transition",
                 modifier = body
             ) { activeTab ->
@@ -208,7 +209,20 @@ fun LuminaAppShell(
                 }
             }
         }
-        if (showBar) FloatingTabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+        AnimatedVisibility(
+            visible = showBar,
+            enter = if (reduceMotion) EnterTransition.None else {
+                fadeIn(tween(160, easing = LuminaMotion.EmphasizedDecelerate)) +
+                    slideInVertically(tween(180, easing = LuminaMotion.EmphasizedDecelerate)) { it / 2 }
+            },
+            exit = if (reduceMotion) ExitTransition.None else {
+                fadeOut(tween(110, easing = FastOutLinearInEasing)) +
+                    slideOutVertically(tween(130, easing = FastOutLinearInEasing)) { it / 2 }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            FloatingTabBar(tab, { tab = it })
+        }
         SnackbarHost(
             snackbarHostState,
             Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = if (showBar) 84.dp else 8.dp)
@@ -239,6 +253,7 @@ fun LuminaAppShell(
 @Composable
 private fun FloatingTabBar(selected: LuminaTab, onSelect: (LuminaTab) -> Unit, modifier: Modifier = Modifier) {
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
     Box(
         modifier
             .fillMaxWidth()
@@ -253,22 +268,34 @@ private fun FloatingTabBar(selected: LuminaTab, onSelect: (LuminaTab) -> Unit, m
         ) {
             LuminaTab.entries.forEach { item ->
                 val on = item == selected
+                val pillBg by animateColorAsState(
+                    targetValue = if (on) tokens.ink else Color.Transparent,
+                    animationSpec = LuminaMotion.colorSpec(reduce),
+                    label = "floating_tab_bg"
+                )
+                val iconTint by animateColorAsState(
+                    targetValue = if (on) tokens.bed else tokens.ink2,
+                    animationSpec = LuminaMotion.colorSpec(reduce),
+                    label = "floating_tab_tint"
+                )
                 Row(
                     Modifier
                         .fillMaxHeight()
                         .widthIn(min = 60.dp)
                         .clip(CircleShape)
-                        .background(if (on) tokens.ink else Color.Transparent)
+                        .background(pillBg)
                         .selectable(on, role = Role.Tab, onClick = { onSelect(item) })
                         .testTag(item.testTag)
-                        .animateContentSize(tween(160))
+                        .animateContentSize(
+                            if (reduce) tween(0) else tween(170, easing = LuminaMotion.EmphasizedDecelerate)
+                        )
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                 ) {
                     Icon(
                         item.icon, contentDescription = if (on) null else item.label,
-                        tint = if (on) tokens.bed else tokens.ink2, modifier = Modifier.size(24.dp)
+                        tint = iconTint, modifier = Modifier.size(24.dp)
                     )
                     if (on) Text(item.label, style = MaterialTheme.typography.titleSmall, color = tokens.bed, maxLines = 1)
                 }
@@ -280,12 +307,28 @@ private fun FloatingTabBar(selected: LuminaTab, onSelect: (LuminaTab) -> Unit, m
 @Composable
 private fun TabRail(selected: LuminaTab, onSelect: (LuminaTab) -> Unit) {
     val tokens = LocalLumina.current
+    val reduce = LocalReduceMotion.current
     Column(
         Modifier.width(96.dp).fillMaxHeight().background(tokens.key).statusBarsPadding().padding(vertical = 24.dp).selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         LuminaTab.entries.forEach { item ->
             val on = item == selected
+            val pillBg by animateColorAsState(
+                targetValue = if (on) tokens.ink else Color.Transparent,
+                animationSpec = LuminaMotion.colorSpec(reduce),
+                label = "rail_tab_bg"
+            )
+            val iconTint by animateColorAsState(
+                targetValue = if (on) tokens.bed else tokens.ink2,
+                animationSpec = LuminaMotion.colorSpec(reduce),
+                label = "rail_tab_icon"
+            )
+            val labelColor by animateColorAsState(
+                targetValue = if (on) tokens.ink else tokens.ink2,
+                animationSpec = LuminaMotion.colorSpec(reduce),
+                label = "rail_tab_label"
+            )
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -296,12 +339,12 @@ private fun TabRail(selected: LuminaTab, onSelect: (LuminaTab) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Box(Modifier.background(if (on) tokens.ink else Color.Transparent, CircleShape).padding(horizontal = 18.dp, vertical = 6.dp)) {
-                    Icon(item.icon, contentDescription = null, tint = if (on) tokens.bed else tokens.ink2, modifier = Modifier.size(22.dp))
+                Box(Modifier.background(pillBg, CircleShape).padding(horizontal = 18.dp, vertical = 6.dp)) {
+                    Icon(item.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
                 }
                 Text(
                     item.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, textAlign = TextAlign.Center,
-                    color = if (on) tokens.ink else tokens.ink2
+                    color = labelColor
                 )
             }
         }

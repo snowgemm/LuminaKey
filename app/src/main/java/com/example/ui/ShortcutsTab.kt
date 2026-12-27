@@ -3,15 +3,24 @@ package com.example.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -33,7 +43,6 @@ import com.example.ui.components.RoundButton
 import com.example.ui.components.ScreenTitle
 import com.example.ui.components.SecondaryButton
 import com.example.ui.components.SettingRow
-import com.example.ui.components.SettingsTile
 import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
@@ -62,53 +71,124 @@ fun ShortcutsTab(viewModel: LuminaViewModel, modifier: Modifier = Modifier) {
     val tokens = LocalLumina.current
     val button = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()
 
-    ScrollScreen(modifier.statusBarsPadding(), bottomSpace = 100.dp) {
-        ScreenTitle("Gõ tắt") {
-            RoundButton(Icons.Outlined.Add, "Thêm gõ tắt", { adding = true }, Modifier.testTag("shortcut_add"))
+    val currentSuccess = state as? DataUiState.Success
+    val shown = remember(currentSuccess?.data, category, query) {
+        val list = currentSuccess?.data ?: return@remember emptyList()
+        val wanted = query.trim().lowercase()
+        list.filter {
+            (category == null || ShortcutCategory.fromRaw(it.category) == category) &&
+                (wanted.isEmpty() || it.trigger.lowercase().contains(wanted) || it.expansion.lowercase().contains(wanted))
         }
-        NoteText("Gõ từ viết tắt rồi bấm cách, cả câu hiện ra")
-        when (val current = state) {
-            DataUiState.Loading -> CircularProgressIndicator(Modifier.padding(20.dp), color = tokens.ink)
-            is DataUiState.Error -> NoteText(current.message)
-            is DataUiState.Success -> if (current.data.isEmpty() && category == null) {
-                STARTERS.forEach { item ->
-                    SecondaryButton(item.label, { starterTrigger = item.trigger; adding = true }, button)
+    }
+
+    Box(modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 100.dp)
+        ) {
+            item(key = "shortcuts_header") {
+                ScreenTitle("Gõ tắt") {
+                    RoundButton(Icons.Outlined.Add, "Thêm gõ tắt", { adding = true }, Modifier.testTag("shortcut_add"))
                 }
-            } else {
-                PlainField(
-                    query, { query = it }, "Tìm từ viết tắt hoặc nội dung",
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp).testTag("shortcut_search_input"), singleLine = true
-                )
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ChoiceChip("Tất cả", category == null, { viewModel.setShortcutCategoryFilter(null) }, Modifier.testTag("shortcut_filter_all"))
-                    ShortcutCategory.entries.forEach { item ->
-                        ChoiceChip(
-                            item.displayLabel, category == item,
-                            { viewModel.setShortcutCategoryFilter(if (category == item) null else item) },
-                            Modifier.testTag("shortcut_filter_${item.name.lowercase()}")
-                        )
+                NoteText("Gõ từ viết tắt rồi bấm cách, cả câu hiện ra")
+            }
+
+            when (val current = state) {
+                DataUiState.Loading -> {
+                    item(key = "shortcuts_loading") {
+                        CircularProgressIndicator(Modifier.padding(20.dp), color = tokens.ink)
                     }
                 }
-                val wanted = query.trim().lowercase()
-                val shown = current.data.filter {
-                    (category == null || ShortcutCategory.fromRaw(it.category) == category) &&
-                        (wanted.isEmpty() || it.trigger.lowercase().contains(wanted) || it.expansion.lowercase().contains(wanted))
+                is DataUiState.Error -> {
+                    item(key = "shortcuts_error") {
+                        NoteText(current.message)
+                    }
                 }
-                if (shown.isEmpty()) NoteText("Không tìm thấy từ nào")
-                if (shown.isNotEmpty()) SettingsTile(Modifier.padding(top = 6.dp)) {
-                    shown.forEach { item ->
-                        SettingRow(item.trigger, item.expansion.take(90), Modifier.clickable { editingId = item.id }) {
-                            LuminaSwitch(item.enabled, { viewModel.toggleShortcut(item.id, it) })
+                is DataUiState.Success -> if (current.data.isEmpty() && category == null) {
+                    item(key = "shortcuts_starters") {
+                        STARTERS.forEach { item ->
+                            SecondaryButton(item.label, { starterTrigger = item.trigger; adding = true }, button)
                         }
                     }
-                }
-                if (hasMore) {
-                    SecondaryButton(
-                        if (loadingMore) "Đang tải…" else "Xem thêm", { viewModel.loadMoreShortcuts() }, button, enabled = !loadingMore
-                    )
+                } else {
+                    item(key = "shortcuts_search_filters") {
+                        PlainField(
+                            query, { query = it }, "Tìm từ viết tắt hoặc nội dung",
+                            Modifier.padding(horizontal = 20.dp, vertical = 8.dp).testTag("shortcut_search_input"), singleLine = true
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ChoiceChip("Tất cả", category == null, { viewModel.setShortcutCategoryFilter(null) }, Modifier.testTag("shortcut_filter_all"))
+                            ShortcutCategory.entries.forEach { item ->
+                                ChoiceChip(
+                                    item.displayLabel, category == item,
+                                    { viewModel.setShortcutCategoryFilter(if (category == item) null else item) },
+                                    Modifier.testTag("shortcut_filter_${item.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+
+                    if (shown.isEmpty()) {
+                        item(key = "shortcuts_empty_filter") {
+                            NoteText("Không tìm thấy từ nào")
+                        }
+                    } else {
+                        itemsIndexed(shown, key = { _, item -> item.id }) { idx, item ->
+                            val isFirst = idx == 0
+                            val isLast = idx == shown.lastIndex
+                            val shape = RoundedCornerShape(
+                                topStart = if (isFirst) 24.dp else 0.dp,
+                                topEnd = if (isFirst) 24.dp else 0.dp,
+                                bottomStart = if (isLast) 24.dp else 0.dp,
+                                bottomEnd = if (isLast) 24.dp else 0.dp
+                            )
+                            Surface(
+                                shape = shape,
+                                color = tokens.key,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = if (isFirst) 11.dp else 0.dp,
+                                        bottom = if (isLast) 5.dp else 0.dp
+                                    )
+                            ) {
+                                SettingRow(
+                                    item.trigger,
+                                    item.expansion.take(90),
+                                    Modifier
+                                        .clickable { editingId = item.id }
+                                        .padding(
+                                            top = if (isFirst) 6.dp else 0.dp,
+                                            bottom = if (isLast) 6.dp else 0.dp
+                                        )
+                                ) {
+                                    LuminaSwitch(item.enabled, { viewModel.toggleShortcut(item.id, it) })
+                                }
+                            }
+                        }
+                    }
+
+                    if (hasMore) {
+                        item(key = "shortcuts_load_more") {
+                            SecondaryButton(
+                                if (loadingMore) "Đang tải…" else "Xem thêm",
+                                { viewModel.loadMoreShortcuts() },
+                                button,
+                                enabled = !loadingMore
+                            )
+                        }
+                    }
                 }
             }
         }

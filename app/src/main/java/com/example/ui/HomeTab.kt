@@ -4,13 +4,14 @@ import com.example.ui.options.EditorTab
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
@@ -45,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,9 +75,28 @@ import com.example.ui.components.RoundButton
 import com.example.ui.components.ScreenTitle
 import com.example.ui.components.ValueRow
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.ui.theme.photoTextStyle
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LuminaViewModel
+
+@Immutable
+private sealed interface HomeRoute {
+    data object Main : HomeRoute
+    data object Search : HomeRoute
+    data class Group(val group: SettingsGroup) : HomeRoute
+}
+
+private fun isHomeRouteForward(from: HomeRoute, to: HomeRoute): Boolean = when {
+    from is HomeRoute.Main && to !is HomeRoute.Main -> true
+    from !is HomeRoute.Main && to is HomeRoute.Main -> false
+    from is HomeRoute.Search && to is HomeRoute.Group -> true
+    from is HomeRoute.Group && to is HomeRoute.Search -> false
+    from is HomeRoute.Group && to is HomeRoute.Group ->
+        to.group == SettingsGroup.LANGUAGES && from.group == SettingsGroup.TYPING
+    else -> true
+}
 
 /** Tab Bàn phím: hai bước bật máy lần đầu, sau đó là điều khiển hay dùng và các nhóm cài đặt. */
 @Composable
@@ -99,7 +120,7 @@ internal fun HomeTab(
     val savedLooks by viewModel.savedLooks.looks.collectAsStateWithLifecycle()
     val activeShortcuts by viewModel.activeShortcutsState.collectAsStateWithLifecycle()
     val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
-    val reduceMotion = prefs.litePerformanceMode || settings.ecoBatteryMode
+    val reduceMotion = LocalReduceMotion.current
 
     LaunchedEffect(context) { LuminaCrashGuard.refresh(context) }
 
@@ -107,36 +128,34 @@ internal fun HomeTab(
     val inDetail = group != null || searching
     LaunchedEffect(inDetail) { onDetailChange(inDetail) }
 
-    val screenKey = when {
-        group != null -> "group:${group.name}"
-        searching -> "search"
-        else -> "home"
+    val route: HomeRoute = when {
+        group != null -> HomeRoute.Group(group)
+        searching -> HomeRoute.Search
+        else -> HomeRoute.Main
     }
 
     AnimatedContent(
-        targetState = screenKey,
+        targetState = route,
         transitionSpec = {
-            if (reduceMotion) {
-                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-            } else {
-                val forward = targetState != "home"
-                (fadeIn(tween(180)) + slideInHorizontally(tween(200)) { if (forward) it / 16 else -it / 16 }) togetherWith
-                    fadeOut(tween(120))
-            }
+            LuminaMotion.sharedAxisX(
+                forward = isHomeRouteForward(initialState, targetState),
+                reduce = reduceMotion
+            )
         },
         label = "home_tab_transition",
         modifier = modifier.fillMaxSize()
-    ) { key ->
-        when {
-            key.startsWith("group:") && group != null -> {
+    ) { activeRoute ->
+        when (activeRoute) {
+            is HomeRoute.Group -> {
+                val activeGroup = activeRoute.group
                 val back = {
                     focus = null
-                    openGroup = if (group == SettingsGroup.LANGUAGES && !searching) SettingsGroup.TYPING else null
+                    openGroup = if (activeGroup == SettingsGroup.LANGUAGES && !searching) SettingsGroup.TYPING else null
                 }
                 BackHandler(onBack = back)
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    ScreenTitle(group.title, onBack = back)
-                    when (group) {
+                    ScreenTitle(activeGroup.title, onBack = back)
+                    when (activeGroup) {
                         SettingsGroup.TYPING -> TypingStyleScreen(viewModel, focus) { openGroup = SettingsGroup.LANGUAGES }
                         SettingsGroup.LANGUAGES -> LanguagesScreen(viewModel)
                         SettingsGroup.LAYOUT -> PreferencesDetailSection(viewModel, focus) { onOpenAppearance(it, null) }
@@ -149,7 +168,7 @@ internal fun HomeTab(
                     }
                 }
             }
-            key == "search" -> {
+            HomeRoute.Search -> {
                 BackHandler { searching = false }
                 SearchScreen(
                     onBack = { searching = false },
@@ -164,7 +183,7 @@ internal fun HomeTab(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            else -> {
+            HomeRoute.Main -> {
                 val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val shortcutCount = (activeShortcuts as? DataUiState.Success)?.data?.size ?: 0
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -190,10 +209,18 @@ internal fun HomeTab(
                         }
                         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()) {
                             val showCrashBanner = crashState.safeModeEnabled || crashState.entries.any { it.fatal }
+                            val bannerEnter = if (reduceMotion) EnterTransition.None else {
+                                fadeIn(tween(170, easing = LuminaMotion.EmphasizedDecelerate)) +
+                                    expandVertically(tween(180, easing = LuminaMotion.EmphasizedDecelerate))
+                            }
+                            val bannerExit = if (reduceMotion) ExitTransition.None else {
+                                fadeOut(tween(110, easing = FastOutLinearInEasing)) +
+                                    shrinkVertically(tween(130, easing = FastOutLinearInEasing))
+                            }
                             AnimatedVisibility(
                                 visible = showCrashBanner,
-                                enter = fadeIn(tween(200)) + expandVertically(tween(200)),
-                                exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+                                enter = bannerEnter,
+                                exit = bannerExit
                             ) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.errorContainer,
@@ -238,8 +265,8 @@ internal fun HomeTab(
                                 val available = update as? UpdateCheckResult.UpdateAvailable
                                 AnimatedVisibility(
                                     visible = available != null,
-                                    enter = fadeIn(tween(200)) + expandVertically(tween(200)),
-                                    exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+                                    enter = bannerEnter,
+                                    exit = bannerExit
                                 ) {
                                     if (available != null) {
                                         Surface(

@@ -103,6 +103,9 @@ object VietnameseDictionary {
             just soon later early late here there everywhere somewhere anywhere everyone someone anyone
             nothing something everything anything together alone ready busy tired hungry sleepy excited
             amazing wonderful fantastic brilliant perfect simple easy hard strong weak clean fresh
+            possible session lesson classic buffer offer asset boss class miss less mess cross press
+            guess stress success access process address express progress business current carry array
+            different difference effect effort official staff stuff diff russia rust user
         """.trimIndent()
         raw.split(Regex("\\s+")).filter { it.isNotBlank() }.distinct()
     }
@@ -548,6 +551,7 @@ object VietnameseDictionary {
                 predictEmoji(composingWord, "")?.let { results.add(it) }
             }
         } else {
+            if (fullText.isBlank()) return emptyList()
             // Next-word prediction based on previous completed word & Smart Compose offline
             suggestPhraseCompletion(fullText, languageMode)?.let { phrase ->
                 results.add(phrase)
@@ -570,15 +574,6 @@ object VietnameseDictionary {
             if (includeEmoji) {
                 predictEmoji("", lastWord)?.let { results.add(it) }
             }
-
-            if (results.isEmpty()) {
-                val defaults = when (languageMode) {
-                    LanguageMode.EN -> DEFAULT_EN
-                    LanguageMode.VI -> DEFAULT_VI
-                    LanguageMode.VI_EN -> DEFAULT_VI_EN
-                }
-                results.addAll(defaults)
-            }
         }
 
         val blockedLower: Set<String> = if (blockedWords.isEmpty()) {
@@ -596,10 +591,6 @@ object VietnameseDictionary {
         }
         return filtered
     }
-
-    private val DEFAULT_EN = listOf("Hello", "Thanks", "Please")
-    private val DEFAULT_VI = listOf("Xin chào", "Cảm ơn", "Được rồi")
-    private val DEFAULT_VI_EN = listOf("Xin chào", "Cảm ơn", "Hello")
 
     fun suggestAutoCorrection(word: String, languageMode: LanguageMode): String? {
         if (word.length < 2) return null

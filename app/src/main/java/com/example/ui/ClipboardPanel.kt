@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -277,7 +278,8 @@ internal fun ClipboardKeyboardDrawer(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("clipboard_staggered_grid"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalItemSpacing = 6.dp
                 ) {
                     if (pinned.isNotEmpty()) {
@@ -286,14 +288,18 @@ internal fun ClipboardKeyboardDrawer(
                                 text = "Đã ghim (${pinned.size})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.primary,
-                                modifier = Modifier.padding(horizontal = 14.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp)
                             )
                         }
                         items(
                             items = pinned,
                             key = { it.id },
-                            span = {
-                                if (pinned.size == 1) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane
+                            span = { clip ->
+                                if (pinned.size == 1 && (clip.isImage || clip.text.length > 40)) {
+                                    StaggeredGridItemSpan.FullLine
+                                } else {
+                                    StaggeredGridItemSpan.SingleLane
+                                }
                             }
                         ) { clip ->
                             val isSelected = clip.id in selectedIds
@@ -322,14 +328,18 @@ internal fun ClipboardKeyboardDrawer(
                                 text = "Gần đây (${recent.size})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                         items(
                             items = recent,
                             key = { it.id },
-                            span = {
-                                if (recent.size == 1) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane
+                            span = { clip ->
+                                if (recent.size == 1 && (clip.isImage || clip.text.length > 40)) {
+                                    StaggeredGridItemSpan.FullLine
+                                } else {
+                                    StaggeredGridItemSpan.SingleLane
+                                }
                             }
                         ) { clip ->
                             val isSelected = clip.id in selectedIds
@@ -389,9 +399,36 @@ internal fun ClipboardGridCard(
 
 
     @OptIn(ExperimentalFoundationApi::class)
-    Box(modifier = Modifier.fillMaxWidth()) {
+    val cardShape = RoundedCornerShape(if (item.isImage) 18.dp else 16.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (item.isImage) Modifier.height(114.dp)
+                else Modifier.heightIn(min = 48.dp)
+            )
+            .clip(cardShape)
+            .combinedClickable(
+                onClick = onPaste,
+                onLongClick = {
+                    if (!isEditMode) {
+                        menu?.show(
+                            ImeOverlayMenuRequest(
+                                "Mục đã chép",
+                                listOf(
+                                    ImeOverlayMenuItem(if (item.isPinned) "Bỏ ghim" else "Ghim mục này", icon = Icons.Outlined.PushPin) { onTogglePin() },
+                                    ImeOverlayMenuItem("Xóa khỏi bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { onDelete() }
+                                )
+                            )
+                        )
+                    }
+                }
+            )
+            .testTag("clipboard_card_${item.id}"),
+        contentAlignment = if (item.isImage) Alignment.Center else Alignment.CenterStart
+    ) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = cardShape,
             color = when {
                 isSelected -> colors.primaryContainer.copy(alpha = 0.72f)
                 item.isPinned -> colors.primaryContainer.copy(alpha = 0.45f)
@@ -401,26 +438,7 @@ internal fun ClipboardGridCard(
                 width = if (isSelected) 1.5.dp else 1.dp,
                 color = if (isSelected) colors.primary else tokens.hairline
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (item.isImage) Modifier.height(114.dp)
-                    else Modifier.heightIn(min = 48.dp)
-                )
-                .clip(RoundedCornerShape(20.dp))
-                .combinedClickable(
-                    onClick = onPaste,
-                    onLongClick = { if (!isEditMode) menu?.show(
-    ImeOverlayMenuRequest(
-        "Mục đã chép",
-        listOf(
-            ImeOverlayMenuItem(if (item.isPinned) "Bỏ ghim" else "Ghim mục này", icon = Icons.Outlined.PushPin) { onTogglePin() },
-            ImeOverlayMenuItem("Xóa khỏi bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { onDelete() }
-        )
-    )
-) }
-                )
-                .testTag("clipboard_card_${item.id}")
+            modifier = if (item.isImage) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
         ) {
         Column(modifier = if (item.isImage) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
             val picture = thumb
@@ -478,13 +496,13 @@ internal fun ClipboardGridCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = item.text,

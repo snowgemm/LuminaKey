@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -72,10 +73,11 @@ import com.example.ui.components.PrimaryButton
 import com.example.ui.components.RoundButton
 import com.example.ui.components.ScreenTitle
 import com.example.ui.theme.LocalLumina
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuminaMotion
 import com.example.ui.theme.LuminaThemes
 import com.example.ui.theme.LuminaTokens
 import com.example.ui.theme.ThemeChoice
-import com.example.ui.theme.resolveKeyCorner
 import com.example.ui.theme.resolveKeyboardTokens
 import com.example.ui.theme.systemTokens
 import com.example.viewmodel.LuminaViewModel
@@ -170,106 +172,124 @@ internal fun AppearanceTab(
     if (page != AppearancePage.MAIN) BackHandler { page = AppearancePage.MAIN } else if (onBack != null) BackHandler(onBack = onBack)
 
     val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
+    val reduce = LocalReduceMotion.current
 
-    if (page == AppearancePage.MAIN) {
-        val cards = remember(look, active, dark, dynamic) { lookCards(look, dark, dynamic) }
-        val selected = cards.indexOfFirst { it.look == look }.let { if (it in cards.indices) it else 0 }
-        val pager = rememberPagerState(selected) { cards.size }
-        val shownCards by rememberUpdatedState(cards)
-        val shownAt by rememberUpdatedState(selected)
-        LaunchedEffect(pager) {
-            snapshotFlow { pager.settledPage }.drop(1).collect { at ->
-                if (at != shownAt) shownCards.getOrNull(at)?.let { change(it.look) }
-            }
-        }
-        LaunchedEffect(selected, cards.size) {
-            if (selected in cards.indices && pager.targetPage != selected) pager.animateScrollToPage(selected)
-        }
-
-        ScrollScreen(modifier.statusBarsPadding(), bottomSpace = 100.dp, wide = true) {
-            Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp)) {
-                ScreenTitle(AppearancePage.MAIN.title) {
-                    RoundButton(Icons.Outlined.Tune, "Thêm lựa chọn", { sheet = AppearanceSheet.MORE }, Modifier.testTag("appearance_more"))
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            val forward = targetState != AppearancePage.MAIN &&
+                (initialState == AppearancePage.MAIN || targetState.ordinal > initialState.ordinal)
+            LuminaMotion.sharedAxisX(forward = forward, reduce = reduce)
+        },
+        label = "appearance_page_transition",
+        modifier = modifier.fillMaxSize()
+    ) { activePage ->
+        when (activePage) {
+            AppearancePage.MAIN -> {
+                val cards = remember(look, dark, dynamic) { lookCards(look, dark, dynamic) }
+                val selected = cards.indexOfFirst { it.look == look }.let { if (it in cards.indices) it else 0 }
+                val pager = rememberPagerState(selected) { cards.size }
+                val shownCards by rememberUpdatedState(cards)
+                val shownAt by rememberUpdatedState(selected)
+                LaunchedEffect(pager) {
+                    snapshotFlow { pager.settledPage }.drop(1).collect { at ->
+                        if (at != shownAt) shownCards.getOrNull(at)?.let { change(it.look) }
+                    }
                 }
-                if (crashState.safeModeEnabled) {
-                    val tokens = LocalLumina.current
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, tokens.hairline),
-                        modifier = Modifier
-                            .padding(horizontal = 20.dp, vertical = 4.dp)
-                            .fillMaxWidth()
-                            .testTag("appearance_safe_mode_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .heightIn(min = 52.dp)
-                                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                Icons.Outlined.HealthAndSafety,
-                                contentDescription = "Chế độ tự bảo vệ",
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Đang ở Chế độ tự bảo vệ",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    "Xem trước dùng chế độ nhẹ để tránh văng app.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                                )
-                            }
-                            TextButton(
-                                onClick = {
-                                    LuminaCrashGuard.setSafeMode(context, false)
-                                    viewModel.showSnackbar("Đã tắt Chế độ tự bảo vệ.")
-                                },
+                LaunchedEffect(selected, cards.size) {
+                    if (selected in cards.indices && pager.targetPage != selected) pager.animateScrollToPage(selected)
+                }
+
+                ScrollScreen(Modifier.fillMaxSize().statusBarsPadding(), bottomSpace = 100.dp, wide = true) {
+                    Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp)) {
+                        ScreenTitle(AppearancePage.MAIN.title) {
+                            RoundButton(Icons.Outlined.Tune, "Thêm lựa chọn", { sheet = AppearanceSheet.MORE }, Modifier.testTag("appearance_more"))
+                        }
+                        if (crashState.safeModeEnabled) {
+                            val tokens = LocalLumina.current
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, tokens.hairline),
                                 modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("appearance_disable_safe_mode")
+                                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                                    .fillMaxWidth()
+                                    .testTag("appearance_safe_mode_banner")
                             ) {
-                                Text("Tắt")
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = 52.dp)
+                                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.HealthAndSafety,
+                                        contentDescription = "Chế độ tự bảo vệ",
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "Đang ở Chế độ tự bảo vệ",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        Text(
+                                            "Xem trước dùng chế độ nhẹ để tránh văng app.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            LuminaCrashGuard.setSafeMode(context, false)
+                                            viewModel.showSnackbar("Đã tắt Chế độ tự bảo vệ.")
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("appearance_disable_safe_mode")
+                                    ) {
+                                        Text("Tắt")
+                                    }
+                                }
                             }
                         }
                     }
+                    LookPager(cards, pager, settings, prefs)
+                    Text(
+                        cards.getOrNull(selected)?.name.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = LocalLumina.current.ink,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)
+                    )
+                    LookThumbs(cards, selected, { idx -> cards.getOrNull(idx)?.let { change(it.look) } }, pickPhoto, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp))
+                    applyButton(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 14.dp))
                 }
             }
-            LookPager(cards, pager, settings, prefs)
-            Text(
-                cards.getOrNull(selected)?.name.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = LocalLumina.current.ink,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)
-            )
-            LookThumbs(cards, selected, { idx -> cards.getOrNull(idx)?.let { change(it.look) } }, pickPhoto, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp))
-            applyButton(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 14.dp))
-        }
-    } else if (page == AppearancePage.EDIT) {
-        LookEditor(
-            viewModel, history, setHistory, Choices(settings, prefs), { resolveKeyboardTokens(it.s, it.p, dark, dynamic) },
-            editorTab, { editorTab = it; editorFocus = null }, editorFocus,
-            changed = look != active, onApply = apply, onSave = { sheet = AppearanceSheet.SAVE }, onBack = { page = AppearancePage.MAIN }, modifier = modifier
-        )
-    } else {
-        val shownSettings = remember(settings, look) { look.applyTo(settings).docked() }
-        val shownPrefs = remember(prefs, look) { look.applyTo(prefs).docked() }
-        if (page == AppearancePage.COMMUNITY) {
-            CommunityDockedPage(
-                viewModel, look, { it.tokens(dark, dynamic) }, { page = AppearancePage.MAIN }, modifier,
-                onUse = { next, how ->
-                    setHistory(history.push("community", next, 0L))
-                    if (how == UseAs.EDIT) page = AppearancePage.EDIT else use(next)
+            AppearancePage.EDIT -> {
+                LookEditor(
+                    viewModel, history, setHistory, Choices(settings, prefs), { resolveKeyboardTokens(it.s, it.p, dark, dynamic) },
+                    editorTab, { editorTab = it; editorFocus = null }, editorFocus,
+                    changed = look != active, onApply = apply, onSave = { sheet = AppearanceSheet.SAVE }, onBack = { page = AppearancePage.MAIN },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            AppearancePage.COMMUNITY -> {
+                CommunityDockedPage(
+                    viewModel, look, { it.tokens(dark, dynamic) }, { page = AppearancePage.MAIN }, Modifier.fillMaxSize(),
+                    onUse = { next, how ->
+                        setHistory(history.push("community", next, 0L))
+                        if (how == UseAs.EDIT) page = AppearancePage.EDIT else use(next)
+                    }
+                )
+            }
+            AppearancePage.OWN -> {
+                val shownSettings = remember(settings, look) { look.applyTo(settings).docked() }
+                val shownPrefs = remember(prefs, look) { look.applyTo(prefs).docked() }
+                DockedPage(activePage.title, { page = AppearancePage.MAIN }, applyButton, { KeyboardPreview(shownSettings, shownPrefs, it) }, Modifier.fillMaxSize()) {
+                    SavedLooksPage(viewModel, look, Choices(settings, prefs), { it.tokens(dark, dynamic) }, change)
+                    AccountThemes(viewModel, look, signedIn, dark, change)
                 }
-            )
-        } else DockedPage(page.title, { page = AppearancePage.MAIN }, applyButton, { KeyboardPreview(shownSettings, shownPrefs, it) }, modifier) {
-            SavedLooksPage(viewModel, look, Choices(settings, prefs), { it.tokens(dark, dynamic) }, change)
-            AccountThemes(viewModel, look, signedIn, dark, change)
+            }
         }
     }
 

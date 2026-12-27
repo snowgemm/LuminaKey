@@ -12,7 +12,8 @@ import java.util.Locale
 data class VietnameseCompositionState(
     val rawKeys: String = "",
     val displayText: String = "",
-    val autoRestored: Boolean = false
+    val autoRestored: Boolean = false,
+    val literalRawKeys: String? = null
 )
 
 /**
@@ -41,6 +42,15 @@ object VietnameseInputEngine {
         TILDE(4),    // ngã (x / 4)
         DOT(5)       // nặng (j / 5)
     }
+
+    private sealed interface KeyTransform {
+        val text: String
+        data class Applied(override val text: String) : KeyTransform
+        data class RepeatUndo(override val text: String) : KeyTransform
+        data class Literal(override val text: String) : KeyTransform
+    }
+
+    private val protectedShorthandExceptions: Set<String> = setOf("org", "arg", "erg")
 
     private val vowelTable: Map<Char, String> = mapOf(
         'a' to "aáàảãạ",
@@ -203,18 +213,18 @@ object VietnameseInputEngine {
         // Vietnamese orthography constraints on initial consonant + first vowel
         // Only 'k' pairs with e, ê, i, y; 'gh' and 'ngh' strictly pair with e, ê, i (never y).
         val firstV = parts.vowelBases[0]
-        if (parts.onset == "k" && firstV !in setOf('e', 'ê', 'i', 'y')) {
+        if (parts.onset == "k" && firstV != 'e' && firstV != 'ê' && firstV != 'i' && firstV != 'y') {
             return false
         }
-        if ((parts.onset == "gh" || parts.onset == "ngh") && firstV !in setOf('e', 'ê', 'i')) {
+        if ((parts.onset == "gh" || parts.onset == "ngh") && firstV != 'e' && firstV != 'ê' && firstV != 'i') {
             return false
         }
         if ((parts.onset == "c" || parts.onset == "ng") &&
-            firstV in setOf('e', 'ê', 'i')
+            (firstV == 'e' || firstV == 'ê' || firstV == 'i')
         ) {
             return false
         }
-        if (parts.onset == "g" && firstV in setOf('e', 'ê')) {
+        if (parts.onset == "g" && (firstV == 'e' || firstV == 'ê')) {
             return false
         }
         if (parts.onset == "q" && firstV != 'u') return false
@@ -249,6 +259,7 @@ object VietnameseInputEngine {
         consonantShorthandEnabled: Boolean = false
     ): VietnameseCompositionState {
         val nextRaw = state.rawKeys + typedChar
+        val nextLiteralRaw = state.literalRawKeys?.let { it + typedChar }
         if (languageMode == LanguageMode.EN) {
             return VietnameseCompositionState(
                 rawKeys = nextRaw,
@@ -257,16 +268,33 @@ object VietnameseInputEngine {
             )
         }
 
-        // Once auto-restored to English for this word, stay raw unless user backspaces into valid Vietnamese
+        // Once auto-restored to English for this word, stay raw unless a tracked dual-buffer
+        // double-letter English word (e.g. "possible", "coffee", "buffer", "error", "sorry",
+        // "session", "issue", "russia") matches the exact English dictionary.
         if (state.autoRestored && autoRestoreEnglish) {
+            if (nextLiteralRaw != null) {
+                val literalLower = nextLiteralRaw.lowercase(Locale.ROOT)
+                val escapedLower = nextRaw.lowercase(Locale.ROOT)
+                if (literalLower in VietnameseDictionary.englishWordSet &&
+                    escapedLower !in VietnameseDictionary.englishWordSet
+                ) {
+                    return VietnameseCompositionState(
+                        rawKeys = nextLiteralRaw,
+                        displayText = nextLiteralRaw,
+                        autoRestored = true,
+                        literalRawKeys = null
+                    )
+                }
+            }
             return VietnameseCompositionState(
                 rawKeys = nextRaw,
                 displayText = nextRaw,
-                autoRestored = true
+                autoRestored = true,
+                literalRawKeys = nextLiteralRaw
             )
         }
 
-        val transformed = processCharInternal(
+        val outcome = processCharInternal(
             currentWord = state.displayText,
             typedChar = typedChar,
             mode = mode,
@@ -275,18 +303,62 @@ object VietnameseInputEngine {
             consonantShorthandEnabled = consonantShorthandEnabled,
             rawKeysBefore = state.rawKeys
         )
+        val transformed = outcome.text
 
         if (!autoRestoreEnglish) {
+            val syncedRaw = if (outcome is KeyTransform.RepeatUndo) transformed else nextRaw
             return VietnameseCompositionState(
-                rawKeys = nextRaw,
+                rawKeys = syncedRaw,
                 displayText = transformed,
                 autoRestored = false
             )
         }
 
+        // Explicit repeat-key undo (e.g. r-u-s-s -> "rus", t-r-o-o-o -> "troo", r-u-1-1 -> "ru1"):
+        // If literal keystrokes already form a real English double-letter word (pass, boss, class,
+        // miss, less, mess, cross, press, guess, staff, stuff, diff), restore it immediately.
+        // Otherwise sync rawKeys to the undone text while keeping literalRawKeys in parallel so
+        // r-u-s-s-t -> "rust" AND p-o-s-s-i-b-l-e -> "possible" both resolve cleanly.
+        if (outcome is KeyTransform.RepeatUndo) {
+            val literalCandidate = nextLiteralRaw ?: nextRaw
+            val literalLower = literalCandidate.lowercase(Locale.ROOT)
+            val undoneLower = transformed.lowercase(Locale.ROOT)
+            if (literalLower in VietnameseDictionary.englishWordSet &&
+                undoneLower !in VietnameseDictionary.englishWordSet
+            ) {
+                return VietnameseCompositionState(
+                    rawKeys = literalCandidate,
+                    displayText = literalCandidate,
+                    autoRestored = true,
+                    literalRawKeys = null
+                )
+            }
+            val trackedLiteral = if (literalCandidate.all { it.code < 128 }) literalCandidate else null
+            return VietnameseCompositionState(
+                rawKeys = transformed,
+                displayText = transformed,
+                autoRestored = false,
+                literalRawKeys = trackedLiteral
+            )
+        }
+
         val rawLower = nextRaw.lowercase(Locale.ROOT)
-        val hasVietnameseDiacritic = transformed.any { it.code > 127 }
         val isTransformDifferentFromRaw = !transformed.equals(nextRaw, ignoreCase = true)
+
+        // 0. Dual-buffer recovery for natural double-letter English words after an earlier repeat-undo
+        if (nextLiteralRaw != null) {
+            val literalLower = nextLiteralRaw.lowercase(Locale.ROOT)
+            if (literalLower in VietnameseDictionary.englishWordSet &&
+                rawLower !in VietnameseDictionary.englishWordSet
+            ) {
+                return VietnameseCompositionState(
+                    rawKeys = nextLiteralRaw,
+                    displayText = nextLiteralRaw,
+                    autoRestored = true,
+                    literalRawKeys = null
+                )
+            }
+        }
 
         // 1. High-confidence English word check (e.g., "pass", "good", "water", "word", "free", "text", "fix", "window", "cursor", "sure")
         if (rawLower.length >= 4 &&
@@ -297,52 +369,38 @@ object VietnameseInputEngine {
             return VietnameseCompositionState(
                 rawKeys = nextRaw,
                 displayText = nextRaw,
-                autoRestored = true
+                autoRestored = true,
+                literalRawKeys = nextLiteralRaw
             )
         }
 
         // Preserve pending single-letter Laban initial consonant shorthand prefixes (f, j, w) before vowel arrives
+        val firstTransformedLower = if (transformed.length == 1) transformed[0].lowercaseChar() else '\u0000'
         val isPendingConsonantShorthandPrefix = consonantShorthandEnabled &&
-            transformed.length == 1 &&
-            transformed[0].lowercaseChar() in setOf('f', 'j', 'w')
-
-        // 2. Structural Vietnamese syllable violation -> auto-restore raw English keystrokes
-        // Preserve authentic 1-key Telex repeat-key undo (e.g., "aa"+"a"->"aa", "as"+"s"->"as", "dd"+"d"->"dd", "uw"+"w"->"uw")
-        // and Laban Telex Advanced 3rd-tap onset escape (e.g., "c"+"c"->"ch", +"c"->"cc")
-        val wasTelexRepeatUndo = mode == InputMethodMode.TELEX &&
-            !hasVietnameseDiacritic &&
-            (
-                (transformed.length == state.displayText.length + 1 &&
-                    nextRaw.length >= 2 &&
-                    nextRaw.last().lowercaseChar() == nextRaw[nextRaw.lastIndex - 1].lowercaseChar()) ||
-                (telexAdvancedEnabled &&
-                    transformed.length == 2 &&
-                    transformed[0].lowercaseChar() == transformed[1].lowercaseChar() &&
-                    nextRaw.length == 3 &&
-                    nextRaw.all { it.lowercaseChar() == transformed[0].lowercaseChar() })
-            ) &&
-            rawLower !in VietnameseDictionary.englishWordSet
+            (firstTransformedLower == 'f' || firstTransformedLower == 'j' || firstTransformedLower == 'w')
 
         val isProtectedVietnameseShorthand = isProtectedVietnameseShorthand(
             transformed = transformed,
             rawLower = rawLower
         )
 
+        // 2. Structural Vietnamese syllable violation -> auto-restore raw English keystrokes
         if (!isValidVietnameseSyllable(transformed) &&
-            !wasTelexRepeatUndo &&
             !isPendingConsonantShorthandPrefix &&
             !isProtectedVietnameseShorthand
         ) {
-            // Only auto-restore when a Telex/VNI transform occurred or non-Vietnamese letters (f,j,w,z) are present.
+            // Only auto-restore when a Telex/VNI transform occurred, a tracked repeat-undo escaped earlier,
+            // or non-Vietnamese letters (f,j,w,z) are present.
             val hasForeignLetter = transformed.any { c ->
                 val lc = c.lowercaseChar()
                 lc == 'f' || lc == 'j' || lc == 'w' || lc == 'z'
             }
-            if (isTransformDifferentFromRaw || hasForeignLetter) {
+            if (isTransformDifferentFromRaw || hasForeignLetter || nextLiteralRaw != null) {
                 return VietnameseCompositionState(
                     rawKeys = nextRaw,
                     displayText = nextRaw,
-                    autoRestored = true
+                    autoRestored = true,
+                    literalRawKeys = nextLiteralRaw
                 )
             }
         }
@@ -350,7 +408,8 @@ object VietnameseInputEngine {
         return VietnameseCompositionState(
             rawKeys = nextRaw,
             displayText = transformed,
-            autoRestored = false
+            autoRestored = false,
+            literalRawKeys = nextLiteralRaw
         )
     }
 
@@ -374,7 +433,7 @@ object VietnameseInputEngine {
         if (transformed.isEmpty() || rawLower in VietnameseDictionary.englishWordSet) return false
         val lower = transformed.lowercase(Locale.ROOT)
         // Viết tắt bỏ chữ n cuối: đag, khôg, cũg, ôg. "org", "arg" là chữ tiếng Anh, không giữ.
-        if (lower.endsWith("g") && lower.any { it.code > 127 } && rawLower !in setOf("org", "arg", "erg") &&
+        if (lower.endsWith("g") && lower.any { it.code > 127 } && rawLower !in protectedShorthandExceptions &&
             isValidVietnameseSyllable(lower.dropLast(1) + "ng")
         ) {
             return true
@@ -399,10 +458,12 @@ object VietnameseInputEngine {
         } else {
             nextDisplay
         }
+        val nextLiteral = state.literalRawKeys?.dropLast(1)?.takeIf { it.isNotEmpty() }
         return VietnameseCompositionState(
             rawKeys = nextRaw,
             displayText = nextDisplay,
-            autoRestored = false
+            autoRestored = false,
+            literalRawKeys = nextLiteral
         )
     }
 
@@ -429,7 +490,7 @@ object VietnameseInputEngine {
             telexAdvancedEnabled = telexAdvancedEnabled,
             consonantShorthandEnabled = consonantShorthandEnabled,
             rawKeysBefore = currentWord
-        )
+        ).text
     }
 
     private fun processCharInternal(
@@ -440,9 +501,9 @@ object VietnameseInputEngine {
         telexAdvancedEnabled: Boolean = false,
         consonantShorthandEnabled: Boolean = false,
         rawKeysBefore: String = currentWord
-    ): String {
+    ): KeyTransform {
         if (currentWord.isEmpty()) {
-            return typedChar.toString()
+            return KeyTransform.Literal(typedChar.toString())
         }
 
         val lower = typedChar.lowercaseChar()
@@ -457,12 +518,12 @@ object VietnameseInputEngine {
                     val onset = if (firstUpper) "Gi" else "gi"
                     if (lower == 'i') onset else onset + typedChar
                 }
-                firstLower == 'w' && lower in setOf('a', 'e', 'i', 'o', 'y') ->
+                firstLower == 'w' && (lower == 'a' || lower == 'e' || lower == 'i' || lower == 'o' || lower == 'y') ->
                     (if (firstUpper) "Qu" else "qu") + typedChar
                 else -> null
             }
             if (expanded != null) {
-                return expanded
+                return KeyTransform.Applied(expanded)
             }
         }
 
@@ -496,18 +557,19 @@ object VietnameseInputEngine {
         modernTonePlacement: Boolean,
         telexAdvancedEnabled: Boolean = false,
         rawKeysBefore: String = word
-    ): String {
+    ): KeyTransform {
         // Laban Key Telex Nâng Cao:
         // Initial doubled consonants: cc->ch, gg->gi, kk->kh, nn->ng, qq->qu, pp->ph, tt->th (3rd tap escapes!)
         if (telexAdvancedEnabled) {
             val mappedDigraph = telexAdvancedOnsetMap[lower]
             if (mappedDigraph != null) {
                 if (word.length == 1 && word[0].lowercaseChar() == lower) {
-                    return if (word[0].isUpperCase()) {
+                    val out = if (word[0].isUpperCase()) {
                         mappedDigraph.replaceFirstChar { it.uppercaseChar() }
                     } else {
                         mappedDigraph
                     }
+                    return KeyTransform.Applied(out)
                 }
                 // 3rd-tap escape: e.g. c+c -> ch, then +c -> cc
                 if (word.length == 2 &&
@@ -516,7 +578,7 @@ object VietnameseInputEngine {
                     rawKeysBefore.lowercase(Locale.ROOT) == "$lower$lower"
                 ) {
                     val first = if (word[0].isUpperCase()) lower.uppercaseChar() else lower
-                    return "$first$rawChar"
+                    return KeyTransform.RepeatUndo("$first$rawChar")
                 }
             }
 
@@ -529,7 +591,7 @@ object VietnameseInputEngine {
                     ) {
                         val prefix = word.dropLast(2)
                         val firstU = if (word[word.length - 2].isUpperCase()) 'U' else 'u'
-                        return "$prefix$firstU$rawChar"
+                        return KeyTransform.RepeatUndo("$prefix$firstU$rawChar")
                     }
                     if (parts.vowelBases == "u" && parts.coda.isEmpty() && word.last().lowercaseChar() == 'u') {
                         val uChar = word.last()
@@ -537,7 +599,7 @@ object VietnameseInputEngine {
                         val prefix = word.dropLast(1)
                         val newU = composeVowel('ư', Tone.NONE, uChar.isUpperCase())
                         val newO = composeVowel('ơ', tone, rawChar.isUpperCase())
-                        return rebalanceTone("$prefix$newU$newO", modernTonePlacement)
+                        return KeyTransform.Applied(rebalanceTone("$prefix$newU$newO", modernTonePlacement))
                     }
                 }
             }
@@ -562,7 +624,7 @@ object VietnameseInputEngine {
                 modernTonePlacement = modernTonePlacement
             )
             if (applied != null) return applied
-            return word + rawChar
+            return KeyTransform.Literal(word + rawChar)
         }
 
         return when (lower) {
@@ -573,7 +635,7 @@ object VietnameseInputEngine {
             'w' -> applyTelexW(word, rawChar, modernTonePlacement, rawKeysBefore)
             else -> {
                 val appended = normalizeNucleusAfterAppend(word + rawChar, modernTonePlacement)
-                rebalanceTone(appended, modernTonePlacement)
+                KeyTransform.Literal(rebalanceTone(appended, modernTonePlacement))
             }
         }
     }
@@ -583,7 +645,7 @@ object VietnameseInputEngine {
         rawChar: Char,
         lower: Char,
         modernTonePlacement: Boolean
-    ): String {
+    ): KeyTransform {
         val vniTone = when (lower) {
             '1' -> Tone.ACUTE
             '2' -> Tone.GRAVE
@@ -602,7 +664,7 @@ object VietnameseInputEngine {
                 modernTonePlacement = modernTonePlacement
             )
             if (applied != null) return applied
-            return word + rawChar
+            return KeyTransform.Literal(word + rawChar)
         }
 
         return when (lower) {
@@ -612,7 +674,7 @@ object VietnameseInputEngine {
             '8' -> toggleBreve(word, rawChar, modernTonePlacement)
             else -> {
                 val appended = normalizeNucleusAfterAppend(word + rawChar, modernTonePlacement)
-                rebalanceTone(appended, modernTonePlacement)
+                KeyTransform.Literal(rebalanceTone(appended, modernTonePlacement))
             }
         }
     }
@@ -658,8 +720,8 @@ object VietnameseInputEngine {
      * Allows deferred 'd' (e.g., "duoc"+"d" -> "được") ONLY when word is valid Vietnamese so far.
      * Never mutates English words like "add", "android", "reddit", "middle".
      */
-    private fun toggleInitialD(word: String, rawChar: Char): String {
-        if (word.isEmpty()) return rawChar.toString()
+    private fun toggleInitialD(word: String, rawChar: Char): KeyTransform {
+        if (word.isEmpty()) return KeyTransform.Literal(rawChar.toString())
         val first = word[0]
         if (first != 'd' && first != 'D' && first != 'đ' && first != 'Đ') {
             // Support Vietnamese consonant-only abbreviations containing 'đ' (sđt, gđ, hđ, bđs, qđ, vđ)
@@ -677,32 +739,32 @@ object VietnameseInputEngine {
                 return when (last) {
                     'd', 'D' -> {
                         chars[idx] = if (last.isUpperCase()) 'Đ' else 'đ'
-                        String(chars)
+                        KeyTransform.Applied(String(chars))
                     }
                     'đ', 'Đ' -> {
                         chars[idx] = if (last.isUpperCase()) 'D' else 'd'
-                        String(chars) + rawChar
+                        KeyTransform.RepeatUndo(String(chars) + rawChar)
                     }
-                    else -> word + rawChar
+                    else -> KeyTransform.Literal(word + rawChar)
                 }
             }
-            return word + rawChar
+            return KeyTransform.Literal(word + rawChar)
         }
         // If typing deferred d on an already-invalid English word (e.g. "download", "dead"), keep raw
         if (word.length > 1 && !isValidVietnameseSyllable(word)) {
-            return word + rawChar
+            return KeyTransform.Literal(word + rawChar)
         }
         val chars = word.toCharArray()
         return when (first) {
             'd', 'D' -> {
                 chars[0] = if (first.isUpperCase()) 'Đ' else 'đ'
-                String(chars)
+                KeyTransform.Applied(String(chars))
             }
             'đ', 'Đ' -> {
                 chars[0] = if (first.isUpperCase()) 'D' else 'd'
-                String(chars) + rawChar
+                KeyTransform.RepeatUndo(String(chars) + rawChar)
             }
-            else -> word + rawChar
+            else -> KeyTransform.Literal(word + rawChar)
         }
     }
 
@@ -712,13 +774,13 @@ object VietnameseInputEngine {
         target: Char,
         rawChar: Char,
         modernTonePlacement: Boolean
-    ): String {
-        val parts = parseSyllable(word) ?: return rebalanceTone(word + rawChar, modernTonePlacement)
-        if (parts.hasTrailingLettersAfterCoda) return word + rawChar
+    ): KeyTransform {
+        val parts = parseSyllable(word) ?: return KeyTransform.Literal(rebalanceTone(word + rawChar, modernTonePlacement))
+        if (parts.hasTrailingLettersAfterCoda) return KeyTransform.Literal(word + rawChar)
         // Preserve authentic Vietnamese triphthongs "oeo" (ngoèo, khoèo, ngoẹo) and "oao" (ngoáo, ngoào)
         // rather than mutating the earlier 'o' into invalid "ôe" / "ôa".
         if (parts.coda.isEmpty() && plain == 'o' && (parts.vowelBases == "oe" || parts.vowelBases == "oa")) {
-            return rebalanceTone(word + rawChar, modernTonePlacement)
+            return KeyTransform.Literal(rebalanceTone(word + rawChar, modernTonePlacement))
         }
         val chars = word.toCharArray()
 
@@ -736,26 +798,26 @@ object VietnameseInputEngine {
             }
             if (altSwitch != null) {
                 chars[i] = composeVowel(altSwitch, tone, upper)
-                return rebalanceTone(String(chars), modernTonePlacement)
+                return KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             }
             if (base == plain) {
                 chars[i] = composeVowel(target, tone, upper)
-                return rebalanceTone(String(chars), modernTonePlacement)
+                return KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             }
             if (base == target) {
                 chars[i] = composeVowel(plain, tone, upper)
-                return rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                return KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
             }
         }
-        return rebalanceTone(word + rawChar, modernTonePlacement)
+        return KeyTransform.Literal(rebalanceTone(word + rawChar, modernTonePlacement))
     }
 
     private fun toggleAnyCircumflex(
         word: String,
         rawChar: Char,
         modernTonePlacement: Boolean
-    ): String {
-        val parts = parseSyllable(word) ?: return word + rawChar
+    ): KeyTransform {
+        val parts = parseSyllable(word) ?: return KeyTransform.Literal(word + rawChar)
         val chars = word.toCharArray()
         for (i in (parts.vowelEndExclusive - 1) downTo parts.vowelStart) {
             val c = chars[i]
@@ -773,21 +835,21 @@ object VietnameseInputEngine {
                 else -> null
             }
             if (mapped != null) {
-                val wasUndo = base in setOf('â', 'ê', 'ô')
+                val wasUndo = base == 'â' || base == 'ê' || base == 'ô'
                 chars[i] = composeVowel(mapped, tone, upper)
                 val out = rebalanceTone(String(chars), modernTonePlacement)
-                return if (wasUndo) out + rawChar else out
+                return if (wasUndo) KeyTransform.RepeatUndo(out + rawChar) else KeyTransform.Applied(out)
             }
         }
-        return word + rawChar
+        return KeyTransform.Literal(word + rawChar)
     }
 
     private fun toggleHorn(
         word: String,
         rawChar: Char,
         modernTonePlacement: Boolean
-    ): String {
-        val parts = parseSyllable(word) ?: return word + rawChar
+    ): KeyTransform {
+        val parts = parseSyllable(word) ?: return KeyTransform.Literal(word + rawChar)
         val chars = word.toCharArray()
 
         // 1. Handle uo pair (excluding onset 'qu')
@@ -803,10 +865,10 @@ object VietnameseInputEngine {
             val uBase = baseOf(uChar)
             return if (uBase == 'u') {
                 chars[uaIndex] = composeVowel('ư', toneOf(uChar), uChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement)
+                KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             } else {
                 chars[uaIndex] = composeVowel('u', toneOf(uChar), uChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
             }
         }
 
@@ -817,10 +879,10 @@ object VietnameseInputEngine {
             val uBase = baseOf(uChar)
             return if (uBase == 'u') {
                 chars[uuIndex] = composeVowel('ư', toneOf(uChar), uChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement)
+                KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             } else {
                 chars[uuIndex] = composeVowel('u', toneOf(uChar), uChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
             }
         }
 
@@ -841,18 +903,18 @@ object VietnameseInputEngine {
                 val wasUndo = base == 'ơ' || base == 'ư'
                 chars[i] = composeVowel(mapped, tone, upper)
                 val out = rebalanceTone(String(chars), modernTonePlacement)
-                return if (wasUndo) out + rawChar else out
+                return if (wasUndo) KeyTransform.RepeatUndo(out + rawChar) else KeyTransform.Applied(out)
             }
         }
-        return word + rawChar
+        return KeyTransform.Literal(word + rawChar)
     }
 
     private fun toggleBreve(
         word: String,
         rawChar: Char,
         modernTonePlacement: Boolean
-    ): String {
-        val parts = parseSyllable(word) ?: return word + rawChar
+    ): KeyTransform {
+        val parts = parseSyllable(word) ?: return KeyTransform.Literal(word + rawChar)
         val chars = word.toCharArray()
         for (i in (parts.vowelEndExclusive - 1) downTo parts.vowelStart) {
             val c = chars[i]
@@ -862,14 +924,14 @@ object VietnameseInputEngine {
             val upper = c.isUpperCase()
             if (base == 'a' || base == 'â') {
                 chars[i] = composeVowel('ă', tone, upper)
-                return rebalanceTone(String(chars), modernTonePlacement)
+                return KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             }
             if (base == 'ă') {
                 chars[i] = composeVowel('a', tone, upper)
-                return rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                return KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
             }
         }
-        return word + rawChar
+        return KeyTransform.Literal(word + rawChar)
     }
 
     /**
@@ -882,13 +944,13 @@ object VietnameseInputEngine {
         rawChar: Char,
         modernTonePlacement: Boolean,
         rawKeysBefore: String = word
-    ): String {
-        val parts = parseSyllable(word) ?: return word + rawChar
-        if (parts.hasTrailingLettersAfterCoda) return word + rawChar
+    ): KeyTransform {
+        val parts = parseSyllable(word) ?: return KeyTransform.Literal(word + rawChar)
+        if (parts.hasTrailingLettersAfterCoda) return KeyTransform.Literal(word + rawChar)
 
         // Do NOT convert standalone 'w' into 'ư' when no vowel exists yet (protects www, tw, sw, dw, web, was)
         if (parts.vowelBases.isEmpty()) {
-            return word + rawChar
+            return KeyTransform.Literal(word + rawChar)
         }
 
         val chars = word.toCharArray()
@@ -909,20 +971,20 @@ object VietnameseInputEngine {
                 val uBase = baseOf(uChar)
                 return if (uBase == 'u') {
                     chars[uaIndex] = composeVowel('ư', toneOf(uChar), uChar.isUpperCase())
-                    rebalanceTone(String(chars), modernTonePlacement)
+                    KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
                 } else {
                     chars[uaIndex] = composeVowel('u', toneOf(uChar), uChar.isUpperCase())
-                    rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                    KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
                 }
             } else {
                 val aChar = chars[uaIndex + 1]
                 val aBase = baseOf(aChar)
                 return if (aBase == 'a' || aBase == 'â') {
                     chars[uaIndex + 1] = composeVowel('ă', toneOf(aChar), aChar.isUpperCase())
-                    rebalanceTone(String(chars), modernTonePlacement)
+                    KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
                 } else {
                     chars[uaIndex + 1] = composeVowel('a', toneOf(aChar), aChar.isUpperCase())
-                    rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                    KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
                 }
             }
         }
@@ -934,10 +996,10 @@ object VietnameseInputEngine {
             val uBase = baseOf(uChar)
             return if (uBase == 'u') {
                 chars[uuIndex] = composeVowel('ư', toneOf(uChar), uChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement)
+                KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             } else {
                 chars[uuIndex] = composeVowel('u', toneOf(uChar), uChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
             }
         }
 
@@ -948,16 +1010,16 @@ object VietnameseInputEngine {
             val aBase = baseOf(aChar)
             return if (aBase == 'a' || aBase == 'â') {
                 chars[oaIndex + 1] = composeVowel('ă', toneOf(aChar), aChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement)
+                KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             } else {
                 chars[oaIndex + 1] = composeVowel('a', toneOf(aChar), aChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
             }
         }
 
         // 5. Avoid corrupting 'au' (no ău or aư exists in Vietnamese — protects English draw/saw/auto)
         if (parts.vowelBases == "au") {
-            return word + rawChar
+            return KeyTransform.Literal(word + rawChar)
         }
 
         // 6. Standard single/remaining vowel transform in nucleus (includes qu+a->quă, qu+o->quơ, ui->ưi, gi+a->giă)
@@ -977,13 +1039,13 @@ object VietnameseInputEngine {
                 else -> null
             }
             if (mapped != null) {
-                val wasUndo = base in setOf('ă', 'ơ', 'ư')
+                val wasUndo = base == 'ă' || base == 'ơ' || base == 'ư'
                 chars[i] = composeVowel(mapped, tone, upper)
                 val out = rebalanceTone(String(chars), modernTonePlacement)
-                return if (wasUndo) out + rawChar else out
+                return if (wasUndo) KeyTransform.RepeatUndo(out + rawChar) else KeyTransform.Applied(out)
             }
         }
-        return word + rawChar
+        return KeyTransform.Literal(word + rawChar)
     }
 
     /**
@@ -997,7 +1059,7 @@ object VietnameseInputEngine {
         uoIndex: Int,
         rawChar: Char,
         modernTonePlacement: Boolean
-    ): String {
+    ): KeyTransform {
         val uChar = chars[uoIndex]
         val oChar = chars[uoIndex + 1]
         val uBase = baseOf(uChar)
@@ -1008,23 +1070,23 @@ object VietnameseInputEngine {
             uBase == 'ư' && oBase == 'ơ' -> {
                 chars[uoIndex] = composeVowel('u', toneOf(uChar), uChar.isUpperCase())
                 chars[uoIndex + 1] = composeVowel('o', toneOf(oChar), oChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
             }
             uBase == 'u' && oBase == 'ơ' && !hasTrailingAfterO -> {
                 // Undo open uơ -> uo + rawChar
                 chars[uoIndex + 1] = composeVowel('o', toneOf(oChar), oChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement) + rawChar
+                KeyTransform.RepeatUndo(rebalanceTone(String(chars), modernTonePlacement) + rawChar)
             }
             uBase == 'u' && oBase == 'o' && !hasTrailingAfterO -> {
                 // Open uo -> uơ (preserves thuở, huơ; auto-upgrades to ươ as soon as coda/i/u is typed!)
                 chars[uoIndex + 1] = composeVowel('ơ', toneOf(oChar), oChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement)
+                KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             }
             else -> {
                 // Either u is already ư (dduwowcj / nguwowif), or has trailing char (duocw / nguoiwf / huouw)
                 chars[uoIndex] = composeVowel('ư', toneOf(uChar), uChar.isUpperCase())
                 chars[uoIndex + 1] = composeVowel('ơ', toneOf(oChar), oChar.isUpperCase())
-                rebalanceTone(String(chars), modernTonePlacement)
+                KeyTransform.Applied(rebalanceTone(String(chars), modernTonePlacement))
             }
         }
     }
@@ -1097,7 +1159,7 @@ object VietnameseInputEngine {
         rawChar: Char,
         isRemoveKey: Boolean,
         modernTonePlacement: Boolean
-    ): String? {
+    ): KeyTransform? {
         val normalizedWord = normalizeHornPairs(word)
         val parts = parseSyllable(normalizedWord) ?: return null
         if (parts.hasTrailingLettersAfterCoda) return null
@@ -1121,17 +1183,17 @@ object VietnameseInputEngine {
         }
 
         if (isRemoveKey) {
-            return if (existingTone == Tone.NONE) null else String(chars)
+            return if (existingTone == Tone.NONE) null else KeyTransform.Applied(String(chars))
         }
 
         // Pressing same tone key twice removes tone and outputs the raw key (undo behavior)
         if (existingTone == targetTone) {
-            return String(chars) + rawChar
+            return KeyTransform.RepeatUndo(String(chars) + rawChar)
         }
 
         val anchor = pickToneAnchorIndex(chars, vowelIndices, modernTonePlacement)
         chars[anchor] = composeVowel(baseOf(chars[anchor]), targetTone, chars[anchor].isUpperCase())
-        return String(chars)
+        return KeyTransform.Applied(String(chars))
     }
 
     private fun rebalanceTone(word: String, modernTonePlacement: Boolean): String {
@@ -1187,8 +1249,10 @@ object VietnameseInputEngine {
         if (vowelIndices.size == 1) return vowelIndices[0]
 
         // Prefer modified vowels (ê, ô, ơ, ă, â, ư)
-        val priorityBases = setOf('ê', 'ơ', 'ô', 'â', 'ă', 'ư')
-        val modified = vowelIndices.filter { baseOf(chars[it]) in priorityBases }
+        val modified = vowelIndices.filter { idx ->
+            val b = baseOf(chars[idx])
+            b == 'ê' || b == 'ơ' || b == 'ô' || b == 'â' || b == 'ă' || b == 'ư'
+        }
         if (modified.size == 1) return modified[0]
         if (modified.size >= 2) return modified[1] // e.g., ươ -> place tone on ơ
 
@@ -1252,7 +1316,7 @@ object VietnameseInputEngine {
         if (word.length < 2) return word
         val last = word.last()
         val lastLower = last.lowercaseChar()
-        if (lastLower !in setOf('g', 'h', 'k')) return word
+        if (lastLower != 'g' && lastLower != 'h' && lastLower != 'k') return word
         val prevChar = word[word.length - 2]
         if (!isVowel(prevChar)) return word
 
@@ -1276,31 +1340,26 @@ object VietnameseInputEngine {
         modernTonePlacement: Boolean = true
     ): String {
         if (word.isEmpty()) return word
+        fun KeyTransform?.stripRepeatKey(): String = when (this) {
+            null -> word
+            is KeyTransform.RepeatUndo -> text.dropLast(1)
+            else -> text
+        }
         return when (accentKey.lowercaseChar()) {
-            's' -> applyTone(word, Tone.ACUTE, 's', isRemoveKey = false, modernTonePlacement)?.let {
-                if (it.endsWith('s') && !word.endsWith('s')) it.dropLast(1) else it
-            } ?: word
-            'f' -> applyTone(word, Tone.GRAVE, 'f', isRemoveKey = false, modernTonePlacement)?.let {
-                if (it.endsWith('f') && !word.endsWith('f')) it.dropLast(1) else it
-            } ?: word
-            'r' -> applyTone(word, Tone.HOOK, 'r', isRemoveKey = false, modernTonePlacement)?.let {
-                if (it.endsWith('r') && !word.endsWith('r')) it.dropLast(1) else it
-            } ?: word
-            'x' -> applyTone(word, Tone.TILDE, 'x', isRemoveKey = false, modernTonePlacement)?.let {
-                if (it.endsWith('x') && !word.endsWith('x')) it.dropLast(1) else it
-            } ?: word
-            'j' -> applyTone(word, Tone.DOT, 'j', isRemoveKey = false, modernTonePlacement)?.let {
-                if (it.endsWith('j') && !word.endsWith('j')) it.dropLast(1) else it
-            } ?: word
-            'z' -> applyTone(word, Tone.NONE, 'z', isRemoveKey = true, modernTonePlacement) ?: word
+            's' -> applyTone(word, Tone.ACUTE, 's', isRemoveKey = false, modernTonePlacement).stripRepeatKey()
+            'f' -> applyTone(word, Tone.GRAVE, 'f', isRemoveKey = false, modernTonePlacement).stripRepeatKey()
+            'r' -> applyTone(word, Tone.HOOK, 'r', isRemoveKey = false, modernTonePlacement).stripRepeatKey()
+            'x' -> applyTone(word, Tone.TILDE, 'x', isRemoveKey = false, modernTonePlacement).stripRepeatKey()
+            'j' -> applyTone(word, Tone.DOT, 'j', isRemoveKey = false, modernTonePlacement).stripRepeatKey()
+            'z' -> applyTone(word, Tone.NONE, 'z', isRemoveKey = true, modernTonePlacement)?.text ?: word
             '^' -> toggleAnyCircumflex(word, '6', modernTonePlacement).let {
-                if (it.endsWith('6') && !word.endsWith('6')) word else it
+                if (it is KeyTransform.Applied) it.text else word
             }
             'w' -> applyTelexW(word, 'w', modernTonePlacement).let {
-                if (it.endsWith('w') && !word.endsWith('w')) word else it
+                if (it is KeyTransform.Applied) it.text else word
             }
             'd' -> toggleInitialD(word, 'd').let {
-                if (it.length > word.length && it.endsWith('d')) word else it
+                if (it is KeyTransform.Applied) it.text else word
             }
             else -> word
         }

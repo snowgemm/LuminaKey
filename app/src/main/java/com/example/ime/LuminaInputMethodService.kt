@@ -72,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -777,7 +778,11 @@ class LuminaInputMethodService :
                 imeWindow.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
                 WindowCompat.setDecorFitsSystemWindows(imeWindow, false)
                 imeWindow.makeNavigationBarTransparent()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    imeWindow.attributes = imeWindow.attributes.apply {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    }
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     imeWindow.attributes = imeWindow.attributes.apply {
                         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                     }
@@ -797,7 +802,8 @@ class LuminaInputMethodService :
                         WindowInsetsCompat.Type.mandatorySystemGestures() or
                         WindowInsetsCompat.Type.tappableElement()
                 ).bottom
-                if (bottomPx > 0) {
+                val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                if (bottomPx > 0 || isLandscape) {
                     safeBottomInsetDp = computeSafeBottomInsetDp(bottomPx)
                 }
                 ViewCompat.onApplyWindowInsets(v, insets)
@@ -1035,7 +1041,8 @@ class LuminaInputMethodService :
                 cameraStatusMessage = cameraStatusMessage
             )
         )
-        val callbacks = KeyboardCallbacks(
+        val callbacks = remember {
+            KeyboardCallbacks(
             typing = KeyboardTypingCallbacks(
                 onCharKey = ::handleCharKey,
                 onDirectAccent = ::handleDirectAccent,
@@ -1104,7 +1111,15 @@ class LuminaInputMethodService :
                     mirror.saveSettings(settings)
                 },
                 onMergeSplitKeyboard = {
-                    featurePrefs = featurePrefs.copy(splitKeyboardMode = false)
+                    val landscapeNow = usesLowLayout(keyboardSpace)
+                    featurePrefs = if (landscapeNow) {
+                        featurePrefs.copy(
+                            splitKeyboardMode = false,
+                            landscapeLayout = LandscapeLayoutMode.FULL_WIDTH.name
+                        )
+                    } else {
+                        featurePrefs.copy(splitKeyboardMode = false)
+                    }
                     mirror.saveGboardFeaturePrefs(featurePrefs)
                 },
                 onToggleFloating = ::toggleFloatingMode,
@@ -1286,7 +1301,8 @@ class LuminaInputMethodService :
                     activeInputTarget = ActiveInputTarget.HOST_APP
                 }
             )
-        )
+            )
+        }
         LuminaKeyboard(
             state = uiState,
             callbacks = callbacks,
@@ -1664,7 +1680,7 @@ class LuminaInputMethodService :
                 val landscapeNow = usesLowLayout(keyboardSpace)
                 featurePrefs = if (landscapeNow) {
                     val split = LandscapeLayoutMode.fromRaw(featurePrefs.landscapeLayout) == LandscapeLayoutMode.SPLIT_THUMB
-                    val next = if (split) LandscapeLayoutMode.CENTERED_COMPACT else LandscapeLayoutMode.SPLIT_THUMB
+                    val next = if (split) LandscapeLayoutMode.FULL_WIDTH else LandscapeLayoutMode.SPLIT_THUMB
                     featurePrefs.copy(landscapeLayout = next.name)
                 } else {
                     featurePrefs.copy(splitKeyboardMode = !featurePrefs.splitKeyboardMode)
@@ -3990,8 +4006,8 @@ class LuminaInputMethodService :
             emptyList()
         }
 
-        // Chưa gõ chữ nào thì mọi gợi ý từ điển đều là đoán từ tiếp theo.
-        if (composingWord.isEmpty() && !featurePrefs.nextWordPredictionEnabled) {
+        // Chưa gõ chữ nào thì mọi gợi ý từ điển đều là đoán từ tiếp theo; ô trống không hiện gợi ý tĩnh.
+        if (composingWord.isEmpty() && (beforeText.isBlank() || !featurePrefs.nextWordPredictionEnabled)) {
             localSuggestions = emptyList()
             return
         }

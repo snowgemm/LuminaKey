@@ -255,4 +255,85 @@ class VietnameseInputEngineTest {
         st = VietnameseInputEngine.processKey(st, 'g', InputMethodMode.TELEX, LanguageMode.VI_EN)
         assertEquals("tiếng", st.displayText)
     }
+
+    @Test
+    fun telexAndVniRepeatUndoDoNotProduceRusstAndPreserveDoubleLetterEnglish() {
+        // Core bug: r-u-s-s-t (Telex repeat-undo on sắc) MUST produce "rust", NEVER "russt"
+        var rustState = VietnameseCompositionState()
+        for (ch in "russt") {
+            rustState = VietnameseInputEngine.processKey(rustState, ch, InputMethodMode.TELEX, LanguageMode.VI_EN)
+        }
+        assertEquals("rust", rustState.displayText)
+        assertEquals(null, com.example.engine.TypingAssists.rawKeysChoice(rustState.displayText, rustState.rawKeys))
+
+        assertEquals("test", typeStateful("tesst"))
+        assertEquals("list", typeStateful("lisst"))
+        assertEquals("best", typeStateful("besst"))
+        assertEquals("host", typeStateful("hosst"))
+        assertEquals("most", typeStateful("mosst"))
+        assertEquals("cost", typeStateful("cosst"))
+        assertEquals("lost", typeStateful("losst"))
+        assertEquals("user", typeStateful("usser"))
+        assertEquals("troop", typeStateful("trooop"))
+        assertEquals("seed", typeStateful("seeed"))
+        assertEquals("ru1t", typeStateful("ru11t", mode = InputMethodMode.VNI))
+        assertEquals("tro6p", typeStateful("tro66p", mode = InputMethodMode.VNI))
+
+        // Post-backspace repeat-undo: r-u-s-t ("rút") -> Backspace ("rú") -> s ("rus") -> t ("rust")
+        var bsState = VietnameseCompositionState()
+        for (ch in "rust") {
+            bsState = VietnameseInputEngine.processKey(bsState, ch, InputMethodMode.TELEX, LanguageMode.VI_EN)
+        }
+        assertEquals("rút", bsState.displayText)
+        assertEquals("rust", com.example.engine.TypingAssists.rawKeysChoice(bsState.displayText, bsState.rawKeys))
+        bsState = VietnameseInputEngine.processBackspace(bsState)
+        assertEquals("rú", bsState.displayText)
+        bsState = VietnameseInputEngine.processKey(bsState, 's', InputMethodMode.TELEX, LanguageMode.VI_EN)
+        assertEquals("rus", bsState.displayText)
+        bsState = VietnameseInputEngine.processKey(bsState, 't', InputMethodMode.TELEX, LanguageMode.VI_EN)
+        assertEquals("rust", bsState.displayText)
+
+        // Authentic natural English double-letter words MUST NOT lose their doubled consonant
+        val doubleLetterEnglish = listOf(
+            "message", "possible", "session", "lesson", "coffee", "buffer",
+            "error", "sorry", "issue", "classic", "pass", "boss", "class",
+            "miss", "less", "russia"
+        )
+        for (word in doubleLetterEnglish) {
+            assertEquals(
+                "Expected double-letter English word '$word'",
+                word,
+                typeStateful(word, mode = InputMethodMode.TELEX, autoRestoreEnglish = true)
+            )
+        }
+    }
+
+    @Test
+    fun emptyInputProducesNoStaticGreetingSuggestions() {
+        for (lang in LanguageMode.entries) {
+            val emptySuggestions = com.example.engine.VietnameseDictionary.getSuggestions(
+                fullText = "",
+                composingWord = "",
+                shortcuts = emptyList(),
+                languageMode = lang,
+                autoSpellCheck = true
+            )
+            assertTrue(
+                "Blank input ($lang) should return empty suggestions instead of static greetings, got $emptySuggestions",
+                emptySuggestions.isEmpty()
+            )
+            val whitespaceSuggestions = com.example.engine.VietnameseDictionary.getSuggestions(
+                fullText = "   ",
+                composingWord = "",
+                shortcuts = emptyList(),
+                languageMode = lang,
+                autoSpellCheck = true
+            )
+            assertTrue(
+                "Whitespace input ($lang) should return empty suggestions, got $whitespaceSuggestions",
+                whitespaceSuggestions.isEmpty()
+            )
+        }
+    }
 }
+
