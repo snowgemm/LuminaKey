@@ -147,6 +147,11 @@ const I18N = {
     "hero.downloadCta": "Tải APK",
     "hero.githubCta": "Mã nguồn GitHub",
     "hero.metaFallback": "Android 7.0+ · Miễn phí, không cần đăng nhập",
+    "hero.kbMode": "Telex",
+    "kb.space": "Tiếng Việt",
+    "kb.sug1": "trường",
+    "kb.sug2": "trưa",
+    "kb.sug3": "trước",
     "chat.in1": "Mai mấy giờ mình đi vậy?",
     "chat.in2": "Nhớ mang áo khoác nha, trên đó lạnh lắm",
     "chat.out1": "6 giờ sáng ở bến xe nhé",
@@ -167,6 +172,7 @@ const I18N = {
     "ch4.desc": "Mở nhanh Bộ nhớ tạm, Dịch, Viết lại, Quét chữ bằng máy ảnh, Viết tay tiếng Việt, bảng Con trỏ có Hoàn tác / Làm lại và chế độ Một tay. Mọi công cụ dùng chung ảnh nền và màu nhấn của bàn phím.",
     "screen0.peer": "Gõ song ngữ Việt – Anh",
     "screen0.b1": "Gửi mình file nhạc với link cursor nha",
+    "screen0.b2": "Đang mở music trên windows, đường hơi ngoèo nên tới muộn chút",
     "screen1.peer": "Xác nhận đơn hàng",
     "screen1.b1": "Nhập mã OTP 6 số gửi về SMS để hoàn tất",
     "screen1.clipTitle": "Bộ nhớ tạm (4)",
@@ -250,6 +256,11 @@ const I18N = {
     "hero.downloadCta": "Download APK",
     "hero.githubCta": "GitHub Source",
     "hero.metaFallback": "Android 7.0+ · Free, no account required",
+    "hero.kbMode": "VI · EN",
+    "kb.space": "English",
+    "kb.sug1": "morning",
+    "kb.sug2": "jacket",
+    "kb.sug3": "station",
     "chat.in1": "What time are we heading out tomorrow?",
     "chat.in2": "Bring a jacket, it gets cold up there",
     "chat.out1": "6 AM at the bus station",
@@ -270,6 +281,7 @@ const I18N = {
     "ch4.desc": "Jump directly to Clipboard, Translate, Rewrite, Camera Text Scan, Vietnamese Handwriting, 2D Cursor with Undo/Redo, and One-Handed mode — all matching your chosen photo theme.",
     "screen0.peer": "Bilingual VI – EN Typing",
     "screen0.b1": "Send me the music file and cursor link",
+    "screen0.b2": "Opening music on windows, đường hơi ngoèo so I'll be a bit late",
     "screen1.peer": "Order Verification",
     "screen1.b1": "Enter the 6-digit SMS OTP code to confirm",
     "screen1.clipTitle": "Clipboard (4)",
@@ -463,6 +475,7 @@ function applyLanguage(lang) {
   renderThemeMeta();
   renderThemeThumbLabels();
   renderRhymeDemos();
+  resetHeroTypingDemo();
 }
 
 /* Mobile Navigation Drawer */
@@ -899,21 +912,182 @@ document.addEventListener("visibilitychange", () => {
 });
 
 /* ==========================================================================
-   6. Subtle Hero Key Tap Animation
+   6. Synchronized Hero Live Typing Demo (VI Telex + EN)
    ========================================================================== */
-const heroKeySeq = ["n", "g", "o", "e", "o", "f", "d", "u", "o", "w", "c", "j"];
-let keyTick = 0;
+const HERO_TYPING_SCRIPTS = {
+  vi: {
+    finalText: "Đường đèo hơi ngoằn ngoèo",
+    finalSugs: ["ngoèo", "ngoằn", "đường"],
+    steps: [
+      { k: "d", text: "D", sugs: ["đi", "được", "đường"] },
+      { k: "d", text: "Đ", sugs: ["đi", "được", "đường"] },
+      { k: "u", text: "Đu", sugs: ["được", "đường", "đưa"] },
+      { k: "o", text: "Đuo", sugs: ["được", "đường", "đưa"] },
+      { k: "w", text: "Đươ", sugs: ["được", "đường", "đưa"] },
+      { k: "n", text: "Đươn", sugs: ["đường", "đương", "được"] },
+      { k: "g", text: "Đương", sugs: ["đường", "đương", "được"] },
+      { k: "f", text: "Đường", sugs: ["đèo", "đường", "đi"] },
+      { k: " ", text: "Đường ", sugs: ["đèo", "lên", "xa"] },
+      { k: "d", text: "Đường d", sugs: ["đèo", "dài", "dốc"] },
+      { k: "d", text: "Đường đ", sugs: ["đèo", "đi", "đẹp"] },
+      { k: "e", text: "Đường đe", sugs: ["đèo", "đẹp", "đèn"] },
+      { k: "o", text: "Đường đeo", sugs: ["đèo", "đeo", "đẻo"] },
+      { k: "f", text: "Đường đèo", sugs: ["hơi", "đèo", "dốc"] },
+      { k: " ", text: "Đường đèo ", sugs: ["hơi", "rất", "khá"] },
+      { k: "h", text: "Đường đèo h", sugs: ["hơi", "hẹp", "hay"] },
+      { k: "o", text: "Đường đèo ho", sugs: ["hơi", "hơn", "hỏi"] },
+      { k: "w", text: "Đường đèo hơ", sugs: ["hơi", "hơn", "hở"] },
+      { k: "i", text: "Đường đèo hơi", sugs: ["ngoằn", "hơi", "dốc"] },
+      { k: " ", text: "Đường đèo hơi ", sugs: ["ngoằn", "dốc", "lạnh"] },
+      { k: "n", text: "Đường đèo hơi n", sugs: ["ngoằn", "ngắn", "nhiều"] },
+      { k: "g", text: "Đường đèo hơi ng", sugs: ["ngoằn", "ngoài", "nguy"] },
+      { k: "o", text: "Đường đèo hơi ngo", sugs: ["ngoằn", "ngoài", "ngoèo"] },
+      { k: "a", text: "Đường đèo hơi ngoa", sugs: ["ngoằn", "ngoài", "ngoan"] },
+      { k: "w", text: "Đường đèo hơi ngoă", sugs: ["ngoằn", "ngoặt", "ngoắt"] },
+      { k: "n", text: "Đường đèo hơi ngoăn", sugs: ["ngoằn", "ngoăn", "ngoặt"] },
+      { k: "f", text: "Đường đèo hơi ngoằn", sugs: ["ngoèo", "ngoằn", "đường"] },
+      { k: " ", text: "Đường đèo hơi ngoằn ", sugs: ["ngoèo", "ngoằn", "đường"] },
+      { k: "n", text: "Đường đèo hơi ngoằn n", sugs: ["ngoèo", "ngoằn", "đường"] },
+      { k: "g", text: "Đường đèo hơi ngoằn ng", sugs: ["ngoèo", "ngoằn", "đường"] },
+      { k: "o", text: "Đường đèo hơi ngoằn ngo", sugs: ["ngoèo", "ngoằn", "đường"] },
+      { k: "e", text: "Đường đèo hơi ngoằn ngoe", sugs: ["ngoèo", "ngoằn", "đường"] },
+      { k: "o", text: "Đường đèo hơi ngoằn ngoeo", sugs: ["ngoèo", "ngoằn", "đường"] },
+      { k: "f", text: "Đường đèo hơi ngoằn ngoèo", sugs: ["ngoèo", "ngoằn", "đường"] }
+    ]
+  },
+  en: {
+    finalText: "The road up gets winding",
+    finalSugs: ["windy", "winding", "winter"],
+    steps: [
+      { k: "t", text: "T", sugs: ["they", "the", "that"] },
+      { k: "h", text: "Th", sugs: ["they", "the", "there"] },
+      { k: "e", text: "The", sugs: ["road", "the", "way"] },
+      { k: " ", text: "The ", sugs: ["road", "bus", "trip"] },
+      { k: "r", text: "The r", sugs: ["route", "road", "ride"] },
+      { k: "o", text: "The ro", sugs: ["route", "road", "rocky"] },
+      { k: "a", text: "The roa", sugs: ["roads", "road", "roam"] },
+      { k: "d", text: "The road", sugs: ["up", "road", "is"] },
+      { k: " ", text: "The road ", sugs: ["up", "gets", "looks"] },
+      { k: "u", text: "The road u", sugs: ["upon", "up", "us"] },
+      { k: "p", text: "The road up", sugs: ["gets", "up", "there"] },
+      { k: " ", text: "The road up ", sugs: ["gets", "is", "there"] },
+      { k: "g", text: "The road up g", sugs: ["going", "gets", "good"] },
+      { k: "e", text: "The road up ge", sugs: ["get", "gets", "getting"] },
+      { k: "t", text: "The road up get", sugs: ["get", "gets", "getting"] },
+      { k: "s", text: "The road up gets", sugs: ["winding", "gets", "steep"] },
+      { k: " ", text: "The road up gets ", sugs: ["winding", "steep", "cold"] },
+      { k: "w", text: "The road up gets w", sugs: ["windy", "winding", "wet"] },
+      { k: "i", text: "The road up gets wi", sugs: ["windy", "winding", "wide"] },
+      { k: "n", text: "The road up gets win", sugs: ["windy", "winding", "winter"] },
+      { k: "d", text: "The road up gets wind", sugs: ["windy", "winding", "wind"] },
+      { k: "i", text: "The road up gets windi", sugs: ["windy", "winding", "winter"] },
+      { k: "n", text: "The road up gets windin", sugs: ["windy", "winding", "winter"] },
+      { k: "g", text: "The road up gets winding", sugs: ["windy", "winding", "winter"] }
+    ]
+  }
+};
 
-if (!reducedMotion) {
-  setInterval(() => {
-    if (document.hidden) return;
-    const letter = heroKeySeq[keyTick % heroKeySeq.length];
-    keyTick += 1;
-    const keyEl = document.querySelector(`#heroKbSurface [data-k="${letter}"]`);
-    if (!keyEl) return;
-    keyEl.classList.add("is-pressed");
-    setTimeout(() => keyEl.classList.remove("is-pressed"), 170);
-  }, 540);
+const heroTypingState = {
+  index: 0,
+  stepTimer: null,
+  keyTimer: null,
+  activeKeyEl: null
+};
+
+function renderHeroSuggestions(sugs) {
+  if (!Array.isArray(sugs)) return;
+  for (let i = 0; i < 3; i += 1) {
+    const el = document.getElementById(`heroSug${i}`);
+    if (el && sugs[i] !== undefined) el.textContent = sugs[i];
+  }
+}
+
+function clearHeroPressedKey() {
+  if (heroTypingState.keyTimer) {
+    clearTimeout(heroTypingState.keyTimer);
+    heroTypingState.keyTimer = null;
+  }
+  if (heroTypingState.activeKeyEl) {
+    heroTypingState.activeKeyEl.classList.remove("is-pressed");
+    heroTypingState.activeKeyEl = null;
+  }
+}
+
+function pressHeroKey(letter) {
+  clearHeroPressedKey();
+  const keyEl = document.querySelector(`#heroKbSurface [data-k="${letter}"]`);
+  if (!keyEl) return;
+  keyEl.classList.add("is-pressed");
+  heroTypingState.activeKeyEl = keyEl;
+  heroTypingState.keyTimer = setTimeout(() => {
+    keyEl.classList.remove("is-pressed");
+    if (heroTypingState.activeKeyEl === keyEl) heroTypingState.activeKeyEl = null;
+    heroTypingState.keyTimer = null;
+  }, 135);
+}
+
+function scheduleHeroTypingStep(delayMs) {
+  if (heroTypingState.stepTimer) clearTimeout(heroTypingState.stepTimer);
+  heroTypingState.stepTimer = setTimeout(runHeroTypingStep, delayMs);
+}
+
+function runHeroTypingStep() {
+  heroTypingState.stepTimer = null;
+  const typingEl = document.getElementById("heroTypingText");
+  if (!typingEl) return;
+
+  const script = HERO_TYPING_SCRIPTS[currentLang] || HERO_TYPING_SCRIPTS.vi;
+  if (reducedMotion) {
+    typingEl.textContent = script.finalText;
+    renderHeroSuggestions(script.finalSugs);
+    return;
+  }
+  if (document.hidden) {
+    scheduleHeroTypingStep(500);
+    return;
+  }
+
+  if (heroTypingState.index >= script.steps.length) {
+    heroTypingState.index = 0;
+    typingEl.textContent = "";
+    renderHeroSuggestions(script.steps[0].sugs);
+    scheduleHeroTypingStep(420);
+    return;
+  }
+
+  const step = script.steps[heroTypingState.index];
+  heroTypingState.index += 1;
+  pressHeroKey(step.k);
+  typingEl.textContent = step.text;
+  renderHeroSuggestions(step.sugs);
+
+  const isDone = heroTypingState.index >= script.steps.length;
+  const nextDelay = isDone ? 2400 : step.k === " " ? 240 : 155;
+  scheduleHeroTypingStep(nextDelay);
+}
+
+function resetHeroTypingDemo() {
+  if (heroTypingState.stepTimer) {
+    clearTimeout(heroTypingState.stepTimer);
+    heroTypingState.stepTimer = null;
+  }
+  clearHeroPressedKey();
+
+  const typingEl = document.getElementById("heroTypingText");
+  const script = HERO_TYPING_SCRIPTS[currentLang] || HERO_TYPING_SCRIPTS.vi;
+  if (!typingEl) return;
+
+  if (reducedMotion) {
+    typingEl.textContent = script.finalText;
+    renderHeroSuggestions(script.finalSugs);
+    return;
+  }
+
+  // Show the full localized sentence briefly on boot/switch, then begin live typing cleanly.
+  typingEl.textContent = script.finalText;
+  renderHeroSuggestions(script.finalSugs);
+  heroTypingState.index = script.steps.length;
+  scheduleHeroTypingStep(1400);
 }
 
 /* ==========================================================================

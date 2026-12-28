@@ -23,7 +23,9 @@ service cloud.firestore {
 
     function isAppAdmin() {
       return isSignedIn() && (
-        (request.auth.token.email_verified == true &&
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
          request.auth.token.email is string &&
          request.auth.token.email.lower() in [
            'drakevnmc1@gmail.com',
@@ -302,6 +304,7 @@ service cloud.firestore {
       allow get: if configId in ['announcement', 'controls'] ||
                     (configId == 'openrouter' &&
                      isSignedIn() &&
+                     'email_verified' in request.auth.token &&
                      request.auth.token.email_verified == true);
       allow list: if false;
       allow create, update: if isAppAdmin() && (
@@ -466,22 +469,23 @@ service cloud.firestore {
                        incoming().downloadsCount == 0 &&
                        incoming().get('reportsCount', 0) == 0;
 
-      allow update: if isSignedIn() && isValidId(themeId) && (
-        // Admin clears reports after checking.
-        (isAppAdmin() && onlyChanges('reportsCount')) ||
-        (isNotBanned() && (
-          // Author editing the words or the look, never the numbers or the photo.
-          (existing().authorUid == request.auth.uid &&
-           !incoming().diff(existing()).affectedKeys().hasAny([
-             'authorUid', 'createdAt', 'likesCount', 'downloadsCount', 'reportsCount', 'photoBytes', 'photoParts'
-           ]) &&
-           isValidSharedLook(incoming(), request.auth.uid)) ||
-          counts(themeId, 'likesCount', 'likes') ||
-          counts(themeId, 'downloadsCount', 'downloads') ||
-          counts(themeId, 'reportsCount', 'reports') ||
-          uncounts(themeId)
-        ))
-      );
+      // Admin clears reports after checking.
+      allow update: if isAppAdmin() && isValidId(themeId) && onlyChanges('reportsCount');
+
+      // Author editing the words or the look, never the numbers or the photo.
+      allow update: if isNotBanned() &&
+                       isValidId(themeId) &&
+                       existing().authorUid == request.auth.uid &&
+                       !incoming().diff(existing()).affectedKeys().hasAny([
+                         'authorUid', 'createdAt', 'likesCount', 'downloadsCount', 'reportsCount', 'photoBytes', 'photoParts'
+                       ]) &&
+                       isValidSharedLook(incoming(), request.auth.uid);
+
+      // Community like, unlike, download, and report counters (split per counter to stay well under the 1000-expression limit).
+      allow update: if isNotBanned() && isValidId(themeId) && counts(themeId, 'likesCount', 'likes');
+      allow update: if isNotBanned() && isValidId(themeId) && uncounts(themeId);
+      allow update: if isNotBanned() && isValidId(themeId) && counts(themeId, 'downloadsCount', 'downloads');
+      allow update: if isNotBanned() && isValidId(themeId) && counts(themeId, 'reportsCount', 'reports');
 
       allow delete: if isSignedIn() && isValidId(themeId) &&
                        (existing().authorUid == request.auth.uid || isAppAdmin());

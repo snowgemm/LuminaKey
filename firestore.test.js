@@ -669,3 +669,39 @@ test("Community: users mark themselves active once a day; only admins can list c
   await assertFails(dbOf(BOB_UID).collection("communityUsers").get());
   await assertSucceeds(adminDb().collection("communityUsers").get());
 });
+
+test("Allowlisted admin emails work without /admins/{uid} and author theme edits succeed under expression limit", async () => {
+  const nowPast = new Date(Date.now() - 2000);
+  const admin1Uid = "admin_email_1";
+  const admin2Uid = "admin_email_2";
+  const unverifiedUid = "admin_email_unverified";
+
+  const admin1 = dbOf(admin1Uid, { email: "drakevnmc1@gmail.com", email_verified: true });
+  const admin2 = dbOf(admin2Uid, { email: "SN2429490@GMAIL.COM", email_verified: true });
+  const unverified = dbOf(unverifiedUid, { email: "drakevnmc1@gmail.com", email_verified: false });
+
+  const makeControls = (uid) => ({
+    aiEnabled: true,
+    communityEnabled: true,
+    minSupportedVersionCode: 20000,
+    defaultUpdateRepo: "snowgemm/LuminaKey",
+    maintenanceMessage: "",
+    updatedByUid: uid,
+    updatedAt: nowPast,
+  });
+
+  await assertSucceeds(admin1.collection("appConfig").doc("controls").set(makeControls(admin1Uid)));
+  await assertSucceeds(admin2.collection("appConfig").doc("controls").set(makeControls(admin2Uid)));
+  await assertFails(unverified.collection("appConfig").doc("controls").set(makeControls(unverifiedUid)));
+
+  const alice = dbOf(ALICE_UID);
+  await assertSucceeds(publish(alice, ALICE_UID));
+  // Author editing title/description must succeed without hitting Firestore's 1000-expression limit
+  await assertSucceeds(look(alice).update({ name: "Biển xanh mới", updatedAt: now() }));
+  // Non-author still cannot edit title
+  await assertFails(look(dbOf(BOB_UID)).update({ name: "Biển của Bob", updatedAt: now() }));
+  // Email-allowlisted admin can clear reportsCount
+  await assertSucceeds(count(dbOf(BOB_UID), BOB_UID, "reportsCount", "reports"));
+  await assertSucceeds(look(admin2).update({ reportsCount: 0 }));
+});
+

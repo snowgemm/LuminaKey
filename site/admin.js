@@ -26,6 +26,7 @@ const ACCESS_CODE_SHA256 = "3401346ba19fce4157b9dca05946e81553d83248b5bee4c05032
 const GATE_SESSION_KEY = "luminakey_admin_gate_ok_v1";
 const FB_CONFIG_STORAGE_KEY = "luminakey_admin_fb_config_v1";
 const REPO_SLUG_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const ADMIN_EMAILS = ["drakevnmc1@gmail.com", "sn2429490@gmail.com"];
 const MAX_GATE_ATTEMPTS = 5;
 const LOCKOUT_MS = 30_000;
 
@@ -259,17 +260,23 @@ async function handleAuthChange(user) {
   setStatus("authStatus", "Đang kiểm tra quyền trong /admins/{uid}...");
 
   try {
-    const adminSnap = await getDoc(doc(firestoreDb, "admins", user.uid));
-    if (!adminSnap.exists()) {
+    const emailLower = (user.email || "").trim().toLowerCase();
+    const isAllowlistedAdmin = Boolean(user.emailVerified && ADMIN_EMAILS.includes(emailLower));
+    let isAdmin = isAllowlistedAdmin;
+    if (!isAdmin) {
+      const adminSnap = await getDoc(doc(firestoreDb, "admins", user.uid));
+      isAdmin = adminSnap.exists();
+    }
+    if (!isAdmin) {
       currentAdminUser = null;
       showView("auth");
-      setStatus("authStatus", "Tài khoản này chưa có trong danh sách quản trị (/admins).", "err");
+      setStatus("authStatus", "Tài khoản này chưa có quyền quản trị.", "err");
       helper.classList.remove("hidden");
       helper.appendChild(
         makeEl(
           "div",
           "",
-          `Hãy tạo tài liệu /admins/${user.uid} trong Firebase Console (Firestore Database), sau đó bấm Đăng nhập lại.`
+          `Hãy đăng nhập bằng tài khoản quản trị hoặc tạo tài liệu /admins/${user.uid} trong Firebase Console (Firestore Database), sau đó bấm Đăng nhập lại.`
         )
       );
       const copyBtn = makeEl("button", "btn btn-ghost btn-sm", "Chép UID");

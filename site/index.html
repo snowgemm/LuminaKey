@@ -159,7 +159,7 @@
                       <span class="chat-avatar">M</span>
                       <span>Minh Anh</span>
                     </div>
-                    <span class="mono-chip" style="padding:2px 7px;font-size:0.62rem;">Telex</span>
+                    <span class="mono-chip" id="heroModeBadge" data-i18n="hero.kbMode" style="padding:2px 7px;font-size:0.62rem;">Telex</span>
                   </div>
                   <div class="chat-bubble chat-in" data-i18n="chat.in1">Mai mấy giờ mình đi vậy?</div>
                   <div class="chat-bubble chat-in" data-i18n="chat.in2">Nhớ mang áo khoác nha, trên đó lạnh lắm</div>
@@ -176,9 +176,9 @@
                   <div class="kb-content">
                     <div class="kb-strip">
                       <span class="kb-round" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg></span>
-                      <span class="kb-sug">ngoèo</span>
-                      <span class="kb-sug is-mid">ngoằn</span>
-                      <span class="kb-sug">đường</span>
+                      <span class="kb-sug" id="heroSug0">ngoèo</span>
+                      <span class="kb-sug is-mid" id="heroSug1">ngoằn</span>
+                      <span class="kb-sug" id="heroSug2">đường</span>
                       <span class="kb-round" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></span>
                     </div>
                     <div class="kb-numrow">
@@ -196,7 +196,7 @@
                     <div class="kb-row">
                       <span class="kb-key is-fn">123</span>
                       <span class="kb-key is-fn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span>
-                      <span class="kb-key is-space">Tiếng Việt</span>
+                      <span class="kb-key is-space" data-k=" " data-i18n="kb.space">Tiếng Việt</span>
                       <span class="kb-key">.</span>
                       <span class="kb-key is-enter" aria-label="Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
                     </div>
@@ -299,7 +299,7 @@
                         <span class="mono-chip" id="screen0ModePill" style="padding:2px 7px;font-size:0.62rem;">Telex</span>
                       </div>
                       <div class="chat-bubble chat-in" data-i18n="screen0.b1">Gửi mình file nhạc với link cursor nha</div>
-                      <div class="chat-bubble chat-out" id="screen0BubbleOut">Đang mở music trên windows, đường hơi ngoèo nên tới muộn chút</div>
+                      <div class="chat-bubble chat-out" id="screen0BubbleOut" data-i18n="screen0.b2">Đang mở music trên windows, đường hơi ngoèo nên tới muộn chút</div>
                       <div class="chat-input-bar">
                         <span id="screen0ToneSample">hoà · thuỷ · uý · khoẻ</span>
                       </div>
@@ -325,7 +325,7 @@
                           <span class="kb-key is-fn" aria-label="Shift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8 9h-5v7H9v-7H4l8-9z"/></svg></span><span class="kb-key">z</span><span class="kb-key">x</span><span class="kb-key">c</span><span class="kb-key">v</span><span class="kb-key">b</span><span class="kb-key">n</span><span class="kb-key">m</span><span class="kb-key is-fn" aria-label="Xóa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6"/><path d="M12 9l6 6"/></svg></span>
                         </div>
                         <div class="kb-row">
-                          <span class="kb-key is-fn">123</span><span class="kb-key is-fn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span><span class="kb-key is-space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter" aria-label="Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
+                          <span class="kb-key is-fn">123</span><span class="kb-key is-fn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span><span class="kb-key is-space" data-i18n="kb.space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter" aria-label="Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
                         </div>
                       </div>
                     </div>
@@ -399,7 +399,7 @@
                               <span class="kb-key is-fn" aria-label="Shift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8 9h-5v7H9v-7H4l8-9z"/></svg></span><span class="kb-key">z</span><span class="kb-key">x</span><span class="kb-key">c</span><span class="kb-key">v</span><span class="kb-key">b</span><span class="kb-key">n</span><span class="kb-key">m</span><span class="kb-key is-fn" aria-label="Xóa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6"/><path d="M12 9l6 6"/></svg></span>
                             </div>
                             <div class="kb-row">
-                              <span class="kb-key is-fn">123</span><span class="kb-key is-fn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span><span class="kb-key is-space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter" aria-label="Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
+                              <span class="kb-key is-fn">123</span><span class="kb-key is-fn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span><span class="kb-key is-space" data-i18n="kb.space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter" aria-label="Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
                             </div>
                           </div>
                         </div>
@@ -427,9 +427,9 @@
                       <div class="kb-content">
                         <div class="kb-strip">
                           <span class="kb-round" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
-                          <span class="kb-sug">trường</span>
-                          <span class="kb-sug is-mid">trưa</span>
-                          <span class="kb-sug">trước</span>
+                          <span class="kb-sug" data-i18n="kb.sug1">trường</span>
+                          <span class="kb-sug is-mid" data-i18n="kb.sug2">trưa</span>
+                          <span class="kb-sug" data-i18n="kb.sug3">trước</span>
                           <span class="kb-round" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></span>
                         </div>
                         <div class="tools-grid-mock">
@@ -481,9 +481,9 @@
               <div class="kb-content">
                 <div class="kb-strip">
                   <span class="kb-round" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg></span>
-                  <span class="kb-sug">trường</span>
-                  <span class="kb-sug is-mid">trưa</span>
-                  <span class="kb-sug">trước</span>
+                  <span class="kb-sug" data-i18n="kb.sug1">trường</span>
+                  <span class="kb-sug is-mid" data-i18n="kb.sug2">trưa</span>
+                  <span class="kb-sug" data-i18n="kb.sug3">trước</span>
                   <span class="kb-round" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></span>
                 </div>
                 <div class="kb-numrow">
@@ -499,7 +499,7 @@
                   <span class="kb-key is-fn" aria-label="Shift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8 9h-5v7H9v-7H4l8-9z"/></svg></span><span class="kb-key">z</span><span class="kb-key">x</span><span class="kb-key">c</span><span class="kb-key">v</span><span class="kb-key">b</span><span class="kb-key">n</span><span class="kb-key">m</span><span class="kb-key is-fn" aria-label="Xóa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6"/><path d="M12 9l6 6"/></svg></span>
                 </div>
                 <div class="kb-row">
-                  <span class="kb-key is-fn">123</span><span class="kb-key is-fn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span><span class="kb-key is-space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter" aria-label="Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
+                  <span class="kb-key is-fn">123</span><span class="kb-key is-fn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg></span><span class="kb-key is-space" data-i18n="kb.space">Tiếng Việt</span><span class="kb-key">.</span><span class="kb-key is-enter" aria-label="Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></span>
                 </div>
               </div>
             </div>

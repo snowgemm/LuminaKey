@@ -57,8 +57,8 @@ jobs:
           else
             # Ưu tiên 3: Đọc major.minor từ build.gradle(.kts), ví dụ 2.0 -> 2.0.<run_number>
             BASE_VERSION="$(grep -E 'versionName' app/build.gradle.kts app/build.gradle 2>/dev/null \
-              | grep -Eo '"[0-9]+\.[0-9]+(\.[0-9]+)?"' \
-              | grep -Eo '[0-9]+\.[0-9]+' | head -n1 || true)"
+              | grep -Eo '"[0-9]{1,2}\.[0-9]+(\.[0-9]+)?"' \
+              | grep -Eo '[0-9]{1,2}\.[0-9]+' | head -n1 || true)"
             BASE_VERSION="${BASE_VERSION:-2.0}"
             VERSION_NAME="${BASE_VERSION}.${GITHUB_RUN_NUMBER}"
             TAG_NAME="v${VERSION_NAME}"
@@ -74,6 +74,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
