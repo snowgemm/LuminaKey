@@ -66,7 +66,8 @@ data class KeyboardCoreState(
     val isPhysicalKeyboardAttached: Boolean = false,
     val showKeysWithPhysicalKeyboard: Boolean = false,
     val showProgrammerRow: Boolean = false,
-    val safeBottomInsetDp: Dp = 0.dp
+    val safeBottomInsetDp: Dp = 0.dp,
+    val isAutoIncognito: Boolean = false
 )
 
 /** Suggestions, clipboard preview chips, and language model context. */
@@ -111,7 +112,10 @@ data class KeyboardPanelState(
     val handwritingStatus: String? = null,
     val isProcessingCamera: Boolean = false,
     val cameraExtractedBlocks: List<String> = emptyList(),
-    val cameraStatusMessage: String? = null
+    val cameraStatusMessage: String? = null,
+    val clipboardEditItemId: String? = null,
+    val clipboardEditText: String = "",
+    val isClipboardEditActive: Boolean = false
 )
 
 /** Top-level immutable state container passed into [LuminaKeyboard]. */
@@ -159,6 +163,7 @@ class KeyboardTypingCallbacks(
 class KeyboardPanelCallbacks(
     val onInvokeTool: (GboardToolId) -> Unit = {},
     val onTogglePinTool: (GboardToolId) -> Unit = {},
+    val onUpdateToolbarLayout: (List<GboardToolId>, List<GboardToolId>) -> Unit = { _, _ -> },
     val onSelectPanel: (KeyboardPanelMode) -> Unit = {},
     val onSetOneHanded: (OneHandedMode) -> Unit = {},
     val onMergeSplitKeyboard: () -> Unit = {},
@@ -194,7 +199,11 @@ class KeyboardClipboardCallbacks(
     val onClipboardToggleEnabled: (Boolean) -> Unit = {},
     val onPasteFreshClipboard: () -> Unit = {},
     val onPasteSmartClipboardPayload: ((String) -> Unit)? = null,
-    val onDismissFreshClipboard: (() -> Unit)? = null
+    val onDismissFreshClipboard: (() -> Unit)? = null,
+    val onClipboardStartEdit: (ClipboardItem?) -> Unit = {},
+    val onClipboardCancelEdit: () -> Unit = {},
+    val onClipboardSaveEdit: (Boolean) -> Unit = {},
+    val onClipboardClearEdit: () -> Unit = {}
 )
 
 /** Text editing, Translate, Handwriting, Camera OCR, and AI assistant callbacks. */
@@ -287,6 +296,9 @@ internal class KeyboardRuntimeState(
     val isGliding: MutableState<Boolean>,
     val menuRequest: MutableState<ImeOverlayMenuRequest?>,
     val menuController: ImeOverlayMenuController,
+    val emojiQuickMenu: MutableState<EmojiQuickMenuState?>,
+    val lightboxImageItem: MutableState<ClipboardItem?>,
+    val toolsDrag: ToolsDragCoordinator,
     val bounceFilter: KeyBounceFilter,
     val dismissOwnedPopup: (Any) -> Unit,
     val fireKeyFeedback: (Boolean, KeyKind) -> Unit

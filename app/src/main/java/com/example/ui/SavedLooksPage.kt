@@ -40,7 +40,14 @@ import kotlin.math.roundToInt
 
 /** Của bạn: giao diện đã lưu trên máy, tệp xuất nhập, và cặp giao diện ngày đêm. */
 @Composable
-internal fun SavedLooksPage(viewModel: LuminaViewModel, look: KeyboardLook, now: Choices, tokensOf: (KeyboardLook) -> LuminaTokens, onChange: (KeyboardLook) -> Unit) {
+internal fun SavedLooksPage(
+    viewModel: LuminaViewModel,
+    look: KeyboardLook,
+    now: Choices,
+    tokensOf: (KeyboardLook) -> LuminaTokens,
+    onChange: (KeyboardLook) -> Unit,
+    onShare: ((SavedLook) -> Unit)? = null
+) {
     val context = LocalContext.current
     val looks by viewModel.savedLooks.looks.collectAsStateWithLifecycle()
     var exporting by remember { mutableStateOf<List<SavedLook>>(emptyList()) }
@@ -66,15 +73,18 @@ internal fun SavedLooksPage(viewModel: LuminaViewModel, look: KeyboardLook, now:
         })
     }
     if (current != null) {
-        PageNote(current.name, "Bốn nút này chỉ áp dụng cho giao diện đang chọn.")
+        PageNote(current.name, "Các nút này chỉ áp dụng cho giao diện đang chọn.")
         ButtonFlow {
+            if (onShare != null) {
+                SecondaryButton("Chia sẻ lên cộng đồng", { onShare(current) }, Modifier.testTag("saved_look_share"))
+            }
             SecondaryButton("Đổi tên", { renaming = current })
             SecondaryButton("Nhân đôi", { viewModel.savedLooks.duplicate(current.id) })
             SecondaryButton("Xuất ra tệp", { export(listOf(current)) })
             SecondaryButton("Xóa", { deleting = current })
         }
     } else if (looks.isNotEmpty()) {
-        PageNote(null, "Chạm một giao diện để xem thử, đổi tên, nhân đôi, xuất hoặc xóa.")
+        PageNote(null, "Chạm một giao diện để xem thử, chia sẻ, đổi tên, nhân đôi, xuất hoặc xóa.")
     }
     DayNightTile(viewModel, looks, now)
     SettingsTile {

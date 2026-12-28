@@ -61,7 +61,8 @@ internal fun CommunityPageContent(
     builtIn: List<SharedLook>,
     selectedId: String?,
     tokensOf: (SharedLook) -> LuminaTokens,
-    actions: CommunityActions
+    actions: CommunityActions,
+    isAdmin: Boolean = false
 ) {
     if (!configured) {
         PageNote(null, "Bản này chưa bật cộng đồng")
@@ -87,11 +88,11 @@ internal fun CommunityPageContent(
     })
     val current = items.firstOrNull { it.id == selectedId }
     if (current == null) PageNote(null, "Chạm một giao diện để xem thử trên bàn phím bên dưới.")
-    else Detail(current, current in builtIn, myUid, state, actions)
+    else Detail(current, current in builtIn, myUid, isAdmin, state, actions)
 }
 
 @Composable
-private fun Detail(item: SharedLook, builtIn: Boolean, myUid: String?, state: CommunityState, actions: CommunityActions) {
+private fun Detail(item: SharedLook, builtIn: Boolean, myUid: String?, isAdmin: Boolean, state: CommunityState, actions: CommunityActions) {
     val tokens = LocalLumina.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).testTag("community_detail"), Arrangement.spacedBy(8.dp)) {
         Text(item.theme.name, style = MaterialTheme.typography.titleMedium, color = tokens.ink)
@@ -116,8 +117,11 @@ private fun Detail(item: SharedLook, builtIn: Boolean, myUid: String?, state: Co
         if (!builtIn) {
             val liked = item.id in state.liked
             SecondaryButton(if (liked) "Bỏ thích" else "Thích", { actions.like(item) }, Modifier.fillMaxWidth())
-            if (item.theme.authorUid == myUid) SecondaryButton("Gỡ khỏi cộng đồng", { actions.delete(item) }, Modifier.fillMaxWidth())
-            else SecondaryButton("Báo cáo", { actions.report(item) }, Modifier.fillMaxWidth())
+            if (item.theme.authorUid == myUid || isAdmin) {
+                SecondaryButton("Gỡ khỏi cộng đồng", { actions.delete(item) }, Modifier.fillMaxWidth().testTag("community_delete_button"))
+            } else {
+                SecondaryButton("Báo cáo", { actions.report(item) }, Modifier.fillMaxWidth())
+            }
         }
     }
 }

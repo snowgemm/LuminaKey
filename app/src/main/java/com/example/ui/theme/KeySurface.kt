@@ -63,27 +63,21 @@ fun Modifier.keySurface(fill: Color, corner: Dp, isPressed: Boolean, alwaysFille
     val effect = style.press
     val animatePress = effect != PressEffect.NONE && !tokens.lite && !reduceMotion
     val safeSpeed = if (style.pressSpeed.isFinite()) style.pressSpeed.coerceIn(0.25f, 4f) else 1f
-    val downMs = (36f / safeSpeed).toInt().coerceAtLeast(1)
-    val upMs = (135f / safeSpeed).toInt().coerceAtLeast(1)
+    val upMs = (110f / safeSpeed).toInt().coerceAtLeast(1)
 
-    // Hiệu ứng thường (TINT / SINK / GROW / BOUNCE): giữ đỉnh tối thiểu ~42ms để bấm siêu nhanh vẫn thấy mượt.
+    // Hiệu ứng thường (TINT / SINK / GROW / BOUNCE): phản hồi tức thì khi chạm (0ms), nhả êm khi thả tay.
     val pressAnim = if (animatePress && effect != PressEffect.RIPPLE) remember { Animatable(0f) } else null
     var pressedAtMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(isPressed, animatePress, effect, safeSpeed) {
         val anim = pressAnim ?: return@LaunchedEffect
         if (isPressed) {
             pressedAtMs = SystemClock.uptimeMillis()
-            anim.animateTo(1f, tween(downMs, easing = LuminaMotion.StandardEasing))
+            anim.snapTo(1f)
         } else if (anim.value > 0f || pressedAtMs > 0L) {
-            val minPeakMs = (42f / safeSpeed).toLong().coerceIn(16L, 80L)
+            val minPeakMs = (28f / safeSpeed).toLong().coerceIn(12L, 56L)
             val elapsed = SystemClock.uptimeMillis() - pressedAtMs
             if (pressedAtMs > 0L && elapsed < minPeakMs) {
-                val remain = (minPeakMs - elapsed).coerceAtLeast(1L)
-                if (anim.value < 0.85f) {
-                    anim.animateTo(1f, tween(remain.toInt(), easing = LuminaMotion.StandardEasing))
-                } else {
-                    delay(remain)
-                }
+                delay((minPeakMs - elapsed).coerceAtLeast(1L))
             }
             pressedAtMs = 0L
             val releaseSpec = if (effect == PressEffect.BOUNCE) {

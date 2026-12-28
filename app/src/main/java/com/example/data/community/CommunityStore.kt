@@ -12,6 +12,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import java.util.Date
@@ -31,7 +33,21 @@ interface CommunityStore {
     suspend fun delete(item: SharedLook)
 }
 
-class FirestoreCommunityStore(private val db: FirebaseFirestore, private val currentUid: () -> String?) : CommunityStore {
+class FirestoreCommunityStore(
+    private val db: FirebaseFirestore,
+    private val isAdmin: () -> Boolean,
+    private val getLastActiveMs: (String) -> Long,
+    private val setLastActiveMs: (String, Long) -> Unit,
+    private val currentUid: () -> String?
+) : CommunityStore {
+    constructor(db: FirebaseFirestore, currentUid: () -> String?) : this(
+        db = db,
+        isAdmin = { false },
+        getLastActiveMs = { 0L },
+        setLastActiveMs = { _, _ -> },
+        currentUid = currentUid
+    )
+
     override val uid: String? get() = currentUid()
     private val themes get() = db.collection("communityThemes")
     private fun me() = uid ?: throw PlainFailure("Đăng nhập Google để dùng cộng đồng.")
@@ -40,9 +56,10 @@ class FirestoreCommunityStore(private val db: FirebaseFirestore, private val cur
 
     override suspend fun list(): List<SharedLook> {
         val mine = uid
+        val admin = isAdmin()
         return themes.orderBy("createdAt", Query.Direction.DESCENDING).limit(CommunityLimits.PAGE).get(Source.SERVER).await()
             .documents.mapNotNull { read(it) }
-            .filter { !it.hidden || it.theme.authorUid == mine }
+            .filter { !it.hidden || it.theme.authorUid == mine || admin }
     }
 
     private fun read(doc: DocumentSnapshot): SharedLook? = runCatching {
@@ -67,29 +84,57 @@ class FirestoreCommunityStore(private val db: FirebaseFirestore, private val cur
         null
     }
 
-    override suspend fun stats(): CommunityStats {
+    override suspend fun stats(): CommunityStats = coroutineScope {
+        val admin = isAdmin()
         val users = db.collection("communityUsers")
         val since = Timestamp(Date(System.currentTimeMillis() - DAY))
-        suspend fun sum(field: String) = readable {
-            themes.aggregate(AggregateField.sum(field)).get(AggregateSource.SERVER).await().getLong(AggregateField.sum(field))
+        val usersDeferred = if (admin) {
+            async { readable { users.count().get(AggregateSource.SERVER).await().count } }
+        } else null
+        val activeDeferred = if (admin) {
+            async { readable { users.whereGreaterThan("lastActive", since).count().get(AggregateSource.SERVER).await().count } }
+        } else null
+        val downloadsDeferred = async {
+            readable {
+                themes.aggregate(AggregateField.sum("downloadsCount"))
+                    .get(AggregateSource.SERVER).await()
+                    .getLong(AggregateField.sum("downloadsCount"))
+            }
         }
-        return CommunityStats(
-            users = readable { users.count().get(AggregateSource.SERVER).await().count },
-            activeToday = readable { users.whereGreaterThan("lastActive", since).count().get(AggregateSource.SERVER).await().count },
-            downloads = sum("downloadsCount"),
-            sharedBytes = sum("sizeBytes")
+        val sharedBytesDeferred = async {
+            readable {
+                themes.aggregate(AggregateField.sum("sizeBytes"))
+                    .get(AggregateSource.SERVER).await()
+                    .getLong(AggregateField.sum("sizeBytes"))
+            }
+        }
+        CommunityStats(
+            users = usersDeferred?.await(),
+            activeToday = activeDeferred?.await(),
+            downloads = downloadsDeferred.await(),
+            sharedBytes = sharedBytesDeferred.await()
         )
     }
 
-    /** Ghi "đang dùng" nhiều nhất một lần mỗi ngày (luật cũng chặn). */
+    /** Ghi "đang dùng" nhiều nhất một lần mỗi ngày (kiểm tra cache cục bộ trước để tránh đọc thừa). */
     override suspend fun markActive() {
-        val doc = db.collection("communityUsers").document(me())
+        val userId = me()
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - getLastActiveMs(userId) < ACTIVE_EVERY) return
+        val doc = db.collection("communityUsers").document(userId)
         val seen = doc.get(Source.SERVER).await()
         val now = FieldValue.serverTimestamp()
         if (!seen.exists()) {
             doc.set(mapOf("joinedAt" to now, "lastActive" to now)).await()
-        } else if (System.currentTimeMillis() - (seen.getTimestamp("lastActive")?.toDate()?.time ?: 0L) > ACTIVE_EVERY) {
-            doc.update("lastActive", now).await()
+            setLastActiveMs(userId, nowMs)
+        } else {
+            val serverLastMs = seen.getTimestamp("lastActive")?.toDate()?.time ?: 0L
+            if (nowMs - serverLastMs > ACTIVE_EVERY) {
+                doc.update("lastActive", now).await()
+                setLastActiveMs(userId, nowMs)
+            } else {
+                setLastActiveMs(userId, serverLastMs)
+            }
         }
     }
 

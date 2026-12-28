@@ -42,7 +42,7 @@ object ClipboardSmartExtractor {
     )
 
     private val dateTimeRegex = Regex(
-        """(?i)(?:\b\d{1,2}[:h]\d{2}(?:\s*(?:am|pm|giờ|g))?\b|\b\d{1,2}[/\-]\d{1,2}(?:[/\-]\d{2,4})?\b)"""
+        """(?i)(?:(?<![\d:\-/])\d{1,2}[:h]\d{2}(?:\s*(?:am|pm|giờ|g))?(?![\d:\-/])|(?<![\d\-/])\d{1,2}[/\-]\d{1,2}(?:[/\-]\d{2,4})?(?![\d\-/]))"""
     )
 
     private val addressRegex = Regex(
@@ -50,11 +50,15 @@ object ClipboardSmartExtractor {
     )
 
     private val otpKeywordRegex = Regex(
-        """(?i)(?:otp|mã\s*(?:xác\s*(?:thực|nhận)|bảo\s*mật|kích\s*hoạt|đăng\s*nhập|giao\s*dịch)?|code|pin|passcode|verification|verify|auth|security|token)[^\d\n]{0,42}(\d{4,8})\b"""
+        """(?i)(?:\botp\b|mã\s*(?:xác\s*(?:thực|nhận)|bảo\s*mật|kích\s*hoạt|đăng\s*nhập|giao\s*dịch|otp)|verification\s*code|security\s*code|auth(?:entication)?\s*code|one[\-\s]?time\s*(?:code|password)|passcode|pin\s*code|\b2fa\b)[^\d\n]{0,36}\b(\d{4,8})\b"""
     )
 
     private val otpSuffixKeywordRegex = Regex(
-        """(?i)\b(\d{4,8})[^\d\n]{0,20}(?:là\s*mã|is\s*your|otp|code|verification|xác\s*(?:thực|nhận))"""
+        """(?i)\b(\d{4,8})\b[^\d\n]{0,20}(?:là\s*mã\s*(?:xác\s*(?:thực|nhận)|bảo\s*mật|otp)|is\s*your\s*(?:otp|verification|security|passcode)|otp\b|xác\s*(?:thực|nhận))"""
+    )
+
+    private val strictLineOtpRegex = Regex(
+        """(?i)(?:\botp\b|mã\s*xác\s*(?:thực|nhận))[^\d\n]{0,16}\b(\d{4,8})\b"""
     )
 
     private val standaloneOtpRegex = Regex("""^\s*(\d{4,8})\s*$""")
@@ -152,25 +156,25 @@ object ClipboardSmartExtractor {
     }
 
     /**
-     * Produces the best primary suggestion chip label + exact paste payload for the
-     * fresh clipboard bar on top of the keyboard.
+     * Produces the full-text paste chip label + exact full payload for the fresh clipboard bar.
+     * Smart extracted chips (OTP/URL/Phone/Email) are displayed alongside this chip, never replacing it.
      */
     fun buildFreshBarChip(text: String): Pair<String, String> {
         val trimmed = text.trim()
-        val chips = extractSmartChips(trimmed)
-        val primary = chips.firstOrNull()
-        if (primary != null) {
-            return primary.chipLabel to primary.pastePayload
-        }
         val compactPreview = trimmed
             .replace('\n', ' ')
             .replace(Regex("\\s+"), " ")
-        val label = if (compactPreview.length > 24) compactPreview.take(22) + "…" else compactPreview
+        val label = if (compactPreview.length > 26) compactPreview.take(24) + "…" else compactPreview
         return label to trimmed
     }
 
     private fun extractOtp(text: String): String? {
         standaloneOtpRegex.matchEntire(text)?.groupValues?.getOrNull(1)?.let { return it }
+        val isLongDocument = text.length > 320 || text.count { it == '\n' } >= 4
+        if (isLongDocument) {
+            // Only extract OTP from long multi-line documents if an explicit OTP label sits right before it on the same line
+            return strictLineOtpRegex.find(text)?.groupValues?.getOrNull(1)
+        }
         otpKeywordRegex.find(text)?.groupValues?.getOrNull(1)?.let { return it }
         otpSuffixKeywordRegex.find(text)?.groupValues?.getOrNull(1)?.let { return it }
         return null

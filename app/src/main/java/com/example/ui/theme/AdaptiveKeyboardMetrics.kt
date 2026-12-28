@@ -26,11 +26,13 @@ object AdaptiveKeyboardMetricsCalculator {
     const val NUMBER_ROW_RATIO = 0.8f
     private const val STRIP = 36f
     private const val MIN_KEY = 24f
-    private const val MAX_KEY = 40f
+    private const val MAX_KEY = 38f
+    const val MAX_CENTERED_LANDSCAPE_WIDTH_DP = 640f
 
     /**
      * Cả bàn phím (thanh gợi ý, các hàng phím, lề dưới) không quá nửa màn hình.
-     * Nền luôn trải kín 100% mép màn hình; các phím tự né lỗ camera và thanh điều hướng độc lập từng bên.
+     * Nền luôn trải kín 100% mép màn hình; ở chế độ thường khi xoay ngang, khung phím căn giữa tối đa 640dp
+     * với lề đối xứng hai bên để phím không bị kéo bè và căn thẳng mép với thanh công cụ.
      */
     fun compute(
         widthDp: Float,
@@ -49,7 +51,7 @@ object AdaptiveKeyboardMetricsCalculator {
         /** Người dùng chọn luôn hiện hàng số: chấp nhận phím thấp hơn. */
         forceNumberRow: Boolean = false
     ): AdaptiveKeyboardMetrics {
-        val gap = rowGapDp.coerceIn(2.5f, 5f)
+        val gap = rowGapDp.coerceIn(2.5f, 4.5f)
         val room = viewportHeightDp * 0.5f - topBarDp - bottomPadDp
         fun keyFor(numberRow: Boolean): Float {
             val rows = if (numberRow) 4f + NUMBER_ROW_RATIO else 4f
@@ -63,32 +65,38 @@ object AdaptiveKeyboardMetricsCalculator {
         val grid = key * 4 + gap * 4 + if (numberRow) key * NUMBER_ROW_RATIO + gap else 0f
 
         val margin = sideMarginDp.coerceIn(0f, 20f)
-        val startInset = maxOf(cutoutStartDp.coerceAtLeast(0f), margin)
-        val endInset = maxOf(cutoutEndDp.coerceAtLeast(0f), margin)
-        val side = maxOf(startInset, endInset)
-        val usable = (widthDp - startInset - endInset).coerceAtLeast(320f)
-        val split = if (mode == LandscapeLayoutMode.SPLIT_THUMB && usable >= 520f) {
-            splitGapDp.coerceIn(32f, usable * 0.22f)
+        val safeEdge = maxOf(cutoutStartDp.coerceAtLeast(0f), cutoutEndDp.coerceAtLeast(0f), margin)
+        val rawUsable = (widthDp - safeEdge * 2f).coerceAtLeast(320f)
+        val useSplit = mode == LandscapeLayoutMode.SPLIT_THUMB && rawUsable >= 520f
+        val contentWidth = if (useSplit) {
+            rawUsable
+        } else {
+            rawUsable.coerceAtMost(MAX_CENTERED_LANDSCAPE_WIDTH_DP)
+        }
+        val extraCenterInset = ((rawUsable - contentWidth) / 2f).coerceAtLeast(0f)
+        val symmetricInset = safeEdge + extraCenterInset
+        val split = if (useSplit) {
+            splitGapDp.coerceIn(48f, contentWidth * 0.24f)
         } else {
             0f
         }
         val fontFactor = (key / 42f).coerceIn(0.76f, 1.0f)
-        val maxCorner = (key * 0.42f).coerceIn(6f, 16f)
+        val maxCorner = (key * 0.28f).coerceIn(6f, 10f)
         return AdaptiveKeyboardMetrics(
             topStripHeightDp = STRIP,
             keyHeightDp = key,
             rowGapDp = gap,
             showNumberRow = numberRow,
-            sideInsetDp = side,
-            contentWidthDp = usable,
+            sideInsetDp = symmetricInset,
+            contentWidthDp = contentWidth,
             splitGapDp = split,
             totalHeightDp = topBarDp + grid + bottomPadDp,
             bedWidthDp = widthDp,
             hugBedToContent = false,
             keyFontScaleFactor = fontFactor,
             maxKeyCornerDp = maxCorner,
-            startInsetDp = startInset,
-            endInsetDp = endInset
+            startInsetDp = symmetricInset,
+            endInsetDp = symmetricInset
         )
     }
 }

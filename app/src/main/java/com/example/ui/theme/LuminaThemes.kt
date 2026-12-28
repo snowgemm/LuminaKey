@@ -124,6 +124,9 @@ sealed interface ThemeChoice {
 
 fun themeChoice(settings: KeyboardSettings, prefs: GboardFeaturePrefs): ThemeChoice = when {
     prefs.visualStyle == KeyboardVisualStyle.CUSTOM_WALLPAPER.name && prefs.wallpaperImagePath.isNotBlank() -> ThemeChoice.Photo
+    prefs.visualStyle == KeyboardVisualStyle.CUSTOM_WALLPAPER.name &&
+        prefs.wallpaperPresetId.isBlank() &&
+        (prefs.wallpaperTintHex.isNotBlank() || settings.themeMode == ThemeMode.CUSTOM.name) -> ThemeChoice.Custom
     prefs.visualStyle == KeyboardVisualStyle.OLED_DARK.name -> ThemeChoice.Row(LuminaThemes.byId("c_den"))
     prefs.visualStyle == KeyboardVisualStyle.HIGH_CONTRAST.name -> ThemeChoice.Row(LuminaThemes.byId("c_den"))
     else -> when (ThemeMode.fromRaw(settings.themeMode)) {

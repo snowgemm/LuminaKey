@@ -123,6 +123,7 @@ internal fun AppearanceTab(
     val look = history.now
     var page by rememberSaveable { mutableStateOf(AppearancePage.MAIN) }
     var sheet by remember { mutableStateOf<AppearanceSheet?>(null) }
+    var publishTarget by remember { mutableStateOf<Pair<KeyboardLook, String>?>(null) }
     var editorTab by rememberSaveable { mutableStateOf(EditorTab.COLOR) }
     var editorFocus by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
@@ -286,7 +287,19 @@ internal fun AppearanceTab(
                 val shownSettings = remember(settings, look) { look.applyTo(settings).docked() }
                 val shownPrefs = remember(prefs, look) { look.applyTo(prefs).docked() }
                 DockedPage(activePage.title, { page = AppearancePage.MAIN }, applyButton, { KeyboardPreview(shownSettings, shownPrefs, it) }, Modifier.fillMaxSize()) {
-                    SavedLooksPage(viewModel, look, Choices(settings, prefs), { it.tokens(dark, dynamic) }, change)
+                    SavedLooksPage(
+                        viewModel = viewModel,
+                        look = look,
+                        now = Choices(settings, prefs),
+                        tokensOf = { it.tokens(dark, dynamic) },
+                        onChange = change,
+                        onShare = if (signedIn && community.configured) {
+                            { saved ->
+                                publishTarget = look.withSaved(saved) to saved.name
+                                sheet = AppearanceSheet.PUBLISH
+                            }
+                        } else null
+                    )
                     AccountThemes(viewModel, look, signedIn, dark, change)
                 }
             }
@@ -299,8 +312,17 @@ internal fun AppearanceTab(
             CompactRow(AppearancePage.EDIT.title, null, Icons.Outlined.TextFields, { open(AppearancePage.EDIT) }, Modifier.testTag("appearance_edit"))
             CompactRow(AppearancePage.OWN.title, null, Icons.Outlined.BookmarkBorder, { open(AppearancePage.OWN) })
             CompactRow(AppearancePage.COMMUNITY.title, null, Icons.Outlined.Groups, { open(AppearancePage.COMMUNITY) })
-            if (signedIn && community.configured && look == active) {
-                CompactRow("Chia sẻ lên cộng đồng", null, Icons.Outlined.Share, { sheet = AppearanceSheet.PUBLISH })
+            if (signedIn && community.configured) {
+                CompactRow(
+                    "Chia sẻ lên cộng đồng",
+                    null,
+                    Icons.Outlined.Share,
+                    {
+                        publishTarget = look to ""
+                        sheet = AppearanceSheet.PUBLISH
+                    },
+                    Modifier.testTag("appearance_share")
+                )
             }
             CompactRow("Về giao diện ban đầu", null, Icons.Outlined.RestartAlt, { sheet = null; change(look.reset()) })
         }
@@ -308,10 +330,32 @@ internal fun AppearanceTab(
             viewModel.savedLooks.save(name, look.s, look.p)
             sheet = null
         }
-        AppearanceSheet.PUBLISH -> LuminaSheet("Chia sẻ lên cộng đồng", { sheet = null }) {
+        AppearanceSheet.PUBLISH -> LuminaSheet("Chia sẻ lên cộng đồng", { sheet = null; publishTarget = null }) {
             val state by community.state.collectAsStateWithLifecycle()
-            PublishForm(state.publishing) { name, note, category ->
-                community.publish(name, note, category, currentFirebaseUser()?.displayName.orEmpty(), settings, prefs) { sheet = null }
+            val targetLook = publishTarget?.first ?: look
+            val initialName = publishTarget?.second.orEmpty()
+            val targetTokens = remember(targetLook, dark, dynamic) { targetLook.tokens(dark, dynamic) }
+            val readyLook = remember(targetLook, targetTokens) { targetLook.withResolvedColorsForPublish(targetTokens) }
+            val publishSettings = remember(settings, readyLook) { readyLook.applyTo(settings) }
+            val publishPrefs = remember(prefs, readyLook) { readyLook.applyTo(prefs) }
+            PublishForm(
+                publishing = state.publishing,
+                previewSettings = publishSettings,
+                previewPrefs = publishPrefs,
+                previewTokens = targetTokens,
+                initialName = initialName
+            ) { name, note, category ->
+                community.publish(
+                    name = name,
+                    note = note,
+                    category = category,
+                    author = currentFirebaseUser()?.displayName.orEmpty(),
+                    settings = publishSettings,
+                    prefs = publishPrefs
+                ) {
+                    sheet = null
+                    publishTarget = null
+                }
             }
         }
         null -> Unit

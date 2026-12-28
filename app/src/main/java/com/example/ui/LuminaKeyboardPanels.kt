@@ -29,8 +29,9 @@ internal fun LuminaAiPanel(
     val core = state.core
     val panel = state.panel
     val tools = callbacks.tools
+    val effectiveIncognito = core.settings.incognitoMode || core.isAutoIncognito
     AiKeyboardDrawer(
-        privacyBlocked = core.isSensitiveField || core.settings.incognitoMode || core.settings.offlinePrivacyMode,
+        privacyBlocked = core.isSensitiveField || effectiveIncognito || core.settings.offlinePrivacyMode,
         aiState = panel.aiAssistState,
         aiPromptText = panel.aiPromptText,
         isAiPromptActive = panel.isAiPromptActive,
@@ -56,10 +57,12 @@ internal fun LuminaKeyboardInlineBar(
     layout: KeyboardLayoutSpec
 ) {
     val core = state.core
+    val effectiveIncognito = core.settings.incognitoMode || core.isAutoIncognito
     val reduceImeMotion = LocalReduceMotion.current
     val inlineMode = when {
         core.panelMode == KeyboardPanelMode.TRANSLATE -> KeyboardPanelMode.TRANSLATE
         core.panelMode == KeyboardPanelMode.AI && !layout.fullPanel -> KeyboardPanelMode.AI
+        core.panelMode == KeyboardPanelMode.CLIPBOARD && !layout.fullPanel -> KeyboardPanelMode.CLIPBOARD
         core.panelMode == KeyboardPanelMode.RESIZE && !layout.fullPanel -> KeyboardPanelMode.RESIZE
         else -> KeyboardPanelMode.NONE
     }
@@ -74,7 +77,7 @@ internal fun LuminaKeyboardInlineBar(
                     val tools = callbacks.tools
                     InlineTranslateBar(
                         state = state.panel.inlineTranslateState,
-                        privacyBlocked = core.isSensitiveField || core.settings.incognitoMode || core.settings.offlinePrivacyMode,
+                        privacyBlocked = core.isSensitiveField || effectiveIncognito || core.settings.offlinePrivacyMode,
                         onSelectSource = tools.onTranslateSelectSource,
                         onSelectTarget = tools.onTranslateSelectTarget,
                         onSelectTone = tools.onTranslateSelectTone,
@@ -86,6 +89,14 @@ internal fun LuminaKeyboardInlineBar(
                     )
                 }
                 KeyboardPanelMode.AI -> LuminaAiPanel(state = state, callbacks = callbacks)
+                KeyboardPanelMode.CLIPBOARD -> ClipboardInlineEditBar(
+                    isCreatingNew = state.panel.clipboardEditItemId == null,
+                    text = state.panel.clipboardEditText,
+                    onClear = callbacks.clipboard.onClipboardClearEdit,
+                    onCancel = callbacks.clipboard.onClipboardCancelEdit,
+                    onSave = { callbacks.clipboard.onClipboardSaveEdit(false) },
+                    onSaveAndPaste = { callbacks.clipboard.onClipboardSaveEdit(true) }
+                )
                 KeyboardPanelMode.RESIZE -> InlineResizeBar(
                     currentScale = layout.scale,
                     bottomLiftDp = core.featurePrefs.bottomLiftDp,
@@ -159,6 +170,7 @@ private fun LuminaFullPanelContent(
     val panelCb = callbacks.panel
     val clipCb = callbacks.clipboard
     val toolCb = callbacks.tools
+    val effectiveIncognito = core.settings.incognitoMode || core.isAutoIncognito
     val closePanel = { panelCb.onSelectPanel(KeyboardPanelMode.NONE) }
 
     when (panelMode) {
@@ -178,16 +190,19 @@ private fun LuminaFullPanelContent(
             featurePrefs = layout.toolPrefs,
             panelMode = core.panelMode,
             oneHandedMode = layout.oneHanded,
-            incognitoMode = core.settings.incognitoMode,
+            incognitoMode = effectiveIncognito,
             showAiControls = core.showAiControls,
             lastCopied = panel.clipboardItems.maxByOrNull { it.createdAtMillis }
-                ?.takeIf { core.featurePrefs.clipboardHistoryEnabled && !core.isSensitiveField },
+                ?.takeIf { core.featurePrefs.clipboardHistoryEnabled && !core.isSensitiveField && !effectiveIncognito },
+            toolsDrag = runtime.toolsDrag,
             onPasteCopied = { item ->
                 if (item.isImage) clipCb.onClipboardPasteImage?.invoke(item)
                 else clipCb.onClipboardPaste(item.text)
             },
             onInvokeTool = panelCb.onInvokeTool,
             onTogglePinTool = panelCb.onTogglePinTool,
+            onUpdateToolbarLayout = panelCb.onUpdateToolbarLayout,
+            onDragHaptic = { runtime.fireKeyFeedback(true, KeyKind.LETTER) },
             onClose = closePanel
         )
         KeyboardPanelMode.EMOJI -> ExpressionDrawer(
@@ -217,12 +232,14 @@ private fun LuminaFullPanelContent(
             onToggleEnabled = clipCb.onClipboardToggleEnabled,
             onPasteItem = clipCb.onClipboardPaste,
             onPasteImageItem = clipCb.onClipboardPasteImage,
+            onOpenImageLightbox = { imgItem ->
+                runtime.fireKeyFeedback(true, KeyKind.LETTER)
+                runtime.lightboxImageItem.value = imgItem
+            },
+            onStartEditItem = clipCb.onClipboardStartEdit,
             onTogglePin = clipCb.onClipboardTogglePin,
             onDeleteItem = clipCb.onClipboardDelete,
-            onBulkPin = clipCb.onClipboardBulkPin,
-            onBulkDelete = clipCb.onClipboardBulkDelete,
             onAddManualPin = clipCb.onClipboardAddManual,
-            onPinCurrentSelection = clipCb.onClipboardPinCurrentSelection,
             onClearUnpinned = clipCb.onClipboardClearUnpinned,
             onClose = closePanel
         )
@@ -277,7 +294,7 @@ private fun LuminaFullPanelContent(
         KeyboardPanelMode.HANDWRITING -> HandwritingCanvasPanel(
             isRecognizing = panel.isRecognizingHandwriting,
             statusMessage = panel.handwritingStatus,
-            showAiControls = core.showAiControls && !core.isSensitiveField && !core.settings.incognitoMode && !core.settings.offlinePrivacyMode,
+            showAiControls = core.showAiControls && !core.isSensitiveField && !effectiveIncognito && !core.settings.offlinePrivacyMode,
             onRecognizeBitmap = toolCb.onRecognizeHandwriting,
             onSendSketchBitmap = toolCb.onSendHandwritingBitmap,
             onClose = closePanel
@@ -287,7 +304,7 @@ private fun LuminaFullPanelContent(
             isProcessing = panel.isProcessingCamera,
             extractedBlocks = panel.cameraExtractedBlocks,
             statusMessage = panel.cameraStatusMessage,
-            privacyBlocked = core.isSensitiveField || core.settings.incognitoMode || core.settings.offlinePrivacyMode,
+            privacyBlocked = core.isSensitiveField || effectiveIncognito || core.settings.offlinePrivacyMode,
             onProcessFrameBitmap = { bmp -> toolCb.onProcessCameraFrame(InImeCameraMode.OCR_SCAN, bmp) },
             onInsertText = { txt -> panelCb.onQuickShortcutInsert(txt) },
             onClearResult = toolCb.onClearCameraResult,

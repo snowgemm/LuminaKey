@@ -379,35 +379,39 @@ internal fun KeyButton(
                         )
                     }
 
-                    val longPressJob = scope.launch {
-                        delay(longPressDelayMs)
-                        if (isActive && isPressed && !cancelled && !flickCommitted && !committedByRollover &&
-                            driftedNeighbor == null && !slidFarOff && currentTrayOptions.isNotEmpty()
-                        ) {
-                            currentRollover?.clearPending(rolloverToken)
-                            val metrics = computePopupTrayMetrics(
-                                options = currentTrayOptions,
-                                centerXInRoot = keyRect.center.x,
-                                containerLeftInRoot = currentContainerLeft,
-                                containerWidthPx = currentContainerWidth,
-                                density = density
-                            )
-                            trayMetrics = metrics
-                            trayOpen = true
-                            selectedIdx = metrics.defaultIndex
-                            currentTrayTick()
-                            currentPopupChange(
-                                KeyPopupOverlayState(
-                                    primaryLabel = currentLabel,
+                    val longPressJob = if (currentTrayOptions.isNotEmpty()) {
+                        scope.launch {
+                            delay(longPressDelayMs)
+                            if (isActive && isPressed && !cancelled && !flickCommitted && !committedByRollover &&
+                                driftedNeighbor == null && !slidFarOff && currentTrayOptions.isNotEmpty()
+                            ) {
+                                currentRollover?.clearPending(rolloverToken)
+                                val metrics = computePopupTrayMetrics(
                                     options = currentTrayOptions,
-                                    selectedOptionIndex = selectedIdx,
-                                    isTrayExpanded = true,
                                     centerXInRoot = keyRect.center.x,
-                                    topYInRoot = keyRect.top,
-                                    ownerId = keyId
+                                    containerLeftInRoot = currentContainerLeft,
+                                    containerWidthPx = currentContainerWidth,
+                                    density = density
                                 )
-                            )
+                                trayMetrics = metrics
+                                trayOpen = true
+                                selectedIdx = metrics.defaultIndex
+                                currentTrayTick()
+                                currentPopupChange(
+                                    KeyPopupOverlayState(
+                                        primaryLabel = currentLabel,
+                                        options = currentTrayOptions,
+                                        selectedOptionIndex = selectedIdx,
+                                        isTrayExpanded = true,
+                                        centerXInRoot = keyRect.center.x,
+                                        topYInRoot = keyRect.top,
+                                        ownerId = keyId
+                                    )
+                                )
+                            }
                         }
+                    } else {
+                        null
                     }
 
                     try {
@@ -489,7 +493,7 @@ internal fun KeyButton(
                                         slidFarOff = false
                                         if (driftedNeighbor != neighbor) {
                                             driftedNeighbor = neighbor
-                                            longPressJob.cancel()
+                                            longPressJob?.cancel()
                                             if (currentShowPopup) {
                                                 val neighborLabel = if (currentLabel.firstOrNull()?.isUpperCase() == true) {
                                                     neighbor.uppercase()
@@ -512,7 +516,7 @@ internal fun KeyButton(
                                         driftedNeighbor = null
                                         slidFarOff = true
                                         isPressed = false
-                                        longPressJob.cancel()
+                                        longPressJob?.cancel()
                                         currentRollover?.clearPending(rolloverToken)
                                         currentPopupDismiss(keyId)
                                     }
@@ -524,7 +528,7 @@ internal fun KeyButton(
                             }
                         }
                     } finally {
-                        longPressJob.cancel()
+                        longPressJob?.cancel()
                         currentRollover?.clearPending(rolloverToken)
                         isPressed = false
                         currentPopupDismiss(keyId)

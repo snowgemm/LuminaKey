@@ -10,6 +10,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
@@ -43,13 +45,25 @@ data class FirestorePage<T>(
 
 class KeyboardRepository(
     private val firestore: FirebaseFirestore?,
-    private val localMirror: LocalKeyboardMirror
+    private val localMirror: LocalKeyboardMirror,
+    private val metaPrefs: SharedPreferences? = null
 ) {
     constructor(context: Context) : this(
         firestore = runCatching {
-            FirebaseFirestore.getInstance(context.applicationContext.getString(R.string.firestore_database_id))
+            FirebaseFirestore.getInstance(context.applicationContext.getString(R.string.firestore_database_id)).apply {
+                runCatching {
+                    firestoreSettings = FirebaseFirestoreSettings.Builder(firestoreSettings)
+                        .setLocalCacheSettings(
+                            PersistentCacheSettings.newBuilder()
+                                .setSizeBytes(FIRESTORE_CACHE_BYTES)
+                                .build()
+                        )
+                        .build()
+                }
+            }
         }.getOrNull(),
-        localMirror = LocalKeyboardMirror(context.applicationContext)
+        localMirror = LocalKeyboardMirror(context.applicationContext),
+        metaPrefs = context.applicationContext.getSharedPreferences(META_PREFS_NAME, Context.MODE_PRIVATE)
     )
 
     private val db: FirebaseFirestore
@@ -63,6 +77,12 @@ class KeyboardRepository(
 
     @Volatile
     private var settingsProfileExists: Boolean? = null
+
+    @Volatile
+    private var cachedAdminUid: String? = null
+
+    @Volatile
+    private var cachedAdminResult: Boolean = false
 
     private val uploadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val offlineUploader = OfflineEditsUploader(localMirror)
@@ -149,7 +169,12 @@ class KeyboardRepository(
 
     fun addLearnedWord(word: String): Map<String, Int> = localMirror.recordLearnedWord(word)
 
-    fun clearLocalCache() = localMirror.clearLocalCache()
+    fun clearLocalCache() {
+        cachedAdminUid = null
+        cachedAdminResult = false
+        metaPrefs?.edit()?.clear()?.apply()
+        localMirror.clearLocalCache()
+    }
 
     fun observeSettings(): Flow<KeyboardSettings> = flow {
         val uid = cloudUid ?: run {
@@ -809,40 +834,56 @@ class KeyboardRepository(
             return@flow
         }
         val path = "appConfig/openrouter"
-        emitAll(
-            db.collection("appConfig").document("openrouter")
-                .snapshots()
-                .map { snapshot ->
-                    if (!snapshot.exists()) return@map null
-                    val cfg = snapshot.toObject(
-                        SharedOpenRouterConfig::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
-                    if (cfg != null) {
-                        val current = localMirror.loadGboardFeaturePrefs()
-                        val effectiveKey = if (cfg.enabled) cfg.openRouterApiKey.trim() else ""
-                        val effectiveModel = cfg.defaultModel.trim().ifBlank { current.openRouterModel }
-                        val updated = current.withSharedOpenRouterKey(effectiveKey).copy(
-                            openRouterModel = current.openRouterModel.ifBlank { effectiveModel }
-                        )
-                        if (updated != current) {
-                            localMirror.saveGboardFeaturePrefs(updated)
-                        }
-                    }
-                    cfg
+        val docRef = db.collection("appConfig").document("openrouter")
+
+        fun applySnapshot(snapshot: DocumentSnapshot): SharedOpenRouterConfig? {
+            if (!snapshot.exists()) return null
+            val cfg = snapshot.toObject(
+                SharedOpenRouterConfig::class.java,
+                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+            )
+            if (cfg != null) {
+                val current = localMirror.loadGboardFeaturePrefs()
+                val effectiveKey = if (cfg.enabled) cfg.openRouterApiKey.trim() else ""
+                val effectiveModel = cfg.defaultModel.trim().ifBlank { current.openRouterModel }
+                val updated = current.withSharedOpenRouterKey(effectiveKey).copy(
+                    openRouterModel = current.openRouterModel.ifBlank { effectiveModel }
+                )
+                if (updated != current) {
+                    localMirror.saveGboardFeaturePrefs(updated)
                 }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
-                    }
-                    emit(null)
-                }
-        )
+            }
+            return cfg
+        }
+
+        val cached = runCatching { docRef.get(Source.CACHE).await() }.getOrNull()
+        val cachedCfg = cached?.let { applySnapshot(it) }
+        if (cachedCfg != null) {
+            emit(cachedCfg)
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val lastFetchMs = metaPrefs?.getLong(KEY_OPENROUTER_FETCH_MS, 0L) ?: 0L
+        if (cachedCfg != null && nowMs - lastFetchMs < OPENROUTER_TTL_MS) {
+            return@flow
+        }
+
+        try {
+            val serverSnap = docRef.get(Source.SERVER).await()
+            metaPrefs?.edit()?.putLong(KEY_OPENROUTER_FETCH_MS, nowMs)?.apply()
+            emit(applySnapshot(serverSnap))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val firestoreError = generateSequence(e as Throwable) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            val exceptionToLog = firestoreError ?: e
+            if (auth?.currentUser?.uid == uid) {
+                handleFirestoreError(exceptionToLog, OperationType.GET, path)
+            }
+            if (cachedCfg == null) emit(null)
+        }
     }
 
     suspend fun saveSharedOpenRouterConfig(
@@ -880,16 +921,31 @@ class KeyboardRepository(
         }
     }
 
+    fun isCurrentUserAdminEmail(): Boolean {
+        val user = auth?.currentUser ?: return false
+        return isAppAdminEmail(user.email, user.isEmailVerified)
+    }
+
     suspend fun checkCurrentUserIsAdmin(): Boolean {
+        val user = auth?.currentUser ?: return false
+        val uid = user.uid
+        if (isAppAdminEmail(user.email, user.isEmailVerified)) {
+            cachedAdminUid = uid
+            cachedAdminResult = true
+            return true
+        }
+        if (cachedAdminUid == uid) return cachedAdminResult
         val fs = firestore ?: return false
-        val uid = auth?.currentUser?.uid ?: return false
-        return try {
+        val result = try {
             fs.collection("admins").document(uid).get().await().exists()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             false
         }
+        cachedAdminUid = uid
+        cachedAdminResult = result
+        return result
     }
 
     suspend fun fetchAppAnnouncement(): AppAnnouncement? {
@@ -935,7 +991,22 @@ class KeyboardRepository(
 
     /** Null khi bản cài không có Firebase. */
     val communityStore: com.example.data.community.CommunityStore? by lazy {
-        firestore?.let { com.example.data.community.FirestoreCommunityStore(it) { auth?.currentUser?.uid } }
+        firestore?.let { fs ->
+            com.example.data.community.FirestoreCommunityStore(
+                db = fs,
+                isAdmin = {
+                    val uid = auth?.currentUser?.uid
+                    isCurrentUserAdminEmail() || (uid != null && cachedAdminUid == uid && cachedAdminResult)
+                },
+                getLastActiveMs = { uid ->
+                    metaPrefs?.getLong("${KEY_COMMUNITY_ACTIVE_PREFIX}$uid", 0L) ?: 0L
+                },
+                setLastActiveMs = { uid, ts ->
+                    metaPrefs?.edit()?.putLong("${KEY_COMMUNITY_ACTIVE_PREFIX}$uid", ts)?.apply()
+                },
+                currentUid = { auth?.currentUser?.uid }
+            )
+        }
     }
 
     private fun localShortcuts(): Flow<List<TextShortcut>> = callbackFlow {
@@ -1020,4 +1091,22 @@ class KeyboardRepository(
     fun loadEmojiKitchenFavorites(): List<String> = localMirror.loadEmojiKitchenFavorites()
 
     fun toggleEmojiKitchenFavorite(pairKey: String): List<String> = localMirror.toggleEmojiKitchenFavorite(pairKey)
+
+    companion object {
+        private const val META_PREFS_NAME = "lumina_firebase_meta"
+        private const val KEY_OPENROUTER_FETCH_MS = "openrouter_fetch_ms"
+        private const val KEY_COMMUNITY_ACTIVE_PREFIX = "community_active_ms_"
+        private const val OPENROUTER_TTL_MS = 30L * 60L * 1000L
+        private const val FIRESTORE_CACHE_BYTES = 40L * 1024L * 1024L
+
+        val APP_ADMIN_EMAILS: Set<String> = setOf(
+            "drakevnmc1@gmail.com",
+            "sn2429490@gmail.com"
+        )
+
+        fun isAppAdminEmail(email: String?, emailVerified: Boolean): Boolean {
+            if (!emailVerified || email.isNullOrBlank()) return false
+            return email.trim().lowercase() in APP_ADMIN_EMAILS
+        }
+    }
 }

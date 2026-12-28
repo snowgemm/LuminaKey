@@ -1,10 +1,5 @@
 package com.example.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -38,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.GifBox
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -60,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,17 +82,15 @@ private val DEFAULT_RECENT_EMOJIS = listOf(
 
 private enum class ExpressionTab(val label: String) {
     EMOJI("Emoji"),
-    GIF("GIF"),
     STICKERS("Sticker"),
     KAOMOJI("Kaomoji"),
     SYMBOLS("Ký hiệu")
 }
 
 /**
- * Full 5-Tab Expression Drawer:
+ * 4-Tab Expression Drawer:
  * - Emoji (1,000+ across 9 categories + Recent + 6 Skin Tones on long-press + Emoji Kitchen mashups)
- * - GIF (Built-in animated GIF89a reactions + user custom GIFs)
- * - Hình dán (Vietnamese reaction PNG stickers + user custom photo stickers)
+ * - Sticker (Vietnamese reaction PNG stickers + user custom photo stickers)
  * - Kaomoji & Ký hiệu
  * - bottom category bar with `ABC` on bottom-left and `Backspace` on bottom-right.
  */
@@ -136,13 +127,11 @@ internal fun ExpressionDrawer(
     var sendingMediaId by remember { mutableStateOf<String?>(null) }
 
     val emojiGridState = rememberLazyGridState()
-    val gifGridState = rememberLazyGridState()
     val stickerGridState = rememberLazyGridState()
     val kaomojiGridState = rememberLazyGridState()
     val symbolGridState = rememberLazyGridState()
     val touchResetEpoch = LocalTouchResetEpoch.current
     val supportsQuickSearch = activeTab == ExpressionTab.EMOJI ||
-        activeTab == ExpressionTab.GIF ||
         activeTab == ExpressionTab.STICKERS
 
     LaunchedEffect(selectedCategoryId, activeFilterQuery) {
@@ -167,7 +156,6 @@ internal fun ExpressionDrawer(
         }
     }
 
-    val filteredGifs = remember(activeFilterQuery) { EmojiCatalog.searchGifs(activeFilterQuery) }
     val filteredStickers = remember(activeFilterQuery) { EmojiCatalog.searchStickers(activeFilterQuery) }
 
     Column(
@@ -543,92 +531,6 @@ internal fun ExpressionDrawer(
                     }
                 }
 
-                ExpressionTab.GIF -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        state = gifGridState,
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        // User imported custom GIFs first
-                        items(customGifs) { gifPath ->
-                            val bmp by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = gifPath) {
-                                value = withContext(Dispatchers.IO) {
-                                    ClipboardImageStore.decodeThumbnail(gifPath, 220)
-                                }
-                            }
-                            Surface(
-                                onClick = {
-                                    onSendMedia?.invoke(File(gifPath), "image/gif", "GIF của bạn")
-                                },
-                                shape = RoundedCornerShape(20.dp),
-                                color = tokens.key,
-                                border = BorderStroke(1.dp, tokens.hairline),
-                                modifier = Modifier.height(78.dp)
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    val picture = bmp
-                                    if (picture != null && !picture.isRecycled) {
-                                        Image(
-                                            bitmap = picture.asImageBitmap(),
-                                            contentDescription = "GIF của bạn",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = Color.Black.copy(alpha = 0.65f),
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(4.dp)
-                                    ) {
-                                        Text(
-                                            text = "GIF",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Built-in animated GIF89a reaction cards
-                        items(filteredGifs, key = { it.id }) { tpl ->
-                            val isSending = sendingMediaId == "gif:${tpl.id}"
-                            GifReactionCard(
-                                emoji = tpl.emoji,
-                                accentEmoji = tpl.accentEmoji,
-                                caption = tpl.caption,
-                                bgColor = Color(tpl.bgColorHex),
-                                accentColor = Color(tpl.accentColorHex),
-                                animate = !litePerformanceMode,
-                                isSending = isSending,
-                                onClick = {
-                                    if (sendingMediaId != null) return@GifReactionCard
-                                    if (onSendMedia != null) {
-                                        sendingMediaId = "gif:${tpl.id}"
-                                        scope.launch {
-                                            try {
-                                                val gifFile = withContext(Dispatchers.IO) {
-                                                    RichMediaGenerator.renderAnimatedReactionGif(context, tpl)
-                                                }
-                                                onSendMedia(gifFile, "image/gif", tpl.caption)
-                                            } finally {
-                                                sendingMediaId = null
-                                            }
-                                        }
-                                    } else {
-                                        onEmojiSelected("${tpl.emoji} ${tpl.caption}")
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-
                 ExpressionTab.STICKERS -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
@@ -912,24 +814,7 @@ internal fun ExpressionDrawer(
                 }
             } else {
                 Spacer(modifier = Modifier.weight(1f))
-                if (activeTab == ExpressionTab.GIF) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.GifBox,
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Chạm để gửi GIF",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                } else if (activeTab == ExpressionTab.STICKERS) {
+                if (activeTab == ExpressionTab.STICKERS) {
                     Text(
                         text = "Chạm để gửi sticker",
                         style = MaterialTheme.typography.labelSmall,
@@ -1001,103 +886,5 @@ private fun EmojiBottomCatIcon(
         contentAlignment = Alignment.Center
     ) {
         Text(text = icon, fontSize = 18.sp)
-    }
-}
-
-@Composable
-private fun GifReactionCard(
-    emoji: String,
-    accentEmoji: String,
-    caption: String,
-    bgColor: Color,
-    accentColor: Color,
-    animate: Boolean,
-    isSending: Boolean = false,
-    onClick: () -> Unit
-) {
-    val scale = if (animate) {
-        val transition = rememberInfiniteTransition(label = "gif_pulse")
-        val anim by transition.animateFloat(
-            initialValue = 0.94f,
-            targetValue = 1.09f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(720),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "gif_scale"
-        )
-        anim
-    } else {
-        1f
-    }
-
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = bgColor,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
-        modifier = Modifier.height(78.dp)
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = emoji,
-                    fontSize = 30.sp,
-                    modifier = Modifier.scale(scale)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = caption,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "$accentEmoji ảnh GIF",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accentColor.copy(alpha = 0.8f),
-                        fontSize = 10.sp
-                    )
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = accentColor,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(5.dp)
-            ) {
-                Text(
-                    text = "GIF",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                )
-            }
-            if (isSending) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.35f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White
-                    )
-                }
-            }
-        }
     }
 }

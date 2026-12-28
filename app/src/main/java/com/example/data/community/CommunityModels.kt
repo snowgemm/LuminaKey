@@ -7,6 +7,7 @@ import com.example.data.KeyboardVisualStyle
 import com.example.data.PlainFailure
 import com.example.data.SavedLook
 import com.example.data.SavedLooks
+import com.example.data.ThemeMode
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
@@ -47,7 +48,12 @@ object SharedLookCodec {
 
     /** Phần vẻ ngoài để đăng: không có đường dẫn, không có tên font hay tiếng riêng của người đăng. */
     fun encode(name: String, settings: KeyboardSettings, prefs: GboardFeaturePrefs): String {
-        val json = SavedLooks.toJson(SavedLook.of(name, settings, prefs.copy(activeCommunityThemeId = "", customFontDisplayName = "")), withPaths = false)
+        val cleanSettings = if (prefs.visualStyle == KeyboardVisualStyle.CUSTOM_WALLPAPER.name) {
+            settings.copy(themeMode = ThemeMode.CUSTOM.name, selectedPresetId = "")
+        } else {
+            settings
+        }
+        val json = SavedLooks.toJson(SavedLook.of(name, cleanSettings, prefs.copy(activeCommunityThemeId = "", customFontDisplayName = "")), withPaths = false)
         json.remove("id")
         json.optJSONObject("prefs")?.let { p -> OWN_FILES.forEach { p.remove(it) } }
         val text = json.toString()

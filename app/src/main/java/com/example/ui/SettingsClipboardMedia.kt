@@ -48,7 +48,6 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel, focus: Stri
     val now = rememberChoices(viewModel)
     val items by viewModel.clipboardItems.collectAsStateWithLifecycle()
     val stickers by viewModel.customStickers.collectAsStateWithLifecycle()
-    val gifs by viewModel.customGifs.collectAsStateWithLifecycle()
     val ocrResult by viewModel.ocrResultText.collectAsStateWithLifecycle()
     val scanning by viewModel.isScanningOcr.collectAsStateWithLifecycle()
     var newPin by rememberSaveable { mutableStateOf("") }
@@ -61,9 +60,6 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel, focus: Stri
     }
     val stickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.importCustomSticker(context, uri)
-    }
-    val gifPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.importCustomGif(context, uri)
     }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -101,9 +97,8 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel, focus: Stri
         }
 
         OptionTiles(OptionCatalog.of(SettingsGroup.CLIPBOARD), now, viewModel.saver(), focus, extraMore = {
-            SettingRow("Sticker và GIF của bạn", "Đã thêm ${stickers.size + gifs.size}")
+            SettingRow("Sticker của bạn", "Đã thêm ${stickers.size}")
             SecondaryButton("Thêm sticker", { stickerPicker.launch(image) }, button)
-            SecondaryButton("Thêm GIF", { gifPicker.launch(image) }, button)
             SettingRow("Quét chữ từ ảnh", "Chữ lấy được sẽ nằm trong bảng nhớ")
             SecondaryButton(if (scanning) "Đang đọc chữ…" else "Chọn ảnh", { ocrPicker.launch(image) }, button, enabled = !scanning)
             if (ocrResult.isNotBlank()) NoteText(ocrResult)

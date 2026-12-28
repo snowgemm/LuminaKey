@@ -141,6 +141,27 @@ internal data class KeyboardLook private constructor(val p: GboardFeaturePrefs, 
         )
     )
 
+    /** Chuẩn hóa màu thực tế khi đăng lên cộng đồng để thẻ xem trước khớp đúng bàn phím đang chọn. */
+    fun withResolvedColorsForPublish(tokens: LuminaTokens): KeyboardLook {
+        val flatBed = tokens.bed.copy(alpha = 1f)
+        val flatKey = tokens.key.compositeOver(flatBed).copy(alpha = 1f)
+        val flatInk = tokens.ink.copy(alpha = 1f)
+        val flatAccent = tokens.accent.copy(alpha = 1f)
+        val isPhoto = choice == ThemeChoice.Photo
+        val nextSettings = s.copy(
+            themeMode = if (isPhoto) ThemeMode.CUSTOM.name else s.themeMode,
+            selectedPresetId = if (isPhoto) "" else s.selectedPresetId,
+            customAccentHex = s.customAccentHex.ifBlank { flatAccent.toHex() }
+        )
+        val nextPrefs = p.copy(
+            wallpaperTintHex = if (isPhoto || p.wallpaperTintHex.isBlank()) flatBed.toHex() else p.wallpaperTintHex,
+            customKeyFillHex = if (isPhoto || p.customKeyFillHex.isBlank()) flatKey.toHex() else p.customKeyFillHex,
+            customKeyTextHex = if (isPhoto || p.customKeyTextHex.isBlank()) flatInk.toHex() else p.customKeyTextHex,
+            customThemeDarkSurface = tokens.isDark
+        )
+        return with(nextSettings, nextPrefs)
+    }
+
     companion object {
         operator fun invoke(settings: KeyboardSettings, prefs: GboardFeaturePrefs) = KeyboardLook(
             GboardFeaturePrefs().withLookOf(prefs).withTouchOf(prefs), KeyboardSettings().withLookOf(settings).withTouchOf(settings)

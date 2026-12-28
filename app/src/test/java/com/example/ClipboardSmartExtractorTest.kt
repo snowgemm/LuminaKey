@@ -36,10 +36,15 @@ class ClipboardSmartExtractorTest {
     }
 
     @Test
-    fun freshBarChipPrioritizesExactOtpPayloadOverWholeSms() {
+    fun freshBarChipPreservesFullTextWhileSmartChipsExtractExactOtp() {
         val sms = "VCB: Ma OTP giao dich cua Quy khach la 654321. Hieu luc trong 2 phut."
         val (label, payload) = ClipboardSmartExtractor.buildFreshBarChip(sms)
-        assertEquals("OTP: 654321", label)
-        assertEquals("654321", payload)
+        assertTrue(label.startsWith("VCB: Ma OTP"))
+        assertEquals(sms, payload)
+
+        val otpChip = ClipboardSmartExtractor.extractSmartChips(sms)
+            .firstOrNull { it.type == ClipboardSmartChipType.OTP }
+        assertEquals("OTP: 654321", otpChip?.chipLabel)
+        assertEquals("654321", otpChip?.pastePayload)
     }
 }

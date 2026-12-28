@@ -50,6 +50,7 @@ internal fun CommunityDockedPage(
     val shown = preview ?: look
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+    val isAdmin by viewModel.isAppAdmin.collectAsStateWithLifecycle()
     DockedPage(
         "Cộng đồng", onBack, {},
         { KeyboardPreview(shown.applyTo(settings).docked(), shown.applyTo(prefs).docked(), it) },
@@ -80,7 +81,8 @@ internal fun CommunityDockedPage(
                 delete = { community.delete(it); selected = null; preview = null },
                 cancel = community::cancelDownload,
                 retry = community::refresh
-            )
+            ),
+            isAdmin = isAdmin
         )
     }
 }

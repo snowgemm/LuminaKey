@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
+import com.example.data.ClipboardItem
 import com.example.data.KeyKind
 import com.example.data.LandscapeLayoutMode
 import com.example.data.LandscapeNumberRow
@@ -159,6 +161,9 @@ fun LuminaKeyboard(
             callbacks.typing.onSwipeDeletePreview(0)
         }
         runtime.menuRequest.value = null
+        runtime.emojiQuickMenu.value = null
+        runtime.lightboxImageItem.value = null
+        runtime.toolsDrag.cancelDrag()
     }
 
     CompositionLocalProvider(
@@ -194,7 +199,8 @@ private fun rememberKeyboardLayoutSpec(
     val space = availableSpace ?: with(density) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
     val cutout = WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues()
     val compactBar = core.panelMode == KeyboardPanelMode.TRANSLATE ||
-        (core.panelMode == KeyboardPanelMode.AI && state.panel.isAiPromptActive)
+        (core.panelMode == KeyboardPanelMode.AI && state.panel.isAiPromptActive) ||
+        (core.panelMode == KeyboardPanelMode.CLIPBOARD && state.panel.isClipboardEditActive)
 
     val landscape = if (!isFloating && usesLowLayout(space)) {
         AdaptiveKeyboardMetricsCalculator.compute(
@@ -261,6 +267,7 @@ private fun rememberKeyboardLayoutSpec(
         KeyboardPanelMode.NONE, KeyboardPanelMode.TRANSLATE -> false
         KeyboardPanelMode.RESIZE -> landscape != null
         KeyboardPanelMode.AI -> !state.panel.isAiPromptActive
+        KeyboardPanelMode.CLIPBOARD -> !state.panel.isClipboardEditActive
         else -> true
     }
 
@@ -326,18 +333,27 @@ private fun rememberKeyboardRuntimeState(
     val menuController = remember {
         ImeOverlayMenuController(show = { menuRequest.value = it }, dismiss = { menuRequest.value = null })
     }
+    val emojiQuickMenu = remember { mutableStateOf<EmojiQuickMenuState?>(null) }
+    val lightboxImageItem = remember { mutableStateOf<ClipboardItem?>(null) }
+    val toolsDrag = remember { ToolsDragCoordinator() }
     val bounceFilter = remember { KeyBounceFilter() }
     val dismissOwnedPopup: (Any) -> Unit = remember {
         { owner -> activePopupState.value = dismissPopupIfOwner(activePopupState.value, owner) }
     }
-    val fireKeyFeedback: (Boolean, KeyKind) -> Unit = { isLight, kind ->
-        if (core.settings.hapticFeedback) {
-            val trigger = callbacks.typing.onTriggerHaptic
-            if (trigger != null) trigger(isLight, kind)
-            else haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-        if (core.featurePrefs.keypressSoundEnabled && !isLight) {
-            callbacks.typing.onPlayKeySound()
+    val latestCore = rememberUpdatedState(core)
+    val latestTyping = rememberUpdatedState(callbacks.typing)
+    val fireKeyFeedback: (Boolean, KeyKind) -> Unit = remember(haptic) {
+        { isLight, kind ->
+            val currentCore = latestCore.value
+            val currentTyping = latestTyping.value
+            if (currentCore.settings.hapticFeedback) {
+                val trigger = currentTyping.onTriggerHaptic
+                if (trigger != null) trigger(isLight, kind)
+                else haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            if (currentCore.featurePrefs.keypressSoundEnabled && !isLight) {
+                currentTyping.onPlayKeySound()
+            }
         }
     }
 
@@ -358,6 +374,9 @@ private fun rememberKeyboardRuntimeState(
         isGliding = isGliding,
         menuRequest = menuRequest,
         menuController = menuController,
+        emojiQuickMenu = emojiQuickMenu,
+        lightboxImageItem = lightboxImageItem,
+        toolsDrag = toolsDrag,
         bounceFilter = bounceFilter,
         dismissOwnedPopup = dismissOwnedPopup,
         fireKeyFeedback = fireKeyFeedback
@@ -473,8 +492,13 @@ private fun LuminaKeyboardScaffold(
                                 }
                         ) {
                             LuminaKeyboardUtilityBars(state = state, callbacks = callbacks, layout = layout, runtime = runtime)
+                            val latestSuggestion = rememberUpdatedState(state.suggestion)
                             LuminaKeyboardGrid(
-                                state = state,
+                                core = core,
+                                voiceListening = state.panel.voiceState is VoiceInputState.Listening,
+                                lastCommittedWordProvider = { latestSuggestion.value.lastCommittedWord },
+                                learnedWordsProvider = { latestSuggestion.value.learnedWords },
+                                personalBigramsProvider = { latestSuggestion.value.personalBigrams },
                                 callbacks = callbacks,
                                 layout = layout,
                                 runtime = runtime,
@@ -516,6 +540,33 @@ private fun LuminaKeyboardScaffold(
             }
         }
 
+        // Keep live lightbox item synced with pin state updates
+        val rawLightbox = runtime.lightboxImageItem.value
+        val syncedLightbox = rawLightbox?.let { target ->
+            state.panel.clipboardItems.firstOrNull { it.id == target.id } ?: target
+        }
+        ClipboardImageLightbox(
+            item = syncedLightbox,
+            onPaste = { item -> callbacks.clipboard.onClipboardPasteImage?.invoke(item) },
+            onTogglePin = callbacks.clipboard.onClipboardTogglePin,
+            onDelete = callbacks.clipboard.onClipboardDelete,
+            onDismiss = { runtime.lightboxImageItem.value = null },
+            modifier = Modifier.matchParentSize()
+        )
+
+        ToolsDragFloatingChip(
+            coordinator = runtime.toolsDrag,
+            containerLeftInRoot = runtime.containerLeftInRoot.floatValue,
+            containerTopInRoot = runtime.containerTopInRoot.floatValue
+        )
+
+        EmojiQuickMenuOverlay(
+            state = runtime.emojiQuickMenu.value,
+            containerLeftInRoot = runtime.containerLeftInRoot.floatValue,
+            containerTopInRoot = runtime.containerTopInRoot.floatValue,
+            containerWidthPx = runtime.containerWidthPx.floatValue
+        )
+
         KeyPopupOverlayHost(
             popupProvider = { runtime.activePopupState.value },
             containerLeftInRoot = runtime.containerLeftInRoot.floatValue,
@@ -545,6 +596,7 @@ private fun LuminaKeyboardTopStripHost(
             featurePrefs = layout.toolPrefs,
             oneHandedMode = layout.oneHanded,
             incognitoMode = core.settings.incognitoMode,
+            isAutoIncognito = core.isAutoIncognito,
             isSensitiveField = core.isSensitiveField,
             showAiControls = core.showAiControls,
             swipeDeleteCount = runtime.swipeDeleteWords.intValue,
@@ -560,6 +612,9 @@ private fun LuminaKeyboardTopStripHost(
             suggestions = mergedSuggestions,
             isFetchingAi = sug.isFetchingAiSuggestions,
             voiceState = state.panel.voiceState,
+            toolsDrag = runtime.toolsDrag,
+            onUpdateToolbarLayout = callbacks.panel.onUpdateToolbarLayout,
+            onDragHaptic = { runtime.fireKeyFeedback(true, KeyKind.LETTER) },
             onToggleToolsGrid = {
                 callbacks.panel.onSelectPanel(
                     if (core.panelMode != KeyboardPanelMode.NONE) KeyboardPanelMode.NONE

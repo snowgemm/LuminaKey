@@ -308,6 +308,15 @@ internal fun HomeTab(
                                     }
                                 }
                                 HomeControls(viewModel, settings, prefs) { openGroup = SettingsGroup.TYPING }
+                                DailyPresetsSection(
+                                    settings = settings,
+                                    prefs = prefs,
+                                    onApply = { preset ->
+                                        viewModel.updateSettings { preset.applyTo(it) }
+                                        viewModel.updateGboardFeaturePrefs { preset.applyTo(it) }
+                                        viewModel.showSnackbar("Đã áp dụng bộ \"${preset.title}\"")
+                                    }
+                                )
                                 PersonalOverviewStrip(
                                     savedLookCount = savedLooks.size,
                                     shortcutCount = shortcutCount,
@@ -316,9 +325,33 @@ internal fun HomeTab(
                                     onOpenShortcuts = onOpenShortcuts,
                                     onOpenCorrection = { openGroup = SettingsGroup.CORRECTION }
                                 )
-                                Spacer(Modifier.height(6.dp))
-                                (SettingsGroup.main - SettingsGroup.TYPING + SettingsGroup.VERSION).forEach { item ->
-                                    CompactRow(item.title, item.shortStatus(settings, prefs, update), item.icon, { openGroup = item })
+                                Spacer(Modifier.height(8.dp))
+                                HomeSectionHeader(
+                                    title = "Cơ bản hằng ngày",
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                                )
+                                SettingsGroup.basic.forEach { item ->
+                                    CompactRow(
+                                        title = item.title,
+                                        value = item.homeSummary(settings, prefs, update),
+                                        icon = item.icon,
+                                        onClick = { openGroup = item },
+                                        modifier = Modifier.testTag("settings_group_${item.name.lowercase()}")
+                                    )
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                HomeSectionHeader(
+                                    title = "Mở rộng và hệ thống",
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                                )
+                                SettingsGroup.advanced.forEach { item ->
+                                    CompactRow(
+                                        title = item.title,
+                                        value = item.homeSummary(settings, prefs, update),
+                                        icon = item.icon,
+                                        onClick = { openGroup = item },
+                                        modifier = Modifier.testTag("settings_group_${item.name.lowercase()}")
+                                    )
                                 }
                             } else {
                                 val status by viewModel.imeStatus.collectAsStateWithLifecycle()

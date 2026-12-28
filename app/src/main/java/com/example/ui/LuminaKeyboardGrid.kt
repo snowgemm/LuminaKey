@@ -106,13 +106,16 @@ internal fun LuminaKeyboardUtilityBars(
 
 @Composable
 internal fun ColumnScope.LuminaKeyboardGrid(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
+    voiceListening: Boolean,
+    lastCommittedWordProvider: () -> String,
+    learnedWordsProvider: () -> Map<String, Int>,
+    personalBigramsProvider: () -> Map<String, Map<String, Int>>,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
     touchResetEpoch: Int
 ) {
-    val core = state.core
     if (layout.slimBar) {
         PhysicalKeyboardBar(
             typing = if (core.activeLanguage == KeyboardLanguage.VI) {
@@ -154,7 +157,11 @@ internal fun ColumnScope.LuminaKeyboardGrid(
         }
 
         LuminaKeyBoardMatrix(
-            state = state,
+            core = core,
+            voiceListening = voiceListening,
+            lastCommittedWordProvider = lastCommittedWordProvider,
+            learnedWordsProvider = learnedWordsProvider,
+            personalBigramsProvider = personalBigramsProvider,
             callbacks = callbacks,
             layout = layout,
             runtime = runtime,
@@ -174,17 +181,20 @@ internal fun ColumnScope.LuminaKeyboardGrid(
 
 @Composable
 private fun LuminaKeyBoardMatrix(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
+    voiceListening: Boolean,
+    lastCommittedWordProvider: () -> String,
+    learnedWordsProvider: () -> Map<String, Int>,
+    personalBigramsProvider: () -> Map<String, Map<String, Int>>,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
     touchResetEpoch: Int,
     modifier: Modifier = Modifier
 ) {
-    val core = state.core
-    val suggestion = state.suggestion
     val tokens = LocalLumina.current
     val density = LocalDensity.current
+    val reduce = LocalReduceMotion.current
     val allowGlide = core.featurePrefs.glideTypingEnabled &&
         !core.isSensitiveField &&
         !core.isSymbolsLayer &&
@@ -194,10 +204,27 @@ private fun LuminaKeyBoardMatrix(
     val currentOnGlideWord by rememberUpdatedState(callbacks.typing.onGlideWord)
     val currentLangMode by rememberUpdatedState(core.settings.languageMode)
     val currentShifted by rememberUpdatedState(core.isShifted || core.isCapsLock)
-    val currentPrevWord by rememberUpdatedState(suggestion.lastCommittedWord)
-    val currentLearned by rememberUpdatedState(suggestion.learnedWords)
-    val currentBigrams by rememberUpdatedState(suggestion.personalBigrams)
+    val currentPrevWordProvider by rememberUpdatedState(lastCommittedWordProvider)
+    val currentLearnedProvider by rememberUpdatedState(learnedWordsProvider)
+    val currentBigramsProvider by rememberUpdatedState(personalBigramsProvider)
     val gridOrigin = remember { mutableStateOf(Offset.Zero) }
+
+    val isSplit = if (layout.landscape != null) {
+        layout.landscape.splitGapDp > 0f && layout.oneHanded == OneHandedMode.NONE
+    } else {
+        core.featurePrefs.splitKeyboardMode && !layout.isFloating && layout.oneHanded == OneHandedMode.NONE
+    }
+    val targetSplitGap = if (isSplit) {
+        layout.landscape?.splitGapDp?.dp ?: core.featurePrefs.splitGapDp.coerceIn(28, 96).dp
+    } else {
+        0.dp
+    }
+    val splitGap by animateDpAsState(
+        targetValue = targetSplitGap,
+        animationSpec = LuminaMotion.dpSpec(reduce, 150),
+        label = "keyboard_split_gap"
+    )
+    val showSplitGap = splitGap > 0.5.dp
 
     val glideModifier = if (allowGlide) {
         Modifier.pointerInput(core.activeLanguage, touchResetEpoch) {
@@ -234,7 +261,8 @@ private fun LuminaKeyBoardMatrix(
                         if (!localGliding &&
                             runtime.glideLetters.size >= 2 &&
                             (pos - startPos).getDistance() > glideThresholdPx &&
-                            runtime.activePopupState.value?.isTrayExpanded != true
+                            runtime.activePopupState.value?.isTrayExpanded != true &&
+                            runtime.emojiQuickMenu.value == null
                         ) {
                             localGliding = true
                             runtime.isGliding.value = true
@@ -258,9 +286,9 @@ private fun LuminaKeyBoardMatrix(
                             traversedKeys = runtime.glideLetters.toList(),
                             languageMode = langMode,
                             capitalizeFirst = currentShifted,
-                            previousWord = currentPrevWord,
-                            learnedWords = currentLearned,
-                            personalBigrams = currentBigrams
+                            previousWord = currentPrevWordProvider(),
+                            learnedWords = currentLearnedProvider(),
+                            personalBigrams = currentBigramsProvider()
                         )
                         if (decoded.isNotEmpty()) {
                             runtime.fireKeyFeedback(false, KeyKind.LETTER)
@@ -287,18 +315,25 @@ private fun LuminaKeyBoardMatrix(
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             LuminaAlphaAndSymbolRows(
-                state = state,
+                core = core,
                 callbacks = callbacks,
                 layout = layout,
                 runtime = runtime,
-                allowGlide = allowGlide
+                allowGlide = allowGlide,
+                isSplit = isSplit,
+                showSplitGap = showSplitGap,
+                splitGap = splitGap
             )
             LuminaKeyboardBottomRow(
-                state = state,
+                core = core,
+                voiceListening = voiceListening,
                 callbacks = callbacks,
                 layout = layout,
                 runtime = runtime,
-                slotHeight = layout.keyHeight + layout.keyVertPad * 2
+                slotHeight = layout.keyHeight + layout.keyVertPad * 2,
+                splitMode = showSplitGap,
+                splitGap = splitGap,
+                touchResetEpoch = touchResetEpoch
             )
         }
 
@@ -315,31 +350,16 @@ private fun LuminaKeyBoardMatrix(
 
 @Composable
 private fun LuminaAlphaAndSymbolRows(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    allowGlide: Boolean
+    allowGlide: Boolean,
+    isSplit: Boolean,
+    showSplitGap: Boolean,
+    splitGap: Dp
 ) {
-    val core = state.core
-    val reduce = LocalReduceMotion.current
     val slotHeight = layout.keyHeight + layout.keyVertPad * 2
-    val isSplit = if (layout.landscape != null) {
-        layout.landscape.splitGapDp > 0f && layout.oneHanded == OneHandedMode.NONE
-    } else {
-        core.featurePrefs.splitKeyboardMode && !layout.isFloating && layout.oneHanded == OneHandedMode.NONE
-    }
-    val targetSplitGap = if (isSplit) {
-        layout.landscape?.splitGapDp?.dp ?: core.featurePrefs.splitGapDp.coerceIn(20, 96).dp
-    } else {
-        0.dp
-    }
-    val splitGap by animateDpAsState(
-        targetValue = targetSplitGap,
-        animationSpec = LuminaMotion.dpSpec(reduce, 150),
-        label = "keyboard_split_gap"
-    )
-    val showSplitGap = splitGap > 0.5.dp
     val showNumRow = !core.isSymbolsLayer && (
         (core.settings.showNumberRow && (layout.landscape == null || layout.landscape.showNumberRow)) ||
             (core.isSensitiveField && core.featurePrefs.dynamicPasswordNumberRow) ||
@@ -410,12 +430,12 @@ private fun LuminaAlphaAndSymbolRows(
     val allowSlide = !allowGlide && !core.isSymbolsLayer &&
         (core.activeLanguage == KeyboardLanguage.VI || core.activeLanguage == KeyboardLanguage.EN)
 
-    // Row 1
+    // Row 1: exact 50/50 split when active
     KeyRowWithOptionalSplit(
         splitMode = showSplitGap,
         splitGap = splitGap,
         keys = rows.row1,
-        splitIndex = rows.row1.size / 2,
+        splitIndex = (rows.row1.size + 1) / 2,
         onMergeSplit = callbacks.panel.onMergeSplitKeyboard,
         showMergeIcon = !showNumRow && isSplit && splitGap >= 20.dp
     ) { idx, raw ->
@@ -425,62 +445,174 @@ private fun LuminaAlphaAndSymbolRows(
             slotHeight = slotHeight,
             boundsLayout = boundsLayout,
             allowSlide = allowSlide,
-            state = state,
+            core = core,
             callbacks = callbacks,
             layout = layout,
             runtime = runtime
         )
     }
 
-    // Row 2
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val needsIndent = rows.row2.size == 9
-        if (needsIndent) Spacer(modifier = Modifier.weight(0.5f))
-        val splitAt = rows.row2.size / 2
-        rows.row2.forEachIndexed { idx, raw ->
-            if (showSplitGap && idx == splitAt) Spacer(modifier = Modifier.width(splitGap))
-            CharacterGridKey(
-                raw = raw,
-                sub = if (showHints) ROW_2_SUB.getOrNull(idx) else null,
-                slotHeight = slotHeight,
-                boundsLayout = boundsLayout,
-                allowSlide = allowSlide,
-                state = state,
-                callbacks = callbacks,
-                layout = layout,
-                runtime = runtime
-            )
+    // Row 2: strict 50/50 mirror wings in split mode so all 4 vertical lines align pixel-straight
+    if (showSplitGap) {
+        val leftCount = if (rows.row2.size == 9) 5 else (rows.row2.size + 1) / 2
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (idx in 0 until leftCount) {
+                    val raw = rows.row2[idx]
+                    CharacterGridKey(
+                        raw = raw,
+                        sub = if (showHints) ROW_2_SUB.getOrNull(idx) else null,
+                        slotHeight = slotHeight,
+                        boundsLayout = boundsLayout,
+                        allowSlide = allowSlide,
+                        core = core,
+                        callbacks = callbacks,
+                        layout = layout,
+                        runtime = runtime
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(splitGap))
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val rightCount = rows.row2.size - leftCount
+                val needsRightCenterPad = rows.row2.size == 9 && rightCount == 4
+                if (needsRightCenterPad) Spacer(modifier = Modifier.weight(0.5f))
+                for (idx in leftCount until rows.row2.size) {
+                    val raw = rows.row2[idx]
+                    CharacterGridKey(
+                        raw = raw,
+                        sub = if (showHints) ROW_2_SUB.getOrNull(idx) else null,
+                        slotHeight = slotHeight,
+                        boundsLayout = boundsLayout,
+                        allowSlide = allowSlide,
+                        core = core,
+                        callbacks = callbacks,
+                        layout = layout,
+                        runtime = runtime
+                    )
+                }
+                if (needsRightCenterPad) Spacer(modifier = Modifier.weight(0.5f))
+            }
         }
-        if (needsIndent) Spacer(modifier = Modifier.weight(0.5f))
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val needsIndent = rows.row2.size == 9
+            if (needsIndent) Spacer(modifier = Modifier.weight(0.5f))
+            rows.row2.forEachIndexed { idx, raw ->
+                CharacterGridKey(
+                    raw = raw,
+                    sub = if (showHints) ROW_2_SUB.getOrNull(idx) else null,
+                    slotHeight = slotHeight,
+                    boundsLayout = boundsLayout,
+                    allowSlide = allowSlide,
+                    core = core,
+                    callbacks = callbacks,
+                    layout = layout,
+                    runtime = runtime
+                )
+            }
+            if (needsIndent) Spacer(modifier = Modifier.weight(0.5f))
+        }
     }
 
-    // Row 3: Shift + letters + Backspace
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ShiftActionKey(state, callbacks, layout, runtime, slotHeight)
-        val splitAt = rows.row3.size / 2
-        rows.row3.forEachIndexed { idx, raw ->
-            if (showSplitGap && idx == splitAt) Spacer(modifier = Modifier.width(splitGap))
-            CharacterGridKey(
-                raw = raw,
-                sub = if (showHints) ROW_3_SUB.getOrNull(idx) else null,
-                slotHeight = slotHeight,
-                boundsLayout = boundsLayout,
-                allowSlide = allowSlide,
-                state = state,
-                callbacks = callbacks,
-                layout = layout,
-                runtime = runtime
-            )
+    // Row 3: Shift + letters + Backspace — strict 50/50 split wings when active
+    if (showSplitGap) {
+        val leftCount = (rows.row3.size + 1) / 2
+        val isStandard7 = rows.row3.size == 7
+        val leftLetterWeight = if (isStandard7) 0.9125f else 1f
+        val rightLetterWeight = if (isStandard7) 1.15f else 1f
+        val shiftSplitWeight = if (isStandard7) 1.35f else 1.3f
+        val backspaceSplitWeight = if (isStandard7) 1.55f else 1.3f
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ShiftActionKey(core, callbacks, layout, runtime, slotHeight, weight = shiftSplitWeight)
+                for (idx in 0 until leftCount) {
+                    val raw = rows.row3[idx]
+                    CharacterGridKey(
+                        raw = raw,
+                        sub = if (showHints) ROW_3_SUB.getOrNull(idx) else null,
+                        slotHeight = slotHeight,
+                        boundsLayout = boundsLayout,
+                        allowSlide = allowSlide,
+                        core = core,
+                        callbacks = callbacks,
+                        layout = layout,
+                        runtime = runtime,
+                        weight = leftLetterWeight
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(splitGap))
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (idx in leftCount until rows.row3.size) {
+                    val raw = rows.row3[idx]
+                    CharacterGridKey(
+                        raw = raw,
+                        sub = if (showHints) ROW_3_SUB.getOrNull(idx) else null,
+                        slotHeight = slotHeight,
+                        boundsLayout = boundsLayout,
+                        allowSlide = allowSlide,
+                        core = core,
+                        callbacks = callbacks,
+                        layout = layout,
+                        runtime = runtime,
+                        weight = rightLetterWeight
+                    )
+                }
+                BackspaceGridKey(core, callbacks, layout, runtime, slotHeight, weight = backspaceSplitWeight)
+            }
         }
-        BackspaceGridKey(state, callbacks, layout, runtime, slotHeight)
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ShiftActionKey(core, callbacks, layout, runtime, slotHeight)
+            rows.row3.forEachIndexed { idx, raw ->
+                CharacterGridKey(
+                    raw = raw,
+                    sub = if (showHints) ROW_3_SUB.getOrNull(idx) else null,
+                    slotHeight = slotHeight,
+                    boundsLayout = boundsLayout,
+                    allowSlide = allowSlide,
+                    core = core,
+                    callbacks = callbacks,
+                    layout = layout,
+                    runtime = runtime
+                )
+            }
+            BackspaceGridKey(core, callbacks, layout, runtime, slotHeight)
+        }
     }
 }
 
@@ -491,12 +623,12 @@ private fun RowScope.CharacterGridKey(
     slotHeight: Dp,
     boundsLayout: Any,
     allowSlide: Boolean,
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
-    runtime: KeyboardRuntimeState
+    runtime: KeyboardRuntimeState,
+    weight: Float = 1f
 ) {
-    val core = state.core
     val upper = core.isShifted || core.isCapsLock
     val display = formatKeyLabel(raw, core.isSymbolsLayer, upper, core.activeLanguage)
     val onSlideNeighborChar: ((Char) -> Unit)? = if (allowSlide) {
@@ -541,19 +673,19 @@ private fun RowScope.CharacterGridKey(
             else callbacks.typing.onCharKey(display.first())
         },
         onTrayCommit = { picked -> callbacks.typing.onPunctuationKey(picked) },
-        modifier = Modifier.weight(1f)
+        modifier = Modifier.weight(weight)
     )
 }
 
 @Composable
 private fun RowScope.ShiftActionKey(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    slotHeight: Dp
+    slotHeight: Dp,
+    weight: Float = EDGE_KEY_WEIGHT
 ) {
-    val core = state.core
     val tokens = LocalLumina.current
     val reduce = LocalReduceMotion.current
     var shiftChordActivated by remember { mutableStateOf(false) }
@@ -624,7 +756,7 @@ private fun RowScope.ShiftActionKey(
             }
         },
         modifier = Modifier
-            .weight(EDGE_KEY_WEIGHT)
+            .weight(weight)
             .testTag("key_shift")
     ) {
         if (core.isSymbolsLayer) {
@@ -652,13 +784,13 @@ private fun RowScope.ShiftActionKey(
 
 @Composable
 private fun RowScope.BackspaceGridKey(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    slotHeight: Dp
+    slotHeight: Dp,
+    weight: Float = EDGE_KEY_WEIGHT
 ) {
-    val core = state.core
     val keys = core.featurePrefs.keys
     BackspaceKey(
         slotHeight = slotHeight,
@@ -696,7 +828,7 @@ private fun RowScope.BackspaceGridKey(
                 callbacks.typing.onSwipeDeletePreview(0)
             }
         },
-        modifier = Modifier.weight(EDGE_KEY_WEIGHT)
+        modifier = Modifier.weight(weight)
     )
 }
 
@@ -711,35 +843,60 @@ internal fun KeyRowWithOptionalSplit(
     content: @Composable RowScope.(Int, String) -> Unit
 ) {
     val tokens = LocalLumina.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        keys.forEachIndexed { idx, key ->
-            if (splitMode && idx == splitIndex) {
-                if (showMergeIcon) {
-                    Box(
-                        modifier = Modifier
-                            .width(splitGap)
-                            .height(34.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onMergeSplit)
-                            .testTag("split_merge_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CloseFullscreen,
-                            contentDescription = "Gộp lại bàn phím thường",
-                            tint = tokens.ink.copy(alpha = 0.78f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(splitGap))
+    if (splitMode && splitIndex in 1 until keys.size) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (idx in 0 until splitIndex) {
+                    content(idx, keys[idx])
                 }
             }
-            content(idx, key)
+            if (showMergeIcon) {
+                Box(
+                    modifier = Modifier
+                        .width(splitGap)
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onMergeSplit)
+                        .testTag("split_merge_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloseFullscreen,
+                        contentDescription = "Gộp lại bàn phím thường",
+                        tint = tokens.ink.copy(alpha = 0.78f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.width(splitGap))
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (idx in splitIndex until keys.size) {
+                    content(idx, keys[idx])
+                }
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            keys.forEachIndexed { idx, key ->
+                content(idx, key)
+            }
         }
     }
 }

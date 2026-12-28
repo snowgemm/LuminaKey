@@ -22,8 +22,15 @@ service cloud.firestore {
     }
 
     function isAppAdmin() {
-      return isSignedIn() &&
-             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email is string &&
+         request.auth.token.email.lower() in [
+           'drakevnmc1@gmail.com',
+           'sn2429490@gmail.com'
+         ]) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
     }
 
     function isNotBanned() {

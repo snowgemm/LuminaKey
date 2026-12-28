@@ -20,6 +20,7 @@ import com.example.data.WallpaperBitmapCache
 import com.example.ui.KeyboardGesturesAndShield
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.bottomStripIsLight
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,28 +50,33 @@ internal fun NavigationBarIcons(window: Window?) {
         onDispose { view.removeOnLayoutChangeListener(listener) }
     }
     LaunchedEffect(tokens.photo?.res, tokens.photo?.path, tokens.bed, tokens.lite, window, viewSize) {
-        if (window == null) return@LaunchedEffect
-        val light = runCatching {
+        if (window == null || viewSize.width <= 0 || viewSize.height <= 0) return@LaunchedEffect
+        val light = try {
             val screenWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(360)
             val width = WallpaperBitmapCache.widthFor(if (tokens.lite) screenWidth.coerceAtMost(540) else screenWidth)
-            val w = viewSize.width.coerceAtLeast(1).toFloat()
-            val h = viewSize.height.coerceAtLeast(1).toFloat()
+            val w = viewSize.width.toFloat()
+            val h = viewSize.height.toFloat()
             withContext(Dispatchers.IO) {
                 val image = tokens.photo?.let { runCatching { it.cached(width, 0) ?: it.decode(context, width) }.getOrNull() }
                 bottomStripIsLight(tokens, image, w, h)
             }
-        }.onFailure {
-            LuminaCrashGuard.recordHandled(context, "NavigationBarStyle.measure", it)
-        }.getOrDefault(!tokens.isDark)
-        runCatching {
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            LuminaCrashGuard.recordHandled(context, "NavigationBarStyle.measure", t)
+            !tokens.isDark
+        }
+        try {
             if (KeyboardGesturesAndShield.needsLegacyLightNavScrim(Build.VERSION.SDK_INT, light)) {
                 window.navigationBarColor = 0x66000000
             } else {
                 window.navigationBarColor = Color.TRANSPARENT
                 WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = light
             }
-        }.onFailure {
-            LuminaCrashGuard.recordHandled(context, "NavigationBarStyle.apply", it)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            LuminaCrashGuard.recordHandled(context, "NavigationBarStyle.apply", t)
         }
     }
 }

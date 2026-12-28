@@ -380,9 +380,12 @@ class LuminaViewModel(
     /** Một bộ cho cả màn hình, nên đang tải vẫn tiếp tục khi chuyển trang. */
     fun community(context: android.content.Context): CommunityController = communityController ?: context.applicationContext.let { app ->
         CommunityController(
-            repository.communityStore, viewModelScope, online = { isOnline(app) },
+            store = repository.communityStore,
+            scope = viewModelScope,
+            online = { isOnline(app) },
             savePhoto = { bytes -> writeDownloadedPhoto(app.cacheDir, { ClipboardImageStore.adoptWallpaper(app, it) }, bytes) },
-            say = { _snackbarMessage.value = it }
+            say = { _snackbarMessage.value = it },
+            cacheDir = app.cacheDir
         ).also { communityController = it }
     }
 

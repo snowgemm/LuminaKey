@@ -19,19 +19,23 @@ import com.example.data.UpdateCheckResult
 import java.text.Normalizer
 
 /** Các màn hình con của tab Bàn phím, theo đúng thứ tự hiện ra. */
-internal enum class SettingsGroup(val title: String, val icon: ImageVector) {
-    TYPING("Kiểu gõ", Icons.Outlined.Translate),
-    LAYOUT("Phím và bố cục", Icons.Outlined.Keyboard),
-    CORRECTION("Gợi ý và sửa lỗi", Icons.Outlined.Spellcheck),
-    TOOLBAR("Thanh công cụ", Icons.Outlined.Apps),
-    CLIPBOARD("Bảng nhớ tạm", Icons.Outlined.ContentPaste),
-    WRITING("Dịch và trợ lý viết", Icons.Outlined.AutoFixHigh),
-    PRIVACY("Riêng tư và dữ liệu", Icons.Outlined.Lock),
-    VERSION("Phiên bản ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info),
-    LANGUAGES("Ngôn ngữ", Icons.Outlined.Translate);
+internal enum class SettingsGroup(val title: String, val icon: ImageVector, val beginnerSummary: String) {
+    TYPING("Kiểu gõ", Icons.Outlined.Translate, "Telex, VNI và các ngôn ngữ"),
+    LAYOUT("Phím và bố cục", Icons.Outlined.Keyboard, "Chiều cao, hàng số, rung và tiếng phím"),
+    CORRECTION("Gợi ý và sửa lỗi", Icons.Outlined.Spellcheck, "Gợi ý từ và tự sửa lỗi chính tả"),
+    TOOLBAR("Thanh công cụ", Icons.Outlined.Apps, "Sắp xếp các nút trên thanh công cụ"),
+    CLIPBOARD("Bảng nhớ tạm", Icons.Outlined.ContentPaste, "Mục đã chép, ghim và quét chữ"),
+    WRITING("Dịch và trợ lý viết", Icons.Outlined.AutoFixHigh, "Dịch nhanh và hỗ trợ viết lại câu"),
+    PRIVACY("Riêng tư và dữ liệu", Icons.Outlined.Lock, "Ẩn danh, đồng bộ và sao lưu"),
+    VERSION("Phiên bản ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info, "Kiểm tra bản mới và nhật ký lỗi"),
+    LANGUAGES("Ngôn ngữ", Icons.Outlined.Translate, "Tiếng Việt, tiếng Anh và nhiều ngôn ngữ");
 
     companion object {
         val main = listOf(TYPING, LAYOUT, CORRECTION, TOOLBAR, CLIPBOARD, WRITING, PRIVACY)
+        /** Nhóm cài đặt người mới dùng hằng ngày. */
+        val basic = listOf(TYPING, LAYOUT, CORRECTION, CLIPBOARD)
+        /** Nhóm mở rộng, công cụ và hệ thống. */
+        val advanced = listOf(TOOLBAR, WRITING, PRIVACY, VERSION)
     }
 }
 
@@ -57,6 +61,10 @@ internal fun SettingsGroup.shortStatus(settings: KeyboardSettings, prefs: Gboard
     SettingsGroup.VERSION -> (update as? UpdateCheckResult.UpdateAvailable)?.let { "Có bản mới" }
 }
 
+/** Dòng mô tả gọn cho người mới, ưu tiên trạng thái hiện tại nếu có. */
+internal fun SettingsGroup.homeSummary(settings: KeyboardSettings, prefs: GboardFeaturePrefs, update: UpdateCheckResult): String =
+    shortStatus(settings, prefs, update) ?: beginnerSummary
+
 /** Một dòng tìm được. Nằm trong một nhóm cài đặt, một thẻ của Chỉnh phím và chữ, hoặc ngay tab Giao diện nếu cả hai đều trống. */
 internal data class SearchEntry(
     val title: String, val group: SettingsGroup?, val alias: String = "", val tab: EditorTab? = null, val option: String? = null
@@ -77,7 +85,7 @@ internal object SettingsIndex {
             rows(SettingsGroup.TYPING, "Telex hoặc VNI|cách gõ") +
             rows(SettingsGroup.LANGUAGES, "Ngôn ngữ|tiếng anh hàn nhật trung nga thái pháp đức") +
             rows(SettingsGroup.CORRECTION, "Từ đã học|thêm từ riêng") +
-            rows(SettingsGroup.CLIPBOARD, "Mục ghim|qr", "Sticker và GIF của bạn", "Quét chữ từ ảnh|ocr") +
+            rows(SettingsGroup.CLIPBOARD, "Mục ghim|qr", "Sticker của bạn", "Quét chữ từ ảnh|ocr") +
             rows(SettingsGroup.WRITING, "Bật dịch và trợ lý viết", "Mô hình AI|openrouter", "Khóa OpenRouter|api key") +
             rows(
                 SettingsGroup.PRIVACY, "Đăng nhập Google|tài khoản đồng bộ",

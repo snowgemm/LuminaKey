@@ -25,7 +25,8 @@ enum class ActiveInputTarget {
     HOST_APP,
     TRANSLATE_BAR,
     AI_CUSTOM_PROMPT,
-    EMOJI_SEARCH
+    EMOJI_SEARCH,
+    CLIPBOARD_EDITOR
 }
 
 /**
@@ -405,20 +406,42 @@ object InputConnectionQuirks {
                 variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             )) || (cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
 
-        val noPersonalizedFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            (editorInfo.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-        } else {
-            false
-        }
+        val isPrivateIncognito = isPrivateIncognitoEditor(
+            imeOptions = editorInfo.imeOptions,
+            privateImeOptions = editorInfo.privateImeOptions,
+            sdkInt = Build.VERSION.SDK_INT
+        )
 
         return EditorQuirksProfile(
             isTypeNullRawKeyMode = isTypeNull || isTerminal,
             isChromeOrWebView = isWebViewOrBrowser,
             isTerminalOrIde = isTerminal,
-            isPrivateIncognitoFlag = noPersonalizedFlag,
+            isPrivateIncognitoFlag = isPrivateIncognito,
             isPasswordField = isPassword,
             supportsComposingSpan = !isTypeNull && !isTerminal && !isPassword
         )
+    }
+
+    fun isPrivateIncognitoEditor(
+        imeOptions: Int,
+        privateImeOptions: String?,
+        sdkInt: Int = Build.VERSION.SDK_INT
+    ): Boolean {
+        val noPersonalizedFlag = if (sdkInt >= Build.VERSION_CODES.O) {
+            (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        } else {
+            false
+        }
+        if (noPersonalizedFlag) return true
+        val priv = privateImeOptions.orEmpty().lowercase(Locale.ROOT)
+        if (priv.isEmpty()) return false
+        return priv.contains("incognito") ||
+            priv.contains("nolearning") ||
+            priv.contains("no_learning") ||
+            priv.contains("nopersonalizedlearning") ||
+            priv.contains("private_browsing") ||
+            priv.contains("privatebrowsing") ||
+            priv.contains("private_mode")
     }
 
     /**

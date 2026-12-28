@@ -5,14 +5,19 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
@@ -60,12 +66,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +93,7 @@ import com.example.data.ClipboardSmartChip
 import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
+import com.example.data.orderedTools
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.LuminaMotion
@@ -85,6 +101,8 @@ import com.example.ui.theme.keySp
 import com.example.ui.theme.photoTextStyle
 import com.example.viewmodel.KeyboardPanelMode
 import com.example.voice.VoiceInputState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class TopStripCenterMode {
     SWIPE_DELETE,
@@ -135,6 +153,7 @@ internal fun TopStrip(
     featurePrefs: GboardFeaturePrefs,
     oneHandedMode: OneHandedMode,
     incognitoMode: Boolean,
+    isAutoIncognito: Boolean = false,
     isSensitiveField: Boolean,
     showAiControls: Boolean,
     swipeDeleteCount: Int,
@@ -150,6 +169,9 @@ internal fun TopStrip(
     suggestions: List<SuggestionSlot>,
     isFetchingAi: Boolean,
     voiceState: VoiceInputState,
+    toolsDrag: ToolsDragCoordinator? = null,
+    onUpdateToolbarLayout: (List<GboardToolId>, List<GboardToolId>) -> Unit = { _, _ -> },
+    onDragHaptic: () -> Unit = {},
     onToggleToolsGrid: () -> Unit,
     onInvokeTool: (GboardToolId) -> Unit,
     onSuggestionClick: (String) -> Unit,
@@ -195,10 +217,14 @@ internal fun TopStrip(
             }
     }
 
+    val effectiveIncognito = incognitoMode || isAutoIncognito
     val stripModifier = modifier
         .fillMaxWidth()
         .height(heightDp.dp)
         .background(tokens.strip)
+        .onGloballyPositioned { coords ->
+            toolsDrag?.registerStripBounds(coords.boundsInRoot())
+        }
         .padding(horizontal = 5.dp)
         .testTag("gboard_top_strip")
 
@@ -207,7 +233,7 @@ internal fun TopStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        // Left: [⊞] / [←]
+        // Left: strictly 48dp [⊞] / [←] (with subtle auto-incognito shield indicator when active)
         Box(
             modifier = Modifier
                 .width(48.dp)
@@ -218,9 +244,20 @@ internal fun TopStrip(
             contentAlignment = Alignment.Center
         ) {
             StripDisc(
-                icon = if (isPanelOpen) Icons.AutoMirrored.Outlined.ArrowBack else Icons.Outlined.Apps,
-                contentDescription = if (isPanelOpen) "Quay lại bàn phím" else "Bảng công cụ",
-                size = heightDp
+                icon = when {
+                    isPanelOpen -> Icons.AutoMirrored.Outlined.ArrowBack
+                    effectiveIncognito -> Icons.Outlined.Shield
+                    else -> Icons.Outlined.Apps
+                },
+                contentDescription = when {
+                    isPanelOpen -> "Quay lại bàn phím"
+                    isAutoIncognito -> "Đang bật ẩn danh tự động — mở công cụ"
+                    incognitoMode -> "Đang bật ẩn danh — mở công cụ"
+                    else -> "Bảng công cụ"
+                },
+                size = heightDp,
+                fill = if (!isPanelOpen && effectiveIncognito) colors.primaryContainer else tokens.round,
+                tint = if (!isPanelOpen && effectiveIncognito) colors.onPrimaryContainer else tokens.ink
             )
         }
 
@@ -320,101 +357,96 @@ internal fun TopStrip(
 
 
                 TopStripCenterMode.FRESH_CLIPBOARD -> {
+                    val showDismissMenu = {
+                        val dismiss = onDismissFreshClipboard
+                        if (dismiss != null) {
+                            menu?.show(
+                                ImeOverlayMenuRequest(
+                                    "Bảng nhớ",
+                                    listOf(
+                                        ImeOverlayMenuItem(
+                                            "Ẩn gợi ý bảng nhớ",
+                                            icon = Icons.Outlined.DeleteOutline,
+                                            isDestructive = true
+                                        ) { dismiss() }
+                                    )
+                                )
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight(),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (freshClipboardSmartChips.size > 1 && !freshClipboardIsImage && onPasteSmartClipboardPayload != null) {
-                            Row(
-                                modifier = Modifier
-                                    .horizontalScroll(rememberScrollState()),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                freshClipboardSmartChips.take(4).forEachIndexed { idx, chip ->
-                                    TouchTarget(
-                                        onClick = { onPasteSmartClipboardPayload(chip.pastePayload) },
-                                        onLongClick = {
-                                                    val dismiss = onDismissFreshClipboard
-                                                    if (dismiss != null) {
-                                                        menu?.show(
-                                                            ImeOverlayMenuRequest(
-                                                                "Bảng nhớ",
-                                                                listOf(
-                                                                    ImeOverlayMenuItem("Ẩn gợi ý bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { dismiss() }
-                                                                )
-                                                            )
-                                                        )
-                                                    }
-                                                },
-                                        modifier = Modifier.testTag("gboard_smart_clip_chip_$idx"),
-                                        visual = Modifier.height(32.dp).widthIn(max = 176.dp).background(tokens.key)
+                        val fullLabel = freshClipboardChip.orEmpty()
+                        val extraSmartChips = if (!freshClipboardIsImage && onPasteSmartClipboardPayload != null) {
+                            freshClipboardSmartChips.take(3)
+                        } else {
+                            emptyList()
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            // ALWAYS show full copied text/image chip FIRST — never replaced by a smart sub-chip
+                            if (fullLabel.isNotBlank()) {
+                                TouchTarget(
+                                    onClick = onPasteFreshClipboard,
+                                    onLongClick = showDismissMenu,
+                                    modifier = Modifier.testTag("gboard_fresh_clipboard_chip"),
+                                    visual = Modifier
+                                        .widthIn(max = if (extraSmartChips.isEmpty()) 232.dp else 178.dp)
+                                        .height(34.dp)
+                                        .background(tokens.key)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier.padding(horizontal = 10.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = chip.chipLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = tokens.ink,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = if (freshClipboardIsImage) Icons.Outlined.Image else Icons.Outlined.ContentPaste,
+                                            contentDescription = "Dán từ bảng nhớ (nhấn giữ để ẩn)",
+                                            tint = tokens.ink,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = fullLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = tokens.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
-                        } else {
-                            val label = freshClipboardSmartChips.firstOrNull()?.chipLabel
-                                ?: freshClipboardChip.orEmpty()
-                            TouchTarget(
-                                    onClick = {
-                                            val smartPayload = freshClipboardSmartChips.firstOrNull()?.pastePayload
-                                            if (!freshClipboardIsImage && smartPayload != null && onPasteSmartClipboardPayload != null) {
-                                                onPasteSmartClipboardPayload(smartPayload)
-                                            } else {
-                                                onPasteFreshClipboard()
-                                            }
-                                        },
-                                    onLongClick = {
-                                            val dismiss = onDismissFreshClipboard
-                                            if (dismiss != null) {
-                                                menu?.show(
-                                                    ImeOverlayMenuRequest(
-                                                        "Bảng nhớ",
-                                                        listOf(
-                                                            ImeOverlayMenuItem("Ẩn gợi ý bảng nhớ", icon = Icons.Outlined.DeleteOutline, isDestructive = true) { dismiss() }
-                                                        )
-                                                    )
-                                                )
-                                            }
-                                        },
-                                    modifier = Modifier.testTag("gboard_fresh_clipboard_chip"),
-                                    visual = Modifier.widthIn(max = 220.dp).height(34.dp).background(tokens.key)
+                            extraSmartChips.forEachIndexed { idx, chip ->
+                                TouchTarget(
+                                    onClick = { onPasteSmartClipboardPayload?.invoke(chip.pastePayload) },
+                                    onLongClick = showDismissMenu,
+                                    modifier = Modifier.testTag("gboard_smart_clip_chip_$idx"),
+                                    visual = Modifier
+                                        .height(32.dp)
+                                        .widthIn(max = 156.dp)
+                                        .background(colors.secondaryContainer.copy(alpha = 0.85f))
                                 ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (freshClipboardIsImage) Icons.Outlined.Image else Icons.Outlined.ContentPaste,
-                                        contentDescription = "Dán từ bảng nhớ (nhấn giữ để ẩn)",
-                                        tint = tokens.ink,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = tokens.ink,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = chip.chipLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.onSecondaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -446,30 +478,125 @@ internal fun TopStrip(
                 }
 
                 TopStripCenterMode.PINNED_TOOLS -> {
-                    // 4 Pinned Tools evenly distributed
+                    val scope = rememberCoroutineScope()
+                    val density = LocalDensity.current
+                    val dragCancelSlopPx = with(density) { 12.dp.toPx() }
+                    val currentPinned by rememberUpdatedState(pinnedTools)
+                    val currentOrder by rememberUpdatedState(featurePrefs.orderedTools())
+                    val currentUpdateLayout by rememberUpdatedState(onUpdateToolbarLayout)
+                    val currentInvoke by rememberUpdatedState(onInvokeTool)
+                    val currentHaptic by rememberUpdatedState(onDragHaptic)
+                    val touchResetEpoch = LocalTouchResetEpoch.current
+
+                    // 4 Pinned Tools mathematically centered between symmetric 48dp edge slots
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        pinnedTools.forEach { tool ->
-                            val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode)
+                        pinnedTools.forEachIndexed { slotIndex, tool ->
+                            val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, effectiveIncognito)
+                            val isDropHovered = toolsDrag?.hoveredStripSlot == slotIndex
+                            val isBeingDragged = toolsDrag?.draggingTool == tool && toolsDrag.dragSource == ToolDragSource.TOP_STRIP
                             val toolBg by animateColorAsState(
-                                targetValue = if (isActive) tokens.round else Color.Transparent,
+                                targetValue = when {
+                                    isDropHovered -> colors.primaryContainer.copy(alpha = 0.72f)
+                                    isActive -> tokens.round
+                                    else -> Color.Transparent
+                                },
                                 animationSpec = LuminaMotion.colorSpec(reduce, 110),
                                 label = "pinned_tool_bg"
                             )
-                            TouchTarget(
-                                onClick = { onInvokeTool(tool) },
-                                modifier = Modifier.testTag("pinned_tool_${tool.name.lowercase()}"),
-                                visual = Modifier.size(44.dp).background(toolBg)
+                            var slotOrigin by remember { mutableStateOf(Offset.Zero) }
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .onGloballyPositioned { coords ->
+                                        slotOrigin = coords.positionInRoot()
+                                        toolsDrag?.registerStripSlotBounds(slotIndex, coords.boundsInRoot())
+                                    }
+                                    .alpha(if (isBeingDragged) 0.28f else 1f)
+                                    .testTag("pinned_tool_${tool.name.lowercase()}")
+                                    .pointerInput(tool, toolsDrag, touchResetEpoch) {
+                                        if (toolsDrag == null) return@pointerInput
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val startLocal = down.position
+                                            var dragStarted = false
+                                            var movedTooFarBeforeHold = false
+                                            val holdJob = scope.launch {
+                                                delay(ToolsDragCoordinator.HOLD_MS)
+                                                if (!movedTooFarBeforeHold) {
+                                                    dragStarted = true
+                                                    currentHaptic()
+                                                    toolsDrag.startDrag(
+                                                        tool = tool,
+                                                        source = ToolDragSource.TOP_STRIP,
+                                                        rootPoint = slotOrigin + startLocal
+                                                    )
+                                                }
+                                            }
+                                            var endedUp = false
+                                            try {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!change.pressed) {
+                                                        endedUp = true
+                                                        break
+                                                    }
+                                                    if (!dragStarted) {
+                                                        if ((change.position - startLocal).getDistance() > dragCancelSlopPx) {
+                                                            movedTooFarBeforeHold = true
+                                                            holdJob.cancel()
+                                                        }
+                                                    } else {
+                                                        change.consume()
+                                                        toolsDrag.updateDrag(slotOrigin + change.position)
+                                                    }
+                                                }
+                                            } finally {
+                                                holdJob.cancel()
+                                                if (dragStarted) {
+                                                    val updated = if (endedUp) {
+                                                        toolsDrag.finishDrop(currentPinned, currentOrder)
+                                                    } else {
+                                                        toolsDrag.cancelDrag()
+                                                        null
+                                                    }
+                                                    if (updated != null) {
+                                                        currentHaptic()
+                                                        currentUpdateLayout(updated.first, updated.second)
+                                                    }
+                                                } else if (endedUp && !movedTooFarBeforeHold) {
+                                                    currentInvoke(tool)
+                                                }
+                                            }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = tool.icon(),
-                                    contentDescription = tool.label,
-                                    tint = tokens.ink,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(toolBg)
+                                        .then(
+                                            if (isDropHovered) {
+                                                Modifier.border(1.5.dp, colors.primary, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = tool.icon(),
+                                        contentDescription = tool.label,
+                                        tint = if (isDropHovered) colors.onPrimaryContainer else tokens.ink,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -666,6 +793,9 @@ internal fun TopStrip(
                     tint = if (isListening) colors.onErrorContainer else tokens.ink
                 )
             }
+        } else {
+            // Symmetric 48dp balancer so center pinned tools remain mathematically centered
+            Spacer(modifier = Modifier.width(48.dp))
         }
     }
 }

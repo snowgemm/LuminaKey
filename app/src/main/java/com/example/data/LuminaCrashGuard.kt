@@ -9,6 +9,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -173,6 +175,9 @@ object LuminaCrashGuard {
         autoEnableSafeMode: Boolean = false,
         nowMs: Long = System.currentTimeMillis()
     ) {
+        if (throwable is CancellationException && throwable !is TimeoutCancellationException) {
+            return
+        }
         val summary = buildSummary(throwable)
         val signature = "$source|$summary"
         Log.w(TAG, "Handled [$source]: $summary", throwable)
@@ -314,15 +319,21 @@ object LuminaCrashGuard {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    add(
-                        CrashLogEntry(
-                            timestampMs = obj.optLong("ts", 0L),
-                            source = obj.optString("source", "App"),
-                            summary = obj.optString("summary", ""),
-                            stackTrace = obj.optString("trace", ""),
-                            fatal = obj.optBoolean("fatal", true)
-                        )
+                    val entry = CrashLogEntry(
+                        timestampMs = obj.optLong("ts", 0L),
+                        source = obj.optString("source", "App"),
+                        summary = obj.optString("summary", ""),
+                        stackTrace = obj.optString("trace", ""),
+                        fatal = obj.optBoolean("fatal", true)
                     )
+                    val isNoiseCancellation = !entry.fatal &&
+                        !entry.summary.contains("TimeoutCancellationException") &&
+                        (entry.summary.contains("LeftCompositionCancellationException") ||
+                            entry.summary.startsWith("CancellationException") ||
+                            entry.summary.startsWith("JobCancellationException"))
+                    if (!isNoiseCancellation) {
+                        add(entry)
+                    }
                 }
             }
         }.getOrDefault(emptyList())

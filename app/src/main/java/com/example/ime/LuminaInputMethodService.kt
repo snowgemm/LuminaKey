@@ -263,6 +263,8 @@ class LuminaInputMethodService :
     private val spatialModel = PersonalizedSpatialModel()
     private var translateBuffer = InternalBufferState()
     private var aiPromptBuffer by mutableStateOf(InternalBufferState())
+    private var clipboardEditBuffer by mutableStateOf(InternalBufferState())
+    private var clipboardEditItemId by mutableStateOf<String?>(null)
     private val recentlySuppressedWords = LinkedHashSet<String>()
 
     // Composition states across engines + Minimal-Delta tracking
@@ -274,6 +276,13 @@ class LuminaInputMethodService :
     private var composingWord by mutableStateOf("")
     private var isMinimalDeltaWordActive: Boolean = false
     private var suggestionRefreshJob: Job? = null
+    private var suggestionGeneration: Long = 0L
+    private var localTypedTail: String = ""
+    private var editorTailTrusted: Boolean = false
+    private var lastEditorCommitUptimeMs: Long = 0L
+
+    private fun isEditorTailFresh(): Boolean =
+        editorTailTrusted && (android.os.SystemClock.uptimeMillis() - lastEditorCommitUptimeMs) < 220L
     private var safeBottomInsetDp by mutableStateOf(0.dp)
 
     // Editor & keyboard state
@@ -288,6 +297,7 @@ class LuminaInputMethodService :
     private var touchResetEpoch by mutableIntStateOf(0)
     private var isToolbarPinned by mutableStateOf(true)
     private var isSensitiveField by mutableStateOf(false)
+    private var isAutoIncognito by mutableStateOf(false)
     private var isSelectionActive by mutableStateOf(false)
     private var manualSelectMode by mutableStateOf(false)
     private var hasEditorSelection: Boolean = false
@@ -519,6 +529,26 @@ class LuminaInputMethodService :
         super.onWindowHidden()
     }
 
+    private fun isEffectiveIncognito(): Boolean = settings.incognitoMode || isAutoIncognito
+
+    private fun isPrivacyActive(): Boolean = isSensitiveField || isEffectiveIncognito()
+
+    private fun appendLocalTail(text: String) {
+        if (text.isEmpty()) return
+        val next = localTypedTail + text
+        localTypedTail = if (next.length > 64) next.takeLast(64) else next
+    }
+
+    private fun replaceLocalTail(prevWord: String, newWord: String) {
+        val base = if (prevWord.isNotEmpty() && localTypedTail.endsWith(prevWord)) {
+            localTypedTail.dropLast(prevWord.length)
+        } else {
+            localTypedTail
+        }
+        val next = base + newWord
+        localTypedTail = if (next.length > 64) next.takeLast(64) else next
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         editorShadow.startAt(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
@@ -527,8 +557,12 @@ class LuminaInputMethodService :
             resetAllComposingStates()
             consumedHardwareKeys.clear()
             lastAutoCorrectionPair = null
+            lastCommittedWordForBigram = ""
+            localTypedTail = ""
+            editorTailTrusted = false
             isSensitiveField = detectSensitiveInput(attribute)
             editorQuirks = InputConnectionQuirks.analyze(attribute)
+            isAutoIncognito = editorQuirks.isPrivateIncognitoFlag && featurePrefs.autoIncognitoPrivateBrowser
             fieldType = detectFieldType(attribute)
         }
     }
@@ -537,6 +571,8 @@ class LuminaInputMethodService :
         resetAllComposingStates()
         consumedHardwareKeys.clear()
         bounceFilter.reset()
+        localTypedTail = ""
+        editorTailTrusted = false
         touchResetEpoch++
         super.onFinishInput()
     }
@@ -547,6 +583,8 @@ class LuminaInputMethodService :
             translateJob?.cancel()
             aiJob?.cancel()
             smartReplyJob?.cancel()
+            clipboardEditItemId = null
+            clipboardEditBuffer = InternalBufferEditor.clear()
             panelMode = KeyboardPanelMode.NONE
             activeInputTarget = ActiveInputTarget.HOST_APP
             manualSelectMode = false
@@ -564,10 +602,11 @@ class LuminaInputMethodService :
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean =
         consumedHardwareKeys.remove(keyCode) || super.onKeyUp(keyCode, event)
 
-    /** Đang gõ vào ô của chính bàn phím (Dịch, yêu cầu viết), không phải ô của ứng dụng. */
+    /** Đang gõ vào ô của chính bàn phím (Dịch, yêu cầu viết, sửa bảng nhớ), không phải ô của ứng dụng. */
     private fun isTypingInOwnField(): Boolean =
         panelMode == KeyboardPanelMode.TRANSLATE || activeInputTarget == ActiveInputTarget.TRANSLATE_BAR ||
-            (panelMode == KeyboardPanelMode.AI && activeInputTarget == ActiveInputTarget.AI_CUSTOM_PROMPT)
+            (panelMode == KeyboardPanelMode.AI && activeInputTarget == ActiveInputTarget.AI_CUSTOM_PROMPT) ||
+            activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR
 
     /** Telex/VNI cho bàn phím rời, đi chung đường với chạm. Tổ hợp Ctrl, Alt, Meta trả nguyên cho ứng dụng. */
     private fun handleHardwareKey(keyCode: Int, event: KeyEvent): Boolean {
@@ -826,7 +865,7 @@ class LuminaInputMethodService :
                 val crashState by LuminaCrashGuard.state.collectAsStateWithLifecycle()
                 val floatingActive = featurePrefs.floatingKeyboardMode && !crashState.safeModeEnabled
                 val voiceState by voiceController.state.collectAsStateWithLifecycle()
-                val showAi = featurePrefs.writingAssistEnabled && !isSensitiveField && !settings.incognitoMode && !settings.offlinePrivacyMode
+                val showAi = featurePrefs.writingAssistEnabled && !isPrivacyActive() && !settings.offlinePrivacyMode
 
                 val shown = rememberShownLook(settings, featurePrefs, savedLooks)
                 LuminaKeyTheme(settings = shown.settings, featurePrefs = shown.prefs) {
@@ -977,9 +1016,14 @@ class LuminaInputMethodService :
         showAi: Boolean,
         space: DpSize? = null
     ) {
+        val effectiveSettings = if (isEffectiveIncognito() && !shown.settings.incognitoMode) {
+            shown.settings.copy(incognitoMode = true)
+        } else {
+            shown.settings
+        }
         val uiState = KeyboardUiState(
             core = KeyboardCoreState(
-                settings = shown.settings,
+                settings = effectiveSettings,
                 featurePrefs = shown.prefs,
                 activeLanguage = activeLanguage,
                 fieldType = fieldType,
@@ -999,7 +1043,8 @@ class LuminaInputMethodService :
                 isPhysicalKeyboardAttached = isPhysicalKeyboardAttached,
                 showKeysWithPhysicalKeyboard = showKeysWithPhysical,
                 showProgrammerRow = editorQuirks.isTerminalOrIde && featurePrefs.perAppProgrammerRowEnabled,
-                safeBottomInsetDp = if (featurePrefs.floatingKeyboardMode) 0.dp else safeBottomInsetDp
+                safeBottomInsetDp = if (featurePrefs.floatingKeyboardMode) 0.dp else safeBottomInsetDp,
+                isAutoIncognito = isAutoIncognito
             ),
             suggestion = KeyboardSuggestionState(
                 composingWord = composingWord,
@@ -1038,7 +1083,10 @@ class LuminaInputMethodService :
                 handwritingStatus = handwritingStatus,
                 isProcessingCamera = isProcessingCamera,
                 cameraExtractedBlocks = cameraExtractedBlocks,
-                cameraStatusMessage = cameraStatusMessage
+                cameraStatusMessage = cameraStatusMessage,
+                clipboardEditItemId = clipboardEditItemId,
+                clipboardEditText = clipboardEditBuffer.fullText,
+                isClipboardEditActive = activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR
             )
         )
         val callbacks = remember {
@@ -1105,6 +1153,7 @@ class LuminaInputMethodService :
             panel = KeyboardPanelCallbacks(
                 onInvokeTool = ::handleInvokeTool,
                 onTogglePinTool = ::handleTogglePinTool,
+                onUpdateToolbarLayout = ::handleUpdateToolbarLayout,
                 onSelectPanel = ::handleSelectPanel,
                 onSetOneHanded = { mode ->
                     settings = settings.copy(oneHandedMode = mode.name)
@@ -1219,7 +1268,22 @@ class LuminaInputMethodService :
                     handleClipboardPaste(payload)
                     clearFreshClipboardBar()
                 },
-                onDismissFreshClipboard = ::clearFreshClipboardBar
+                onDismissFreshClipboard = ::clearFreshClipboardBar,
+                onClipboardStartEdit = { item ->
+                    commitComposingRaw()
+                    clipboardEditItemId = item?.id
+                    clipboardEditBuffer = InternalBufferState(committedText = item?.text.orEmpty())
+                    activeInputTarget = ActiveInputTarget.CLIPBOARD_EDITOR
+                },
+                onClipboardCancelEdit = {
+                    clipboardEditItemId = null
+                    clipboardEditBuffer = InternalBufferEditor.clear()
+                    activeInputTarget = ActiveInputTarget.HOST_APP
+                },
+                onClipboardSaveEdit = ::handleSaveClipboardEdit,
+                onClipboardClearEdit = {
+                    clipboardEditBuffer = InternalBufferEditor.clear()
+                }
             ),
             tools = KeyboardToolCallbacks(
                 onTextEditAction = ::handleTextEditAction,
@@ -1352,9 +1416,12 @@ class LuminaInputMethodService :
 
         isSensitiveField = detectSensitiveInput(editorInfo)
         editorQuirks = InputConnectionQuirks.analyze(editorInfo)
-        if (editorQuirks.isPrivateIncognitoFlag && featurePrefs.autoIncognitoPrivateBrowser) {
-            isSensitiveField = true
-        }
+        // Auto-incognito in private browser tabs stops learning/clipboard/AI WITHOUT turning off Vietnamese Telex/VNI!
+        isAutoIncognito = editorQuirks.isPrivateIncognitoFlag && featurePrefs.autoIncognitoPrivateBrowser
+        localTypedTail = ""
+        editorTailTrusted = false
+        clipboardEditItemId = null
+        clipboardEditBuffer = InternalBufferEditor.clear()
         updatePhysicalKeyboard(resources.configuration)
         activeInputTarget = ActiveInputTarget.HOST_APP
         cursorSyncGuard.reset()
@@ -1406,15 +1473,18 @@ class LuminaInputMethodService :
         }
 
         // 2. If user selected text or moved cursor outside our composing span / active word, reset cleanly!
+        editorTailTrusted = false
         if (composingWord.isNotEmpty()) {
             if (isMinimalDeltaWordActive) {
                 val clearedBySend = newSelStart == 0 && newSelEnd == 0
                 if (isSelectionActive || clearedBySend) {
                     resetAllComposingStates()
+                    localTypedTail = ""
                 } else {
                     val tail = getTextBeforeCursorCompat(currentInputConnection, composingWord.length)
                     if (tail != composingWord) {
                         resetAllComposingStates()
+                        localTypedTail = ""
                     }
                 }
             } else {
@@ -1422,10 +1492,12 @@ class LuminaInputMethodService :
                 val noActiveSpan = candidatesStart == -1 && candidatesEnd == -1
                 if (isSelectionActive || cursorLeftSpan) {
                     resetAllComposingStates()
+                    localTypedTail = ""
                 } else if (noActiveSpan) {
                     val tail = getTextBeforeCursorCompat(currentInputConnection, composingWord.length)
                     if (tail != composingWord) {
                         resetAllComposingStates()
+                        localTypedTail = ""
                     }
                 }
             }
@@ -1489,12 +1561,20 @@ class LuminaInputMethodService :
         aiJob?.cancel()
         smartReplyJob?.cancel()
         clipboardSyncJob?.cancel()
+        clipboardRetryJob?.cancel()
         suggestionRefreshJob?.cancel()
+        clipboardEditItemId = null
+        clipboardEditBuffer = InternalBufferEditor.clear()
+        if (activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR) {
+            activeInputTarget = ActiveInputTarget.HOST_APP
+        }
         commitComposingRaw()
         consumedHardwareKeys.clear()
         bounceFilter.reset()
         swipeDeleteAnchorPos = -1
         swipeDeletePreviewActive = false
+        localTypedTail = ""
+        editorTailTrusted = false
         touchResetEpoch++
         inlineSuggestionViews = emptyList()
         // Periodic Dynamic User History LM time decay while keyboard goes idle
@@ -1524,6 +1604,9 @@ class LuminaInputMethodService :
 
     override fun onDestroy() {
         super.onDestroy()
+        runCatching { rootComposeView?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null) } }
+        runCatching { window?.window?.decorView?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null) } }
+        rootComposeView = null
         runCatching { mirror.unregisterChangeListener(prefsChangeListener) }
         runCatching { clipboardManager?.removePrimaryClipChangedListener(primaryClipChangedListener) }
         runCatching { keyFeedback.stop() }
@@ -1725,6 +1808,39 @@ class LuminaInputMethodService :
         mirror.saveGboardFeaturePrefs(featurePrefs)
     }
 
+    private fun handleUpdateToolbarLayout(pinned: List<GboardToolId>, order: List<GboardToolId>) {
+        val safePinned = pinned.distinct().take(4).ifEmpty { listOf(GboardToolId.CLIPBOARD) }.map { it.name }
+        val safeOrder = order.distinct().map { it.name }
+        val nextKeys = if (safeOrder.isNotEmpty()) featurePrefs.keys.copy(toolOrder = safeOrder.joinToString(",")) else featurePrefs.keys
+        featurePrefs = featurePrefs.copy(
+            pinnedToolbarTools = safePinned,
+            keys = nextKeys
+        )
+        mirror.saveGboardFeaturePrefs(featurePrefs)
+    }
+
+    private fun handleSaveClipboardEdit(andPaste: Boolean) {
+        val text = clipboardEditBuffer.fullText.trim()
+        val editId = clipboardEditItemId
+        if (text.isNotEmpty()) {
+            clipboardItems = if (editId != null) {
+                mirror.updateClipboardItem(editId, text)
+            } else {
+                mirror.addClipboardItem(text = text, pinned = true)
+            }
+            if (andPaste) {
+                clipboardEditItemId = null
+                clipboardEditBuffer = InternalBufferEditor.clear()
+                activeInputTarget = ActiveInputTarget.HOST_APP
+                handleClipboardPaste(text)
+                return
+            }
+        }
+        clipboardEditItemId = null
+        clipboardEditBuffer = InternalBufferEditor.clear()
+        activeInputTarget = ActiveInputTarget.HOST_APP
+    }
+
     private fun handleSelectPanel(target: KeyboardPanelMode) {
         val previous = panelMode
         val next = if (previous == target) KeyboardPanelMode.NONE else target
@@ -1764,6 +1880,10 @@ class LuminaInputMethodService :
         if (next != KeyboardPanelMode.TEXT_EDIT) {
             manualSelectMode = false
             isSelectionActive = hasEditorSelection
+        }
+        if (next != KeyboardPanelMode.CLIPBOARD) {
+            clipboardEditItemId = null
+            clipboardEditBuffer = InternalBufferEditor.clear()
         }
         activeInputTarget = when (next) {
             KeyboardPanelMode.TRANSLATE -> ActiveInputTarget.TRANSLATE_BAR
@@ -1817,7 +1937,7 @@ class LuminaInputMethodService :
 
     private fun scanRecentScreenshotsIfEnabled() {
         if (!featurePrefs.recentScreenshotsInClipboard || !featurePrefs.clipboardHistoryEnabled) return
-        if (isSensitiveField || settings.incognitoMode) return
+        if (isPrivacyActive()) return
         val treeUri = featurePrefs.screenshotsTreeUri
         if (treeUri.isBlank()) return
         imeScope.launch {
@@ -1845,7 +1965,7 @@ class LuminaInputMethodService :
     }
 
     private fun syncSystemClipboardIfAllowed() {
-        if (isSensitiveField || settings.incognitoMode || !featurePrefs.clipboardHistoryEnabled) {
+        if (isPrivacyActive() || !featurePrefs.clipboardHistoryEnabled) {
             clearFreshClipboardBar()
             return
         }
@@ -2011,6 +2131,10 @@ class LuminaInputMethodService :
             handleAiPromptChar(rawChar, keepCase)
             return
         }
+        if (activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR) {
+            handleClipboardEditChar(rawChar, keepCase)
+            return
+        }
 
         val ic = currentInputConnection ?: return
 
@@ -2028,10 +2152,11 @@ class LuminaInputMethodService :
         if (isSensitiveField || fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) {
             val ch = if (isShifted || isCapsLock) rawChar.uppercaseChar() else rawChar.lowercaseChar()
             ic.commitText(ch.toString(), 1)
+            appendLocalTail(ch.toString())
             shiftState = ShiftStateMachine.onCharTyped(shiftState)
             syncShiftBooleansFromState()
             isToolbarPinned = false
-            refreshSuggestions()
+            scheduleSuggestionsRefresh()
             return
         }
 
@@ -2042,20 +2167,27 @@ class LuminaInputMethodService :
                     isShifted || isCapsLock -> rawChar.uppercaseChar()
                     else -> rawChar.lowercaseChar()
                 }
-                if (composingWord.isEmpty() &&
-                    KeyboardGesturesAndShield.shouldBypassVietnameseForTechnicalContext(getTextBeforeCursorCompat(ic, 64))
-                ) {
-                    ic.commitText(ch.toString(), 1)
-                    shiftState = ShiftStateMachine.onCharTyped(shiftState)
-                    syncShiftBooleansFromState()
-                    isToolbarPinned = false
-                    refreshSuggestions()
-                    return
+                if (composingWord.isEmpty()) {
+                    val contextTail = if (localTypedTail.isNotEmpty() || currentSelStart <= 0) {
+                        localTypedTail
+                    } else {
+                        getTextBeforeCursorCompat(ic, 32).also { localTypedTail = it }
+                    }
+                    if (KeyboardGesturesAndShield.shouldBypassVietnameseForTechnicalContext(contextTail)) {
+                        ic.commitText(ch.toString(), 1)
+                        appendLocalTail(ch.toString())
+                        shiftState = ShiftStateMachine.onCharTyped(shiftState)
+                        syncShiftBooleansFromState()
+                        isToolbarPinned = false
+                        scheduleSuggestionsRefresh()
+                        return
+                    }
                 }
                 val prevWord = composingWord
                 viState = processVietnameseKey(viState, ch)
                 composingWord = TypingAssists.shownWord(viState.displayText, viState.rawKeys, keepRawWords)
                 updateActiveWordInEditor(ic, prevWord, composingWord, typed = ch.toString())
+                replaceLocalTail(prevWord, composingWord)
             }
 
             KeyboardLanguage.KO -> {
@@ -2170,6 +2302,22 @@ class LuminaInputMethodService :
         syncShiftBooleansFromState()
     }
 
+    private fun handleClipboardEditChar(rawChar: Char, keepCase: Boolean) {
+        clipboardEditBuffer = InternalBufferEditor.typeChar(
+            state = clipboardEditBuffer,
+            rawChar = rawChar,
+            uppercase = if (keepCase) rawChar.isUpperCase() else isShifted || isCapsLock,
+            isVietnamese = activeLanguage == KeyboardLanguage.VI,
+            inputMethod = InputMethodMode.fromRaw(settings.inputMethod),
+            languageMode = LanguageMode.fromRaw(settings.languageMode),
+            modernTone = featurePrefs.modernTonePlacement,
+            autoRestoreEnglish = featurePrefs.autoRestoreEnglish,
+            telexAdvanced = featurePrefs.telexAdvancedEnabled
+        )
+        shiftState = ShiftStateMachine.onCharTyped(shiftState)
+        syncShiftBooleansFromState()
+    }
+
     /**
      * ROCK-SOLID GBOARD BACKSPACE PIPELINE:
      * 1. Unified InternalBufferEditor routing for Translate & AI Prompt.
@@ -2196,6 +2344,13 @@ class LuminaInputMethodService :
         if (panelMode == KeyboardPanelMode.AI && activeInputTarget == ActiveInputTarget.AI_CUSTOM_PROMPT) {
             aiPromptBuffer = InternalBufferEditor.backspace(
                 state = aiPromptBuffer,
+                isVietnamese = activeLanguage == KeyboardLanguage.VI
+            )
+            return
+        }
+        if (activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR) {
+            clipboardEditBuffer = InternalBufferEditor.backspace(
+                state = clipboardEditBuffer,
                 isVietnamese = activeLanguage == KeyboardLanguage.VI
             )
             return
@@ -2481,6 +2636,10 @@ class LuminaInputMethodService :
             aiPromptBuffer = InternalBufferEditor.typeSpace(aiPromptBuffer)
             return
         }
+        if (activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR) {
+            clipboardEditBuffer = InternalBufferEditor.typeSpace(clipboardEditBuffer)
+            return
+        }
 
         val ic = currentInputConnection ?: return
         lastDeletedWordUndo = null
@@ -2680,6 +2839,10 @@ class LuminaInputMethodService :
             aiPromptBuffer = InternalBufferEditor.typePunctuation(aiPromptBuffer, symbol)
             return
         }
+        if (activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR) {
+            clipboardEditBuffer = InternalBufferEditor.typePunctuation(clipboardEditBuffer, symbol)
+            return
+        }
 
         val ic = currentInputConnection ?: return
         lastDeletedWordUndo = null
@@ -2811,6 +2974,10 @@ class LuminaInputMethodService :
                 activeInputTarget = ActiveInputTarget.HOST_APP
                 handleRunCustomAiEdit(prompt)
             }
+            return
+        }
+        if (activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR) {
+            handleSaveClipboardEdit(andPaste = false)
             return
         }
         val ic = currentInputConnection ?: return
@@ -2986,7 +3153,7 @@ class LuminaInputMethodService :
         if (isEmojiChip) {
             commitComposingRaw()
             ic.commitText("$word ", 1)
-            if (!isSensitiveField && !settings.incognitoMode) {
+            if (!isPrivacyActive()) {
                 val updated = (listOf(word) + recentEmojis.filterNot { it == word }).take(36)
                 recentEmojis = updated
                 mirror.saveRecentEmojis(updated)
@@ -2997,13 +3164,14 @@ class LuminaInputMethodService :
             return
         }
         val finalWord = resolveDynamicDateMacro(word) ?: word
+        val prevWord = composingWord
         val afterCursor = getTextAfterCursorCompat(ic, 2)
         val appendSpace = KeyboardGesturesAndShield.shouldAppendTrailingSpace(afterCursor)
         val suffix = if (appendSpace) " " else ""
-        if (isMinimalDeltaWordActive && composingWord.isNotEmpty()) {
+        if (isMinimalDeltaWordActive && prevWord.isNotEmpty()) {
             InputConnectionQuirks.runBatchEdit(ic) {
-                if (finalWord != composingWord &&
-                    !MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalWord, verifyTail = true)
+                if (finalWord != prevWord &&
+                    !MinimalDeltaCommit.applyAtomicDelta(ic, prevWord, finalWord, verifyTail = !isEditorTailFresh())
                 ) {
                     ic.commitText(finalWord, 1)
                 }
@@ -3012,10 +3180,42 @@ class LuminaInputMethodService :
         } else {
             ic.commitText("$finalWord$suffix", 1)
         }
+        replaceLocalTail(prevWord, "$finalWord$suffix")
         recordLearnedAndBigram(finalWord)
         resetAllComposingStates()
         lastAutoSpaceInserted = appendSpace
         lastDeletedWordUndo = null
+        // Immediate in-memory next-word prediction so the suggestion strip stays fluid
+        // without flickering back to toolbar icons after tapping a suggestion.
+        if (featurePrefs.nextWordPredictionEnabled && !isSensitiveField && fieldType == KeyboardFieldType.NORMAL) {
+            val lang = if (activeLanguage == KeyboardLanguage.EN) LanguageMode.EN else LanguageMode.fromRaw(settings.languageMode)
+            val instantContext = localTypedTail.ifBlank { "$finalWord " }
+            val instantNext = VietnameseDictionary.getSuggestions(
+                fullText = instantContext,
+                composingWord = "",
+                shortcuts = shortcuts,
+                languageMode = lang,
+                autoSpellCheck = settings.autoSpellCheck,
+                learnedWords = learnedWords,
+                blockedWords = blockedSuggestions,
+                blockOffensive = featurePrefs.blockOffensiveWords,
+                includeEmoji = false,
+                personalBigrams = personalBigrams,
+                vietnameseSlangExpandEnabled = featurePrefs.vietnameseSlangExpandEnabled
+            )
+            if (instantNext.isNotEmpty()) {
+                localSuggestions = instantNext
+                spellFix = null
+                matchingShortcut = null
+                rawKeysChip = null
+                smartComposeChip = VietnameseDictionary.suggestPhraseCompletion(instantContext, lang)
+                emojiPrediction = if (featurePrefs.emojiSuggestionsEnabled) {
+                    VietnameseDictionary.predictEmoji("", finalWord.substringAfterLast(' '))
+                } else {
+                    null
+                }
+            }
+        }
         scheduleSuggestionsRefresh()
     }
 
@@ -3023,7 +3223,7 @@ class LuminaInputMethodService :
         val ic = currentInputConnection ?: return
         commitComposingRaw()
         ic.commitText(emoji, 1)
-        if (!isSensitiveField && !settings.incognitoMode) {
+        if (!isPrivacyActive()) {
             val updated = (listOf(emoji) + recentEmojis.filterNot { it == emoji }).take(36)
             recentEmojis = updated
             mirror.saveRecentEmojis(updated)
@@ -3046,12 +3246,18 @@ class LuminaInputMethodService :
             clearFreshClipboardBar()
             return
         }
+        if (activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR) {
+            clipboardEditBuffer = InternalBufferEditor.insertText(clipboardEditBuffer, text)
+            clearFreshClipboardBar()
+            return
+        }
         val ic = currentInputConnection ?: return
         commitComposingRaw()
         ic.commitText(text, 1)
+        appendLocalTail(text)
         clearFreshClipboardBar()
         lastDeletedWordUndo = null
-        refreshSuggestions()
+        scheduleSuggestionsRefresh()
     }
 
     private fun handleQuickShortcutInsert(expansion: String) {
@@ -3059,16 +3265,17 @@ class LuminaInputMethodService :
         commitComposingRaw()
         val resolved = resolveDynamicDateMacro(expansion) ?: expansion
         ic.commitText("$resolved ", 1)
+        appendLocalTail("$resolved ")
         panelMode = KeyboardPanelMode.NONE
         isToolbarPinned = false
         lastAutoSpaceInserted = true
-        refreshSuggestions()
+        scheduleSuggestionsRefresh()
     }
 
     // --- Undo / Redo Stack + Edit History Log ---
 
     private fun pushUndo(text: String, label: String = "Đã xóa") {
-        if (text.isEmpty() || isSensitiveField) return
+        if (text.isEmpty() || isPrivacyActive()) return
         undoStack.addLast(text)
         while (undoStack.size > 15) undoStack.removeFirst()
         redoStack.clear()
@@ -3773,7 +3980,7 @@ class LuminaInputMethodService :
 
     private fun recordLearnedAndBigram(word: String) {
         val clean = word.trim()
-        if (isSensitiveField || settings.incognitoMode || clean.length < 2) return
+        if (isPrivacyActive() || clean.length < 2) return
         val previous = lastCommittedWordForBigram.takeIf { it.isNotEmpty() && !clean.contains(' ') }
         imeScope.launch {
             val (words, bigrams) = withContext(historyDispatcher + NonCancellable) {
@@ -3820,8 +4027,13 @@ class LuminaInputMethodService :
         if (isMinimalDeltaEnabledForCurrentLang()) {
             isMinimalDeltaWordActive = newWord.isNotEmpty()
             cursorSyncGuard.onBeforeImeEdit(newWord, expectedCursorEnd = expectedEnd)
-            applied = MinimalDeltaCommit.applyAtomicDelta(ic, prevWord, newWord, verifyTail = true)
-            if (!applied) {
+            val shouldVerify = !isEditorTailFresh() && prevWord.isNotEmpty()
+            applied = MinimalDeltaCommit.applyAtomicDelta(ic, prevWord, newWord, verifyTail = shouldVerify)
+            if (applied) {
+                editorTailTrusted = true
+                lastEditorCommitUptimeMs = android.os.SystemClock.uptimeMillis()
+            } else {
+                editorTailTrusted = false
                 if (typed.isNotEmpty()) ic.commitText(typed, 1)
                 rebuildComposingFromEditor(ic)
             }
@@ -3845,7 +4057,7 @@ class LuminaInputMethodService :
     private fun scheduleSuggestionsRefresh() {
         suggestionRefreshJob?.cancel()
         suggestionRefreshJob = imeScope.launch {
-            delay(20L)
+            delay(16L)
             refreshSuggestions()
         }
     }
@@ -3875,7 +4087,7 @@ class LuminaInputMethodService :
             }
             if (isMinimalDeltaWordActive) {
                 if (finalText != composingWord) {
-                    MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalText, verifyTail = true)
+                    MinimalDeltaCommit.applyAtomicDelta(ic, composingWord, finalText, verifyTail = !isEditorTailFresh())
                 }
             } else {
                 ic.commitText(finalText, 1)
@@ -3903,10 +4115,22 @@ class LuminaInputMethodService :
         syncShiftBooleansFromState()
     }
 
+    private data class ComputedSuggestions(
+        val rawKeys: String?,
+        val amount: AmountChip?,
+        val mathChip: String?,
+        val matchingShortcut: String?,
+        val spellFix: String?,
+        val emoji: String?,
+        val smartCompose: String?,
+        val suggestions: List<String>
+    )
+
     private fun refreshSuggestions() {
-        rawKeysChip = null
-        amountChip = null
+        val gen = ++suggestionGeneration
         if (isSensitiveField) {
+            rawKeysChip = null
+            amountChip = null
             localSuggestions = emptyList()
             spellFix = null
             matchingShortcut = null
@@ -3916,9 +4140,10 @@ class LuminaInputMethodService :
             return
         }
 
-
         // Context-aware Email / URL chips
         if (fieldType == KeyboardFieldType.EMAIL) {
+            rawKeysChip = null
+            amountChip = null
             localSuggestions = listOf("@gmail.com", "@yahoo.com", "@outlook.com", ".vn")
             spellFix = null
             matchingShortcut = null
@@ -3928,6 +4153,8 @@ class LuminaInputMethodService :
             return
         }
         if (fieldType == KeyboardFieldType.URI) {
+            rawKeysChip = null
+            amountChip = null
             localSuggestions = listOf("https://", ".com", ".vn", ".org")
             spellFix = null
             matchingShortcut = null
@@ -3937,97 +4164,146 @@ class LuminaInputMethodService :
             return
         }
 
-        val beforeText = getTextBeforeCursorCompat(currentInputConnection, 48)
-        val evaluatedMath = if (FastTextTables.combinedEndsWithEquals(beforeText, composingWord)) {
-            VietnameseDictionary.evaluateInlineMath(beforeText + composingWord)
-        } else {
-            null
-        }
-        mathResultChip = evaluatedMath?.let { "= $it" }
-        if (fieldType == KeyboardFieldType.NORMAL) {
-            val typed = if (composingWord.isNotEmpty() && !beforeText.endsWith(composingWord)) beforeText + composingWord else beforeText
-            amountChip = TypingAssists.amount(typed)
-            if (mathResultChip == null) mathResultChip = amountChip?.formatted
-        }
-        if (activeLanguage == KeyboardLanguage.VI) {
-            rawKeysChip = TypingAssists.rawKeysChoice(composingWord, viState.rawKeys)
-        }
-
-        if (activeLanguage == KeyboardLanguage.ZH && composingWord.isNotEmpty()) {
-            localSuggestions = ChinesePinyinEngine.getCandidates(composingWord)
+        val snapComposing = composingWord
+        val snapRawKeys = viState.rawKeys
+        val snapActiveLang = activeLanguage
+        if (snapActiveLang == KeyboardLanguage.ZH && snapComposing.isNotEmpty()) {
+            rawKeysChip = null
+            amountChip = null
+            localSuggestions = ChinesePinyinEngine.getCandidates(snapComposing)
             spellFix = null
             matchingShortcut = null
+            mathResultChip = null
             emojiPrediction = null
             smartComposeChip = null
             return
         }
 
-        val lang = if (activeLanguage == KeyboardLanguage.EN) {
+        val beforeText = if (isEditorTailFresh() && snapComposing.isNotEmpty() && localTypedTail.isNotEmpty()) {
+            localTypedTail
+        } else {
+            getTextBeforeCursorCompat(currentInputConnection, 48).also {
+                if (it.isNotEmpty()) localTypedTail = it
+            }
+        }
+        val snapFieldType = fieldType
+        val snapSettings = settings
+        val snapPrefs = featurePrefs
+        val snapShortcuts = shortcuts
+        val snapLearned = learnedWords
+        val snapBlocked = blockedSuggestions
+        val snapSuppressed = recentlySuppressedWords.toSet()
+        val snapBigrams = personalBigrams
+        val snapIsStart = shiftState == ShiftState.AUTO_SHIFT
+        val lang = if (snapActiveLang == KeyboardLanguage.EN) {
             LanguageMode.EN
         } else {
-            LanguageMode.fromRaw(settings.languageMode)
-        }
-        matchingShortcut = resolveDynamicDateMacro(composingWord)
-            ?: VietnameseInputEngine.findMatchingShortcut(composingWord, shortcuts)?.expansion
-        spellFix = if (settings.autoSpellCheck && (activeLanguage == KeyboardLanguage.VI || activeLanguage == KeyboardLanguage.EN)) {
-            VietnameseInputEngine.suggestAutoCorrection(composingWord, lang)
-        } else {
-            null
+            LanguageMode.fromRaw(snapSettings.languageMode)
         }
 
-        val lastCommittedWord = FastTextTables.lastWordTrimmed(beforeText)
-        emojiPrediction = if (featurePrefs.emojiSuggestionsEnabled) {
-            VietnameseDictionary.predictEmoji(composingWord, lastCommittedWord)
-        } else {
-            null
+        imeScope.launch {
+            val computed = withContext(Dispatchers.Default) {
+                val evaluatedMath = if (FastTextTables.combinedEndsWithEquals(beforeText, snapComposing)) {
+                    VietnameseDictionary.evaluateInlineMath(beforeText + snapComposing)
+                } else {
+                    null
+                }
+                var mathOut = evaluatedMath?.let { "= $it" }
+                var amountOut: AmountChip? = null
+                if (snapFieldType == KeyboardFieldType.NORMAL) {
+                    val typed = if (snapComposing.isNotEmpty() && !beforeText.endsWith(snapComposing)) {
+                        beforeText + snapComposing
+                    } else {
+                        beforeText
+                    }
+                    amountOut = TypingAssists.amount(typed)
+                    if (mathOut == null) mathOut = amountOut?.formatted
+                }
+                val rawKeysOut = if (snapActiveLang == KeyboardLanguage.VI) {
+                    TypingAssists.rawKeysChoice(snapComposing, snapRawKeys)
+                } else {
+                    null
+                }
+                val shortcutOut = resolveDynamicDateMacro(snapComposing)
+                    ?: VietnameseInputEngine.findMatchingShortcut(snapComposing, snapShortcuts)?.expansion
+                val spellOut = if (snapSettings.autoSpellCheck &&
+                    (snapActiveLang == KeyboardLanguage.VI || snapActiveLang == KeyboardLanguage.EN)
+                ) {
+                    VietnameseInputEngine.suggestAutoCorrection(snapComposing, lang)
+                } else {
+                    null
+                }
+                val lastCommitted = FastTextTables.lastWordTrimmed(beforeText)
+                val emojiOut = if (snapPrefs.emojiSuggestionsEnabled) {
+                    VietnameseDictionary.predictEmoji(snapComposing, lastCommitted)
+                } else {
+                    null
+                }
+                val smartOut = if (snapComposing.isEmpty() && snapPrefs.nextWordPredictionEnabled) {
+                    VietnameseDictionary.suggestPhraseCompletion(beforeText, lang)
+                } else {
+                    null
+                }
+                val listOut = if (snapComposing.isEmpty() && (beforeText.isBlank() || !snapPrefs.nextWordPredictionEnabled)) {
+                    emptyList()
+                } else {
+                    val decodedCandidates = if (snapComposing.isNotEmpty() &&
+                        (snapActiveLang == KeyboardLanguage.VI || snapActiveLang == KeyboardLanguage.EN)
+                    ) {
+                        OnDeviceDecoderEngine.decode(
+                            typedWord = snapComposing,
+                            previousWord = lastCommitted.ifEmpty { null },
+                            languageMode = lang,
+                            autocorrectLevel = snapPrefs.autocorrectLevel,
+                            splitMissingSpace = snapPrefs.splitMissingSpaceEnabled,
+                            isStartOfSentence = snapIsStart,
+                            learnedWords = snapLearned,
+                            blockedSuggestions = snapBlocked,
+                            recentlySuppressedWords = snapSuppressed,
+                            spatialModel = spatialModel
+                        ).map { it.word }
+                    } else {
+                        emptyList()
+                    }
+                    val dictSuggestions = VietnameseDictionary.getSuggestions(
+                        fullText = beforeText,
+                        composingWord = snapComposing,
+                        shortcuts = snapShortcuts,
+                        languageMode = lang,
+                        autoSpellCheck = snapSettings.autoSpellCheck,
+                        learnedWords = snapLearned,
+                        blockedWords = snapBlocked,
+                        blockOffensive = snapPrefs.blockOffensiveWords,
+                        includeEmoji = false,
+                        personalBigrams = snapBigrams,
+                        vietnameseSlangExpandEnabled = snapPrefs.vietnameseSlangExpandEnabled
+                    )
+                    (decodedCandidates + dictSuggestions)
+                        .distinctBy { it.lowercase(Locale.ROOT) }
+                        .take(5)
+                }
+                ComputedSuggestions(
+                    rawKeys = rawKeysOut,
+                    amount = amountOut,
+                    mathChip = mathOut,
+                    matchingShortcut = shortcutOut,
+                    spellFix = spellOut,
+                    emoji = emojiOut,
+                    smartCompose = smartOut,
+                    suggestions = listOut
+                )
+            }
+            if (gen == suggestionGeneration) {
+                rawKeysChip = computed.rawKeys
+                amountChip = computed.amount
+                mathResultChip = computed.mathChip
+                matchingShortcut = computed.matchingShortcut
+                spellFix = computed.spellFix
+                emojiPrediction = computed.emoji
+                smartComposeChip = computed.smartCompose
+                localSuggestions = computed.suggestions
+            }
         }
-        smartComposeChip = if (composingWord.isEmpty() && featurePrefs.nextWordPredictionEnabled) {
-            VietnameseDictionary.suggestPhraseCompletion(beforeText, lang)
-        } else {
-            null
-        }
-
-        val decodedCandidates = if (composingWord.isNotEmpty() &&
-            (activeLanguage == KeyboardLanguage.VI || activeLanguage == KeyboardLanguage.EN)
-        ) {
-            OnDeviceDecoderEngine.decode(
-                typedWord = composingWord,
-                previousWord = lastCommittedWord.ifEmpty { null },
-                languageMode = lang,
-                autocorrectLevel = featurePrefs.autocorrectLevel,
-                splitMissingSpace = featurePrefs.splitMissingSpaceEnabled,
-                isStartOfSentence = shiftState == ShiftState.AUTO_SHIFT,
-                learnedWords = learnedWords,
-                blockedSuggestions = blockedSuggestions,
-                recentlySuppressedWords = recentlySuppressedWords,
-                spatialModel = spatialModel
-            ).map { it.word }
-        } else {
-            emptyList()
-        }
-
-        // Chưa gõ chữ nào thì mọi gợi ý từ điển đều là đoán từ tiếp theo; ô trống không hiện gợi ý tĩnh.
-        if (composingWord.isEmpty() && (beforeText.isBlank() || !featurePrefs.nextWordPredictionEnabled)) {
-            localSuggestions = emptyList()
-            return
-        }
-
-        val dictSuggestions = VietnameseDictionary.getSuggestions(
-            fullText = beforeText,
-            composingWord = composingWord,
-            shortcuts = shortcuts,
-            languageMode = lang,
-            autoSpellCheck = settings.autoSpellCheck,
-            learnedWords = learnedWords,
-            blockedWords = blockedSuggestions,
-            blockOffensive = featurePrefs.blockOffensiveWords,
-            includeEmoji = false,
-            personalBigrams = personalBigrams,
-            vietnameseSlangExpandEnabled = featurePrefs.vietnameseSlangExpandEnabled
-        )
-        localSuggestions = (decodedCandidates + dictSuggestions)
-            .distinctBy { it.lowercase(Locale.ROOT) }
-            .take(5)
     }
 
     private fun detectSensitiveInput(info: EditorInfo?): Boolean {

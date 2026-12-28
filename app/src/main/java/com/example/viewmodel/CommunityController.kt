@@ -51,11 +51,13 @@ class CommunityController(
     private val scope: CoroutineScope,
     private val online: () -> Boolean,
     private val savePhoto: (ByteArray) -> String,
-    private val say: (String) -> Unit
+    private val say: (String) -> Unit,
+    private val cacheDir: File? = null
 ) {
     private val _state = MutableStateFlow(CommunityState())
     val state: StateFlow<CommunityState> = _state.asStateFlow()
     private var download: Job? = null
+    private val countedDownloads = HashSet<String>()
 
     val configured: Boolean get() = store != null
     val uid: String? get() = store?.uid
@@ -117,10 +119,19 @@ class CommunityController(
         _state.update { it.copy(downloading = item.id, progress = null) }
         download = scope.launch {
             try {
-                val bytes = downloadPhoto(store, item, online) { p -> _state.update { it.copy(progress = p) } }
+                val bytes = downloadPhoto(store, item, online, cacheDir = cacheDir) { p -> _state.update { it.copy(progress = p) } }
                 val path = if (bytes == null) "" else withContext(Dispatchers.IO) { savePhoto(bytes) }
                 apply(path)
-                if (quietly { store.countDownload(item.id) } != null) refreshCount(item.id)
+                if (quietly { store.countDownload(item.id) } != null && countedDownloads.add(item.id)) {
+                    _state.update { s ->
+                        s.copy(
+                            items = s.items.map {
+                                if (it.id == item.id) it.copy(theme = it.theme.copy(downloadsCount = it.theme.downloadsCount + 1)) else it
+                            },
+                            stats = s.stats.copy(downloads = s.stats.downloads?.plus(1L))
+                        )
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -133,11 +144,6 @@ class CommunityController(
     fun cancelDownload() {
         download?.cancel()
         _state.update { it.copy(downloading = null, progress = null) }
-    }
-
-    private suspend fun refreshCount(id: String) {
-        val fresh = quietly { store?.list() } ?: return
-        _state.update { it.copy(items = fresh) }
     }
 
     fun publish(name: String, note: String, category: CommunityThemeCategory, author: String, settings: KeyboardSettings, prefs: GboardFeaturePrefs, done: () -> Unit) {

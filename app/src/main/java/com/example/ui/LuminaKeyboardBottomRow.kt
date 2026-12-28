@@ -1,11 +1,18 @@
 package com.example.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
@@ -20,17 +27,26 @@ import androidx.compose.material.icons.outlined.StayCurrentPortrait
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.BottomKey
+import com.example.data.GboardToolId
 import com.example.data.InputMethodMode
 import com.example.data.KeyKind
 import com.example.data.KeyboardFieldType
@@ -40,18 +56,56 @@ import com.example.data.SymbolsStart
 import com.example.engine.KeyboardLanguage
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.keySp
+import com.example.ui.theme.keySurface
 import com.example.viewmodel.KeyboardPanelMode
-import com.example.voice.VoiceInputState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun LuminaKeyboardBottomRow(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
+    voiceListening: Boolean,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    slotHeight: Dp
+    slotHeight: Dp,
+    splitMode: Boolean = false,
+    splitGap: Dp = 0.dp,
+    touchResetEpoch: Int = 0
 ) {
-    val core = state.core
+    if (splitMode && splitGap > 0.5.dp) {
+        // Strict 50/50 mirror-symmetric split bottom row:
+        // Left wing (5.0f):  [123 (1.2f)] [Emoji (1.0f)] [Space-L (2.8f)]
+        // Center gap:        [splitGap]
+        // Right wing (5.0f): [Space-R (2.8f)] [. (1.0f)] [Enter (1.2f)]
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SymbolsBottomKey(core, callbacks, layout, runtime, slotHeight, weight = 1.2f)
+                EmojiOrNumpadBottomKey(core, callbacks, layout, runtime, slotHeight, touchResetEpoch, weight = 1.0f)
+                SpaceBottomKey(core, callbacks, layout, runtime, slotHeight, spaceWeight = 2.8f)
+            }
+            Spacer(modifier = Modifier.width(splitGap))
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SpaceBottomKey(core, callbacks, layout, runtime, slotHeight, spaceWeight = 2.8f)
+                PeriodBottomKey(core, callbacks, layout, runtime, slotHeight, weight = 1.0f)
+                EnterBottomKey(core, callbacks, layout, runtime, slotHeight, weight = 1.2f)
+            }
+        }
+        return
+    }
+
     val bottomRow = remember(core.featurePrefs, core.fieldType, core.isSymbolsLayer) {
         bottomRowFor(
             core.featurePrefs,
@@ -67,20 +121,20 @@ internal fun LuminaKeyboardBottomRow(
     ) {
         bottomRow.forEach { bottomKey ->
             when (bottomKey) {
-                BottomKey.SYMBOLS -> SymbolsBottomKey(state, callbacks, layout, runtime, slotHeight)
-                BottomKey.EMOJI -> EmojiOrNumpadBottomKey(state, callbacks, layout, runtime, slotHeight)
-                BottomKey.GLOBE -> GlobeBottomKey(callbacks, layout, runtime, slotHeight)
-                BottomKey.COMMA -> CommaBottomKey(state, callbacks, layout, runtime, slotHeight)
-                BottomKey.SPACE -> SpaceBottomKey(state, callbacks, layout, runtime, slotHeight, spaceBarWeight(bottomRow))
-                BottomKey.PERIOD -> PeriodBottomKey(state, callbacks, layout, runtime, slotHeight)
-                BottomKey.ENTER -> EnterBottomKey(state, callbacks, layout, runtime, slotHeight)
+                BottomKey.SYMBOLS -> SymbolsBottomKey(core, callbacks, layout, runtime, slotHeight)
+                BottomKey.EMOJI -> EmojiOrNumpadBottomKey(core, callbacks, layout, runtime, slotHeight, touchResetEpoch)
+                BottomKey.GLOBE -> GlobeBottomKey(core, callbacks, layout, runtime, slotHeight)
+                BottomKey.COMMA -> CommaBottomKey(core, callbacks, layout, runtime, slotHeight)
+                BottomKey.SPACE -> SpaceBottomKey(core, callbacks, layout, runtime, slotHeight, spaceBarWeight(bottomRow))
+                BottomKey.PERIOD -> PeriodBottomKey(core, callbacks, layout, runtime, slotHeight)
+                BottomKey.ENTER -> EnterBottomKey(core, callbacks, layout, runtime, slotHeight)
                 else -> ExtraBottomKey(
                     key = bottomKey,
                     slotHeight = slotHeight,
                     corner = layout.corners.function,
                     horizPad = layout.keyHorizPad,
                     vertPad = layout.keyVertPad,
-                    listening = state.panel.voiceState is VoiceInputState.Listening,
+                    listening = voiceListening,
                     rolloverController = runtime.rolloverController,
                     onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
                     onClick = {
@@ -98,15 +152,54 @@ internal fun LuminaKeyboardBottomRow(
     }
 }
 
+private fun showLanguageOverlayMenu(
+    menu: ImeOverlayMenuController?,
+    core: KeyboardCoreState,
+    typing: KeyboardTypingCallbacks,
+    runtime: KeyboardRuntimeState
+) {
+    runtime.fireKeyFeedback(false, KeyKind.LETTER)
+    val langs = core.featurePrefs.enabledLanguages
+        .map { KeyboardLanguage.fromCode(it) }
+        .distinct()
+        .ifEmpty { listOf(KeyboardLanguage.VI, KeyboardLanguage.EN) }
+    menu?.show(
+        ImeOverlayMenuRequest(
+            "Ngôn ngữ và bàn phím",
+            buildList {
+                langs.forEach { lang ->
+                    add(
+                        ImeOverlayMenuItem(
+                            lang.displayName,
+                            selected = lang == core.activeLanguage
+                        ) { typing.onSelectLanguage(lang) }
+                    )
+                }
+                if (core.activeLanguage == KeyboardLanguage.VI) {
+                    val next = if (InputMethodMode.fromRaw(core.settings.inputMethod) == InputMethodMode.TELEX) "VNI" else "Telex"
+                    add(ImeOverlayMenuItem("Đổi kiểu gõ sang $next") { typing.onToggleInputMethod() })
+                } else if (core.activeLanguage == KeyboardLanguage.JA) {
+                    add(
+                        ImeOverlayMenuItem(
+                            if (core.featurePrefs.katakanaMode) "Chuyển sang Hiragana" else "Chuyển sang Katakana"
+                        ) { typing.onToggleKatakana() }
+                    )
+                }
+                add(ImeOverlayMenuItem("Chọn bàn phím khác") { typing.onSwitchInputMethodPicker() })
+            }
+        )
+    )
+}
+
 @Composable
 private fun RowScope.SymbolsBottomKey(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    slotHeight: Dp
+    slotHeight: Dp,
+    weight: Float = EDGE_KEY_WEIGHT
 ) {
-    val core = state.core
     val typing = callbacks.typing
     val tokens = LocalLumina.current
     val exitSymbols = {
@@ -149,7 +242,7 @@ private fun RowScope.SymbolsBottomKey(
         onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
         onClick = { typing.onToggleSymbols() },
         modifier = Modifier
-            .weight(EDGE_KEY_WEIGHT)
+            .weight(weight)
             .testTag("key_symbols_toggle")
     ) {
         Text(
@@ -164,48 +257,172 @@ private fun RowScope.SymbolsBottomKey(
 
 @Composable
 private fun RowScope.EmojiOrNumpadBottomKey(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    slotHeight: Dp
+    slotHeight: Dp,
+    touchResetEpoch: Int,
+    weight: Float = 1f
 ) {
-    val isSymbolsLayer = state.core.isSymbolsLayer
+    val isSymbolsLayer = core.isSymbolsLayer
     val tokens = LocalLumina.current
-    FastActionKey(
-        slotHeight = slotHeight,
-        corner = layout.corners.function,
-        horizPad = layout.keyHorizPad,
-        vertPad = layout.keyVertPad,
-        background = tokens.fnKey,
-        rolloverController = runtime.rolloverController,
-        onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
-        onClick = {
-            callbacks.panel.onSelectPanel(
-                if (isSymbolsLayer) KeyboardPanelMode.NUMPAD else KeyboardPanelMode.EMOJI
+    if (isSymbolsLayer) {
+        FastActionKey(
+            slotHeight = slotHeight,
+            corner = layout.corners.function,
+            horizPad = layout.keyHorizPad,
+            vertPad = layout.keyVertPad,
+            background = tokens.fnKey,
+            rolloverController = runtime.rolloverController,
+            onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
+            onClick = { callbacks.panel.onSelectPanel(KeyboardPanelMode.NUMPAD) },
+            modifier = Modifier
+                .weight(weight)
+                .testTag("key_emoji_or_numpad")
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Dialpad,
+                contentDescription = "Bàn phím số",
+                tint = tokens.fnInk,
+                modifier = Modifier.size(22.dp)
             )
-        },
+        }
+        return
+    }
+
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val slotWidthPx = with(density) { EmojiQuickMenuLayout.ITEM_SLOT_DP.dp.toPx() }
+    val currentOneHanded by rememberUpdatedState(layout.oneHanded)
+    val currentPanelCb by rememberUpdatedState(callbacks.panel)
+    val currentFeedback by rememberUpdatedState(runtime.fireKeyFeedback)
+    var isPressed by remember { mutableStateOf(false) }
+    val keyCenterX = remember { mutableFloatStateOf(0f) }
+    val keyTopY = remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(touchResetEpoch) {
+        isPressed = false
+    }
+
+    Box(
         modifier = Modifier
-            .weight(1f)
+            .weight(weight)
+            .height(slotHeight)
+            .padding(horizontal = layout.keyHorizPad, vertical = layout.keyVertPad)
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInRoot()
+                keyCenterX.floatValue = pos.x + coords.size.width / 2f
+                keyTopY.floatValue = pos.y
+            }
             .testTag("key_emoji_or_numpad")
+            .pointerInput(touchResetEpoch) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isPressed = true
+                    currentFeedback(false, KeyKind.LETTER)
+                    var menuOpened = false
+                    var selectedIdx = EmojiQuickAction.EMOJI.ordinal
+                    val startX = down.position.x
+                    val holdJob = scope.launch {
+                        delay(230L)
+                        menuOpened = true
+                        currentFeedback(true, KeyKind.LETTER)
+                        runtime.emojiQuickMenu.value = EmojiQuickMenuState(
+                            anchorCenterXInRoot = keyCenterX.floatValue,
+                            anchorTopYInRoot = keyTopY.floatValue,
+                            selectedIndex = selectedIdx
+                        )
+                    }
+                    var releasedCleanly = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                releasedCleanly = true
+                                break
+                            }
+                            if (menuOpened) {
+                                change.consume()
+                                val nextIdx = EmojiQuickMenuLayout.selectedIndexForDragDelta(
+                                    initialIndex = EmojiQuickAction.EMOJI.ordinal,
+                                    dragDeltaXPx = change.position.x - startX,
+                                    slotWidthPx = slotWidthPx
+                                )
+                                if (nextIdx != selectedIdx) {
+                                    selectedIdx = nextIdx
+                                    currentFeedback(true, KeyKind.LETTER)
+                                    runtime.emojiQuickMenu.value = EmojiQuickMenuState(
+                                        anchorCenterXInRoot = keyCenterX.floatValue,
+                                        anchorTopYInRoot = keyTopY.floatValue,
+                                        selectedIndex = selectedIdx
+                                    )
+                                }
+                            }
+                        }
+                    } finally {
+                        holdJob.cancel()
+                        isPressed = false
+                        val activeMenu = runtime.emojiQuickMenu.value
+                        runtime.emojiQuickMenu.value = null
+                        if (releasedCleanly) {
+                            if (menuOpened && activeMenu != null) {
+                                when (activeMenu.selectedAction) {
+                                    EmojiQuickAction.ONE_HANDED -> {
+                                        currentPanelCb.onSetOneHanded(
+                                            if (currentOneHanded == OneHandedMode.NONE) OneHandedMode.RIGHT
+                                            else OneHandedMode.NONE
+                                        )
+                                    }
+                                    EmojiQuickAction.EMOJI -> {
+                                        currentPanelCb.onSelectPanel(KeyboardPanelMode.EMOJI)
+                                    }
+                                    EmojiQuickAction.CLIPBOARD -> {
+                                        currentPanelCb.onSelectPanel(KeyboardPanelMode.CLIPBOARD)
+                                    }
+                                    EmojiQuickAction.SETTINGS -> {
+                                        currentPanelCb.onInvokeTool(GboardToolId.SETTINGS)
+                                    }
+                                }
+                            } else {
+                                currentPanelCb.onSelectPanel(KeyboardPanelMode.EMOJI)
+                            }
+                        }
+                    }
+                }
+            }
     ) {
-        Icon(
-            imageVector = if (isSymbolsLayer) Icons.Outlined.Dialpad else Icons.Outlined.SentimentSatisfiedAlt,
-            contentDescription = if (isSymbolsLayer) "Bàn phím số" else "Biểu tượng cảm xúc",
-            tint = tokens.fnInk,
-            modifier = Modifier.size(22.dp)
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .keySurface(
+                    fill = tokens.fnKey,
+                    corner = layout.corners.function,
+                    isPressed = isPressed
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.SentimentSatisfiedAlt,
+                contentDescription = "Biểu tượng cảm xúc (nhấn giữ để mở nhanh)",
+                tint = tokens.fnInk,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 
 @Composable
 private fun RowScope.GlobeBottomKey(
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
     slotHeight: Dp
 ) {
     val tokens = LocalLumina.current
+    val menu = LocalImeOverlayMenuController.current
     FastActionKey(
         slotHeight = slotHeight,
         corner = layout.corners.function,
@@ -215,7 +432,7 @@ private fun RowScope.GlobeBottomKey(
         rolloverController = runtime.rolloverController,
         onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
         onClick = { callbacks.typing.onCycleLanguage() },
-        onLongClick = { callbacks.typing.onSwitchInputMethodPicker() },
+        onLongClick = { showLanguageOverlayMenu(menu, core, callbacks.typing, runtime) },
         modifier = Modifier
             .weight(1f)
             .testTag("key_globe_language")
@@ -231,13 +448,12 @@ private fun RowScope.GlobeBottomKey(
 
 @Composable
 private fun RowScope.CommaBottomKey(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
     slotHeight: Dp
 ) {
-    val core = state.core
     val leftPunct = when {
         core.isSymbolsLayer -> ","
         core.fieldType == KeyboardFieldType.EMAIL -> "@"
@@ -274,14 +490,13 @@ private fun RowScope.CommaBottomKey(
 
 @Composable
 private fun RowScope.SpaceBottomKey(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
     slotHeight: Dp,
     spaceWeight: Float
 ) {
-    val core = state.core
     val typing = callbacks.typing
     val menu = LocalImeOverlayMenuController.current
     val spaceLabel = remember(core.activeLanguage, core.featurePrefs.katakanaMode) {
@@ -309,37 +524,7 @@ private fun RowScope.SpaceBottomKey(
                 typing.onCursorMove2D(dx, dy)
             },
             onLongPressLanguageMenu = {
-                runtime.fireKeyFeedback(false, KeyKind.LETTER)
-                menu?.show(
-                    ImeOverlayMenuRequest(
-                        "Ngôn ngữ và kiểu gõ",
-                        buildList {
-                            core.featurePrefs.enabledLanguages
-                                .map { KeyboardLanguage.fromCode(it) }
-                                .distinct()
-                                .ifEmpty { listOf(KeyboardLanguage.VI, KeyboardLanguage.EN) }
-                                .forEach { lang ->
-                                    add(
-                                        ImeOverlayMenuItem(
-                                            lang.displayName,
-                                            selected = lang == core.activeLanguage
-                                        ) { typing.onSelectLanguage(lang) }
-                                    )
-                                }
-                            if (core.activeLanguage == KeyboardLanguage.VI) {
-                                val next = if (InputMethodMode.fromRaw(core.settings.inputMethod) == InputMethodMode.TELEX) "VNI" else "Telex"
-                                add(ImeOverlayMenuItem("Đổi kiểu gõ sang $next") { typing.onToggleInputMethod() })
-                            } else if (core.activeLanguage == KeyboardLanguage.JA) {
-                                add(
-                                    ImeOverlayMenuItem(
-                                        if (core.featurePrefs.katakanaMode) "Chuyển sang Hiragana" else "Chuyển sang Katakana"
-                                    ) { typing.onToggleKatakana() }
-                                )
-                            }
-                            add(ImeOverlayMenuItem("Chọn bàn phím khác") { typing.onSwitchInputMethodPicker() })
-                        }
-                    )
-                )
+                showLanguageOverlayMenu(menu, core, typing, runtime)
             }
         )
     }
@@ -347,13 +532,13 @@ private fun RowScope.SpaceBottomKey(
 
 @Composable
 private fun RowScope.PeriodBottomKey(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    slotHeight: Dp
+    slotHeight: Dp,
+    weight: Float = 1f
 ) {
-    val core = state.core
     KeyButton(
         label = ".",
         secondaryHint = if (core.fieldType == KeyboardFieldType.EMAIL || core.fieldType == KeyboardFieldType.URI) ".com" else "!",
@@ -378,19 +563,19 @@ private fun RowScope.PeriodBottomKey(
         onPopupDismiss = runtime.dismissOwnedPopup,
         onClick = { callbacks.typing.onPunctuationKey(".") },
         onTrayCommit = { callbacks.typing.onPunctuationKey(it) },
-        modifier = Modifier.weight(1f)
+        modifier = Modifier.weight(weight)
     )
 }
 
 @Composable
 private fun RowScope.EnterBottomKey(
-    state: KeyboardUiState,
+    core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    slotHeight: Dp
+    slotHeight: Dp,
+    weight: Float = EDGE_KEY_WEIGHT
 ) {
-    val core = state.core
     val tokens = LocalLumina.current
     val menu = LocalImeOverlayMenuController.current
     val enterIcon = when (core.imeAction) {
@@ -400,7 +585,7 @@ private fun RowScope.EnterBottomKey(
         KeyboardImeAction.DONE -> Icons.Outlined.Check
         KeyboardImeAction.NEWLINE -> Icons.AutoMirrored.Outlined.KeyboardReturn
     }
-    Box(modifier = Modifier.weight(EDGE_KEY_WEIGHT)) {
+    Box(modifier = Modifier.weight(weight)) {
         FastActionKey(
             slotHeight = slotHeight,
             corner = layout.corners.enter,

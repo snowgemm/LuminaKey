@@ -424,6 +424,16 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         return updated
     }
 
+    fun updateClipboardItem(id: String, newText: String, nowMillis: Long = System.currentTimeMillis()): List<ClipboardItem> {
+        val clean = newText.trim().take(MAX_CLIPBOARD_TEXT_LENGTH)
+        if (clean.isEmpty()) return loadClipboardItems(nowMillis)
+        val updated = loadClipboardItems(nowMillis).map { item ->
+            if (item.id == id && !item.isImage) item.copy(text = clean) else item
+        }
+        saveClipboardItems(updated)
+        return updated
+    }
+
     fun deleteClipboardItem(id: String): List<ClipboardItem> {
         val all = loadClipboardItems()
         all.firstOrNull { it.id == id }?.let { cleanupImageFile(it.imagePath) }
@@ -452,9 +462,8 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     private fun cleanupImageFile(path: String?) {
         if (path.isNullOrBlank()) return
         try {
-            val file = File(path)
-            if (file.exists() && path.contains("clipboard_images")) {
-                file.delete()
+            if (path.contains("clipboard_images")) {
+                ClipboardImageStore.deleteImageFile(path)
             }
         } catch (_: Exception) {
         }
