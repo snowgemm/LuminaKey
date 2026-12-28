@@ -988,7 +988,9 @@ const HERO_TYPING_SCRIPTS = {
 };
 
 const heroTypingState = {
+  phase: "deleting",
   index: 0,
+  chars: [],
   stepTimer: null,
   keyTimer: null,
   activeKeyEl: null
@@ -1013,17 +1015,19 @@ function clearHeroPressedKey() {
   }
 }
 
-function pressHeroKey(letter) {
+function pressHeroKey(letter, holdMs = 135) {
   clearHeroPressedKey();
   const keyEl = document.querySelector(`#heroKbSurface [data-k="${letter}"]`);
   if (!keyEl) return;
   keyEl.classList.add("is-pressed");
   heroTypingState.activeKeyEl = keyEl;
-  heroTypingState.keyTimer = setTimeout(() => {
-    keyEl.classList.remove("is-pressed");
-    if (heroTypingState.activeKeyEl === keyEl) heroTypingState.activeKeyEl = null;
-    heroTypingState.keyTimer = null;
-  }, 135);
+  if (holdMs > 0) {
+    heroTypingState.keyTimer = setTimeout(() => {
+      keyEl.classList.remove("is-pressed");
+      if (heroTypingState.activeKeyEl === keyEl) heroTypingState.activeKeyEl = null;
+      heroTypingState.keyTimer = null;
+    }, holdMs);
+  }
 }
 
 function scheduleHeroTypingStep(delayMs) {
@@ -1043,27 +1047,58 @@ function runHeroTypingStep() {
     return;
   }
   if (document.hidden) {
+    clearHeroPressedKey();
     scheduleHeroTypingStep(500);
     return;
   }
 
-  if (heroTypingState.index >= script.steps.length) {
-    heroTypingState.index = 0;
-    typingEl.textContent = "";
-    renderHeroSuggestions(script.steps[0].sugs);
-    scheduleHeroTypingStep(420);
+  if (heroTypingState.phase === "deleting") {
+    if (heroTypingState.chars.length === 0) {
+      clearHeroPressedKey();
+      heroTypingState.phase = "typing";
+      heroTypingState.index = 0;
+      renderHeroSuggestions(script.steps[0].sugs);
+      scheduleHeroTypingStep(360);
+      return;
+    }
+
+    heroTypingState.chars.pop();
+    const remaining = heroTypingState.chars.join("");
+    pressHeroKey("backspace", 0);
+    typingEl.textContent = remaining;
+
+    const matchingStep = script.steps.findLast?.((s) => s.text === remaining);
+    if (matchingStep) {
+      renderHeroSuggestions(matchingStep.sugs);
+    } else if (!remaining) {
+      renderHeroSuggestions(script.steps[0].sugs);
+    }
+
+    if (heroTypingState.chars.length === 0) {
+      clearHeroPressedKey();
+      heroTypingState.phase = "typing";
+      heroTypingState.index = 0;
+      scheduleHeroTypingStep(380);
+    } else {
+      scheduleHeroTypingStep(55);
+    }
     return;
   }
 
   const step = script.steps[heroTypingState.index];
   heroTypingState.index += 1;
-  pressHeroKey(step.k);
+  pressHeroKey(step.k, 135);
   typingEl.textContent = step.text;
   renderHeroSuggestions(step.sugs);
 
   const isDone = heroTypingState.index >= script.steps.length;
-  const nextDelay = isDone ? 2400 : step.k === " " ? 240 : 155;
-  scheduleHeroTypingStep(nextDelay);
+  if (isDone) {
+    heroTypingState.phase = "deleting";
+    heroTypingState.chars = Array.from(script.finalText);
+    scheduleHeroTypingStep(2200);
+  } else {
+    scheduleHeroTypingStep(step.k === " " ? 240 : 155);
+  }
 }
 
 function resetHeroTypingDemo() {
@@ -1083,11 +1118,13 @@ function resetHeroTypingDemo() {
     return;
   }
 
-  // Show the full localized sentence briefly on boot/switch, then begin live typing cleanly.
+  // Show the full localized sentence briefly, then smoothly backspace it and retype.
   typingEl.textContent = script.finalText;
   renderHeroSuggestions(script.finalSugs);
+  heroTypingState.phase = "deleting";
   heroTypingState.index = script.steps.length;
-  scheduleHeroTypingStep(1400);
+  heroTypingState.chars = Array.from(script.finalText);
+  scheduleHeroTypingStep(1300);
 }
 
 /* ==========================================================================
