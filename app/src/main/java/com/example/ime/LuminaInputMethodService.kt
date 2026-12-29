@@ -814,18 +814,20 @@ class LuminaInputMethodService :
             }
             lastAppliedFloatingLayout = effectiveFloating
 
-            imeWindow?.attributes = imeWindow?.attributes?.apply {
-                screenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    layoutInDisplayCutoutMode = if (effectiveFloating) {
-                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    } else {
-                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            imeWindow?.let { win ->
+                win.attributes = win.attributes?.apply {
+                    screenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        layoutInDisplayCutoutMode = if (effectiveFloating) {
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        } else {
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                        }
                     }
                 }
+                win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
+                win.setGravity(if (effectiveFloating) Gravity.FILL else Gravity.BOTTOM)
             }
-            imeWindow?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
-            imeWindow?.setGravity(if (effectiveFloating) Gravity.FILL else Gravity.BOTTOM)
 
             var needsRelayout = modeChanged || forceCollapse
             var current: View? = rootComposeView

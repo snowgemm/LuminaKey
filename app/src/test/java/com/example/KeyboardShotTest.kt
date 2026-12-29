@@ -10,7 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.example.data.GboardFeaturePrefs
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardVisualStyle

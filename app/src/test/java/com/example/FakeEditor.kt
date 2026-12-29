@@ -117,6 +117,7 @@ class TypingRig(val editor: FakeEditor) {
             initialSelEnd = 0
         }
         editor.onSelection = { old, new -> service.onUpdateSelection(old, old, new, new, -1, -1) }
+        @Suppress("DEPRECATION")
         service.onCreateInputMethodInterface().startInput(editor as InputConnection, info)
         settle()
     }

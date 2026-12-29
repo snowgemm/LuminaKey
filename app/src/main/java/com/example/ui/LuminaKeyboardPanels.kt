@@ -136,7 +136,7 @@ internal fun ColumnScope.LuminaKeyboardFullPanelHost(
     val keepStripForPanel = panelModeOverride == KeyboardPanelMode.TOOLS_GRID && layout.landscape == null
     val stableHeightDp = com.example.ime.ImeWindowGuards.computeStableFullPanelHeightDp(
         keepStrip = keepStripForPanel,
-        stripHeightDp = layout.stripHeight.toFloat(),
+        stripHeightDp = layout.stripHeight,
         measuredGridHeightDp = measured.value
     ).dp
     Box(

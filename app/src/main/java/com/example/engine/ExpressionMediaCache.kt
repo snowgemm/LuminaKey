@@ -406,7 +406,7 @@ object ExpressionMediaCache {
  */
 object TextTransformTools {
 
-    private val viLocale = Locale("vi", "VN")
+    private val viLocale = Locale.forLanguageTag("vi-VN")
 
     enum class UnicodeStyle(val label: String, val sample: String) {
         BOLD("Đậm", "𝐁𝐨𝐥𝐝"),
