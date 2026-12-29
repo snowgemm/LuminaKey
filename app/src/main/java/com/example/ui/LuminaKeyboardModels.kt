@@ -170,6 +170,7 @@ class KeyboardPanelCallbacks(
     val onToggleFloating: () -> Unit = {},
     val onFloatingDragDelta: (Float, Float) -> Unit = { _, _ -> },
     val onFloatingWidthDelta: (Float) -> Unit = {},
+    val onFloatingCornerResize: (Float, Float, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
     val onFloatingDragEnd: () -> Unit = {},
     val onHeightScaleChange: (Float) -> Unit = {},
     val onBottomLiftChange: (Int) -> Unit = {},

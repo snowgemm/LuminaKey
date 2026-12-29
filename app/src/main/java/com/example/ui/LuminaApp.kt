@@ -101,6 +101,9 @@ fun LuminaAppShell(
     val ready = imeStatus.isEnabledInSystem && imeStatus.isSelectedDefault
     val initialReady = initialImeStatus.isEnabledInSystem && initialImeStatus.isSelectedDefault
     var setupDone by remember { mutableStateOf(ready || initialReady || SetupState.isDone(context)) }
+    var onboardingDone by remember {
+        mutableStateOf(ready || initialReady || SetupState.isDone(context) || SetupState.isOnboardingDone(context))
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
@@ -160,9 +163,22 @@ fun LuminaAppShell(
     }
 
     val tokens = LocalLumina.current
-    val overPhoto = tab == LuminaTab.KEYBOARD && !inDetail
+    val overPhoto = onboardingDone && tab == LuminaTab.KEYBOARD && !inDetail
     val statusOnDark = if (overPhoto) LocalKeyboardTokens.current.isDark else tokens.isDark
     LaunchedEffect(statusOnDark, tokens.isDark) { onSystemBars(statusOnDark, tokens.isDark) }
+
+    if (!onboardingDone) {
+        OnboardingFlow(
+            viewModel = viewModel,
+            onCompleted = {
+                onboardingDone = true
+                if (ready || SetupState.isDone(context)) {
+                    setupDone = true
+                }
+            }
+        )
+        return
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(tokens.bed)) {
         val useRail = maxWidth >= 720.dp
@@ -242,7 +258,7 @@ fun LuminaAppShell(
             downloadState = apkDownloadState,
             onStartDownload = { viewModel.startApkDownload(context) },
             onCancelDownload = { viewModel.cancelApkDownload(context) },
-            onOpenDownloads = { viewModel.openDownloadsFolder(context) },
+            onOpenDownloads = { viewModel.installDownloadedApk(context) },
             onIgnoreVersion = viewModel::ignoreCurrentUpdateVersion,
             onDismiss = viewModel::dismissUpdateDialog
         )

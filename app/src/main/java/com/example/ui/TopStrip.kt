@@ -263,6 +263,7 @@ internal fun TopStrip(
 
         // Center area — chỉ crossfade khi đổi chế độ (4 công cụ <-> gợi ý <-> bảng nhớ), không nhấp nháy khi đổi từ.
         val centerMode = when {
+            panelMode == KeyboardPanelMode.TOOLS_GRID -> TopStripCenterMode.PINNED_TOOLS
             swipeDeleteCount > 0 -> TopStripCenterMode.SWIPE_DELETE
             pendingBlockSuggestion != null -> TopStripCenterMode.BLOCK_CONFIRM
             (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&

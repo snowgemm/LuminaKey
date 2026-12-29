@@ -1,0 +1,239 @@
+# LuminaKey French Pack (fr)
+abbr:bjr=bonjour
+abbr:bsr=bonsoir
+abbr:slt=salut
+abbr:svp=s'il vous plaît
+abbr:stp=s'il te plaît
+abbr:mrc=merci
+abbr:bcp=beaucoup
+abbr:tkt=t'inquiète
+abbr:rdv=rendez-vous
+abbr:mdr=mort de rire
+abbr:pk=pourquoi
+abbr:pcq=parce que
+abbr:ajd=aujourd'hui
+abbr:dsl=désolé
+abbr:cc=coucou
+abbr:qqn=quelqu'un
+abbr:qqch=quelque chose
+bi:bonjour=à tous|madame|monsieur
+bi:merci=beaucoup|bien|infiniment
+bi:bonne=journée|soirée|nuit|chance|année
+bi:bon=courage|week-end|appétit|voyage
+bi:à=bientôt|demain|tout à l'heure|plus tard
+bonjour
+bonsoir
+salut
+coucou
+merci
+beaucoup
+pardon
+désolé
+excusez-moi
+s'il vous plaît
+bienvenue
+au revoir
+à bientôt
+à demain
+bonne journée
+bonne soirée
+bonne nuit
+bon courage
+bon appétit
+bon week-end
+félicitations
+joyeux anniversaire
+bonne année
+comment allez-vous
+ça va
+très bien
+super
+génial
+parfait
+magnifique
+incroyable
+formidable
+merveilleux
+excellent
+d'accord
+bien sûr
+volontiers
+peut-être
+probablement
+certainement
+évidemment
+vraiment
+absolument
+exactement
+maintenant
+aujourd'hui
+demain
+hier
+toujours
+jamais
+souvent
+parfois
+bientôt
+ensuite
+pendant
+depuis
+avant
+après
+ensemble
+beaucoup
+quelque chose
+quelqu'un
+personne
+tout le monde
+famille
+ami
+amie
+collègue
+travail
+bureau
+réunion
+projet
+équipe
+client
+service
+message
+téléphone
+courriel
+photo
+vidéo
+musique
+cinéma
+voyage
+vacances
+hôtel
+restaurant
+café
+petit-déjeuner
+déjeuner
+dîner
+cuisine
+boulangerie
+croissant
+baguette
+fromage
+chocolat
+maison
+appartement
+quartier
+ville
+pays
+France
+Paris
+Lyon
+Marseille
+Vietnam
+Hanoï
+école
+université
+étudiant
+professeur
+livre
+histoire
+langue
+français
+anglais
+vietnamien
+temps
+météo
+soleil
+pluie
+chaud
+froid
+printemps
+été
+automne
+hiver
+matin
+midi
+soir
+nuit
+semaine
+mois
+année
+heure
+minute
+rendez-vous
+problème
+solution
+question
+réponse
+idée
+conseil
+information
+confirmation
+commande
+livraison
+paiement
+facture
+prix
+gratuit
+nouveau
+important
+possible
+impossible
+facile
+difficile
+rapide
+lent
+grand
+petit
+jeune
+vieux
+heureux
+content
+triste
+fatigué
+occupé
+disponible
+prêt
+tranquille
+calme
+sécurité
+santé
+bonheur
+amour
+amitié
+confiance
+respect
+courage
+patience
+sourire
+rêve
+espoir
+liberté
+avenir
+souvenir
+moment
+journée
+soirée
+weekend
+transport
+métro
+train
+avion
+voiture
+vélo
+aéroport
+gare
+hôpital
+pharmacie
+banque
+magasin
+marché
+cadeau
+fête
+musée
+plage
+montagne
+campagne
+nature
+jardin
+fleur
+animal
+chat
+chien

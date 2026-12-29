@@ -2,10 +2,12 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.UserManager
 import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 /**
  * Direct-Boot-aware local mirror of keyboard settings, deep Theme Studio optics,
@@ -17,13 +19,16 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     private val appContext = context.applicationContext
     private val storageContext: Context = appContext.createDeviceProtectedStorageContext().also { dpCtx ->
-        // One-time migration from credential-encrypted storage so Direct Boot preserves settings
+        // One-time migration from credential-encrypted storage ONLY when user is unlocked (prevents Direct Boot crash!)
         runCatching {
-            val dpPrefs = dpCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            if (!dpPrefs.getBoolean(KEY_DIRECT_BOOT_MIGRATED, false)) {
-                dpCtx.moveSharedPreferencesFrom(appContext, PREFS_NAME)
-                dpCtx.moveSharedPreferencesFrom(appContext, SENSITIVE_PREFS_NAME)
-                dpPrefs.edit { putBoolean(KEY_DIRECT_BOOT_MIGRATED, true) }
+            val unlocked = (appContext.getSystemService(UserManager::class.java))?.isUserUnlocked ?: true
+            if (unlocked) {
+                val dpPrefs = dpCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                if (!dpPrefs.getBoolean(KEY_DIRECT_BOOT_MIGRATED, false)) {
+                    dpCtx.moveSharedPreferencesFrom(appContext, PREFS_NAME)
+                    dpCtx.moveSharedPreferencesFrom(appContext, SENSITIVE_PREFS_NAME)
+                    dpPrefs.edit { putBoolean(KEY_DIRECT_BOOT_MIGRATED, true) }
+                }
             }
         }
     }
@@ -471,20 +476,74 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     // --- Dynamic User History LM (Time Decay + Negative Feedback) ---
 
-    fun loadLearnedWords(): Map<String, Int> {
-        val raw = sensitivePrefs.getString(KEY_LEARNED_WORDS, null) ?: return emptyMap()
-        return try {
-            val obj = JSONObject(raw)
+    private fun learnedMirrorFile(): File = File(storageContext.filesDir, LEARNED_MIRROR_FILE)
+
+    private fun readLearnedMirrorFile(): Map<String, Int> {
+        val file = learnedMirrorFile()
+        if (!file.exists()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(file.readText())
             buildMap {
                 val keys = obj.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
-                    put(k, obj.optInt(k, 1))
+                    put(k, obj.optInt(k, 1).coerceAtLeast(1))
                 }
             }
-        } catch (_: Exception) {
-            emptyMap()
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun writeLearnedMirrorFileAtomic(words: Map<String, Int>) {
+        runCatching {
+            val obj = JSONObject()
+            words.forEach { (k, v) -> obj.put(k, v.coerceAtLeast(1)) }
+            val dst = learnedMirrorFile()
+            dst.parentFile?.mkdirs()
+            val tmp = File(dst.parentFile, "${dst.name}.${UUID.randomUUID()}.tmp")
+            try {
+                tmp.writeText(obj.toString())
+                if (!tmp.renameTo(dst)) {
+                    dst.writeText(obj.toString())
+                }
+            } finally {
+                if (tmp.exists()) runCatching { tmp.delete() }
+            }
         }
+    }
+
+    fun loadLearnedWords(): Map<String, Int> = synchronized(LEARNED_LOCK) {
+        loadLearnedWordsLocked()
+    }
+
+    private fun loadLearnedWordsLocked(): Map<String, Int> {
+        val raw = sensitivePrefs.getString(KEY_LEARNED_WORDS, null)
+        val hasPrefsKey = raw != null
+        val fromPrefs = if (raw.isNullOrBlank()) {
+            emptyMap()
+        } else {
+            runCatching {
+                val obj = JSONObject(raw)
+                buildMap {
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        put(k, obj.optInt(k, 1).coerceAtLeast(1))
+                    }
+                }
+            }.getOrDefault(emptyMap())
+        }
+        val fromMirror = readLearnedMirrorFile()
+        if (fromMirror.isEmpty()) return fromPrefs
+        if (!hasPrefsKey && fromPrefs.isEmpty()) {
+            // Auto-recover from atomic JSON mirror if prefs were cleared during an app update
+            saveLearnedWordsLocked(fromMirror)
+            return fromMirror
+        }
+        if (fromPrefs.isEmpty() && raw.isNullOrBlank()) {
+            saveLearnedWordsLocked(fromMirror)
+            return fromMirror
+        }
+        return fromPrefs
     }
 
     fun loadLearnedWordTimestamps(): Map<String, Long> {
@@ -501,47 +560,48 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         }.getOrDefault(emptyMap())
     }
 
-    fun recordLearnedWord(word: String, nowMillis: Long = System.currentTimeMillis()): Map<String, Int> {
+    fun recordLearnedWord(word: String, nowMillis: Long = System.currentTimeMillis()): Map<String, Int> = synchronized(LEARNED_LOCK) {
         val clean = word.trim()
-        if (clean.length < 2 || clean.length > 36) return loadLearnedWords()
-        val current = loadLearnedWords().toMutableMap()
+        if (clean.length < 2 || clean.length > 36) return@synchronized loadLearnedWordsLocked()
+        val current = loadLearnedWordsLocked().toMutableMap()
         current[clean] = (current[clean] ?: 0) + 1
-        val capped = if (current.size > 400) {
-            current.entries.sortedByDescending { it.value }.take(350).associate { it.toPair() }
+        val capped = if (current.size > 2000) {
+            current.entries.sortedByDescending { it.value }.take(1800).associate { it.toPair() }
         } else {
             current
         }
-        saveLearnedWords(capped)
+        saveLearnedWordsLocked(capped)
         val ts = loadLearnedWordTimestamps().toMutableMap()
         ts[clean] = nowMillis
         val tsObj = JSONObject().apply {
             capped.keys.forEach { k -> put(k, ts[k] ?: nowMillis) }
         }
         sensitivePrefs.edit().putString(KEY_LEARNED_TIMESTAMPS, tsObj.toString()).apply()
-        return capped
+        capped
     }
 
     /**
-     * Idle maintenance: decays old personal history words (half-life ~14 days) so stale words fade naturally.
+     * Idle maintenance: gently decays high-frequency weights (half-life ~14 days) while preserving
+     * a floor of >= 1 so newly learned words (count = 1) are NEVER wiped out after updates or restarts!
      */
-    fun applyHistoryTimeDecay(nowMillis: Long = System.currentTimeMillis()): Map<String, Int> {
+    fun applyHistoryTimeDecay(nowMillis: Long = System.currentTimeMillis()): Map<String, Int> = synchronized(LEARNED_LOCK) {
         val lastDecay = sensitivePrefs.getLong(KEY_LAST_DECAY_MS, 0L)
-        if (nowMillis - lastDecay < 24L * 60L * 60L * 1000L) return loadLearnedWords()
-        val words = loadLearnedWords()
-        if (words.isEmpty()) return words
+        if (nowMillis - lastDecay < 24L * 60L * 60L * 1000L) return@synchronized loadLearnedWordsLocked()
+        val words = loadLearnedWordsLocked()
+        if (words.isEmpty()) return@synchronized words
         val timestamps = loadLearnedWordTimestamps()
         val fourteenDaysMs = 14L * 24L * 60L * 60L * 1000L
         val decayed = buildMap {
             words.forEach { (w, count) ->
                 val ageMs = (nowMillis - (timestamps[w] ?: nowMillis)).coerceAtLeast(0L)
                 val factor = Math.pow(0.5, ageMs.toDouble() / fourteenDaysMs.toDouble())
-                val nextScore = (count * factor).toInt()
-                if (nextScore >= 1) put(w, nextScore)
+                val nextScore = (count * factor).toInt().coerceAtLeast(1)
+                put(w, nextScore)
             }
         }
-        saveLearnedWords(decayed)
+        saveLearnedWordsLocked(decayed)
         sensitivePrefs.edit().putLong(KEY_LAST_DECAY_MS, nowMillis).apply()
-        return decayed
+        decayed
     }
 
     /** Từ người dùng chọn giữ nguyên, không bỏ dấu (chỉ lưu trên máy). */
@@ -556,17 +616,24 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         return words
     }
 
-    fun removeLearnedWord(word: String): Map<String, Int> {
-        val current = loadLearnedWords().toMutableMap()
+    fun removeLearnedWord(word: String): Map<String, Int> = synchronized(LEARNED_LOCK) {
+        val current = loadLearnedWordsLocked().toMutableMap()
         current.remove(word)
-        saveLearnedWords(current)
-        return current
+        saveLearnedWordsLocked(current)
+        current
     }
 
     fun saveLearnedWords(words: Map<String, Int>) {
+        synchronized(LEARNED_LOCK) {
+            saveLearnedWordsLocked(words)
+        }
+    }
+
+    private fun saveLearnedWordsLocked(words: Map<String, Int>) {
         val obj = JSONObject()
-        words.forEach { (k, v) -> obj.put(k, v) }
-        sensitivePrefs.edit().putString(KEY_LEARNED_WORDS, obj.toString()).apply()
+        words.forEach { (k, v) -> obj.put(k, v.coerceAtLeast(1)) }
+        sensitivePrefs.edit().putString(KEY_LEARNED_WORDS, obj.toString()).commit()
+        writeLearnedMirrorFileAtomic(words)
     }
 
     fun loadPersonalBigrams(): Map<String, List<String>> {
@@ -1194,6 +1261,8 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         const val LEGACY_UPDATE_REPO = "LuminaKey/LuminaKey"
         const val DEFAULT_UPDATE_REPO = "snowgemm/LuminaKey"
         const val DEFAULT_OPENROUTER_MODEL = "openrouter/free"
+        private const val LEARNED_MIRROR_FILE = "personal_dictionary_v1.json"
+        private val LEARNED_LOCK = Any()
 
         val DEFAULT_RECENT_EMOJIS = listOf(
             "😊", "❤️", "👍", "😂", "🙏", "✨", "🎉", "🔥", "😍", "🥰", "👏", "💯",

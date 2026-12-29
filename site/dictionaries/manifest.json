@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "vi_extended",
+      "lang": "vi",
+      "title": "Tiếng Việt Mở rộng",
+      "subtitle": "Từ phổ thông Viet74K, nối từ & viết tắt",
+      "file": "vi_extended.txt",
+      "sizeKb": 12,
+      "wordCount": 520
+    },
+    {
+      "id": "en_extended",
+      "lang": "en",
+      "title": "Tiếng Anh Mở rộng",
+      "subtitle": "Oxford 3000+, giao tiếp & viết tắt",
+      "file": "en_extended.txt",
+      "sizeKb": 10,
+      "wordCount": 420
+    },
+    {
+      "id": "tech_office",
+      "lang": "vi",
+      "title": "Công nghệ · Văn phòng · Tài chính",
+      "subtitle": "Thuật ngữ IT, kế toán, ngân hàng, hợp đồng",
+      "file": "tech_office.txt",
+      "sizeKb": 8,
+      "wordCount": 260
+    },
+    {
+      "id": "chat_lifestyle",
+      "lang": "vi",
+      "title": "Hội thoại mạng · Đời sống",
+      "subtitle": "Ẩm thực, du lịch, mua sắm, địa danh VN",
+      "file": "chat_lifestyle.txt",
+      "sizeKb": 8,
+      "wordCount": 260
+    },
+    {
+      "id": "ja_pack",
+      "lang": "ja",
+      "title": "Tiếng Nhật (日本語)",
+      "subtitle": "Từ vựng thông dụng & viết tắt hội thoại",
+      "file": "ja_pack.txt",
+      "sizeKb": 6,
+      "wordCount": 180
+    },
+    {
+      "id": "ko_pack",
+      "lang": "ko",
+      "title": "Tiếng Hàn (한국어)",
+      "subtitle": "Từ vựng Hangul & viết tắt 초성 phổ biến",
+      "file": "ko_pack.txt",
+      "sizeKb": 6,
+      "wordCount": 180
+    },
+    {
+      "id": "zh_pack",
+      "lang": "zh",
+      "title": "Tiếng Trung (中文)",
+      "subtitle": "Từ vựng Hán tự thông dụng & viết tắt Pinyin",
+      "file": "zh_pack.txt",
+      "sizeKb": 6,
+      "wordCount": 180
+    },
+    {
+      "id": "fr_pack",
+      "lang": "fr",
+      "title": "Tiếng Pháp (Français)",
+      "subtitle": "Từ vựng Pháp có dấu & viết tắt SMS",
+      "file": "fr_pack.txt",
+      "sizeKb": 6,
+      "wordCount": 180
+    },
+    {
+      "id": "de_pack",
+      "lang": "de",
+      "title": "Tiếng Đức (Deutsch)",
+      "subtitle": "Từ vựng Đức có umlaut & viết tắt phổ thông",
+      "file": "de_pack.txt",
+      "sizeKb": 6,
+      "wordCount": 180
+    },
+    {
+      "id": "es_pack",
+      "lang": "es",
+      "title": "Tiếng Tây Ban Nha (Español)",
+      "subtitle": "Từ vựng Tây Ban Nha & viết tắt trò chuyện",
+      "file": "es_pack.txt",
+      "sizeKb": 6,
+      "wordCount": 180
+    },
+    {
+      "id": "ru_pack",
+      "lang": "ru",
+      "title": "Tiếng Nga (Русский)",
+      "subtitle": "Từ vựng Cyrillic & viết tắt giao tiếp",
+      "file": "ru_pack.txt",
+      "sizeKb": 6,
+      "wordCount": 180
+    },
+    {
+      "id": "th_pack",
+      "lang": "th",
+      "title": "Tiếng Thái (ภาษาไทย)",
+      "subtitle": "Từ vựng tiếng Thái thông dụng & giao tiếp",
+      "file": "th_pack.txt",
+      "sizeKb": 6,
+      "wordCount": 160
+    }
+  ]
+}

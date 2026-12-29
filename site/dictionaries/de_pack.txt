@@ -1,0 +1,239 @@
+# LuminaKey German Pack (de)
+abbr:lg=Liebe Grüße
+abbr:mfg=Mit freundlichen Grüßen
+abbr:vg=Viele Grüße
+abbr:vllt=vielleicht
+abbr:bzw=beziehungsweise
+abbr:usw=und so weiter
+abbr:zb=zum Beispiel
+abbr:dh=das heißt
+abbr:evtl=eventuell
+abbr:kp=kein Problem
+abbr:ggf=gegebenenfalls
+abbr:moin=Guten Morgen|Moin
+bi:guten=Morgen|Tag|Abend|Appetit
+bi:vielen=Dank
+bi:liebe=Grüße
+bi:kein=Problem
+bi:bis=bald|morgen|später|dann
+hallo
+guten Morgen
+guten Tag
+guten Abend
+gute Nacht
+auf Wiedersehen
+tschüss
+bis bald
+bis morgen
+bis später
+danke
+vielen Dank
+dankeschön
+bitte
+bitteschön
+entschuldigung
+tut mir leid
+kein Problem
+gerne
+natürlich
+selbstverständlich
+genau
+richtig
+stimmt
+vielleicht
+wahrscheinlich
+bestimmt
+wirklich
+unbedingt
+eigentlich
+übrigens
+deshalb
+trotzdem
+obwohl
+während
+außerdem
+zusammen
+allein
+immer
+oft
+manchmal
+selten
+niemals
+heute
+morgen
+gestern
+jetzt
+sofort
+gleich
+später
+bald
+früh
+pünktlich
+Familie
+Freund
+Freundin
+Kollege
+Arbeit
+Büro
+Termin
+Besprechung
+Projekt
+Aufgabe
+Erfolg
+Lösung
+Frage
+Antwort
+Nachricht
+Telefon
+Handy
+Computer
+Internet
+Foto
+Video
+Musik
+Film
+Buch
+Sprache
+Deutsch
+Englisch
+Vietnamesisch
+Schule
+Universität
+Student
+Lehrer
+Prüfung
+Lernen
+Wissen
+Reise
+Urlaub
+Flughafen
+Bahnhof
+Zug
+Bus
+Auto
+Fahrrad
+Hotel
+Restaurant
+Café
+Kaffee
+Tee
+Wasser
+Frühstück
+Mittagessen
+Abendessen
+Brot
+Kuchen
+Essen
+Trinken
+Küche
+Haus
+Wohnung
+Zimmer
+Straße
+Stadt
+Land
+Deutschland
+Berlin
+München
+Hamburg
+Frankfurt
+Vietnam
+Wetter
+Sonne
+Regen
+Schnee
+Wind
+warm
+kalt
+Frühling
+Sommer
+Herbst
+Winter
+Woche
+Wochenende
+Monat
+Jahr
+Stunde
+Minute
+Uhrzeit
+Gesundheit
+Glück
+Freude
+Liebe
+Frieden
+Freiheit
+Hoffnung
+Zukunft
+Erinnerung
+Geburtstag
+Herzlichen Glückwunsch
+Frohes neues Jahr
+Gute Besserung
+Viel Erfolg
+Viel Spaß
+Schönes Wochenende
+Bestellung
+Lieferung
+Rechnung
+Zahlung
+Preis
+Rabatt
+Geschenk
+Einkaufen
+Supermarkt
+Apotheke
+Krankenhaus
+Bank
+Polizei
+wichtig
+möglich
+einfach
+schwierig
+schnell
+langsam
+groß
+klein
+neu
+alt
+schön
+wunderbar
+großartig
+perfekt
+super
+toll
+lustig
+interessant
+gemütlich
+ruhig
+sicher
+fertig
+bereit
+müde
+beschäftigt
+glücklich
+zufrieden
+traurig
+nervös
+überrascht
+dankbar
+freundlich
+höflich
+ehrlich
+geduldig
+stark
+gesund
+lecker
+frisch
+sauber
+hell
+dunkel
+bunt
+Natur
+Wald
+Berg
+Meer
+Strand
+Blume
+Tier
+Katze
+Hund

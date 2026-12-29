@@ -94,6 +94,8 @@ enum class KeyboardPanelMode {
 enum class TextEditAction {
     LEFT,
     RIGHT,
+    WORD_LEFT,
+    WORD_RIGHT,
     UP,
     DOWN,
     HOME,
@@ -102,7 +104,12 @@ enum class TextEditAction {
     SELECT_ALL,
     CUT,
     COPY,
-    PASTE
+    PASTE,
+    CYCLE_CASE,
+    WRAP_QUOTES,
+    WRAP_PARENS,
+    WRAP_BRACKETS,
+    WRAP_BACKTICKS
 }
 
 sealed interface DataUiState<out T> {
@@ -1155,8 +1162,66 @@ class LuminaViewModel(
         when (action) {
             TextEditAction.LEFT -> moveCursor(-1, extendSelection = selecting)
             TextEditAction.RIGHT -> moveCursor(1, extendSelection = selecting)
+            TextEditAction.WORD_LEFT -> {
+                val before = state.beforeCursorText
+                val trimmed = before.trimEnd()
+                val idx = trimmed.lastIndexOfAny(charArrayOf(' ', '\n', '\t')).let { if (it < 0) 0 else it + 1 }
+                moveCursor(idx - state.safeCursor, extendSelection = selecting)
+            }
+            TextEditAction.WORD_RIGHT -> {
+                val text = state.committedText
+                var idx = state.safeCursor
+                while (idx < text.length && !text[idx].isWhitespace()) idx++
+                while (idx < text.length && text[idx].isWhitespace()) idx++
+                moveCursor(idx - state.safeCursor, extendSelection = selecting)
+            }
             TextEditAction.UP -> moveCursorVertical(-1, extendSelection = selecting)
             TextEditAction.DOWN -> moveCursorVertical(1, extendSelection = selecting)
+            TextEditAction.CYCLE_CASE -> {
+                val range = state.selectionRange
+                if (range != null && range.first < range.last) {
+                    val selected = state.committedText.substring(range.first, range.last)
+                    val transformed = com.example.engine.TextTransformTools.cycleVietnameseCase(selected)
+                    val nextText = state.committedText.replaceRange(range.first, range.last, transformed)
+                    _playground.update {
+                        it.copy(
+                            committedText = nextText,
+                            selectionAnchor = range.first,
+                            cursorPosition = range.first + transformed.length
+                        )
+                    }
+                }
+            }
+            TextEditAction.WRAP_QUOTES,
+            TextEditAction.WRAP_PARENS,
+            TextEditAction.WRAP_BRACKETS,
+            TextEditAction.WRAP_BACKTICKS -> {
+                val pair = when (action) {
+                    TextEditAction.WRAP_QUOTES -> com.example.engine.TextTransformTools.WrapPair.QUOTES
+                    TextEditAction.WRAP_PARENS -> com.example.engine.TextTransformTools.WrapPair.PARENS
+                    TextEditAction.WRAP_BRACKETS -> com.example.engine.TextTransformTools.WrapPair.BRACKETS
+                    else -> com.example.engine.TextTransformTools.WrapPair.BACKTICKS
+                }
+                val range = state.selectionRange
+                if (range != null && range.first < range.last) {
+                    val selected = state.committedText.substring(range.first, range.last)
+                    val wrapped = com.example.engine.TextTransformTools.wrapText(selected, pair)
+                    val nextText = state.committedText.replaceRange(range.first, range.last, wrapped)
+                    _playground.update {
+                        it.copy(
+                            committedText = nextText,
+                            selectionAnchor = null,
+                            cursorPosition = range.first + wrapped.length
+                        )
+                    }
+                } else {
+                    val pos = state.safeCursor
+                    val nextText = state.committedText.substring(0, pos) + pair.open + pair.close + state.committedText.substring(pos)
+                    _playground.update {
+                        it.copy(committedText = nextText, cursorPosition = pos + pair.open.length)
+                    }
+                }
+            }
             TextEditAction.HOME -> {
                 val before = state.beforeCursorText
                 val lineStart = before.lastIndexOf('\n').let { if (it < 0) 0 else it + 1 }
@@ -1878,7 +1943,7 @@ class LuminaViewModel(
             fileName = fileName,
             versionLabel = "v${available.latestVersion}"
         )
-        _snackbarMessage.value = "Đang tải $fileName vào thư mục Tải xuống..."
+        _snackbarMessage.value = "Đang tải $fileName..."
     }
 
     fun cancelApkDownload(context: Context) {
@@ -1886,10 +1951,25 @@ class LuminaViewModel(
         _snackbarMessage.value = "Đã hủy tải bản cập nhật."
     }
 
-    fun openDownloadsFolder(context: Context) {
-        if (!AppUpdateDownloader.openDownloadsFolder(context)) {
-            _snackbarMessage.value = "Mở ứng dụng Tệp → Tải xuống để cài đặt."
+    fun installDownloadedApk(context: Context) {
+        val completed = apkDownloadState.value as? ApkDownloadState.Completed
+        val path = completed?.localFilePath.orEmpty()
+        when (AppUpdateDownloader.installDownloadedApk(context, path)) {
+            com.example.data.InstallApkResult.LAUNCHED -> Unit
+            com.example.data.InstallApkResult.NEED_UNKNOWN_SOURCES_PERMISSION -> {
+                _snackbarMessage.value = "Bật quyền cài đặt cho LuminaKey rồi quay lại chạm Cài đặt ngay nhé."
+            }
+            com.example.data.InstallApkResult.FILE_MISSING,
+            com.example.data.InstallApkResult.ERROR -> {
+                if (!AppUpdateDownloader.openDownloadsFolder(context)) {
+                    _snackbarMessage.value = "Không mở được tệp cài đặt. Bạn thử tải lại hoặc mở GitHub nhé."
+                }
+            }
         }
+    }
+
+    fun openDownloadsFolder(context: Context) {
+        installDownloadedApk(context)
     }
 
     fun checkForAppUpdates(currentVersion: String, silentIfUpToDate: Boolean = false) {

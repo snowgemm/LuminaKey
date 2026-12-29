@@ -1,0 +1,254 @@
+# LuminaKey Chat, Food, Travel & Vietnam Lifestyle Pack
+abbr:tsua=trà sữa
+abbr:cf=cà phê
+abbr:bbq=nướng BBQ
+abbr:buffet=tiệc buffet
+abbr:nhahang=nhà hàng
+abbr:qán=quán
+abbr:diadiem=địa điểm
+abbr:homestay=nhà nghỉ homestay
+abbr:checkin=nhận phòng|check-in
+abbr:checkout=trả phòng|check-out
+abbr:ship=giao hàng
+abbr:shipper=người giao hàng
+abbr:freeship=miễn phí giao hàng
+abbr:voucher=mã giảm giá
+abbr:flashsale=giảm giá chớp nhoáng
+abbr:unbox=mở hộp
+abbr:review=đánh giá
+abbr:feedback=phản hồi
+abbr:order=đặt món|đặt hàng
+abbr:bill=hóa đơn
+abbr:tip=tiền boa
+abbr:chill=thư giãn
+abbr:healing=chữa lành
+abbr:deadline=hạn chót
+abbr:overtime=tăng ca
+bi:ăn=cơm|sáng|trưa|tối|phở|bún|lẩu|nướng|vặt
+bi:uống=cà phê|trà sữa|nước|bia|sinh tố
+bi:đi=chơi|làm|học|du lịch|cà phê|ăn|ngủ|về
+bi:đặt=hàng|phòng|vé|bàn|món|xe
+bi:giao=hàng|tận nơi|nhanh|hỏa tốc
+bi:giảm=giá|cân|mỡ
+bi:du=lịch|học|xuân
+bi:chụp=ảnh|hình|màn hình
+ẩm thực đường phố
+ăn khuya
+ăn sáng
+ăn tối
+ăn trưa
+ăn vặt
+bánh bao
+bánh bèo
+bánh căn
+bánh chưng
+bánh cuốn
+bánh đa cua
+bánh đúc
+bánh flan
+bánh hỏi
+bánh khọt
+bánh mì chảo
+bánh mì pate
+bánh mì thịt
+bánh nậm
+bánh pía
+bánh tráng nướng
+bánh tráng trộn
+bánh xèo
+bãi biển
+bãi cát
+bình minh
+bò kho
+bò lúc lắc
+bò né
+bún bò Huế
+bún chả Hà Nội
+bún đậu mắm tôm
+bún mắm
+bún riêu cua
+bún thịt nướng
+cà phê muối
+cà phê sữa đá
+cà phê trứng
+cá kho tộ
+canh chua cá lóc
+cao lầu Hội An
+cơm chiên dương châu
+cơm gà xối mỡ
+cơm lam
+cơm niêu
+cơm tấm sườn bì chả
+chả cá Lã Vọng
+chả giò
+chả lụa
+chè bưởi
+chè đậu xanh
+chè thái
+chè trôi nước
+chợ đêm
+chợ nổi Cái Răng
+chuyến bay
+cổng chào
+cửa khẩu
+đặt bàn
+đặt phòng
+đặt vé máy bay
+đặt xe công nghệ
+đặc sản miền Trung
+đặc sản miền Tây
+đêm nhạc
+đồi chè
+đồng hồ thông minh
+gà nướng muối ớt
+gà rán giòn
+giao hàng hỏa tốc
+giao hàng tiết kiệm
+gỏi cuốn tôm thịt
+gỏi gà xé phay
+gỏi ngó sen
+hải sản tươi sống
+hành lý ký gửi
+hành lý xách tay
+hẹn hò cuối tuần
+hoàng hôn
+hủ tiếu Nam Vang
+khách sạn năm sao
+khu du lịch
+khu nghỉ dưỡng
+khu vui chơi
+khuyến mãi khủng
+lẩu cá kèo
+lẩu gà lá é
+lẩu hải sản
+lẩu mắm
+lẩu nấm
+lẩu thái chua cay
+lịch trình du lịch
+mã giảm giá
+mì Quảng
+mì xào giòn
+mì Ý sốt bò bằm
+mùa thu Hà Nội
+nem chua rán
+nem lụi Huế
+nem nướng Nha Trang
+ngắm sao
+nhà hàng hải sản
+nhà nghỉ dưỡng
+nước ép cam
+nước mía
+nước mắm Phú Quốc
+nước sâm
+ốc hương nướng
+ốc len xào dừa
+phá lấu bò
+phở bò tái nạm
+phở cuốn
+phở gà ta
+phòng đôi
+phòng đơn
+quán ăn ngon
+quán cà phê đẹp
+quán nướng vỉa hè
+quà lưu niệm
+rạp chiếu phim
+rau câu dừa
+sân bay Nội Bài
+sân bay Tân Sơn Nhất
+sinh tố bơ
+sinh tố dâu
+sữa chua trân châu
+sữa đậu nành
+tắm biển
+thịt kho tàu
+thịt nướng bún
+tiệc nướng ngoài trời
+tiệc sinh nhật
+trà chanh giã tay
+trà đào cam sả
+trà sen vàng
+trà sữa nướng
+trà sữa thái xanh
+trà sữa trân châu đường đen
+trà vải
+trung tâm thương mại
+vé khứ hồi
+vé một chiều
+xôi gấc
+xôi mặn
+xôi xéo
+An Giang
+Bà Rịa Vũng Tàu
+Bắc Giang
+Bắc Kạn
+Bạc Liêu
+Bắc Ninh
+Bến Tre
+Bình Định
+Bình Dương
+Bình Phước
+Bình Thuận
+Cà Mau
+Cần Thơ
+Cao Bằng
+Đà Lạt
+Đà Nẵng
+Đắk Lắk
+Đắk Nông
+Điện Biên
+Đồng Nai
+Đồng Tháp
+Gia Lai
+Hà Giang
+Hà Nam
+Hà Nội
+Hà Tĩnh
+Hải Dương
+Hải Phòng
+Hậu Giang
+Hòa Bình
+Hội An
+Huế
+Hưng Yên
+Khánh Hòa
+Kiên Giang
+Kon Tum
+Lai Châu
+Lâm Đồng
+Lạng Sơn
+Lào Cai
+Long An
+Mũi Né
+Nam Định
+Nghệ An
+Nha Trang
+Ninh Bình
+Ninh Thuận
+Phan Thiết
+Phú Quốc
+Phú Thọ
+Phú Yên
+Quảng Bình
+Quảng Nam
+Quảng Ngãi
+Quảng Ninh
+Quảng Trị
+Quy Nhơn
+Sa Pa
+Sài Gòn
+Sóc Trăng
+Sơn La
+Tây Ninh
+Thái Bình
+Thái Nguyên
+Thanh Hóa
+Thừa Thiên Huế
+Tiền Giang
+Trà Vinh
+Tuyên Quang
+Vĩnh Long
+Vĩnh Phúc
+Vịnh Hạ Long
+Vũng Tàu
+Yên Bái

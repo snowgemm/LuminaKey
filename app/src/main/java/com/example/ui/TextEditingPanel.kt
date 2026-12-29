@@ -1,15 +1,16 @@
 package com.example.ui
 
-import com.example.ui.components.PanelHeader
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.FirstPage
+import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -47,18 +49,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PanelHeader
 import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.TextEditAction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
- * 4-Way Text Editing Panel.
+ * Bảng Con trỏ 4 chiều + Trackpad trượt theo vận tốc + đổi kiểu chữ tiếng Việt (Aa) + bọc ngoặc ("…").
  */
 @Composable
 internal fun TextEditingPanel(
@@ -75,9 +80,60 @@ internal fun TextEditingPanel(
 ) {
     val tileShape = RoundedCornerShape(cornerRadius)
     val tokens = LocalLumina.current
+    val overlayMenu = LocalImeOverlayMenuController.current
+    val density = LocalDensity.current
+    val currentAction by rememberUpdatedState(onAction)
+    val stepPx = with(density) { 18.dp.toPx() }
+    val fastWordPx = with(density) { 42.dp.toPx() }
 
     Column(Modifier.fillMaxSize().testTag("gboard_text_edit_panel")) {
         PanelHeader("Con trỏ", onClose) {
+            IconButton(
+                onClick = { onAction(TextEditAction.CYCLE_CASE) },
+                modifier = Modifier.testTag("text_edit_case_button")
+            ) {
+                Text(
+                    text = "Aa",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.ink
+                )
+            }
+            IconButton(
+                onClick = {
+                    overlayMenu?.show(
+                        ImeOverlayMenuRequest(
+                            title = "Bọc nhanh ký tự",
+                            items = listOf(
+                                ImeOverlayMenuItem(
+                                    label = "Bọc ngoặc kép  \"…\"",
+                                    onClick = { onAction(TextEditAction.WRAP_QUOTES) }
+                                ),
+                                ImeOverlayMenuItem(
+                                    label = "Bọc ngoặc tròn  (…)",
+                                    onClick = { onAction(TextEditAction.WRAP_PARENS) }
+                                ),
+                                ImeOverlayMenuItem(
+                                    label = "Bọc ngoặc vuông  […]",
+                                    onClick = { onAction(TextEditAction.WRAP_BRACKETS) }
+                                ),
+                                ImeOverlayMenuItem(
+                                    label = "Bọc mã nguồn  `…`",
+                                    onClick = { onAction(TextEditAction.WRAP_BACKTICKS) }
+                                )
+                            )
+                        )
+                    ) ?: onAction(TextEditAction.WRAP_QUOTES)
+                },
+                modifier = Modifier.testTag("text_edit_wrap_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FormatQuote,
+                    contentDescription = "Bọc ngoặc nhanh",
+                    tint = tokens.ink,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             IconButton(
                 onClick = onUndo,
                 enabled = canUndo,
@@ -103,161 +159,207 @@ internal fun TextEditingPanel(
                 )
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
-        val rowH = (maxHeight - 12.dp) / 3
-        val sideH = (maxHeight - 18.dp) / 4
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1.35f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            val rowH = (maxHeight - 12.dp) / 3
+            val sideH = (maxHeight - 18.dp) / 4
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Vùng Trackpad + D-pad 4 chiều: chạm bấm từng bước hoặc kéo trượt mượt (kéo nhanh nhảy theo từ!)
+                Box(
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .pointerInput(stepPx, fastWordPx) {
+                            var accX = 0f
+                            var accY = 0f
+                            detectDragGestures(
+                                onDragStart = {
+                                    accX = 0f
+                                    accY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    accX += dragAmount.x
+                                    accY += dragAmount.y
+                                    if (abs(dragAmount.x) >= fastWordPx) {
+                                        currentAction(
+                                            if (dragAmount.x > 0f) TextEditAction.WORD_RIGHT else TextEditAction.WORD_LEFT
+                                        )
+                                        accX = 0f
+                                    } else {
+                                        while (abs(accX) >= stepPx) {
+                                            currentAction(
+                                                if (accX > 0f) TextEditAction.RIGHT else TextEditAction.LEFT
+                                            )
+                                            accX += if (accX > 0f) -stepPx else stepPx
+                                        }
+                                    }
+                                    while (abs(accY) >= stepPx * 1.4f) {
+                                        currentAction(
+                                            if (accY > 0f) TextEditAction.DOWN else TextEditAction.UP
+                                        )
+                                        accY += if (accY > 0f) -(stepPx * 1.4f) else (stepPx * 1.4f)
+                                    }
+                                }
+                            )
+                        }
                 ) {
-                    EditPanelKey(
-                        icon = Icons.Outlined.FirstPage,
-                        label = "Đầu",
-                        height = rowH,
-                        shape = tileShape,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onAction(TextEditAction.HOME) }
-                    )
-                    EditPanelKey(
-                        icon = Icons.Outlined.KeyboardArrowUp,
-                        label = null,
-                        height = rowH,
-                        shape = tileShape,
-                        elevated = true,
-                        holdToRepeat = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onAction(TextEditAction.UP) }
-                    )
-                    EditPanelKey(
-                        icon = Icons.AutoMirrored.Outlined.LastPage,
-                        label = "Cuối",
-                        height = rowH,
-                        shape = tileShape,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onAction(TextEditAction.END) }
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            EditPanelKey(
+                                icon = Icons.Outlined.FirstPage,
+                                label = "Đầu",
+                                height = rowH,
+                                shape = tileShape,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onAction(TextEditAction.HOME) }
+                            )
+                            EditPanelKey(
+                                icon = Icons.Outlined.KeyboardArrowUp,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                elevated = true,
+                                holdToRepeat = true,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onAction(TextEditAction.UP) }
+                            )
+                            EditPanelKey(
+                                icon = Icons.AutoMirrored.Outlined.LastPage,
+                                label = "Cuối",
+                                height = rowH,
+                                shape = tileShape,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onAction(TextEditAction.END) }
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            EditPanelKey(
+                                icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                elevated = true,
+                                holdToRepeat = true,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onAction(TextEditAction.LEFT) }
+                            )
+                            EditPanelKey(
+                                icon = null,
+                                label = if (isSelectionActive) "Đang chọn" else "Chọn",
+                                height = rowH,
+                                shape = tileShape,
+                                highlighted = isSelectionActive,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_select_toggle"),
+                                onClick = { onAction(TextEditAction.TOGGLE_SELECT) }
+                            )
+                            EditPanelKey(
+                                icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                elevated = true,
+                                holdToRepeat = true,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onAction(TextEditAction.RIGHT) }
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            EditPanelKey(
+                                icon = Icons.Outlined.Keyboard,
+                                label = "ABC",
+                                height = rowH,
+                                shape = tileShape,
+                                modifier = Modifier.weight(1f),
+                                onClick = onClose
+                            )
+                            EditPanelKey(
+                                icon = Icons.Outlined.KeyboardArrowDown,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                elevated = true,
+                                holdToRepeat = true,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onAction(TextEditAction.DOWN) }
+                            )
+                            EditPanelKey(
+                                icon = Icons.AutoMirrored.Outlined.Backspace,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                holdToRepeat = true,
+                                modifier = Modifier.weight(1f),
+                                onClick = onBackspace
+                            )
+                        }
+                    }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Column(
+                    modifier = Modifier.weight(0.75f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     EditPanelKey(
-                        icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                        label = null,
-                        height = rowH,
+                        icon = Icons.Outlined.SelectAll,
+                        label = "Chọn hết",
+                        height = sideH,
                         shape = tileShape,
-                        elevated = true,
-                        holdToRepeat = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onAction(TextEditAction.LEFT) }
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onAction(TextEditAction.SELECT_ALL) }
                     )
                     EditPanelKey(
-                        icon = null,
-                        label = if (isSelectionActive) "Đang chọn" else "Chọn",
-                        height = rowH,
+                        icon = Icons.Outlined.ContentCopy,
+                        label = "Sao chép",
+                        height = sideH,
                         shape = tileShape,
-                        highlighted = isSelectionActive,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("text_edit_select_toggle"),
-                        onClick = { onAction(TextEditAction.TOGGLE_SELECT) }
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onAction(TextEditAction.COPY) }
                     )
                     EditPanelKey(
-                        icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        label = null,
-                        height = rowH,
+                        icon = Icons.Outlined.ContentCut,
+                        label = "Cắt",
+                        height = sideH,
                         shape = tileShape,
-                        elevated = true,
-                        holdToRepeat = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onAction(TextEditAction.RIGHT) }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    EditPanelKey(
-                        icon = Icons.Outlined.Keyboard,
-                        label = "ABC",
-                        height = rowH,
-                        shape = tileShape,
-                        modifier = Modifier.weight(1f),
-                        onClick = onClose
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onAction(TextEditAction.CUT) }
                     )
                     EditPanelKey(
-                        icon = Icons.Outlined.KeyboardArrowDown,
-                        label = null,
-                        height = rowH,
+                        icon = Icons.Outlined.ContentPaste,
+                        label = "Dán",
+                        height = sideH,
                         shape = tileShape,
-                        elevated = true,
-                        holdToRepeat = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onAction(TextEditAction.DOWN) }
-                    )
-                    EditPanelKey(
-                        icon = Icons.AutoMirrored.Outlined.Backspace,
-                        label = null,
-                        height = rowH,
-                        shape = tileShape,
-                        holdToRepeat = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = onBackspace
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onAction(TextEditAction.PASTE) }
                     )
                 }
             }
-
-            Column(
-                modifier = Modifier.weight(0.75f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                EditPanelKey(
-                    icon = Icons.Outlined.SelectAll,
-                    label = "Chọn hết",
-                    height = sideH,
-                    shape = tileShape,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onAction(TextEditAction.SELECT_ALL) }
-                )
-                EditPanelKey(
-                    icon = Icons.Outlined.ContentCopy,
-                    label = "Sao chép",
-                    height = sideH,
-                    shape = tileShape,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onAction(TextEditAction.COPY) }
-                )
-                EditPanelKey(
-                    icon = Icons.Outlined.ContentCut,
-                    label = "Cắt",
-                    height = sideH,
-                    shape = tileShape,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onAction(TextEditAction.CUT) }
-                )
-                EditPanelKey(
-                    icon = Icons.Outlined.ContentPaste,
-                    label = "Dán",
-                    height = sideH,
-                    shape = tileShape,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onAction(TextEditAction.PASTE) }
-                )
-            }
         }
     }
-        }
-    }
+}
 
 @Composable
 internal fun EditPanelKey(
@@ -350,7 +452,7 @@ internal fun EditPanelKey(
             onClick = onClick,
             shape = shape,
             color = bg,
-                        modifier = modifier.height(height)
+            modifier = modifier.height(height)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp),

@@ -151,7 +151,11 @@ internal data class KeyboardLook private constructor(val p: GboardFeaturePrefs, 
         val nextSettings = s.copy(
             themeMode = if (isPhoto) ThemeMode.CUSTOM.name else s.themeMode,
             selectedPresetId = if (isPhoto) "" else s.selectedPresetId,
-            customAccentHex = s.customAccentHex.ifBlank { flatAccent.toHex() }
+            customAccentHex = if (isPhoto || s.themeMode != ThemeMode.CUSTOM.name || s.customAccentHex.isBlank()) {
+                flatAccent.toHex()
+            } else {
+                s.customAccentHex
+            }
         )
         val nextPrefs = p.copy(
             wallpaperTintHex = if (isPhoto || p.wallpaperTintHex.isBlank()) flatBed.toHex() else p.wallpaperTintHex,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.example.data.GboardToolId
@@ -133,6 +134,11 @@ internal fun ColumnScope.LuminaKeyboardFullPanelHost(
     }
 
     val keepStripForPanel = panelModeOverride == KeyboardPanelMode.TOOLS_GRID && layout.landscape == null
+    val stableHeightDp = com.example.ime.ImeWindowGuards.computeStableFullPanelHeightDp(
+        keepStrip = keepStripForPanel,
+        stripHeightDp = layout.stripHeight.toFloat(),
+        measuredGridHeightDp = measured.value
+    ).dp
     Box(
         Modifier
             .fillMaxWidth()
@@ -141,7 +147,7 @@ internal fun ColumnScope.LuminaKeyboardFullPanelHost(
                     Modifier.padding(start = it.startInsetDp.dp, end = it.endInsetDp.dp)
                 } ?: Modifier
             )
-            .height(if (keepStripForPanel) measured else layout.stripHeight.dp + measured)
+            .height(stableHeightDp)
     ) {
         CompositionLocalProvider(LocalLumina provides layout.bedTokens) {
             LuminaFullPanelContent(
@@ -210,6 +216,8 @@ private fun LuminaFullPanelContent(
             customStickers = panel.customStickers,
             customGifs = panel.customGifs,
             litePerformanceMode = tokens.lite,
+            allowNetwork = !core.settings.offlinePrivacyMode,
+            lastCommittedWord = state.suggestion.lastCommittedWord,
             globalEmojiSkinTone = core.featurePrefs.globalEmojiSkinTone,
             emojiSizeScale = core.featurePrefs.emojiSizeScale,
             emojiKitchenFavorites = panel.emojiKitchenFavorites,
@@ -299,18 +307,25 @@ private fun LuminaFullPanelContent(
             onSendSketchBitmap = toolCb.onSendHandwritingBitmap,
             onClose = closePanel
         )
-        KeyboardPanelMode.OCR_CAMERA -> InImeCameraPanel(
-            mode = InImeCameraMode.OCR_SCAN,
-            isProcessing = panel.isProcessingCamera,
-            extractedBlocks = panel.cameraExtractedBlocks,
-            statusMessage = panel.cameraStatusMessage,
-            privacyBlocked = core.isSensitiveField || effectiveIncognito || core.settings.offlinePrivacyMode,
-            onProcessFrameBitmap = { bmp -> toolCb.onProcessCameraFrame(InImeCameraMode.OCR_SCAN, bmp) },
-            onInsertText = { txt -> panelCb.onQuickShortcutInsert(txt) },
-            onClearResult = toolCb.onClearCameraResult,
-            onRequestPermissionInApp = { panelCb.onInvokeTool(GboardToolId.SETTINGS) },
-            onClose = closePanel
-        )
+        KeyboardPanelMode.OCR_CAMERA -> {
+            val ctx = LocalContext.current
+            InImeCameraPanel(
+                mode = InImeCameraMode.OCR_SCAN,
+                isProcessing = panel.isProcessingCamera,
+                extractedBlocks = panel.cameraExtractedBlocks,
+                statusMessage = panel.cameraStatusMessage,
+                privacyBlocked = core.isSensitiveField || effectiveIncognito || core.settings.offlinePrivacyMode,
+                onProcessFrameBitmap = { bmp -> toolCb.onProcessCameraFrame(InImeCameraMode.OCR_SCAN, bmp) },
+                onInsertText = { txt -> panelCb.onQuickShortcutInsert(txt) },
+                onClearResult = toolCb.onClearCameraResult,
+                onRequestPermissionInApp = {
+                    if (!com.example.voice.VoicePermissionActivity.requestCamera(ctx)) {
+                        panelCb.onInvokeTool(GboardToolId.SETTINGS)
+                    }
+                },
+                onClose = closePanel
+            )
+        }
         KeyboardPanelMode.QUICK_SHORTCUTS -> QuickShortcutsDrawer(
             shortcuts = panel.shortcuts,
             onInsertShortcut = {

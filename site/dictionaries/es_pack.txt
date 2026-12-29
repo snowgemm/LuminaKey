@@ -1,0 +1,214 @@
+# LuminaKey Spanish Pack (es)
+abbr:xq=porque|por qué
+abbr:pq=porque|por qué
+abbr:tqm=te quiero mucho
+abbr:tb=también
+abbr:tmb=también
+abbr:bn=bien
+abbr:bss=besos
+abbr:dnd=dónde
+abbr:pf=por favor
+abbr:porfa=por favor
+abbr:ntp=no te preocupes
+abbr:grax=gracias
+abbr:salu2=saludos
+bi:buenos=días
+bi:buenas=tardes|noches
+bi:muchas=gracias
+bi:por=favor|supuesto|ejemplo
+bi:hasta=luego|mañana|pronto
+hola
+buenos días
+buenas tardes
+buenas noches
+adiós
+hasta luego
+hasta mañana
+hasta pronto
+nos vemos
+gracias
+muchas gracias
+de nada
+por favor
+perdón
+disculpa
+lo siento
+no pasa nada
+no te preocupes
+claro
+por supuesto
+perfecto
+genial
+excelente
+increíble
+maravilloso
+estupendo
+fantástico
+seguro
+quizás
+tal vez
+siempre
+nunca
+a veces
+pronto
+ahora
+hoy
+mañana
+ayer
+luego
+después
+antes
+durante
+mientras
+juntos
+todos
+nadie
+alguien
+algo
+nada
+también
+tampoco
+además
+aunque
+porque
+entonces
+así que
+sin embargo
+familia
+amigo
+amiga
+compañero
+trabajo
+oficina
+reunión
+proyecto
+equipo
+cliente
+mensaje
+teléfono
+correo
+foto
+vídeo
+música
+película
+libro
+idioma
+español
+inglés
+vietnamita
+escuela
+universidad
+estudiante
+profesor
+clase
+examen
+viaje
+vacaciones
+aeropuerto
+estación
+tren
+autobús
+coche
+hotel
+restaurante
+café
+desayuno
+almuerzo
+cena
+comida
+agua
+fruta
+pan
+casa
+apartamento
+ciudad
+pueblo
+país
+España
+Madrid
+Barcelona
+Valencia
+Sevilla
+México
+Argentina
+Colombia
+Vietnam
+tiempo
+clima
+sol
+lluvia
+calor
+frío
+primavera
+verano
+otoño
+invierno
+semana
+fin de semana
+mes
+año
+hora
+minuto
+cumpleaños
+feliz cumpleaños
+felicidades
+feliz año nuevo
+buen viaje
+buen provecho
+mucha suerte
+que descanses
+cuídate
+te quiero
+te extraño
+besos
+abrazos
+saludos
+pedido
+envío
+entrega
+pago
+factura
+precio
+descuento
+regalo
+tienda
+mercado
+hospital
+farmacia
+banco
+importante
+posible
+fácil
+difícil
+rápido
+lento
+grande
+pequeño
+nuevo
+viejo
+bonito
+hermoso
+feliz
+contento
+triste
+cansado
+ocupado
+listo
+tranquilo
+seguro
+salud
+amor
+amistad
+alegría
+paz
+sueño
+esperanza
+futuro
+recuerdo
+momento
+playa
+montaña
+naturaleza
+flor
+gato
+perro

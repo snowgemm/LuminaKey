@@ -9,6 +9,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.UserManager
 import android.util.Log
 import android.util.LruCache
 import androidx.core.content.FileProvider
@@ -402,28 +403,42 @@ object ClipboardImageStore {
                     inSampleSize = 2
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
-                return BitmapFactory.decodeFile(file.absolutePath, fallbackOpts)
+                val rawFallback = BitmapFactory.decodeFile(file.absolutePath, fallbackOpts) ?: return null
+                return applyExifOrientation(file.absolutePath, rawFallback)
             }
             val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            try {
+            val raw = try {
                 BitmapFactory.decodeFile(file.absolutePath, opts)
             } catch (_: OutOfMemoryError) {
                 opts.inSampleSize = sampleSize * 2
                 opts.inPreferredConfig = Bitmap.Config.RGB_565
                 BitmapFactory.decodeFile(file.absolutePath, opts)
-            }
+            } ?: return null
+            applyExifOrientation(file.absolutePath, raw)
         } catch (t: Throwable) {
             Log.w(IMG_STORE_TAG, "decodeFileWithBitmapFactory failed", t)
             null
         }
     }
 
+    private fun safeCacheDir(context: Context): File {
+        val app = context.applicationContext
+        val unlocked = runCatching {
+            app.getSystemService(UserManager::class.java)?.isUserUnlocked ?: true
+        }.getOrDefault(true)
+        return if (unlocked) {
+            runCatching { app.cacheDir }.getOrElse { app.createDeviceProtectedStorageContext().cacheDir }
+        } else {
+            app.createDeviceProtectedStorageContext().cacheDir
+        }
+    }
+
     private fun spoolUriToTempFile(context: Context, uri: Uri): File? {
-        val tempFile = File(context.applicationContext.cacheDir, "tmp_img_${System.nanoTime()}")
+        val tempFile = File(safeCacheDir(context), "tmp_img_${System.nanoTime()}")
         return try {
             openUriStreamWithFallback(context, uri)?.use { input ->
                 FileOutputStream(tempFile).use { output ->
@@ -463,21 +478,34 @@ object ClipboardImageStore {
         }
         val resolver = context.contentResolver
         runCatching { resolver.openInputStream(uri) }.getOrNull()?.let { return it }
-        runCatching { resolver.openAssetFileDescriptor(uri, "r")?.createInputStream() }.getOrNull()?.let { return it }
         runCatching {
-            resolver.openFileDescriptor(uri, "r")?.let { pfd ->
+            val afd = resolver.openAssetFileDescriptor(uri, "r") ?: return@runCatching null
+            try {
+                afd.createInputStream()
+            } catch (t: Throwable) {
+                runCatching { afd.close() }
+                throw t
+            }
+        }.getOrNull()?.let { return it }
+        runCatching {
+            val pfd = resolver.openFileDescriptor(uri, "r") ?: return@runCatching null
+            try {
                 ParcelFileDescriptor.AutoCloseInputStream(pfd)
+            } catch (t: Throwable) {
+                runCatching { pfd.close() }
+                throw t
             }
         }.getOrNull()?.let { return it }
         return null
     }
 
     private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
+        val safeMax = maxDim.coerceAtLeast(32)
         var inSampleSize = 1
-        if (width > maxDim || height > maxDim) {
+        if (width > safeMax || height > safeMax) {
             val halfW = width / 2
             val halfH = height / 2
-            while (halfW / inSampleSize >= maxDim || halfH / inSampleSize >= maxDim) {
+            while ((halfW / inSampleSize >= safeMax || halfH / inSampleSize >= safeMax) && inSampleSize < 64) {
                 inSampleSize *= 2
             }
         }

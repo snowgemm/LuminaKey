@@ -308,15 +308,6 @@ internal fun HomeTab(
                                     }
                                 }
                                 HomeControls(viewModel, settings, prefs) { openGroup = SettingsGroup.TYPING }
-                                DailyPresetsSection(
-                                    settings = settings,
-                                    prefs = prefs,
-                                    onApply = { preset ->
-                                        viewModel.updateSettings { preset.applyTo(it) }
-                                        viewModel.updateGboardFeaturePrefs { preset.applyTo(it) }
-                                        viewModel.showSnackbar("Đã áp dụng bộ \"${preset.title}\"")
-                                    }
-                                )
                                 PersonalOverviewStrip(
                                     savedLookCount = savedLooks.size,
                                     shortcutCount = shortcutCount,

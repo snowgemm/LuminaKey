@@ -142,6 +142,13 @@ class StuckKeyAndTabSwitchingTest {
 
     @Test
     fun switchingAppTabsPreservesUnsavedAppearanceDraftAndKeepsTabBarConsistent() {
+        rule.onNodeWithTag("onboarding_next_step_1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("onboarding_next_step_2").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("onboarding_skip_to_app").performClick()
+        rule.waitForIdle()
+
         rule.onNodeWithTag("nav_tab_studio").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Đang dùng").assertIsDisplayed()

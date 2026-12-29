@@ -273,14 +273,14 @@ internal fun ZalithUpdateDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Đã tải xong ${downloadState.fileName} vào thư mục Tải xuống. Mở thư mục để chạm cài đặt.",
+                                text = "Đã tải xong ${downloadState.fileName}. Chạm nút bên dưới để cài đặt trực tiếp bản cập nhật.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
                         PrimaryButton(
-                            text = "Mở thư mục để cài",
+                            text = "Cài đặt ngay",
                             onClick = onOpenDownloads,
                             modifier = Modifier.fillMaxWidth().testTag("update_dialog_open_downloads")
                         )

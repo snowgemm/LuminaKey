@@ -17,12 +17,15 @@ import com.example.data.minuteOfDay
 import com.example.data.SymbolsStart
 import com.example.data.SavedLook
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -33,6 +36,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.UserManager
 import android.text.InputType
 import android.util.Size
 import android.view.Gravity
@@ -50,17 +54,20 @@ import android.widget.Toast
 import android.widget.inline.InlinePresentationSpec
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dock
@@ -76,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
@@ -331,8 +339,9 @@ class LuminaInputMethodService :
     private var canUndoState by mutableStateOf(false)
     private var canRedoState by mutableStateOf(false)
 
-    // API 30+ Inline Autofill / Passkey / OTP suggestions
+    // API 30+ Inline Autofill / Passkey / OTP suggestions (generation-guarded against cross-field leaks)
     private var inlineSuggestionViews by mutableStateOf<List<View>>(emptyList())
+    private var inlineSuggestionGeneration: Long = 0L
 
     // In-IME AI, Translate, Camera OCR & Handwriting state
     private var aiAssistState by mutableStateOf<AiAssistUiState>(AiAssistUiState.Idle)
@@ -355,6 +364,7 @@ class LuminaInputMethodService :
 
     // True Floating Window state & bounds for TOUCHABLE_INSETS_REGION
     private var rootComposeView: ComposeView? = null
+    private var isImeWindowVisible by mutableStateOf(false)
     private var floatingXFraction by mutableFloatStateOf(0.08f)
     private var floatingYFraction by mutableFloatStateOf(0.52f)
     private var floatingWidthFraction by mutableFloatStateOf(0.84f)
@@ -367,9 +377,20 @@ class LuminaInputMethodService :
     private var lastWindowHeightPx: Float = 2200f
     private var lastFloatingLayoutRequestMs: Long = 0L
 
+    // Direct Boot CE storage readiness & unlock receiver
+    private var isCeStorageInitialized: Boolean = false
+    private var userUnlockedReceiver: BroadcastReceiver? = null
+
     // Real-time system clipboard observer & SharedPreferences live sync listener
     private var clipboardManager: ClipboardManager? = null
     private val primaryClipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (!ImeWindowGuards.shouldHandleClipboardCallback(
+                isInputViewShown = isInputViewShown,
+                isWindowVisible = isImeWindowVisible,
+                clipboardHistoryEnabled = featurePrefs.clipboardHistoryEnabled,
+                isPrivacyActive = isPrivacyActive()
+            )
+        ) return@OnPrimaryClipChangedListener
         imeScope.launch {
             syncSystemClipboardIfAllowed()
         }
@@ -404,12 +425,30 @@ class LuminaInputMethodService :
     private fun effectiveFloatingMode(): Boolean =
         featurePrefs.floatingKeyboardMode && !LuminaCrashGuard.isSafeModeActive(applicationContext)
 
+    private fun isDeviceUserUnlocked(): Boolean {
+        val um = runCatching { getSystemService(UserManager::class.java) }.getOrNull()
+        return um?.isUserUnlocked ?: true
+    }
+
+    private fun initializeCeProtectedFeaturesIfUnlocked() {
+        if (isCeStorageInitialized || !isDeviceUserUnlocked()) return
+        isCeStorageInitialized = true
+        runCatching { ensureAppCheckConfigured(applicationContext) }
+        if (clipboardManager == null) {
+            clipboardManager = runCatching { getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager }.getOrNull()?.also { cm ->
+                runCatching { cm.addPrimaryClipChangedListener(primaryClipChangedListener) }
+            }
+        }
+        runCatching { warmBedPhoto() }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.warmBedPhoto", it)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         LuminaCrashGuard.install(applicationContext)
         runCatching { savedStateRegistryController.performRestore(null) }
         moveLifecycleTo(Lifecycle.State.CREATED)
-        runCatching { ensureAppCheckConfigured(applicationContext) }
 
         mirror = LocalKeyboardMirror(applicationContext)
         runCatching { mirror.registerChangeListener(prefsChangeListener) }
@@ -417,9 +456,6 @@ class LuminaInputMethodService :
             runCatching { fb.start() }.onFailure {
                 LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.keyFeedback", it)
             }
-        }
-        clipboardManager = runCatching { getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager }.getOrNull()?.also { cm ->
-            runCatching { cm.addPrimaryClipChangedListener(primaryClipChangedListener) }
         }
 
         // Auto-detect weak / low-RAM phones on first run (3-tier hardware classifier)
@@ -437,11 +473,50 @@ class LuminaInputMethodService :
         )
         runCatching { WallpaperBitmapCache.configureMemoryLimit(applicationContext) }
         displayBoundsPx = runCatching { resolveDisplayBoundsPx() }.getOrDefault(1080 to 2200)
-        runCatching { reloadLocalConfig() }.onFailure {
-            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.reloadConfig", it)
+        // Load core visual & typing settings immediately; hydrate heavy secondary stores asynchronously to keep cold-start snappy
+        val coreStores = setOf(KeyboardStore.SETTINGS, KeyboardStore.FEATURES, KeyboardStore.LOOKS)
+        runCatching {
+            readStores(coreStores).forEach { it() }
+        }.onFailure {
+            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.reloadCoreConfig", it)
         }
-        runCatching { warmBedPhoto() }.onFailure {
-            LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.warmBedPhoto", it)
+        imeScope.launch {
+            runCatching {
+                val secondaryApply = withContext(Dispatchers.IO) {
+                    readStores(KeyboardStore.entries.toSet() - coreStores)
+                }
+                secondaryApply.forEach { it() }
+            }.onFailure {
+                LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.reloadSecondaryConfig", it)
+            }
+            withContext(Dispatchers.IO) {
+                runCatching { com.example.data.DictionaryPackManager.refreshInstalledAndLoad(applicationContext) }
+            }
+        }
+
+        if (isDeviceUserUnlocked()) {
+            initializeCeProtectedFeaturesIfUnlocked()
+        } else {
+            // Direct Boot (lock screen PIN before first unlock): defer CE storage until ACTION_USER_UNLOCKED
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (Intent.ACTION_USER_UNLOCKED == intent?.action) {
+                        initializeCeProtectedFeaturesIfUnlocked()
+                        runCatching { unregisterReceiver(this) }
+                        userUnlockedReceiver = null
+                    }
+                }
+            }
+            userUnlockedReceiver = receiver
+            runCatching {
+                val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    @Suppress("UnspecifiedRegisterReceiverFlag")
+                    registerReceiver(receiver, filter)
+                }
+            }
         }
     }
 
@@ -468,6 +543,7 @@ class LuminaInputMethodService :
 
     @RequiresApi(Build.VERSION_CODES.R)
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        val requestGen = ++inlineSuggestionGeneration
         val suggestions = response.inlineSuggestions.take(4)
         if (suggestions.isEmpty()) {
             inlineSuggestionViews = emptyList()
@@ -479,7 +555,9 @@ class LuminaInputMethodService :
         suggestions.forEach { item ->
             runCatching {
                 item.inflate(this, targetSize, mainExecutor) { contentView ->
-                    if (contentView != null) {
+                    if (contentView != null &&
+                        ImeWindowGuards.shouldApplyInlineAutofill(requestGen, inlineSuggestionGeneration)
+                    ) {
                         collected.add(contentView)
                         inlineSuggestionViews = collected.toList()
                     }
@@ -491,8 +569,18 @@ class LuminaInputMethodService :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        floatingWindowRect = AndroidRect()
         displayBoundsPx = resolveDisplayBoundsPx()
+        lastWindowWidthPx = displayBoundsPx.first.toFloat()
+        lastWindowHeightPx = displayBoundsPx.second.toFloat()
+        safeBottomInsetDp = runCatching { computeSafeBottomInsetDp(0) }.getOrDefault(safeBottomInsetDp)
         updatePhysicalKeyboard(newConfig)
+        if (!isInputViewShown || !isImeWindowVisible) {
+            // Collapse any lingering floating layout so screen rotation & fullscreen video are never obstructed
+            applyFloatingWindowLayout(floating = false, forceCollapse = true)
+        } else {
+            applyFloatingWindowLayout(effectiveFloatingMode())
+        }
     }
 
     private fun updatePhysicalKeyboard(config: Configuration) {
@@ -502,29 +590,51 @@ class LuminaInputMethodService :
 
     override fun onWindowShown() {
         super.onWindowShown()
+        isImeWindowVisible = true
+        initializeCeProtectedFeaturesIfUnlocked()
         runCatching {
             displayBoundsPx = resolveDisplayBoundsPx()
             updatePhysicalKeyboard(resources.configuration)
             applyFloatingWindowLayout(effectiveFloatingMode())
-            syncSystemClipboardIfAllowed()
-            scanRecentScreenshotsIfEnabled()
         }.onFailure {
             LuminaCrashGuard.recordHandled(applicationContext, "LuminaInputMethodService.onWindowShown", it)
         }
-        // Android 10-15 clipboard focus gate retry after IME window gains focus
+        // Auto-start voice typing immediately when returning from translucent VoicePermissionActivity
+        if (com.example.voice.VoicePermissionActivity.consumePendingVoiceAutoStart() &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) {
+            voiceController.startListening(
+                languageMode = LanguageMode.fromRaw(settings.languageMode),
+                localeTagOverride = activeLanguage.voiceLocale
+            )
+        }
+        // Android 10-15 clipboard focus gate retry off critical frame-1 render path
         clipboardRetryJob?.cancel()
         clipboardRetryJob = imeScope.launch {
-            delay(180L)
             runCatching { syncSystemClipboardIfAllowed() }
+            runCatching { scanRecentScreenshotsIfEnabled() }
+            delay(180L)
+            if (isImeWindowVisible) {
+                runCatching { syncSystemClipboardIfAllowed() }
+            }
         }
     }
 
     override fun onWindowHidden() {
+        isImeWindowVisible = false
+        isNearBottomDock = false
         clipboardRetryJob?.cancel()
         consumedHardwareKeys.clear()
         bounceFilter.reset()
         swipeDeleteAnchorPos = -1
         swipeDeletePreviewActive = false
+        floatingWindowRect = AndroidRect()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { rootComposeView?.systemGestureExclusionRects = emptyList() }
+            runCatching { window?.window?.decorView?.systemGestureExclusionRects = emptyList() }
+        }
+        // CRITICAL: Collapse floating MATCH_PARENT/Gravity.FILL immediately on hide so rotation & fullscreen video work freely!
+        applyFloatingWindowLayout(floating = false, forceCollapse = true)
         touchResetEpoch++
         super.onWindowHidden()
     }
@@ -569,6 +679,7 @@ class LuminaInputMethodService :
 
     override fun onFinishInput() {
         resetAllComposingStates()
+        trackedConnection = null
         consumedHardwareKeys.clear()
         bounceFilter.reset()
         localTypedTail = ""
@@ -578,7 +689,9 @@ class LuminaInputMethodService :
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && panelMode != KeyboardPanelMode.NONE) {
+        if (keyCode == KeyEvent.KEYCODE_BACK &&
+            ImeWindowGuards.shouldConsumeBackKey(isInputViewShown, isImeWindowVisible, panelMode)
+        ) {
             commitComposingRaw()
             translateJob?.cancel()
             aiJob?.cancel()
@@ -677,9 +790,12 @@ class LuminaInputMethodService :
         return dm.widthPixels.coerceAtLeast(360) to dm.heightPixels.coerceAtLeast(640)
     }
 
-    private fun applyFloatingWindowLayout(floating: Boolean) {
+    private fun applyFloatingWindowLayout(floating: Boolean, forceCollapse: Boolean = false) {
         runCatching {
-            val effectiveFloating = floating && !LuminaCrashGuard.isSafeModeActive(applicationContext)
+            val effectiveFloating = !forceCollapse &&
+                isImeWindowVisible &&
+                floating &&
+                !LuminaCrashGuard.isSafeModeActive(applicationContext)
             val heightMode = if (effectiveFloating) {
                 ViewGroup.LayoutParams.MATCH_PARENT
             } else {
@@ -693,18 +809,25 @@ class LuminaInputMethodService :
             val imeWindow = window?.window
             val decor = imeWindow?.decorView
             val modeChanged = lastAppliedFloatingLayout != effectiveFloating
-            if (!modeChanged && !effectiveFloating && rootComposeView?.layoutParams?.height == heightMode) {
+            if (!forceCollapse && !modeChanged && !effectiveFloating && rootComposeView?.layoutParams?.height == heightMode) {
                 return
             }
             lastAppliedFloatingLayout = effectiveFloating
 
+            imeWindow?.attributes = imeWindow?.attributes?.apply {
+                screenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    layoutInDisplayCutoutMode = if (effectiveFloating) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                    }
+                }
+            }
             imeWindow?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, heightMode)
             imeWindow?.setGravity(if (effectiveFloating) Gravity.FILL else Gravity.BOTTOM)
 
-            // CRITICAL FIX: Android SoftInputWindow wraps inputView inside android.R.id.inputArea
-            // and extractFrame with WRAP_CONTENT. Walking EVERY ancestor up to decorView ensures
-            // floating mode gets a true full-screen transparent canvas and never collapses to 0px!
-            var needsRelayout = modeChanged
+            var needsRelayout = modeChanged || forceCollapse
             var current: View? = rootComposeView
             while (current != null && current !== decor) {
                 val lp = current.layoutParams
@@ -726,6 +849,18 @@ class LuminaInputMethodService :
     }
 
     override fun onComputeInsets(outInsets: Insets) {
+        if (!isInputViewShown || !isImeWindowVisible) {
+            if (effectiveFloatingMode()) {
+                val decorH = (window?.window?.decorView?.height ?: lastWindowHeightPx.roundToInt()).coerceAtLeast(640)
+                outInsets.contentTopInsets = decorH
+                outInsets.visibleTopInsets = decorH
+                outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+                outInsets.touchableRegion.setEmpty()
+            } else {
+                super.onComputeInsets(outInsets)
+            }
+            return
+        }
         if (effectiveFloatingMode()) {
             val handled = runCatching {
                 val decor = window?.window?.decorView
@@ -812,18 +947,20 @@ class LuminaInputMethodService :
     }
 
     private fun createPrimaryInputView(): View {
+        // Detach stale listener & reset floating cache when Android recreates the input view (density/theme/fold change)
+        runCatching { rootComposeView?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null) } }
+        lastAppliedFloatingLayout = null
+        floatingWindowRect = AndroidRect()
+
         runCatching {
             window?.window?.let { imeWindow ->
                 imeWindow.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
                 WindowCompat.setDecorFitsSystemWindows(imeWindow, false)
                 imeWindow.makeNavigationBarTransparent()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    imeWindow.attributes = imeWindow.attributes.apply {
-                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    }
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    imeWindow.attributes = imeWindow.attributes.apply {
-                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                imeWindow.attributes = imeWindow.attributes.apply {
+                    screenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
                     }
                 }
             }
@@ -892,37 +1029,18 @@ class LuminaInputMethodService :
                                     (maxHpx - with(density) { 240.dp.toPx() }).coerceAtLeast(24f)
                                 )
 
-                            // Magnetic bottom dock target pill shown when dragging near bottom edge (authentic Gboard)
+                            // Sleek solid accent magnetic dock bar when dragging near bottom edge
                             if (isNearBottomDock) {
-                                Surface(
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                                Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .navigationBarsPadding()
-                                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                                        .fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Dock,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Text(
-                                            text = "  Thả tay để gắn bàn phím lại cạnh dưới",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
+                                        .padding(bottom = 14.dp)
+                                        .width(168.dp)
+                                        .height(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
                             }
 
                             Box(
@@ -1182,8 +1300,33 @@ class LuminaInputMethodService :
                 },
                 onFloatingWidthDelta = { dx ->
                     val maxW = lastWindowWidthPx.coerceAtLeast(360f)
-                    floatingWidthFraction = (floatingWidthFraction + dx / maxW).coerceIn(0.68f, 0.96f)
+                    floatingWidthFraction = (floatingWidthFraction + dx / maxW).coerceIn(0.64f, 0.96f)
                     floatingXFraction = floatingXFraction.coerceIn(0f, (1f - floatingWidthFraction).coerceAtLeast(0f))
+                },
+                onFloatingCornerResize = { dx, dy, anchorRight, anchorBottom ->
+                    val maxW = lastWindowWidthPx.coerceAtLeast(360f)
+                    val maxH = lastWindowHeightPx.coerceAtLeast(640f)
+                    val oldWidth = floatingWidthFraction
+                    val signedDx = if (anchorRight) -dx else dx
+                    val nextWidth = (oldWidth + signedDx / maxW).coerceIn(0.64f, 0.96f)
+                    val appliedWidthDelta = nextWidth - oldWidth
+                    floatingWidthFraction = nextWidth
+                    if (anchorRight) {
+                        floatingXFraction = (floatingXFraction - appliedWidthDelta)
+                            .coerceIn(0f, (1f - nextWidth).coerceAtLeast(0f))
+                    } else {
+                        floatingXFraction = floatingXFraction.coerceIn(0f, (1f - nextWidth).coerceAtLeast(0f))
+                    }
+                    val signedDy = if (anchorBottom) -dy else dy
+                    val scaleDelta = (signedDy / (maxH * 0.45f)).toDouble()
+                    val oldScale = settings.keyboardHeightScale
+                    val nextScale = (oldScale + scaleDelta).coerceIn(0.80, 1.30)
+                    if (kotlin.math.abs(nextScale - oldScale) > 0.002) {
+                        settings = settings.copy(keyboardHeightScale = nextScale)
+                        if (anchorBottom) {
+                            floatingYFraction = (floatingYFraction + (dy / maxH)).coerceIn(0.04f, 0.84f)
+                        }
+                    }
                 },
                 onFloatingDragEnd = {
                     if (isNearBottomDock) {
@@ -1196,6 +1339,7 @@ class LuminaInputMethodService :
                             floatingWidthFraction = floatingWidthFraction
                         )
                         mirror.saveGboardFeaturePrefs(featurePrefs)
+                        mirror.saveSettings(settings)
                         window?.window?.decorView?.requestLayout()
                     }
                 },
@@ -1372,7 +1516,8 @@ class LuminaInputMethodService :
             callbacks = callbacks,
             availableSpace = space,
             floatingWindowRect = if (featurePrefs.floatingKeyboardMode && !floatingWindowRect.isEmpty) floatingWindowRect else null,
-            touchResetEpoch = touchResetEpoch
+            touchResetEpoch = touchResetEpoch,
+            isWindowVisible = isImeWindowVisible
         )
     }
 
@@ -1438,10 +1583,13 @@ class LuminaInputMethodService :
             KeyboardPanelMode.NONE
         }
 
+        inlineSuggestionGeneration++
         updateAutoCapitalization()
-        syncSystemClipboardIfAllowed()
-        scanRecentScreenshotsIfEnabled()
-        refreshSuggestions()
+        scheduleSuggestionsRefresh()
+        imeScope.launch {
+            runCatching { syncSystemClipboardIfAllowed() }
+            runCatching { scanRecentScreenshotsIfEnabled() }
+        }
     }
 
     override fun onUpdateSelection(
@@ -1453,6 +1601,13 @@ class LuminaInputMethodService :
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (!ImeWindowGuards.isSelectionValid(newSelStart, newSelEnd)) {
+            currentSelStart = -1
+            currentSelEnd = -1
+            hasEditorSelection = false
+            isSelectionActive = manualSelectMode
+            return
+        }
         // 1. Tin trễ của chính các phím vừa gõ không được làm mất từ đang gõ dở.
         val echo = editorShadow.onSelection(newSelStart, newSelEnd)
         if (echo == SelectionEcho.STALE) return
@@ -1563,11 +1718,17 @@ class LuminaInputMethodService :
         clipboardSyncJob?.cancel()
         clipboardRetryJob?.cancel()
         suggestionRefreshJob?.cancel()
+        storeReloadJob?.cancel()
+        inlineSuggestionGeneration++
         clipboardEditItemId = null
         clipboardEditBuffer = InternalBufferEditor.clear()
-        if (activeInputTarget == ActiveInputTarget.CLIPBOARD_EDITOR) {
-            activeInputTarget = ActiveInputTarget.HOST_APP
+        if (ImeWindowGuards.shouldResetPanelOnFinishInputView(panelMode)) {
+            panelMode = KeyboardPanelMode.NONE
         }
+        activeInputTarget = ActiveInputTarget.HOST_APP
+        manualSelectMode = false
+        isSelectionActive = false
+        isNearBottomDock = false
         commitComposingRaw()
         consumedHardwareKeys.clear()
         bounceFilter.reset()
@@ -1604,6 +1765,10 @@ class LuminaInputMethodService :
 
     override fun onDestroy() {
         super.onDestroy()
+        isImeWindowVisible = false
+        trackedConnection = null
+        runCatching { userUnlockedReceiver?.let { unregisterReceiver(it) } }
+        userUnlockedReceiver = null
         runCatching { rootComposeView?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null) } }
         runCatching { window?.window?.decorView?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null) } }
         rootComposeView = null
@@ -2408,13 +2573,13 @@ class LuminaInputMethodService :
                     composingWord = Hangul2BeolsikEngine.processBackspace(composingWord)
                 }
                 KeyboardLanguage.JA -> {
-                    composingWord = composingWord.dropLast(1)
+                    composingWord = dropLastCodePoint(composingWord)
                 }
                 KeyboardLanguage.ZH -> {
-                    composingWord = composingWord.dropLast(1)
+                    composingWord = dropLastCodePoint(composingWord)
                 }
                 else -> {
-                    composingWord = composingWord.dropLast(1)
+                    composingWord = dropLastCodePoint(composingWord)
                 }
             }
             if (!updateActiveWordInEditor(ic, prevWord, composingWord)) {
@@ -2575,8 +2740,7 @@ class LuminaInputMethodService :
         val removed = StringBuilder()
         var remaining = wordCount
 
-        ic.beginBatchEdit()
-        try {
+        InputConnectionQuirks.runBatchEdit(ic) {
             if (composingWord.isNotEmpty()) {
                 val activeLen = composingWord.length
                 val wasDelta = isMinimalDeltaWordActive
@@ -2600,6 +2764,10 @@ class LuminaInputMethodService :
                         while (idx > 0 && !before[idx - 1].isWhitespace()) idx--
                         remaining--
                     }
+                    // Never split a UTF-16 surrogate pair at the 160-char read boundary
+                    if (idx == 0 && before.isNotEmpty() && Character.isLowSurrogate(before[0])) {
+                        idx = 1
+                    }
                     val deleteLen = before.length - idx
                     if (deleteLen > 0) {
                         val deletedText = before.substring(idx)
@@ -2608,8 +2776,6 @@ class LuminaInputMethodService :
                     }
                 }
             }
-        } finally {
-            ic.endBatchEdit()
         }
 
         val totalDeleted = removed.toString()
@@ -3384,8 +3550,52 @@ class LuminaInputMethodService :
         when (action) {
             TextEditAction.LEFT -> sendDpadKey(KeyEvent.KEYCODE_DPAD_LEFT, withShift = extendingSelection)
             TextEditAction.RIGHT -> sendDpadKey(KeyEvent.KEYCODE_DPAD_RIGHT, withShift = extendingSelection)
+            TextEditAction.WORD_LEFT -> sendDpadKey(KeyEvent.KEYCODE_DPAD_LEFT, withShift = extendingSelection, withCtrl = true)
+            TextEditAction.WORD_RIGHT -> sendDpadKey(KeyEvent.KEYCODE_DPAD_RIGHT, withShift = extendingSelection, withCtrl = true)
             TextEditAction.UP -> sendDpadKey(KeyEvent.KEYCODE_DPAD_UP, withShift = extendingSelection)
             TextEditAction.DOWN -> sendDpadKey(KeyEvent.KEYCODE_DPAD_DOWN, withShift = extendingSelection)
+            TextEditAction.CYCLE_CASE -> {
+                val selected = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull().orEmpty()
+                if (selected.isNotEmpty()) {
+                    val transformed = com.example.engine.TextTransformTools.cycleVietnameseCase(selected)
+                    InputConnectionQuirks.runBatchEdit(ic) {
+                        ic.commitText(transformed, 1)
+                    }
+                } else {
+                    val before = runCatching { ic.getTextBeforeCursor(48, 0)?.toString() }.getOrNull().orEmpty()
+                    val word = before.takeLastWhile { !it.isWhitespace() }
+                    if (word.isNotEmpty()) {
+                        val transformed = com.example.engine.TextTransformTools.cycleVietnameseCase(word)
+                        InputConnectionQuirks.runBatchEdit(ic) {
+                            ic.deleteSurroundingText(word.length, 0)
+                            ic.commitText(transformed, 1)
+                        }
+                    }
+                }
+            }
+            TextEditAction.WRAP_QUOTES,
+            TextEditAction.WRAP_PARENS,
+            TextEditAction.WRAP_BRACKETS,
+            TextEditAction.WRAP_BACKTICKS -> {
+                val pair = when (action) {
+                    TextEditAction.WRAP_QUOTES -> com.example.engine.TextTransformTools.WrapPair.QUOTES
+                    TextEditAction.WRAP_PARENS -> com.example.engine.TextTransformTools.WrapPair.PARENS
+                    TextEditAction.WRAP_BRACKETS -> com.example.engine.TextTransformTools.WrapPair.BRACKETS
+                    else -> com.example.engine.TextTransformTools.WrapPair.BACKTICKS
+                }
+                val selected = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull().orEmpty()
+                if (selected.isNotEmpty()) {
+                    val wrapped = com.example.engine.TextTransformTools.wrapText(selected, pair)
+                    InputConnectionQuirks.runBatchEdit(ic) {
+                        ic.commitText(wrapped, 1)
+                    }
+                } else {
+                    InputConnectionQuirks.runBatchEdit(ic) {
+                        ic.commitText(pair.open + pair.close, 1)
+                    }
+                    sendDpadKey(KeyEvent.KEYCODE_DPAD_LEFT, withShift = false)
+                }
+            }
             TextEditAction.HOME, TextEditAction.END -> {
                 val toEnd = action == TextEditAction.END
                 val handled = if (!editorQuirks.isTypeNullRawKeyMode && currentSelEnd >= 0) {
@@ -3455,9 +3665,11 @@ class LuminaInputMethodService :
         refreshSuggestions()
     }
 
-    private fun sendDpadKey(keyCode: Int, withShift: Boolean) {
+    private fun sendDpadKey(keyCode: Int, withShift: Boolean, withCtrl: Boolean = false) {
         val ic = currentInputConnection ?: return
-        val meta = if (withShift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        var meta = 0
+        if (withShift) meta = meta or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        if (withCtrl) meta = meta or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
         val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
         val now = SystemClock.uptimeMillis()
         ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags))
@@ -3467,10 +3679,6 @@ class LuminaInputMethodService :
     // --- Voice Typing & Commands ---
 
     private fun handleVoiceToggle() {
-        if (!featurePrefs.writingAssistEnabled) {
-            Toast.makeText(this, "Dịch và trợ lý viết đang tắt. Bật trong Cài đặt nhé.", Toast.LENGTH_SHORT).show()
-            return
-        }
         if (voiceController.state.value is VoiceInputState.Listening) {
             voiceController.stopListening()
             return
@@ -3482,20 +3690,17 @@ class LuminaInputMethodService :
         if (granted) {
             voiceController.startListening(
                 languageMode = LanguageMode.fromRaw(settings.languageMode),
-                localeTagOverride = activeLanguage.voiceLocale
+                localeTagOverride = activeLanguage.voiceLocale,
+                preferOnDevice = settings.offlinePrivacyMode
             )
         } else {
-            Toast.makeText(
-                this,
-                "Cấp quyền micro trong Cài đặt để nhập bằng giọng nói nhé.",
-                Toast.LENGTH_SHORT
-            ).show()
-            runCatching {
-                startActivity(
-                    Intent(this, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                )
+            val launched = com.example.voice.VoicePermissionActivity.requestMic(this)
+            if (!launched) {
+                Toast.makeText(
+                    this,
+                    "Cấp quyền micro trong Cài đặt để nhập bằng giọng nói nhé.",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -3864,7 +4069,8 @@ class LuminaInputMethodService :
     private fun handleSendHandwritingSketch(bitmap: Bitmap) {
         imeScope.launch {
             val file = withContext(Dispatchers.IO) {
-                val dir = File(filesDir, "generated_media/sketches").apply { mkdirs() }
+                val baseDir = if (isDeviceUserUnlocked()) filesDir else createDeviceProtectedStorageContext().filesDir
+                val dir = File(baseDir, "generated_media/sketches").apply { mkdirs() }
                 val out = File(dir, "sketch_${System.currentTimeMillis()}.png")
                 try {
                     FileOutputStream(out).use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
@@ -4204,7 +4410,9 @@ class LuminaInputMethodService :
         imeScope.launch {
             val computed = withContext(Dispatchers.Default) {
                 val evaluatedMath = if (FastTextTables.combinedEndsWithEquals(beforeText, snapComposing)) {
-                    VietnameseDictionary.evaluateInlineMath(beforeText + snapComposing)
+                    val combined = beforeText + snapComposing
+                    com.example.engine.InlineMicroTools.evaluateVndExpression(combined)
+                        ?: VietnameseDictionary.evaluateInlineMath(combined)
                 } else {
                     null
                 }
@@ -4224,7 +4432,8 @@ class LuminaInputMethodService :
                 } else {
                     null
                 }
-                val shortcutOut = resolveDynamicDateMacro(snapComposing)
+                val shortcutOut = com.example.engine.InlineMicroTools.resolveDateTimeToken(snapComposing)
+                    ?: resolveDynamicDateMacro(snapComposing)
                     ?: VietnameseInputEngine.findMatchingShortcut(snapComposing, snapShortcuts)?.expansion
                 val spellOut = if (snapSettings.autoSpellCheck &&
                     (snapActiveLang == KeyboardLanguage.VI || snapActiveLang == KeyboardLanguage.EN)
@@ -4243,6 +4452,25 @@ class LuminaInputMethodService :
                     VietnameseDictionary.suggestPhraseCompletion(beforeText, lang)
                 } else {
                     null
+                }
+                val abbrevCandidates = if (snapComposing.isNotEmpty() &&
+                    (snapActiveLang != KeyboardLanguage.VI || snapPrefs.vietnameseSlangExpandEnabled)
+                ) {
+                    com.example.engine.AbbreviationEngine.expandCandidates(
+                        typedWord = snapComposing,
+                        previousWord = lastCommitted.ifEmpty { null },
+                        language = snapActiveLang,
+                        extraOverrides = com.example.data.DictionaryPackManager.getExtraAbbreviations(snapActiveLang)
+                    )
+                } else {
+                    emptyList()
+                }
+                val packWordMatches = if (snapComposing.isNotEmpty()) {
+                    com.example.data.DictionaryPackManager.predictFromInstalledPack(snapActiveLang, snapComposing, limit = 4)
+                } else if (lastCommitted.isNotEmpty()) {
+                    com.example.data.DictionaryPackManager.getExtraBigrams(snapActiveLang)[lastCommitted.lowercase(Locale.ROOT)].orEmpty()
+                } else {
+                    emptyList()
                 }
                 val listOut = if (snapComposing.isEmpty() && (beforeText.isBlank() || !snapPrefs.nextWordPredictionEnabled)) {
                     emptyList()
@@ -4278,7 +4506,7 @@ class LuminaInputMethodService :
                         personalBigrams = snapBigrams,
                         vietnameseSlangExpandEnabled = snapPrefs.vietnameseSlangExpandEnabled
                     )
-                    (decodedCandidates + dictSuggestions)
+                    (abbrevCandidates + decodedCandidates + packWordMatches + dictSuggestions)
                         .distinctBy { it.lowercase(Locale.ROOT) }
                         .take(5)
                 }
@@ -4357,5 +4585,15 @@ class LuminaInputMethodService :
             else -> KeyboardImeAction.NEWLINE
         }
         return kind to actionId
+    }
+}
+
+internal fun dropLastCodePoint(text: String): String {
+    if (text.isEmpty()) return text
+    val lastIdx = text.length - 1
+    return if (lastIdx > 0 && Character.isLowSurrogate(text[lastIdx]) && Character.isHighSurrogate(text[lastIdx - 1])) {
+        text.substring(0, lastIdx - 1)
+    } else {
+        text.substring(0, lastIdx)
     }
 }

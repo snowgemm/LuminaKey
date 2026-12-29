@@ -14,6 +14,8 @@ import com.example.data.community.DownloadProgress
 import com.example.data.community.PhotoPack
 import com.example.data.community.SharedLook
 import com.example.data.community.SharedLookCodec
+import com.example.data.community.cachedPhotoFile
+import com.example.data.community.cachedPhotoPathIfPresent
 import com.example.data.community.downloadPhoto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +41,8 @@ data class CommunityState(
     val liked: Set<String> = emptySet(),
     val downloading: String? = null,
     val progress: DownloadProgress? = null,
-    val publishing: Boolean = false
+    val publishing: Boolean = false,
+    val previewPhotos: Map<String, String> = emptyMap()
 )
 
 /**
@@ -57,6 +60,7 @@ class CommunityController(
     private val _state = MutableStateFlow(CommunityState())
     val state: StateFlow<CommunityState> = _state.asStateFlow()
     private var download: Job? = null
+    private var previewPrefetchJob: Job? = null
     private val countedDownloads = HashSet<String>()
 
     val configured: Boolean get() = store != null
@@ -74,17 +78,72 @@ class CommunityController(
         scope.launch {
             quietly { store.markActive() }
             val items = quietly { store.list() }
-            _state.update { it.copy(items = items ?: it.items, loadFailed = items == null) }
+            val existingCached = (items ?: _state.value.items).mapNotNull { item ->
+                cachedPhotoPathIfPresent(cacheDir, item)?.let { item.id to it }
+            }.toMap()
+            _state.update {
+                it.copy(
+                    items = items ?: it.items,
+                    loadFailed = items == null,
+                    previewPhotos = it.previewPhotos + existingCached
+                )
+            }
             val stats = quietly { store.stats() } ?: CommunityStats()
             _state.update { it.copy(stats = stats, loading = false) }
+            if (items != null) {
+                prefetchPreviewPhotos(store, items)
+            }
         }
     }
 
     fun open(item: SharedLook) {
         val store = store ?: return
         scope.launch {
-            val liked = quietly { store.liked(item.id) } ?: return@launch
-            _state.update { it.copy(liked = if (liked) it.liked + item.id else it.liked - item.id) }
+            val liked = quietly { store.liked(item.id) }
+            if (liked != null) {
+                _state.update { it.copy(liked = if (liked) it.liked + item.id else it.liked - item.id) }
+            }
+        }
+        ensurePreviewPhoto(item)
+    }
+
+    fun ensurePreviewPhoto(item: SharedLook) {
+        val store = store ?: return
+        val dir = cacheDir ?: return
+        if (item.photoParts <= 0 || item.id.isBlank()) return
+        if (_state.value.previewPhotos.containsKey(item.id)) return
+        val already = cachedPhotoPathIfPresent(dir, item)
+        if (already != null) {
+            _state.update { it.copy(previewPhotos = it.previewPhotos + (item.id to already)) }
+            return
+        }
+        if (!online()) return
+        scope.launch(Dispatchers.IO) {
+            quietly {
+                downloadPhoto(store, item, online, cacheDir = dir) {}
+                val target = cachedPhotoFile(dir, item)
+                if (target.isFile && target.length() > 0L) {
+                    _state.update { it.copy(previewPhotos = it.previewPhotos + (item.id to target.absolutePath)) }
+                }
+            }
+        }
+    }
+
+    private fun prefetchPreviewPhotos(store: CommunityStore, items: List<SharedLook>) {
+        val dir = cacheDir ?: return
+        previewPrefetchJob?.cancel()
+        previewPrefetchJob = scope.launch(Dispatchers.IO) {
+            val pending = items.filter { it.photoParts > 0 && cachedPhotoPathIfPresent(dir, it) == null }.take(12)
+            for (item in pending) {
+                if (!online()) break
+                quietly {
+                    downloadPhoto(store, item, online, cacheDir = dir) {}
+                    val target = cachedPhotoFile(dir, item)
+                    if (target.isFile && target.length() > 0L) {
+                        _state.update { it.copy(previewPhotos = it.previewPhotos + (item.id to target.absolutePath)) }
+                    }
+                }
+            }
         }
     }
 

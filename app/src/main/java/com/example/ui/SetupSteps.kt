@@ -32,12 +32,21 @@ import com.example.viewmodel.ImeStatus
 internal object SetupState {
     private const val FILE = "lumina_setup"
     private const val KEY_DONE = "setup_done"
+    private const val KEY_ONBOARDING_DONE = "onboarding_done_v1"
 
     fun isDone(context: Context): Boolean =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_DONE, false)
 
     fun markDone(context: Context) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_DONE, true).apply()
+
+    fun isOnboardingDone(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_ONBOARDING_DONE, false)
+
+    fun markOnboardingDone(context: Context) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ONBOARDING_DONE, true)
+            .apply()
 }
 
 /** Lần mở đầu tiên: chỉ hai nút, tự đánh dấu khi người dùng quay lại app. */

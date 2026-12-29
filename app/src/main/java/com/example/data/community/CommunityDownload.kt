@@ -8,6 +8,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Tiến độ tải ảnh của một giao diện. */
@@ -16,11 +17,18 @@ data class DownloadProgress(val done: Int, val total: Int, val waiting: Boolean 
 }
 
 private const val MAX_PARALLEL_PARTS = 3
+private const val MAX_COMMUNITY_CACHE_BYTES = 30L * 1024L * 1024L
 
-private fun cachedPhotoFile(cacheDir: File, item: SharedLook): File {
+internal fun cachedPhotoFile(cacheDir: File, item: SharedLook): File {
     val safeId = item.id.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
     val dir = File(cacheDir, "community_photos").apply { mkdirs() }
     return File(dir, "${safeId}_${item.photoBytes}.webp")
+}
+
+internal fun cachedPhotoPathIfPresent(cacheDir: File?, item: SharedLook): String? {
+    if (cacheDir == null || item.photoParts <= 0 || item.id.isBlank()) return null
+    val f = cachedPhotoFile(cacheDir, item)
+    return f.absolutePath.takeIf { f.isFile && f.length() in 1L..CommunityLimits.PHOTO_BYTES.toLong() }
 }
 
 /**
@@ -101,13 +109,31 @@ suspend fun downloadPhoto(
     if (cacheDir != null && item.id.isNotBlank() && result.isNotEmpty()) {
         runCatching {
             val target = cachedPhotoFile(cacheDir, item)
-            val tmp = File(target.parentFile, "${target.name}.tmp")
-            tmp.writeBytes(result)
-            if (!tmp.renameTo(target)) {
-                target.writeBytes(result)
-                tmp.delete()
+            val tmp = File(target.parentFile, "${target.name}.${UUID.randomUUID()}.tmp")
+            try {
+                tmp.writeBytes(result)
+                if (!tmp.renameTo(target)) {
+                    target.writeBytes(result)
+                }
+            } finally {
+                if (tmp.exists()) runCatching { tmp.delete() }
             }
+            target.parentFile?.let { trimCommunityPhotoCache(it) }
         }
     }
     return result
+}
+
+private fun trimCommunityPhotoCache(dir: File) {
+    runCatching {
+        val files = dir.listFiles { f -> f.isFile && !f.name.endsWith(".tmp") }?.toList().orEmpty()
+        var total = files.sumOf { it.length() }
+        if (total <= MAX_COMMUNITY_CACHE_BYTES) return
+        val oldestFirst = files.sortedBy { it.lastModified() }
+        for (f in oldestFirst) {
+            if (total <= (MAX_COMMUNITY_CACHE_BYTES * 0.8).toLong()) break
+            val len = f.length()
+            if (f.delete()) total -= len
+        }
+    }
 }

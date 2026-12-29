@@ -131,6 +131,14 @@ class Android12And13StabilityTest {
 
     @Test
     fun middleTabOpensCleanlyOnFreshInstallAndShowsSafeModeRecovery() {
+        // Advance past first-launch 3-step onboarding into main app shell
+        rule.onNodeWithTag("onboarding_next_step_1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("onboarding_next_step_2").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("onboarding_skip_to_app").performClick()
+        rule.waitForIdle()
+
         // Middle tab (Giao diện / nav_tab_studio) must open cleanly on fresh install
         rule.onNodeWithTag("nav_tab_studio").performClick()
         rule.waitForIdle()

@@ -103,7 +103,9 @@ private fun Detail(item: SharedLook, builtIn: Boolean, myUid: String?, isAdmin: 
             style = MaterialTheme.typography.bodySmall, color = tokens.ink2
         )
         if (!builtIn) Text(countsLine(item), style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
-        if (item.photoParts > 0) Text("Ảnh nền hiện ra sau khi tải về.", style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
+        if (item.photoParts > 0 && state.previewPhotos[item.id].isNullOrBlank()) {
+            Text("Đang tải ảnh nền xem trước…", style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
+        }
         if (item.hidden) Text("Đang bị ẩn vì có ${CommunityLimits.HIDE_AT_REPORTS} người báo cáo.", style = MaterialTheme.typography.bodySmall, color = tokens.ink)
 
         if (state.downloading == item.id) {

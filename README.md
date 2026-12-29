@@ -76,32 +76,32 @@ Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Bộ gõ tiếng Việt đã kiểm chứng</h3>
-      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong>, chuyển linh hoạt giữa dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>, <code>uý</code>) và kiểu cũ (<code>hòa</code>, <code>thủy</code>, <code>úy</code>). Bỏ hẳn quy tắc <code>w → ư</code> đứng riêng để gõ <code>www</code>, <code>was</code>, <code>two</code> hay URL và email (<code>https://</code>, <code>@</code>, <code>/</code>, <code>_</code>) luôn ra thẳng nguyên chữ, không bị nhảy dấu rồi mới sửa lại.</p>
+      <h3>Bộ gõ tiếng Việt &amp; Từ điển 10 ngôn ngữ nhẹ máy</h3>
+      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong>, dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>) và cũ (<code>hòa</code>, <code>thủy</code>), không nhảy dấu trên tiếng Anh/URL/email. Tích hợp <strong>350+ từ viết tắt đa ngữ cảnh</strong>, tính nhanh tiền Việt (<code>125k*3= → 375.000đ</code>), chèn ngày giờ (<code>homnay</code>, <code>baygio</code>) và <strong>gói từ điển 2 tầng tải theo nhu cầu</strong> cho 10 ngôn ngữ giúp giữ APK gọn nhẹ.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>Tùy biến giao diện theo ảnh thật</h3>
-      <p>10 ảnh nền chụp sẵn hoặc chọn ảnh riêng từ máy, kết hợp <strong>120 bảng màu</strong>, <strong>8 dáng phím × 6 kiểu đổ nền</strong>, <strong>32 font chữ</strong> (kèm tệp font riêng), bo góc, độ trong, viền và âm chạm phím. Xuất và nhập trọn bộ giao diện bằng một tệp <code>.zip</code>.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Bảng nhớ, OTP và gõ nhanh</h3>
-      <p>Bảng nhớ tự co giãn theo độ dài từng mục, lưu cả chữ lẫn ảnh chụp màn hình gần đây, cho phép ghim mục hay dùng và dán nhanh mã <strong>OTP</strong> hay số điện thoại. Gõ tắt tự bung cả câu sau dấu cách, kèm gõ lướt, gợi ý từ tiếp theo và tự sửa lỗi.</p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Gõ thoải mái ở mọi tư thế cầm máy</h3>
-      <p>Hỗ trợ chế độ một tay, phím nổi, tách đôi và <strong>xoay ngang thu gọn giữa</strong> ôm gọn khung phím. Chặn vuốt nhầm nút quay lại của hệ thống trong vùng phím, vuốt phím cách di chuyển con trỏ hai chiều không làm vỡ emoji hay trượt dòng, và vuốt phím Xóa để chọn xóa nguyên từ.</p>
+      <h3>Tùy biến ảnh nền thật &amp; Cộng đồng 1:1</h3>
+      <p>10 ảnh nền tích hợp hoặc ảnh riêng từ máy, kết hợp <strong>120 bảng màu</strong>, <strong>8 dáng phím × 6 kiểu đổ nền</strong>, <strong>32 font chữ</strong> (kèm tệp font riêng), bo góc, độ trong, viền và âm chạm phím. Xem trước giao diện cộng đồng chuẩn 1:1 kèm ảnh nền và màu nhấn thực tế, xuất/nhập trọn bộ qua một tệp <code>.zip</code>.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Đủ công cụ ngay trên bàn phím</h3>
-      <p>Emoji, sticker, GIF, bảng phím số, hàng phím lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh, nhập giọng nói và thanh chỉnh sửa văn bản có Hoàn tác / Làm lại. Mọi thao tác diễn ra ngay trong khung chat đang nhắn.</p>
+      <h3>Bảng nhớ Masonry, OTP và học từ bền vững</h3>
+      <p>Bảng nhớ dạng lưới <strong>Masonry</strong> tự co giãn cho cả chữ lẫn ảnh chụp màn hình, nhấn giữ để Ghim/Chỉnh sửa/Xóa ngay trong phím và dán nhanh mã <strong>OTP</strong>. Từ đã học được sao lưu nguyên tử ngay trên máy, giữ nguyên bền vững qua mọi lần cập nhật phiên bản.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Thoải mái ở mọi tư thế &amp; Phím nổi kéo 4 góc</h3>
+      <p>Hỗ trợ một tay, tách đôi, xoay ngang tự né lỗ camera và <strong>phím nổi kéo 4 góc kiểu Gboard</strong> để chỉnh cả rộng lẫn cao mượt mà. Bàn rê <strong>Trackpad con trỏ</strong> nhạy tốc độ kèm nút đổi HOA/thường tiếng Việt (<code>Aa</code>), bọc dấu ngoặc (<code>"…"</code>) và xóa nguyên từ không vỡ emoji.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Hệ Biểu cảm 5 tab &amp; Đủ công cụ tích hợp</h3>
+      <p>Tích hợp <strong>Google Emoji Kitchen</strong> ghép 2 emoji trực tiếp, <strong>GIF động Noto</strong>, sticker trong suốt, Kaomoji 14 nhóm, chữ kiểu Unicode, bảng phím số, hàng lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh và nhập giọng nói ngay trong khung chat.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Dịch và viết lại câu (tùy chọn)</h3>
-      <p>Dùng khóa OpenRouter của chính bạn để dịch nhanh, sửa lỗi hoặc viết lại câu theo văn phong lịch sự, ngắn gọn hay <strong>Tự nhiên</strong> như người viết. Tắt mục này hoặc bật <strong>Không dùng mạng</strong> thì không một ký tự nào rời khỏi máy.</p>
+      <p>Dùng khóa OpenRouter của chính bạn để dịch nhanh, sửa lỗi hoặc viết lại câu theo văn phong lịch sự, ngắn gọn hay <strong>Tự nhiên</strong> ngay trên thanh cố định không nhảy layout. Tắt mục này hoặc bật <strong>Không dùng mạng</strong> thì không một ký tự nào rời khỏi máy.</p>
     </td>
   </tr>
 </table>
@@ -141,15 +141,15 @@ Mọi dòng dưới đây phản ánh trực tiếp hành vi trong mã nguồn �
 Yêu cầu **Android 7.0 (API 24) trở lên**, đã kiểm tra tương thích tới **Android 16**.
 
 1. **Tải tệp APK** mới nhất từ [GitHub Releases](https://github.com/snowgemm/LuminaKey/releases/latest) hoặc [trang chủ LuminaKey](https://snowgemm.github.io/LuminaKey/) và cài vào máy.
-2. **Mở LuminaKey**, bấm **Bật LuminaKey** rồi gạt bật trong danh sách bàn phím của Android.
-3. **Quay lại ứng dụng**, bấm **Chọn LuminaKey** để bắt đầu gõ ngay.
+2. **Mở LuminaKey**: Quy trình thiết lập 3 bước sẽ giúp bạn cấp quyền cần thiết (Micro, Máy ảnh, Thông báo) và chọn nhanh thói quen gõ (Telex/VNI, dấu mới/cũ, hàng số, ngôn ngữ).
+3. **Bật và chọn LuminaKey** làm bàn phím mặc định để vào ứng dụng và bắt đầu gõ ngay.
 
 > [!NOTE]
 > Khi bật bàn phím mới, Android luôn hiển thị cảnh báo chung rằng bàn phím có thể đọc chữ bạn gõ. Hệ thống hiện thông báo này với mọi bàn phím cài thêm.
 
-### Cập nhật, sao lưu và khóa AI (không bắt buộc)
+### Cập nhật trực tiếp, sao lưu và khóa AI (không bắt buộc)
 
-- **Cập nhật trong ứng dụng**: Khi có bản mới trên GitHub Releases (`snowgemm/LuminaKey`), ứng dụng hiện hộp thoại cập nhật kèm nhật ký phân nhóm (**Thêm mới**, **Cập nhật**, **Loại bỏ**, **Thay đổi khác**), thanh tiến trình tải trực tiếp về thư mục *Tải xuống*, cùng lựa chọn **Để sau** hoặc **Bỏ qua bản này**.
+- **Cập nhật và cài đặt ngay trong ứng dụng**: Khi có bản mới trên GitHub Releases (`snowgemm/LuminaKey`), ứng dụng hiện hộp thoại cập nhật kèm nhật ký phân nhóm (**Thêm mới**, **Cập nhật**, **Loại bỏ**, **Thay đổi khác**), thanh tiến trình tải và nút **Cài đặt ngay** mở trực tiếp trình cài APK của Android (tự hướng dẫn cấp quyền cài đặt nếu máy chưa bật).
 - **Sao lưu và khôi phục bằng tệp**: Lưu toàn bộ cài đặt gõ, gõ tắt, chủ đề đã lưu và từ đã học thành một tệp sao lưu trên máy (không cần quyền bộ nhớ) để chuyển sang máy mới.
 - **Dịch và viết lại bằng AI**: Dán khóa lấy miễn phí hoặc trả phí tại [openrouter.ai/keys](https://openrouter.ai/keys) vào **Cài đặt → Dịch và trợ lý viết → Tùy chọn khác**.
 - **Trang quản trị Web**: Quản trị viên có thể mở `site/admin.html` (xác thực hai lớp kết hợp tài khoản Google có trong `/admins/{uid}` trên Firestore) để phát thông báo khi mở app, quản lý khóa OpenRouter dùng chung, bật/tắt tính năng từ xa và kiểm duyệt cộng đồng.

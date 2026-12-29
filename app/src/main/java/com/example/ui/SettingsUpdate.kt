@@ -114,8 +114,8 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                             SecondaryButton("Hủy tải", { viewModel.cancelApkDownload(context) }, button)
                         }
                         is ApkDownloadState.Completed -> {
-                            NoteText("Đã tải xong ${state.fileName} vào thư mục Tải xuống")
-                            PrimaryButton("Mở thư mục để cài", { viewModel.openDownloadsFolder(context) }, button)
+                            NoteText("Đã tải xong ${state.fileName}")
+                            PrimaryButton("Cài đặt ngay", { viewModel.installDownloadedApk(context) }, button)
                         }
                         else -> {
                             if (state is ApkDownloadState.Failed) NoteText(state.message)

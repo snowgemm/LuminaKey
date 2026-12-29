@@ -47,7 +47,14 @@ internal fun CommunityDockedPage(
     val builtIn = remember { CuratedCommunityThemes.featured.map { SharedLook(it) } }
     LaunchedEffect(Unit) { community.refresh() }
 
-    val shown = preview ?: look
+    val allItems = state.items + builtIn
+    val selectedItem = allItems.firstOrNull { it.id == selected }
+    val selectedCachedPhoto = selectedItem?.let { state.previewPhotos[it.id].orEmpty() }.orEmpty()
+    val shown = when {
+        selectedItem != null -> look.withShared(selectedItem, selectedCachedPhoto)
+        preview != null -> preview!!
+        else -> look
+    }
     val settings by viewModel.activeSettings.collectAsStateWithLifecycle()
     val prefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAppAdmin.collectAsStateWithLifecycle()
@@ -58,11 +65,11 @@ internal fun CommunityDockedPage(
     ) {
         CommunityPageContent(
             community.configured, currentFirebaseUser() != null, community.uid, state, builtIn, selected,
-            tokensOf = { tokensOf(look.withShared(it)) },
+            tokensOf = { item -> tokensOf(look.withShared(item, state.previewPhotos[item.id].orEmpty())) },
             actions = CommunityActions(
                 select = { item ->
                     selected = item.id
-                    preview = look.withShared(item)
+                    preview = look.withShared(item, state.previewPhotos[item.id].orEmpty())
                     if (item !in builtIn) community.open(item)
                 },
                 use = { item, how ->

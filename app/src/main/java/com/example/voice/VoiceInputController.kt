@@ -2,6 +2,7 @@ package com.example.voice
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -31,8 +32,9 @@ enum class VoiceCommand {
 
 /**
  * Lifecycle-safe wrapper around Android's native SpeechRecognizer for Gboard-style Voice Typing.
- * Features automatic 3.5s error auto-dismiss, full VI/EN voice commands (Send, Next, Stop, Delete,
- * Clear, Newline), spoken punctuation, and spoken emoji shortcuts.
+ * Features automatic 3.5s error auto-dismiss, Android 12+ on-device recognizer fallback,
+ * full VI/EN voice commands (Send, Next, Stop, Delete, Clear, Newline), spoken punctuation,
+ * and spoken emoji shortcuts.
  */
 class VoiceInputController(
     private val context: Context,
@@ -45,22 +47,72 @@ class VoiceInputController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingErrorClear: Runnable? = null
     private var recognizer: SpeechRecognizer? = null
+    private var activeSessionId: Long = 0L
 
-    fun startListening(languageMode: LanguageMode, localeTagOverride: String? = null) {
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    }
+
+    fun startListening(
+        languageMode: LanguageMode,
+        localeTagOverride: String? = null,
+        preferOnDevice: Boolean = false
+    ) {
+        runOnMain {
+            startListeningInternal(
+                languageMode = languageMode,
+                localeTagOverride = localeTagOverride,
+                preferOnDevice = preferOnDevice,
+                allowOfflineFallback = true
+            )
+        }
+    }
+
+    private fun startListeningInternal(
+        languageMode: LanguageMode,
+        localeTagOverride: String?,
+        preferOnDevice: Boolean,
+        allowOfflineFallback: Boolean
+    ) {
         cancelErrorAutoDismiss()
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            emitError("Máy chưa có nhận diện giọng nói của Google. Hãy cài hoặc bật ứng dụng Google.")
+        val hasCloud = SpeechRecognizer.isRecognitionAvailable(context)
+        val hasOnDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+
+        if (preferOnDevice && !hasOnDevice) {
+            emitError("Đang bật Không dùng mạng, nhưng máy chưa có gói giọng nói ngoại tuyến.")
+            return
+        }
+        if (!hasCloud && !hasOnDevice) {
+            emitError("Máy chưa có nhận diện giọng nói. Hãy cài hoặc bật ứng dụng Google.")
             return
         }
 
-        stopListening()
+        stopListeningInternal()
 
-        val sr = try {
-            SpeechRecognizer.createSpeechRecognizer(context)
-        } catch (_: Exception) {
+        val useOnDevice = preferOnDevice || !hasCloud
+        val sr = runCatching {
+            if (useOnDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }
+        }.getOrElse {
+            if (!useOnDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hasOnDevice) {
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull()
+            } else {
+                null
+            }
+        }
+        if (sr == null) {
             emitError("Không bật được micro. Bạn thử lại nhé.")
             return
         }
+        val sessionId = ++activeSessionId
         recognizer = sr
 
         val localeTag = localeTagOverride?.takeIf { it.isNotBlank() } ?: when (languageMode) {
@@ -70,13 +122,17 @@ class VoiceInputController(
 
         sr.setRecognitionListener(
             object : RecognitionListener {
+                private fun isStale(): Boolean = sessionId != activeSessionId
+
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (isStale()) return
                     _state.value = VoiceInputState.Listening(rmsDb = 0f, partialText = "")
                 }
 
                 override fun onBeginningOfSpeech() {}
 
                 override fun onRmsChanged(rmsdB: Float) {
+                    if (isStale()) return
                     val current = _state.value
                     if (current is VoiceInputState.Listening) {
                         _state.value = current.copy(rmsDb = rmsdB.coerceIn(0f, 12f))
@@ -87,6 +143,19 @@ class VoiceInputController(
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
+                    if (isStale()) return
+                    val isNetworkError = error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                    if (isNetworkError && !useOnDevice && allowOfflineFallback && hasOnDevice) {
+                        destroyRecognizer()
+                        startListeningInternal(
+                            languageMode = languageMode,
+                            localeTagOverride = localeTagOverride,
+                            preferOnDevice = true,
+                            allowOfflineFallback = false
+                        )
+                        return
+                    }
                     val msg = when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "Micro không thu được tiếng. Kiểm tra lại rồi thử nhé."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Chưa có quyền micro. Vào Cài đặt để bật cho bàn phím nhé."
@@ -101,6 +170,7 @@ class VoiceInputController(
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (isStale()) return
                     val spoken = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -114,6 +184,7 @@ class VoiceInputController(
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (isStale()) return
                     val partial = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -135,14 +206,19 @@ class VoiceInputController(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (useOnDevice) {
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
         }
 
         _state.value = VoiceInputState.Listening(rmsDb = 0f, partialText = "")
         try {
             sr.startListening(intent)
         } catch (_: Exception) {
-            destroyRecognizer()
-            emitError("Chưa bật được micro lúc này. Bạn thử lại sau nhé.")
+            if (sessionId == activeSessionId) {
+                destroyRecognizer()
+                emitError("Chưa bật được micro lúc này. Bạn thử lại sau nhé.")
+            }
         }
     }
 
@@ -181,6 +257,11 @@ class VoiceInputController(
     }
 
     fun stopListening() {
+        runOnMain { stopListeningInternal() }
+    }
+
+    private fun stopListeningInternal() {
+        activeSessionId++
         cancelErrorAutoDismiss()
         try {
             recognizer?.stopListening()
@@ -191,16 +272,21 @@ class VoiceInputController(
     }
 
     fun clearError() {
-        cancelErrorAutoDismiss()
-        if (_state.value is VoiceInputState.Error) {
-            _state.value = VoiceInputState.Idle
+        runOnMain {
+            cancelErrorAutoDismiss()
+            if (_state.value is VoiceInputState.Error) {
+                _state.value = VoiceInputState.Idle
+            }
         }
     }
 
     fun release() {
-        cancelErrorAutoDismiss()
-        destroyRecognizer()
-        _state.value = VoiceInputState.Idle
+        runOnMain {
+            activeSessionId++
+            cancelErrorAutoDismiss()
+            destroyRecognizer()
+            _state.value = VoiceInputState.Idle
+        }
     }
 
     private fun emitError(message: String) {
@@ -221,12 +307,15 @@ class VoiceInputController(
     }
 
     private fun destroyRecognizer() {
-        try {
-            recognizer?.cancel()
-            recognizer?.destroy()
-        } catch (_: Exception) {
-        }
+        val current = recognizer
         recognizer = null
+        if (current != null) {
+            try {
+                current.cancel()
+                current.destroy()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     companion object {

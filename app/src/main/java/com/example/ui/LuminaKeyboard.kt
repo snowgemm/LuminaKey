@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
@@ -115,6 +116,8 @@ fun LuminaKeyboard(
     bed: (@Composable (Modifier) -> Unit)? = null,
     /** Bộ đếm phiên chạm từ IME Service để hủy tức thì mọi phím đang giữ khi ẩn hoặc đổi bảng. */
     touchResetEpoch: Int = 0,
+    /** Cờ hiển thị cửa sổ IME từ service: ẩn là xóa sạch vùng chặn vuốt để không chặn xoay/video fullscreen. */
+    isWindowVisible: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val core = state.core
@@ -122,23 +125,28 @@ fun LuminaKeyboard(
     val runtime = rememberKeyboardRuntimeState(state = state, callbacks = callbacks, layout = layout)
     val hostView = LocalView.current
 
-    // Android 10+ Full-Keyboard System Back-Gesture Shield (IME windows are exempt from the 200dp app cap!)
+    // Android 10+ Full-Keyboard System Back-Gesture Shield (clears immediately when hidden so rotation/fullscreen video is never blocked!)
     DisposableEffect(
         hostView,
         runtime.containerWidthPx.floatValue,
         runtime.containerHeightPx.floatValue,
         layout.isFloating,
         floatingWindowRect,
-        bed
+        bed,
+        isWindowVisible
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && bed == null) {
-            val rects = KeyboardGesturesAndShield.exclusionRectsFor(
-                widthPx = runtime.containerWidthPx.floatValue.roundToInt(),
-                heightPx = runtime.containerHeightPx.floatValue.roundToInt(),
-                isFloating = layout.isFloating,
-                floatingRect = floatingWindowRect
-            )
-            if (rects.isNotEmpty()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (com.example.ime.ImeWindowGuards.shouldClearGestureExclusion(isWindowVisible, bed != null)) {
+                if (bed == null) {
+                    runCatching { hostView.systemGestureExclusionRects = emptyList() }
+                }
+            } else {
+                val rects = KeyboardGesturesAndShield.exclusionRectsFor(
+                    widthPx = runtime.containerWidthPx.floatValue.roundToInt(),
+                    heightPx = runtime.containerHeightPx.floatValue.roundToInt(),
+                    isFloating = layout.isFloating,
+                    floatingRect = floatingWindowRect
+                )
                 runCatching { hostView.systemGestureExclusionRects = rects }
             }
         }
@@ -441,22 +449,34 @@ private fun LuminaKeyboardScaffold(
                     .fillMaxWidth()
                     .padding(bottom = layout.bottomLift)
             ) {
-                if ((!layout.fullPanel || layout.keepStrip) && !(layout.compactBar && layout.landscape != null)) {
-                    LuminaKeyboardTopStripHost(
-                        state = state,
-                        callbacks = callbacks,
-                        layout = layout,
-                        runtime = runtime,
-                        mergedSuggestions = mergedSuggestions,
-                        modifier = layout.landscape?.let {
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = it.startInsetDp.dp, end = it.endInsetDp.dp)
-                        } ?: Modifier
-                    )
+                val voiceVisible = state.panel.voiceState is VoiceInputState.Listening ||
+                    state.panel.voiceState is VoiceInputState.Error
+                val replaceTopStripWithTranslate = core.panelMode == KeyboardPanelMode.TRANSLATE
+                if ((!layout.fullPanel || layout.keepStrip) &&
+                    !replaceTopStripWithTranslate &&
+                    !(layout.compactBar && layout.landscape != null)
+                ) {
+                    if (voiceVisible && !layout.fullPanel) {
+                        VoiceStatusBanner(
+                            voiceState = state.panel.voiceState,
+                            languageLabel = core.activeLanguage.spaceLabel,
+                            heightDp = layout.stripHeight
+                        )
+                    } else {
+                        LuminaKeyboardTopStripHost(
+                            state = state,
+                            callbacks = callbacks,
+                            layout = layout,
+                            runtime = runtime,
+                            mergedSuggestions = mergedSuggestions,
+                            modifier = layout.landscape?.let {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = it.startInsetDp.dp, end = it.endInsetDp.dp)
+                            } ?: Modifier
+                        )
+                    }
                 }
-
-                VoiceStatusBanner(voiceState = state.panel.voiceState, languageLabel = core.activeLanguage.spaceLabel)
 
                 LuminaKeyboardInlineBar(state = state, callbacks = callbacks, layout = layout)
 
@@ -517,6 +537,14 @@ private fun LuminaKeyboardScaffold(
                         onFloatingDragEnd = callbacks.panel.onFloatingDragEnd
                     )
                 }
+            }
+
+            if (layout.isFloating) {
+                FloatingCornerResizeHandles(
+                    dimmedWhileTyping = state.suggestion.composingWord.isNotEmpty(),
+                    onCornerResize = callbacks.panel.onFloatingCornerResize,
+                    onResizeEnd = callbacks.panel.onFloatingDragEnd
+                )
             }
         }
 
@@ -642,46 +670,42 @@ private fun LuminaKeyboardTopStripHost(
 @Composable
 private fun VoiceStatusBanner(
     voiceState: VoiceInputState,
-    languageLabel: String
+    languageLabel: String,
+    heightDp: Float
 ) {
-    val reduce = LocalReduceMotion.current
-    val visible = voiceState is VoiceInputState.Listening || voiceState is VoiceInputState.Error
-    val lastVisible = remember { mutableStateOf<VoiceInputState>(VoiceInputState.Idle) }
-    if (visible) lastVisible.value = voiceState
-    AnimatedVisibility(
-        visible = visible,
-        enter = if (reduce) EnterTransition.None else {
-            fadeIn(tween(110, easing = LuminaMotion.EmphasizedDecelerate)) +
-                expandVertically(tween(120, easing = LuminaMotion.EmphasizedDecelerate))
-        },
-        exit = if (reduce) ExitTransition.None else {
-            fadeOut(tween(80, easing = FastOutLinearInEasing)) +
-                shrinkVertically(tween(90, easing = FastOutLinearInEasing))
-        }
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
     ) {
-        val shown = lastVisible.value
-        val colors = MaterialTheme.colorScheme
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = if (shown is VoiceInputState.Error) colors.errorContainer else colors.primaryContainer.copy(alpha = 0.7f),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 2.dp)
+            color = if (voiceState is VoiceInputState.Error) colors.errorContainer else colors.primaryContainer.copy(alpha = 0.78f),
+            modifier = Modifier.fillMaxSize()
         ) {
-            Text(
-                text = when (shown) {
-                    is VoiceInputState.Listening -> shown.partialText.ifBlank {
-                        "Đang nghe $languageLabel. Nói “dấu chấm”, “xuống dòng”, “gửi” hoặc “xóa”"
-                    }
-                    is VoiceInputState.Error -> shown.message
-                    VoiceInputState.Idle -> ""
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (shown is VoiceInputState.Error) colors.onErrorContainer else colors.onPrimaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = when (voiceState) {
+                        is VoiceInputState.Listening -> voiceState.partialText.ifBlank {
+                            "Đang nghe $languageLabel. Nói “dấu chấm”, “xuống dòng”, “gửi” hoặc “xóa”"
+                        }
+                        is VoiceInputState.Error -> voiceState.message
+                        VoiceInputState.Idle -> ""
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (voiceState is VoiceInputState.Error) colors.onErrorContainer else colors.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

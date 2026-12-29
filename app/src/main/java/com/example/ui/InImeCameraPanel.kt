@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,18 +63,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.theme.LocalLumina
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val CAM_TAG = "InImeCameraPanel"
 
@@ -105,11 +110,20 @@ internal fun InImeCameraPanel(
     val tokens = LocalLumina.current
     val scope = rememberCoroutineScope()
 
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         )
+    }
+    LaunchedEffect(windowFocused) {
+        if (windowFocused) {
+            hasCameraPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+        }
     }
     var cameraBindError by remember { mutableStateOf<String?>(null) }
 
@@ -273,8 +287,13 @@ internal fun InImeCameraPanel(
                             {
                                 try {
                                     if (disposedRef.get() || analysisExecutor.isShutdown) return@addListener
+                                    if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                        return@addListener
+                                    }
                                     val cameraProvider = cameraProviderFuture.get()
-                                    if (disposedRef.get() || analysisExecutor.isShutdown) {
+                                    if (disposedRef.get() || analysisExecutor.isShutdown ||
+                                        !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                                    ) {
                                         runCatching { cameraProvider.unbindAll() }
                                         return@addListener
                                     }
@@ -397,7 +416,8 @@ internal fun InImeCameraPanel(
                 Button(
                     onClick = {
                         scope.launch {
-                            captureCurrentRamBitmap()?.let { bmp ->
+                            val bmp = withContext(Dispatchers.Default) { captureCurrentRamBitmap() }
+                            if (bmp != null) {
                                 onProcessFrameBitmap(bmp)
                             }
                         }
@@ -483,20 +503,80 @@ private fun openAppCameraSettings(context: Context) {
 
 private fun imageProxyToSmallJpeg(imageProxy: ImageProxy): ByteArray? {
     if (imageProxy.format != ImageFormat.YUV_420_888) return null
-    val yBuffer = imageProxy.planes[0].buffer
-    val uBuffer = imageProxy.planes[1].buffer
-    val vBuffer = imageProxy.planes[2].buffer
-    val ySize = yBuffer.remaining()
-    val uSize = uBuffer.remaining()
-    val vSize = vBuffer.remaining()
+    val width = imageProxy.width
+    val height = imageProxy.height
+    if (width <= 0 || height <= 0 || imageProxy.planes.size < 3) return null
 
-    val nv21 = ByteArray(ySize + uSize + vSize)
-    yBuffer.get(nv21, 0, ySize)
-    vBuffer.get(nv21, ySize, vSize)
-    uBuffer.get(nv21, ySize + vSize, uSize)
-
-    val yuvImage = YuvImage(nv21, ImageFormat.NV21, imageProxy.width, imageProxy.height, null)
+    val nv21 = yuv420888ToNv21(imageProxy) ?: return null
+    val yuvImage = YuvImage(nv21, ImageFormat.NV21, width, height, null)
     val out = ByteArrayOutputStream()
-    yuvImage.compressToJpeg(Rect(0, 0, imageProxy.width, imageProxy.height), 72, out)
+    yuvImage.compressToJpeg(Rect(0, 0, width, height), 72, out)
     return out.toByteArray()
+}
+
+/**
+ * Stride-aware YUV_420_888 -> NV21 conversion that handles OEM padding (`rowStride > width`)
+ * and interleaved/planar chroma (`pixelStride == 1` or `2`) safely on Samsung, Xiaomi, OPPO, Pixel.
+ */
+private fun yuv420888ToNv21(image: ImageProxy): ByteArray? {
+    val width = image.width
+    val height = image.height
+    val ySize = width * height
+    val uvSize = ySize / 2
+    val nv21 = ByteArray(ySize + uvSize)
+
+    val yPlane = image.planes[0]
+    val uPlane = image.planes[1]
+    val vPlane = image.planes[2]
+
+    val yBuf = yPlane.buffer.duplicate().apply { rewind() }
+    val uBuf = uPlane.buffer.duplicate().apply { rewind() }
+    val vBuf = vPlane.buffer.duplicate().apply { rewind() }
+
+    val yRowStride = yPlane.rowStride
+    val yPixelStride = yPlane.pixelStride
+    var dstPos = 0
+    if (yPixelStride == 1 && yRowStride == width) {
+        if (yBuf.remaining() < ySize) return null
+        yBuf.get(nv21, 0, ySize)
+        dstPos = ySize
+    } else {
+        for (row in 0 until height) {
+            val rowOffset = row * yRowStride
+            if (yPixelStride == 1) {
+                if (rowOffset + width > yBuf.limit()) return null
+                yBuf.position(rowOffset)
+                yBuf.get(nv21, dstPos, width)
+                dstPos += width
+            } else {
+                for (col in 0 until width) {
+                    val idx = rowOffset + col * yPixelStride
+                    if (idx >= yBuf.limit()) return null
+                    nv21[dstPos++] = yBuf.get(idx)
+                }
+            }
+        }
+    }
+
+    val chromaHeight = height / 2
+    val chromaWidth = width / 2
+    val uRowStride = uPlane.rowStride
+    val uPixelStride = uPlane.pixelStride
+    val vRowStride = vPlane.rowStride
+    val vPixelStride = vPlane.pixelStride
+
+    for (row in 0 until chromaHeight) {
+        val uRowOff = row * uRowStride
+        val vRowOff = row * vRowStride
+        for (col in 0 until chromaWidth) {
+            val vIdx = vRowOff + col * vPixelStride
+            val uIdx = uRowOff + col * uPixelStride
+            if (vIdx >= vBuf.limit() || uIdx >= uBuf.limit() || dstPos + 1 >= nv21.size) {
+                return null
+            }
+            nv21[dstPos++] = vBuf.get(vIdx)
+            nv21[dstPos++] = uBuf.get(uIdx)
+        }
+    }
+    return nv21
 }

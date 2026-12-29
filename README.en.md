@@ -76,32 +76,32 @@ Actual screens showing the companion settings app, tools panel, light/dark keybo
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Verified Vietnamese Input Engine</h3>
-      <p>Supports <strong>Telex</strong> and <strong>VNI</strong>, with both modern (<code>hoà</code>, <code>thuỷ</code>, <code>uý</code>) and classic (<code>hòa</code>, <code>thủy</code>, <code>úy</code>) tone placement. Standalone <code>w → ư</code> is removed so <code>www</code>, <code>was</code>, and <code>two</code> stay untouched, and technical tokens (URLs, emails, paths, <code>snake_case</code>) bypass diacritics right inside regular chat fields.</p>
+      <h3>Verified Vietnamese Engine &amp; 10-Language On-Demand Packs</h3>
+      <p>Supports <strong>Telex</strong> and <strong>VNI</strong>, modern (<code>hoà</code>, <code>thuỷ</code>) and classic (<code>hòa</code>, <code>thủy</code>) tones, and raw English/URL/email passthrough. Includes <strong>350+ context-aware abbreviations</strong>, instant VND math (<code>125k*3= → 375.000đ</code>), date/time tokens (<code>homnay</code>, <code>baygio</code>), and <strong>2-tier downloadable dictionary packs</strong> across 10 languages to keep the APK lightweight.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>Photo-First Theme Customization</h3>
-      <p>10 bundled photographs or your own wallpaper, paired with <strong>120 palettes</strong>, <strong>8 key shapes × 6 fill styles</strong>, <strong>32 fonts</strong> (plus custom font files), corner radius, opacity, borders, and custom key sounds. Export and import full looks in one <code>.zip</code>.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Clipboard, OTP &amp; Fast Typing</h3>
-      <p>Auto-sizing clipboard for text and recent screenshots, pinned items, and instant <strong>OTP</strong> &amp; phone number extraction. Includes text shortcuts, glide typing, next-word predictions, and configurable autocorrect.</p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Comfortable in Every Posture</h3>
-      <p>One-handed mode, floating keyboard, split mode, and <strong>centered compact landscape</strong> with a tightly hugging key bed. Blocks accidental system Back swipes across the keyboard, moves the cursor in 2D by grapheme cluster so emoji never split, and previews whole words on swipe-delete.</p>
+      <h3>Photo-First Theme Studio &amp; 1:1 Community Previews</h3>
+      <p>10 bundled photographs or your own wallpaper, paired with <strong>120 palettes</strong>, <strong>8 key shapes × 6 fill styles</strong>, <strong>32 fonts</strong> (plus custom font files), corner radius, opacity, borders, and custom key sounds. Community themes render true 1:1 previews with full photo and accent fidelity, plus single-file <code>.zip</code> import/export.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Built-In Keyboard Tools</h3>
-      <p>Emoji, stickers, GIFs, numpad, programmer row, Vietnamese handwriting, camera text scan, voice input, and a text-editing panel with Undo/Redo — all without leaving the app you are typing in.</p>
+      <h3>Masonry Clipboard, OTP &amp; Durable Word Learning</h3>
+      <p>Responsive <strong>Masonry</strong> grid for text and recent screenshots with in-keyboard long-press Pin/Edit/Delete actions and one-tap <strong>OTP</strong> paste. Learned words are backed by an atomic device-protected mirror so they survive every app update.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Every Posture &amp; 4-Corner Resizable Floating Keyboard</h3>
+      <p>One-handed mode, split layout, cutout-aware landscape, and a <strong>Gboard-style 4-corner resizable floating keyboard</strong> with smooth 2D width and height handles. Includes a velocity-aware <strong>Trackpad cursor</strong> with Vietnamese case cycling (<code>Aa</code>), quote wrapping (<code>"…"</code>), and grapheme-safe swipe delete.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>5-Tab Expression Hub &amp; Built-In Tools</h3>
+      <p>Real <strong>Google Emoji Kitchen</strong> mashups, <strong>Noto animated GIFs</strong>, transparent stickers, 14-group Kaomoji, Unicode text styling, numpad, programmer row, Vietnamese handwriting, camera text scan, and voice input right inside your chat app.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Optional AI Translate &amp; Rewrite</h3>
-      <p>Bring your own OpenRouter key stored locally on your phone to translate, fix phrasing, or rewrite messages with polite, concise, or <strong>Humanize</strong> styles. Turn it off or enable <strong>Offline Mode</strong> and zero text leaves your device.</p>
+      <p>Bring your own OpenRouter key stored locally on your phone to translate, fix phrasing, or rewrite messages with polite, concise, or <strong>Humanize</strong> styles on a zero-jump fixed bar. Turn it off or enable <strong>Offline Mode</strong> and zero text leaves your device.</p>
     </td>
   </tr>
 </table>
@@ -141,15 +141,15 @@ Every line below maps directly to code in this repository:
 Requires **Android 7.0 (API 24) or higher**, verified through **Android 16**.
 
 1. **Download the latest APK** from [GitHub Releases](https://github.com/snowgemm/LuminaKey/releases/latest) or the [LuminaKey Website](https://snowgemm.github.io/LuminaKey/) and install it.
-2. **Open LuminaKey**, tap **Enable LuminaKey**, and toggle it on in Android keyboard settings.
-3. **Return to the app**, tap **Select LuminaKey**, and start typing immediately.
+2. **Open LuminaKey**: The 3-step onboarding flow walks you through needed permissions (Microphone, Camera, Notifications) and a quick typing-habit setup (Telex/VNI, tone style, number row, languages).
+3. **Enable and select LuminaKey** as your default keyboard to enter the app and start typing immediately.
 
 > [!NOTE]
 > Android displays a standard system warning whenever you enable any third-party keyboard stating it may collect typed text. This prompt is shown by Android for every custom IME.
 
-### Updates, File Backup & Optional AI Key
+### Direct Updates, File Backup & Optional AI Key
 
-- **In-App Updater**: Shows a structured Material 3 update dialog when a new GitHub Release is available (`Added`, `Updated`, `Removed`, `Other Changes`), inline download progress to your Downloads folder, and options to postpone or skip a specific version.
+- **Direct In-App Updater**: Shows a structured Material 3 update dialog when a new GitHub Release is available (`Added`, `Updated`, `Removed`, `Other Changes`), inline download progress, and a **Install Now** button that launches Android's APK installer directly via `FileProvider` (guiding you to allow app installs if needed).
 - **File Backup & Restore**: Save and restore typing settings, shortcuts, saved looks, and learned words directly as a local file via Android Storage Access Framework (zero storage permissions required).
 - **AI Translate & Rewrite**: Paste a key from [openrouter.ai/keys](https://openrouter.ai/keys) under **Settings → Translate & Rewrite → More options**.
 - **Web Admin Dashboard**: Project administrators can open `site/admin.html` (two-layer gate + Firebase Google Sign-In verified against `/admins/{uid}`) to publish app launch notices, manage shared OpenRouter config, toggle remote controls, and moderate community themes.

@@ -1,0 +1,478 @@
+# LuminaKey Tech, Office & Finance Pack
+abbr:api=API
+abbr:sdk=SDK
+abbr:ui=UI
+abbr:ux=UX
+abbr:db=cơ sở dữ liệu|database
+abbr:pr=Pull Request|truyền thông
+abbr:mr=Merge Request
+abbr:qa=kiểm thử QA|QA
+abbr:pm=quản lý dự án|PM
+abbr:ba=phân tích nghiệp vụ|BA
+abbr:dev=lập trình viên|developer
+abbr:fe=Frontend
+abbr:be=Backend
+abbr:ai=trí tuệ nhân tạo|AI
+abbr:ml=học máy|Machine Learning
+abbr:kpi=chỉ tiêu KPI|KPI
+abbr:okr=mục tiêu OKR|OKR
+abbr:roi=tỷ suất sinh lời|ROI
+abbr:b2b=doanh nghiệp B2B|B2B
+abbr:b2c=bán lẻ B2C|B2C
+abbr:vat=thuế GTGT|VAT
+abbr:gtgt=giá trị gia tăng
+abbr:hdld=hợp đồng lao động
+abbr:hđlđ=hợp đồng lao động
+abbr:bbnt=biên bản nghiệm thu
+abbr:tncn=thu nhập cá nhân
+abbr:tndn=thu nhập doanh nghiệp
+abbr:cknh=chuyển khoản ngân hàng
+abbr:gdck=giao dịch chứng khoán
+abbr:lshd=lịch sử hoạt động
+bi:báo=cáo|giá|lỗi|thuế
+bi:hợp=đồng|tác|lệ|chuẩn
+bi:chuyển=khoản|đổi số|giao
+bi:triển=khai|lãm
+bi:tối=ưu hóa|ưu|đa
+bi:bảo=mật|trì|hành|hiểm
+bi:kiểm=thử|toán|soát|tra
+bi:phân=tích|quyền|tán|phối
+an ninh mạng
+bảng cân đối
+bảng lương
+báo cáo tài chính
+bảo mật dữ liệu
+bảo trì hệ thống
+biên bản bàn giao
+biên bản cuộc họp
+biên bản nghiệm thu
+bộ nhớ đệm
+bộ xử lý
+cân đối kế toán
+cấu hình hệ thống
+chỉ số hiệu suất
+chứng từ kế toán
+chữ ký số
+chuyển đổi số
+chuyển khoản nhanh
+cơ sở dữ liệu
+công nghệ thông tin
+cổng thanh toán
+công nợ phải thu
+công nợ phải trả
+dòng tiền
+dữ liệu lớn
+đám mây
+đầu tư tài chính
+định danh điện tử
+định giá doanh nghiệp
+đồng bộ dữ liệu
+giao diện lập trình
+giao diện người dùng
+giao dịch điện tử
+giải ngân
+hạn mức tín dụng
+hệ điều hành
+hệ quản trị
+hóa đơn điện tử
+hợp đồng kinh tế
+hợp đồng lao động
+hợp đồng nguyên tắc
+học máy
+kế toán trưởng
+kết nối mạng
+khấu hao tài sản
+khởi nghiệp đổi mới
+kiểm thử tự động
+kiểm toán độc lập
+kiến trúc hệ thống
+kỳ hạn gửi
+lãi suất kép
+lập trình viên
+lưu trữ đám mây
+mã nguồn mở
+mã hóa đầu cuối
+mã số thuế
+máy chủ ảo
+mô phỏng dữ liệu
+ngân hàng số
+nghiệm thu dự án
+nghiệp vụ kế toán
+nguyên giá tài sản
+nhân sự cấp cao
+nhật ký hệ thống
+phân quyền truy cập
+phân tích dữ liệu
+phần cứng máy tính
+phần mềm quản lý
+phát hành phiên bản
+phát triển ứng dụng
+phê duyệt chứng từ
+phí chuyển khoản
+phí dịch vụ
+quản lý dự án
+quản trị mạng
+quản trị rủi ro
+quy trình nghiệp vụ
+sao kê ngân hàng
+sao lưu dữ liệu
+sàn giao dịch
+sổ cái kế toán
+số dư khả dụng
+số tài khoản
+tài sản cố định
+tài sản lưu động
+tài khoản thanh toán
+tài khoản tiết kiệm
+tăng trưởng doanh thu
+thanh khoản
+thanh toán không tiền mặt
+thanh toán trực tuyến
+thẻ ghi nợ
+thẻ tín dụng
+thiết kế giao diện
+thuế giá trị gia tăng
+thuế thu nhập cá nhân
+thuế thu nhập doanh nghiệp
+thử nghiệm hiệu năng
+tiến độ bàn giao
+tiền gửi tiết kiệm
+tín dụng doanh nghiệp
+tính bảo mật
+tối ưu hóa hiệu năng
+tổng tài sản
+trải nghiệm người dùng
+trí tuệ nhân tạo
+triển khai hệ thống
+truy vấn dữ liệu
+tự động hóa
+tỷ giá ngoại tệ
+tỷ suất lợi nhuận
+ứng dụng di động
+vận hành hệ thống
+vốn điều lệ
+vốn lưu động
+xác thực hai lớp
+xử lý sự cố
+algorithm
+analytics
+architecture
+authentication
+authorization
+automation
+availability
+backend
+bandwidth
+benchmark
+blockchain
+bookmark
+bootstrap
+breakpoint
+browser
+budgeting
+cache
+callback
+certificate
+checkpoint
+ciphertext
+cloud
+cluster
+codebase
+commit
+compiler
+compliance
+compression
+concurrency
+configuration
+container
+contract
+controller
+conversion
+coroutine
+credentials
+cryptography
+dashboard
+database
+debugging
+decryption
+deduction
+default
+deliverable
+dependency
+deployment
+depreciation
+descriptor
+developer
+devops
+diagram
+dividend
+docker
+documentation
+domain
+downtime
+duplicate
+ecosystem
+encryption
+endpoint
+enterprise
+environment
+equity
+escalation
+estimate
+exception
+execution
+expense
+export
+extension
+failover
+feedback
+firewall
+firmware
+forecast
+framework
+frontend
+fullstack
+gateway
+governance
+gradient
+graphql
+hardware
+hash
+headline
+healthcare
+heuristic
+hierarchy
+hosting
+hyperlink
+identifier
+immutable
+implementation
+incident
+indexing
+inference
+inflation
+infrastructure
+inheritance
+initialization
+injection
+inline
+instance
+insurance
+integration
+integrity
+interface
+interpreter
+inventory
+invoice
+iteration
+javascript
+json
+kernel
+keychain
+keystore
+kotlin
+kubernetes
+latency
+ledger
+liability
+lifecycle
+liquidity
+localhost
+logging
+logistics
+mainframe
+maintenance
+malware
+manifest
+markdown
+marketplace
+memory
+metadata
+microservice
+middleware
+migration
+milestone
+mockup
+module
+monitoring
+mortgage
+multithreading
+namespace
+navigation
+negotiation
+network
+neural
+newsletter
+node
+notification
+nullable
+oauth
+observable
+onboarding
+offline
+onboarding
+opcode
+optimization
+orchestration
+outage
+outsource
+overhead
+override
+package
+pagination
+parameter
+parser
+partition
+passkey
+payload
+payroll
+performance
+permission
+persistence
+phishing
+pipeline
+pixel
+placeholder
+platform
+plugin
+pointer
+policy
+polymorphism
+portfolio
+postfix
+precision
+predicate
+prefix
+premium
+procurement
+production
+profiler
+profitability
+protocol
+prototype
+provider
+proxy
+publisher
+python
+query
+queue
+quota
+ransomware
+readme
+refactor
+regression
+registry
+release
+reliability
+rendering
+replication
+repository
+request
+requirement
+resilience
+resolution
+resource
+response
+retention
+retrofit
+revenue
+rollback
+router
+routing
+runtime
+sandbox
+scalability
+scheduler
+schema
+script
+scrolling
+security
+segment
+selector
+semaphore
+serialization
+server
+serverless
+session
+settlement
+sharding
+shareholder
+shortcut
+signature
+singleton
+sitemap
+snapshot
+socket
+software
+spreadsheet
+sprint
+stakeholder
+startup
+statement
+storage
+streaming
+stylesheet
+subnet
+subscription
+subsidiary
+supply
+swagger
+symlink
+synchronization
+syntax
+system
+target
+taxation
+telemetry
+template
+tenant
+terminal
+testing
+thread
+throughput
+ticket
+timeout
+timestamp
+token
+toolchain
+topology
+transaction
+transcript
+transformer
+treasury
+trigger
+troubleshoot
+typescript
+ui
+unicode
+unittest
+uptime
+usability
+username
+utility
+validation
+valuation
+variable
+vector
+vendor
+verification
+versioning
+viewport
+virtualization
+visibility
+volatile
+voucher
+vulnerability
+webhook
+webpack
+websocket
+whitelist
+widget
+wildcard
+wireframe
+workflow
+workload
+workspace
+wrapper
+yaml
+zero-trust

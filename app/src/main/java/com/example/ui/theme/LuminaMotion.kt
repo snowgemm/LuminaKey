@@ -109,40 +109,38 @@ object LuminaMotion {
             )
         }
 
-    /** Chuyển bảng toàn khung IME (Emoji, Bảng nhớ, Công cụ, Bàn số...) mượt gọn, khóa chiều cao. */
+    /** Chuyển bảng toàn khung IME (Emoji, Bảng nhớ, Công cụ, Bàn số...) mượt gọn, khóa chiều cao 0dp nhảy. */
     fun imePanelTransform(openingPanel: Boolean, reduce: Boolean): ContentTransform =
         if (reduce) {
             ContentTransform(
                 targetContentEnter = EnterTransition.None,
                 initialContentExit = ExitTransition.None,
-                sizeTransform = SizeTransform(clip = false)
+                sizeTransform = null
             )
         } else {
-            val slideSpec = tween<IntOffset>(IME_PANEL_MS, easing = EmphasizedDecelerate)
-            val enter = fadeIn(tween(IME_PANEL_MS, easing = EmphasizedDecelerate)) +
-                slideInVertically(slideSpec) { if (openingPanel) it / 16 else -it / 24 }
+            val enter = fadeIn(tween(IME_PANEL_MS, easing = EmphasizedDecelerate))
             val exit = fadeOut(tween(90, easing = FastOutLinearInEasing))
             ContentTransform(
                 targetContentEnter = enter,
                 initialContentExit = exit,
                 targetContentZIndex = if (openingPanel) 1f else 0f,
-                sizeTransform = SizeTransform(clip = false)
+                sizeTransform = null
             )
         }
 
-    /** Chuyển nội dung thanh trên IME (4 công cụ ghim <-> gợi ý từ). */
+    /** Chuyển nội dung thanh trên IME (4 công cụ ghim <-> gợi ý từ), không co giãn chiều cao. */
     fun imeStripTransform(reduce: Boolean): ContentTransform =
         if (reduce) {
             ContentTransform(
                 targetContentEnter = EnterTransition.None,
                 initialContentExit = ExitTransition.None,
-                sizeTransform = SizeTransform(clip = false)
+                sizeTransform = null
             )
         } else {
             ContentTransform(
                 targetContentEnter = fadeIn(tween(IME_STRIP_MS, easing = EmphasizedDecelerate)),
                 initialContentExit = fadeOut(tween(80, easing = FastOutLinearInEasing)),
-                sizeTransform = SizeTransform(clip = false)
+                sizeTransform = null
             )
         }
 

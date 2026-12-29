@@ -25,17 +25,32 @@ class MainActivityTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
-    /** Máy cá nhân build không có Firebase, GitHub build có: cả hai đều phải vào thẳng, không hỏi đăng nhập. */
+    private fun advancePastOnboarding() {
+        rule.onNodeWithTag("onboarding_next_step_1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("onboarding_next_step_2").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("onboarding_skip_to_app").performClick()
+        rule.waitForIdle()
+    }
+
+    /** Máy cá nhân build không có Firebase, GitHub build có: qua thiết lập lần đầu là vào thẳng, không hỏi đăng nhập. */
     @Test
     fun opensOnTheTabBarSignedOut() {
         assertNull(currentFirebaseUser())
+        advancePastOnboarding()
         rule.onNodeWithTag("nav_tab_settings").assertIsDisplayed()
         rule.onNodeWithTag("nav_tab_shortcuts").assertIsDisplayed()
     }
 
-    /** Máy chưa bật bàn phím thì chỉ thấy hai bước, chưa thấy danh sách cài đặt. */
+    /** Lần đầu mở app đi qua 3 bước (quyền -> câu hỏi -> bật & chọn bàn phím), chưa thấy danh sách cài đặt. */
     @Test
     fun firstOpenShowsOnlyTheTwoSteps() {
+        rule.onNodeWithTag("onboarding_flow_root").assertIsDisplayed()
+        rule.onNodeWithTag("onboarding_next_step_1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("onboarding_next_step_2").performClick()
+        rule.waitForIdle()
         rule.onNodeWithTag("setup_enable").assertIsDisplayed()
         rule.onNodeWithTag("setup_select").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("settings_search").assertDoesNotExist()
@@ -45,6 +60,7 @@ class MainActivityTest {
     @Test
     @Config(qualifiers = "w360dp-h780dp-xhdpi")
     fun chosenThemeIsSavedOnlyAfterTheButton() {
+        advancePastOnboarding()
         rule.onNodeWithTag("nav_tab_studio").performClick()
         rule.onNodeWithText("Đang dùng").assertIsDisplayed()
         rule.onNodeWithContentDescription("Xanh").performScrollTo().performClick()

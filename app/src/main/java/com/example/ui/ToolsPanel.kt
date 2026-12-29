@@ -98,9 +98,10 @@ internal fun ToolsPanel(
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
             .take(4)
     }
-    val tools = remember(allOrdered, showAiControls, featurePrefs.keys.hiddenTools) {
+    val tools = remember(allOrdered, pinnedList, showAiControls, featurePrefs.keys.hiddenTools) {
         allOrdered
             .filterNot { featurePrefs.isToolHidden(it) }
+            .filterNot { it in pinnedList }
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
     }
     val unpinHighlight = toolsDrag?.isHoveringUnpinZone == true
@@ -147,11 +148,6 @@ internal fun ToolsPanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (lastCopied != null && !low) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    CopiedCard(lastCopied) { onPasteCopied(lastCopied) }
-                }
-            }
             items(tools, key = { it.name }) { tool ->
                 val isPinned = tool in pinnedList
                 val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode)
@@ -169,33 +165,6 @@ internal fun ToolsPanel(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CopiedCard(item: ClipboardItem, onPaste: () -> Unit) {
-    val tokens = LocalLumina.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(tokens.key)
-            .clickable(onClickLabel = "Dán", role = Role.Button, onClick = onPaste)
-            .testTag("tools_last_copied")
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Outlined.ContentPaste, contentDescription = null, tint = tokens.ink, modifier = Modifier.size(16.dp))
-            Text("Vừa chép", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = tokens.ink)
-        }
-        Text(
-            if (item.isImage) item.text.ifBlank { "Ảnh, chạm để dán" } else item.text,
-            style = MaterialTheme.typography.bodySmall,
-            color = tokens.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

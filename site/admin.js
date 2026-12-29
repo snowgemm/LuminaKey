@@ -22,8 +22,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 // SHA-256 hex digest of the Layer-1 access code (never stored in plaintext)
-const ACCESS_CODE_SHA256 = "3401346ba19fce4157b9dca05946e81553d83248b5bee4c05032f309ac2cff28";
-const GATE_SESSION_KEY = "luminakey_admin_gate_ok_v1";
+const ACCESS_CODE_SHA256 = "1a3f635a87eefd399a23dd13dc40da63f54b9446839926972b92fe382814087d";
+const GATE_SESSION_KEY = "luminakey_admin_gate_ok_v2";
 const FB_CONFIG_STORAGE_KEY = "luminakey_admin_fb_config_v1";
 const REPO_SLUG_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ADMIN_EMAILS = ["drakevnmc1@gmail.com", "sn2429490@gmail.com"];
