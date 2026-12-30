@@ -33,6 +33,7 @@ import com.example.data.LocalKeyboardMirror.Companion.KEY_EMOJI_SIZE_SCALE
 import com.example.data.LocalKeyboardMirror.Companion.KEY_EMOJI_SUGGESTIONS
 import com.example.data.LocalKeyboardMirror.Companion.KEY_ENABLED_LANGUAGES
 import com.example.data.LocalKeyboardMirror.Companion.KEY_FLICK_KEYS
+import com.example.data.LocalKeyboardMirror.Companion.KEY_FLOATING_H
 import com.example.data.LocalKeyboardMirror.Companion.KEY_FLOATING_MODE
 import com.example.data.LocalKeyboardMirror.Companion.KEY_FLOATING_W
 import com.example.data.LocalKeyboardMirror.Companion.KEY_FLOATING_X
@@ -167,9 +168,10 @@ internal fun readFeaturePrefs(
             ?: KeyboardVisualStyle.LIQUID_GLASS.name,
         wallpaperImagePath = prefs.getString(KEY_WALLPAPER_PATH, "") ?: "",
         wallpaperDimAlpha = prefs.getFloat(KEY_WALLPAPER_DIM, 0.36f).coerceIn(0.05f, 0.85f),
-        floatingXFraction = prefs.getFloat(KEY_FLOATING_X, 0.08f).coerceIn(0f, 0.5f),
+        floatingXFraction = prefs.getFloat(KEY_FLOATING_X, 0.08f).coerceIn(0f, 0.65f),
         floatingYFraction = prefs.getFloat(KEY_FLOATING_Y, 0.52f).coerceIn(0.05f, 0.85f),
-        floatingWidthFraction = prefs.getFloat(KEY_FLOATING_W, 0.84f).coerceIn(0.68f, 0.96f),
+        floatingWidthFraction = prefs.getFloat(KEY_FLOATING_W, 0.84f).coerceIn(0.52f, 0.96f),
+        floatingHeightScale = prefs.getFloat(KEY_FLOATING_H, 1.0f).coerceIn(0.72f, 1.28f),
         pinnedToolbarTools = pinnedTools,
         enabledLanguages = enabledLanguages,
         activeLanguageCode = prefs.getString(KEY_ACTIVE_LANGUAGE, enabledLanguages.first())
@@ -306,6 +308,7 @@ internal fun writeFeaturePrefs(
         .putFloat(KEY_FLOATING_X, featurePrefs.floatingXFraction)
         .putFloat(KEY_FLOATING_Y, featurePrefs.floatingYFraction)
         .putFloat(KEY_FLOATING_W, featurePrefs.floatingWidthFraction)
+        .putFloat(KEY_FLOATING_H, featurePrefs.floatingHeightScale)
         .putString(KEY_PINNED_TOOLS, featurePrefs.pinnedToolbarTools.joinToString(","))
         .putString(KEY_ENABLED_LANGUAGES, featurePrefs.enabledLanguages.joinToString(","))
         .putString(KEY_ACTIVE_LANGUAGE, featurePrefs.activeLanguageCode)

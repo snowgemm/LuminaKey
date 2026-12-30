@@ -672,6 +672,11 @@ private fun RowScope.CharacterGridKey(
             if (core.isSymbolsLayer) callbacks.typing.onPunctuationKey(raw)
             else callbacks.typing.onCharKey(display.first())
         },
+        onClickWithOffset = if (!core.isSymbolsLayer) {
+            { dx, dy -> callbacks.typing.onCharKeyWithOffset(display.first(), dx, dy) }
+        } else {
+            null
+        },
         onTrayCommit = { picked -> callbacks.typing.onPunctuationKey(picked) },
         modifier = Modifier.weight(weight)
     )

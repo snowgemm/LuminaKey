@@ -199,11 +199,15 @@ private fun rememberKeyboardLayoutSpec(
     val core = state.core
     val tokens = LocalLumina.current
     val density = LocalDensity.current
-    val isFloating = core.featurePrefs.floatingKeyboardMode
+    val isFloating = core.featurePrefs.floatingKeyboardMode && !core.isExamSafeMode
     val keys = core.featurePrefs.keys
     val landscapeNumbers = LandscapeNumberRow.fromRaw(keys.landscapeNumberRow)
     val oneHanded = OneHandedMode.fromRaw(core.settings.oneHandedMode)
-    val scale = core.settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
+    val scale = if (isFloating) {
+        core.featurePrefs.floatingHeightScale.coerceIn(0.72f, 1.28f)
+    } else {
+        core.settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
+    }
     val space = availableSpace ?: with(density) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
     val cutout = WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues()
     val compactBar = core.panelMode == KeyboardPanelMode.TRANSLATE ||
@@ -256,7 +260,11 @@ private fun rememberKeyboardLayoutSpec(
         ?: (core.featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f).dp
     val latinLayout = runCatching { LatinKeyboardLayout.valueOf(core.featurePrefs.latinLayout) }
         .getOrDefault(LatinKeyboardLayout.QWERTY)
-    val containerShape = if (isFloating) RoundedCornerShape(26.dp) else RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+    val containerShape = when {
+        isFloating -> RoundedCornerShape(26.dp)
+        landscape != null -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+        else -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+    }
     val bottomLift = if (isFloating) 4.dp else {
         core.safeBottomInsetDp + (4 + if (landscape != null) 0 else core.featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
     }
@@ -292,7 +300,7 @@ private fun rememberKeyboardLayoutSpec(
         keyFontScale = keyFontScale,
         keyLetterSpacingSp = core.featurePrefs.keyLetterSpacingSp.coerceIn(-0.5f, 2.0f),
         hintScale = core.featurePrefs.secondaryHintScale.coerceIn(0.75f, 1.30f),
-        showHintLabels = core.featurePrefs.showSecondaryHints,
+        showHintLabels = core.featurePrefs.showSecondaryHints || (landscape != null && !landscape.showNumberRow),
         corners = corners,
         keyCorner = corners.letter,
         keyHorizPad = keyHorizPad,
@@ -406,6 +414,10 @@ private fun LuminaKeyboardScaffold(
     val reduce = LocalReduceMotion.current
     val density = LocalDensity.current
     val mergedSuggestions = rememberMergedSuggestions(state.suggestion, core.featurePrefs.keys.suggestionCount)
+    val floatingResizeMode = remember { mutableStateOf(false) }
+    LaunchedEffect(layout.isFloating, touchResetEpoch) {
+        if (!layout.isFloating) floatingResizeMode.value = false
+    }
 
     // Outer Box is UNCLIPPED so Row 1 / Number Row KeyPopupOverlay floats cleanly ABOVE the keyboard!
     Box(
@@ -531,7 +543,13 @@ private fun LuminaKeyboardScaffold(
                 if (layout.isFloating) {
                     LuminaKeyboardFloatingBar(
                         isNearBottomDock = core.isNearBottomDock,
+                        resizeModeActive = floatingResizeMode.value,
                         onToggleFloating = callbacks.panel.onToggleFloating,
+                        onToggleResizeMode = { floatingResizeMode.value = !floatingResizeMode.value },
+                        onResetFloatingSize = {
+                            callbacks.panel.onResetFloatingSize()
+                            floatingResizeMode.value = false
+                        },
                         onFloatingDragDelta = callbacks.panel.onFloatingDragDelta,
                         onFloatingWidthDelta = callbacks.panel.onFloatingWidthDelta,
                         onFloatingDragEnd = callbacks.panel.onFloatingDragEnd
@@ -541,7 +559,9 @@ private fun LuminaKeyboardScaffold(
 
             if (layout.isFloating) {
                 FloatingCornerResizeHandles(
+                    resizeModeActive = floatingResizeMode.value,
                     dimmedWhileTyping = state.suggestion.composingWord.isNotEmpty(),
+                    onDismissResizeMode = { floatingResizeMode.value = false },
                     onCornerResize = callbacks.panel.onFloatingCornerResize,
                     onResizeEnd = callbacks.panel.onFloatingDragEnd
                 )
@@ -660,6 +680,11 @@ private fun LuminaKeyboardTopStripHost(
             onRestoreUndoEntry = callbacks.typing.onRestoreUndoEntry,
             onQuickAiFix = callbacks.tools.onQuickAiFix,
             onVoiceToggle = callbacks.panel.onVoiceToggle,
+            activeUnicodeStyle = core.activeUnicodeStyle,
+            onSelectUnicodeStyle = callbacks.panel.onSelectUnicodeStyle,
+            isExamSafeMode = core.isExamSafeMode,
+            examNoticeMessage = core.examNoticeMessage,
+            onToggleExamSafeMode = callbacks.panel.onToggleExamSafeMode,
             heightDp = layout.stripHeight,
             slotCount = core.featurePrefs.keys.suggestionCount.coerceIn(3, 5),
             modifier = modifier

@@ -223,19 +223,35 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     }
 
     fun saveRecentEmojis(emojis: List<String>) {
+        val cleaned = com.example.engine.EmojiCatalog.sanitizeRecentEmojis(
+            emojis,
+            com.example.engine.EmojiCatalog.MAX_RECENT_EMOJIS
+        )
         val arr = JSONArray()
-        emojis.take(36).forEach { arr.put(it) }
+        cleaned.forEach { arr.put(it) }
         prefs.edit().putString(KEY_RECENT_EMOJIS, arr.toString()).apply()
     }
 
     fun loadRecentEmojis(): List<String> {
-        val raw = prefs.getString(KEY_RECENT_EMOJIS, null) ?: return DEFAULT_RECENT_EMOJIS
+        val raw = prefs.getString(KEY_RECENT_EMOJIS, null)
+            ?: return DEFAULT_RECENT_EMOJIS.take(com.example.engine.EmojiCatalog.MAX_RECENT_EMOJIS)
         return try {
             val arr = JSONArray(raw)
             val list = (0 until arr.length()).map { arr.getString(it) }
-            if (list.isEmpty()) DEFAULT_RECENT_EMOJIS else list
+            val cleaned = com.example.engine.EmojiCatalog.sanitizeRecentEmojis(
+                list,
+                com.example.engine.EmojiCatalog.MAX_RECENT_EMOJIS
+            )
+            if (cleaned != list) {
+                saveRecentEmojis(cleaned)
+            }
+            if (cleaned.isEmpty()) {
+                DEFAULT_RECENT_EMOJIS.take(com.example.engine.EmojiCatalog.MAX_RECENT_EMOJIS)
+            } else {
+                cleaned
+            }
         } catch (_: Exception) {
-            DEFAULT_RECENT_EMOJIS
+            DEFAULT_RECENT_EMOJIS.take(com.example.engine.EmojiCatalog.MAX_RECENT_EMOJIS)
         }
     }
 
@@ -1147,6 +1163,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         internal const val KEY_FLOATING_X = "gboard_floating_x"
         internal const val KEY_FLOATING_Y = "gboard_floating_y"
         internal const val KEY_FLOATING_W = "gboard_floating_w"
+        internal const val KEY_FLOATING_H = "gboard_floating_h"
         internal const val KEY_PINNED_TOOLS = "gboard_pinned_tools"
         internal const val KEY_ENABLED_LANGUAGES = "gboard_enabled_languages"
         internal const val KEY_ACTIVE_LANGUAGE = "gboard_active_language"

@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ClipboardImageStore
+import com.example.data.RecentScreenshotsScanner
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SecondaryButton
 import com.example.ui.components.SettingRow
@@ -104,11 +105,18 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel, focus: Stri
             if (ocrResult.isNotBlank()) NoteText(ocrResult)
         }) { option ->
             SwitchRow(option.title, option.hint, prefs.recentScreenshotsInClipboard, { on ->
-                if (on && prefs.screenshotsTreeUri.isBlank()) folderPicker.launch(null)
-                else viewModel.updateGboardFeaturePrefs { it.copy(recentScreenshotsInClipboard = on) }
+                if (on && prefs.screenshotsTreeUri.isBlank()) {
+                    folderPicker.launch(RecentScreenshotsScanner.buildScreenshotsInitialUri())
+                } else {
+                    viewModel.updateGboardFeaturePrefs { it.copy(recentScreenshotsInClipboard = on) }
+                }
             }, changed = option.changed(now))
             if (prefs.screenshotsTreeUri.isNotBlank()) {
-                SecondaryButton("Đổi thư mục ảnh chụp", { folderPicker.launch(null) }, button)
+                SecondaryButton(
+                    "Đổi thư mục ảnh chụp",
+                    { folderPicker.launch(RecentScreenshotsScanner.buildScreenshotsInitialUri()) },
+                    button
+                )
             }
         }
     }

@@ -35,9 +35,11 @@ import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Shortcut
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.BackHand
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dialpad
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -94,6 +97,7 @@ import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
 import com.example.data.orderedTools
+import com.example.engine.TextTransformTools
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.LuminaMotion
@@ -107,8 +111,11 @@ import kotlinx.coroutines.launch
 private enum class TopStripCenterMode {
     SWIPE_DELETE,
     BLOCK_CONFIRM,
+    EXAM_NOTICE,
     FRESH_CLIPBOARD,
     INLINE_AUTOFILL,
+    UNICODE_STYLE,
+    EXAM_BADGE,
     PINNED_TOOLS,
     SUGGESTIONS
 }
@@ -138,6 +145,7 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
     GboardToolId.HANDWRITING -> Icons.Outlined.Draw
     GboardToolId.QUICK_SHORTCUTS -> Icons.AutoMirrored.Outlined.Shortcut
     GboardToolId.INCOGNITO -> Icons.Outlined.Shield
+    GboardToolId.EXAM_MODE -> Icons.Outlined.VerifiedUser
     GboardToolId.SETTINGS -> Icons.Outlined.Settings
 }
 
@@ -184,6 +192,11 @@ internal fun TopStrip(
     onRestoreUndoEntry: (String) -> Unit = {},
     onQuickAiFix: () -> Unit = {},
     onVoiceToggle: () -> Unit,
+    activeUnicodeStyle: TextTransformTools.UnicodeStyle? = null,
+    onSelectUnicodeStyle: (TextTransformTools.UnicodeStyle?) -> Unit = {},
+    isExamSafeMode: Boolean = false,
+    examNoticeMessage: String? = null,
+    onToggleExamSafeMode: () -> Unit = {},
     heightDp: Float = 54f,
     slotCount: Int = 3,
     modifier: Modifier = Modifier
@@ -201,20 +214,25 @@ internal fun TopStrip(
     }
 
     val isPanelOpen = panelMode != KeyboardPanelMode.NONE
-    val pinnedTools = remember(featurePrefs.pinnedToolbarTools, featurePrefs.keys.hiddenTools, showAiControls) {
-        featurePrefs.pinnedToolbarTools
+    val pinnedTools = remember(featurePrefs.pinnedToolbarTools, featurePrefs.keys.hiddenTools, showAiControls, isExamSafeMode) {
+        val raw = featurePrefs.pinnedToolbarTools
             .mapNotNull { runCatching { GboardToolId.valueOf(it) }.getOrNull() }
             .filterNot { featurePrefs.isToolHidden(it) }
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
+            .filter { !isExamSafeMode || !com.example.ime.ExamSafeGuard.isToolBlockedInExam(it) }
             .take(4)
-            .ifEmpty {
-                listOf(
-                    GboardToolId.CLIPBOARD,
-                    GboardToolId.TEXT_EDIT,
-                    GboardToolId.ONE_HANDED,
-                    GboardToolId.FLOATING
-                )
-            }
+        if (raw.isNotEmpty()) {
+            raw
+        } else if (isExamSafeMode) {
+            listOf(GboardToolId.TEXT_EDIT, GboardToolId.NUMPAD, GboardToolId.UNDO, GboardToolId.EXAM_MODE)
+        } else {
+            listOf(
+                GboardToolId.CLIPBOARD,
+                GboardToolId.TEXT_EDIT,
+                GboardToolId.ONE_HANDED,
+                GboardToolId.FLOATING
+            )
+        }
     }
 
     val effectiveIncognito = incognitoMode || isAutoIncognito
@@ -266,9 +284,14 @@ internal fun TopStrip(
             panelMode == KeyboardPanelMode.TOOLS_GRID -> TopStripCenterMode.PINNED_TOOLS
             swipeDeleteCount > 0 -> TopStripCenterMode.SWIPE_DELETE
             pendingBlockSuggestion != null -> TopStripCenterMode.BLOCK_CONFIRM
-            (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&
+            !examNoticeMessage.isNullOrBlank() -> TopStripCenterMode.EXAM_NOTICE
+            !isExamSafeMode && (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&
                 featurePrefs.clipboardHistoryEnabled -> TopStripCenterMode.FRESH_CLIPBOARD
             inlineSuggestionViews.isNotEmpty() && panelMode == KeyboardPanelMode.NONE -> TopStripCenterMode.INLINE_AUTOFILL
+            activeUnicodeStyle != null && panelMode == KeyboardPanelMode.NONE &&
+                (showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank())) -> TopStripCenterMode.UNICODE_STYLE
+            isExamSafeMode && panelMode == KeyboardPanelMode.NONE &&
+                (showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank())) -> TopStripCenterMode.EXAM_BADGE
             showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank()) -> TopStripCenterMode.PINNED_TOOLS
             else -> TopStripCenterMode.SUGGESTIONS
         }
@@ -356,6 +379,36 @@ internal fun TopStrip(
                     }
                 }
 
+                TopStripCenterMode.EXAM_NOTICE -> {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.primaryContainer,
+                        modifier = Modifier
+                            .height(34.dp)
+                            .testTag("top_strip_exam_notice")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.VerifiedUser,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = examNoticeMessage.orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
 
                 TopStripCenterMode.FRESH_CLIPBOARD -> {
                     val showDismissMenu = {
@@ -478,6 +531,152 @@ internal fun TopStrip(
                     }
                 }
 
+                TopStripCenterMode.UNICODE_STYLE -> {
+                    val currentStyle = activeUnicodeStyle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (currentStyle != null) {
+                            TouchTarget(
+                                onClick = {
+                                    menu?.show(
+                                        ImeOverlayMenuRequest(
+                                            title = "Đổi kiểu chữ đang gõ",
+                                            items = buildList {
+                                                add(
+                                                    ImeOverlayMenuItem(
+                                                        label = "Chữ thường (Tắt)",
+                                                        subtitle = "Quay lại gõ bình thường",
+                                                        selected = false
+                                                    ) { onSelectUnicodeStyle(null) }
+                                                )
+                                                TextTransformTools.UnicodeStyle.entries.forEach { style ->
+                                                    add(
+                                                        ImeOverlayMenuItem(
+                                                            label = style.sample,
+                                                            subtitle = style.label,
+                                                            selected = style == currentStyle
+                                                        ) { onSelectUnicodeStyle(style) }
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    )
+                                },
+                                modifier = Modifier.testTag("top_strip_unicode_style_switcher"),
+                                visual = Modifier
+                                    .height(34.dp)
+                                    .background(colors.primaryContainer, RoundedCornerShape(17.dp))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = currentStyle.sample,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Outlined.ArrowDropDown,
+                                        contentDescription = "Đổi kiểu chữ Unicode",
+                                        tint = colors.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            TouchTarget(
+                                onClick = { onSelectUnicodeStyle(null) },
+                                modifier = Modifier.testTag("top_strip_unicode_style_off"),
+                                visual = Modifier
+                                    .size(34.dp)
+                                    .background(tokens.key, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Tắt kiểu chữ Unicode",
+                                    tint = tokens.ink,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                TopStripCenterMode.EXAM_BADGE -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TouchTarget(
+                            onClick = { onInvokeTool(GboardToolId.TEXT_EDIT) },
+                            modifier = Modifier.testTag("top_strip_exam_cursor_shortcut"),
+                            visual = Modifier
+                                .size(34.dp)
+                                .background(tokens.key, CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.OpenWith,
+                                contentDescription = "Con trỏ",
+                                tint = tokens.ink,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(17.dp),
+                            color = colors.primaryContainer,
+                            modifier = Modifier
+                                .height(34.dp)
+                                .testTag("top_strip_exam_safe_badge")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.VerifiedUser,
+                                    contentDescription = "Chế độ thi an toàn đang bật",
+                                    tint = colors.onPrimaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Chế độ thi",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onPrimaryContainer,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        TouchTarget(
+                            onClick = onToggleExamSafeMode,
+                            modifier = Modifier.testTag("top_strip_exam_safe_off"),
+                            visual = Modifier
+                                .size(34.dp)
+                                .background(tokens.key, CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Tắt chế độ thi",
+                                tint = tokens.ink,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
                 TopStripCenterMode.PINNED_TOOLS -> {
                     val scope = rememberCoroutineScope()
                     val density = LocalDensity.current
@@ -496,7 +695,7 @@ internal fun TopStrip(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         pinnedTools.forEachIndexed { slotIndex, tool ->
-                            val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, effectiveIncognito)
+                            val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, effectiveIncognito, isExamSafeMode)
                             val isDropHovered = toolsDrag?.hoveredStripSlot == slotIndex
                             val isBeingDragged = toolsDrag?.draggingTool == tool && toolsDrag.dragSource == ToolDragSource.TOP_STRIP
                             val toolBg by animateColorAsState(

@@ -292,6 +292,7 @@ internal fun KeyButton(
     onPopupChange: (KeyPopupOverlayState?) -> Unit,
     onPopupDismiss: (Any) -> Unit = { onPopupChange(null) },
     onClick: () -> Unit,
+    onClickWithOffset: ((Float, Float) -> Unit)? = null,
     onTrayCommit: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -303,6 +304,7 @@ internal fun KeyButton(
     val density = LocalDensity.current
 
     val currentClick by rememberUpdatedState(onClick)
+    val currentClickWithOffset by rememberUpdatedState(onClickWithOffset)
     val currentTrayCommit by rememberUpdatedState(onTrayCommit)
     val currentTrayOptions by rememberUpdatedState(trayOptions)
     val shownLabel = tokens.style.labelCase.show(label)
@@ -339,6 +341,8 @@ internal fun KeyButton(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!bounceFilter.accept(keyId, down.uptimeMillis)) return@awaitEachGesture
                     val startPos = down.position
+                    val normDx = if (size.width > 0) ((startPos.x / size.width.toFloat()) - 0.5f).coerceIn(-0.5f, 0.5f) else 0f
+                    val normDy = if (size.height > 0) ((startPos.y / size.height.toFloat()) - 0.5f).coerceIn(-0.5f, 0.5f) else 0f
                     isPressed = true
                     currentFeedback()
                     var trayOpen = false
@@ -358,7 +362,8 @@ internal fun KeyButton(
                             if (target != null && currentSlideCommit != null) {
                                 currentSlideCommit?.invoke(target)
                             } else {
-                                currentClick()
+                                val offsetCb = currentClickWithOffset
+                                if (offsetCb != null) offsetCb(normDx, normDy) else currentClick()
                             }
                         }
                     }
@@ -548,7 +553,8 @@ internal fun KeyButton(
                                 currentSlideCommit?.invoke(neighbor)
                             }
                             else -> {
-                                currentClick()
+                                val offsetCb = currentClickWithOffset
+                                if (offsetCb != null) offsetCb(normDx, normDy) else currentClick()
                             }
                         }
                     }

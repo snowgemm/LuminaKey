@@ -103,11 +103,23 @@ internal fun LanguagesScreen(viewModel: LuminaViewModel) {
         )
         SettingsTile {
             KeyboardLanguage.entries.forEach { language ->
+                val enabled = language.code in prefs.enabledLanguages
                 SwitchRow(
                     language.displayName,
                     if (language.code == prefs.activeLanguageCode) "Đang dùng" else null,
-                    language.code in prefs.enabledLanguages,
-                    { viewModel.toggleEnabledLanguage(language.code) }
+                    enabled,
+                    {
+                        val turningOn = !enabled
+                        viewModel.toggleEnabledLanguage(language.code)
+                        if (turningOn) {
+                            scope.launch(Dispatchers.IO) {
+                                val downloaded = DictionaryPackManager.autoDownloadLanguagePackIfNeeded(context, language.code)
+                                if (downloaded) {
+                                    usedKb = DictionaryPackManager.installedStorageKb(context)
+                                }
+                            }
+                        }
+                    }
                 )
             }
         }

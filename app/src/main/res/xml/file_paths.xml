@@ -6,5 +6,6 @@
     <files-path name="generated_media" path="generated_media/" />
     <files-path name="wallpaper" path="wallpaper/" />
     <cache-path name="shared_media" path="." />
+    <files-path name="internal_updates" path="updates/" />
     <external-files-path name="updates" path="updates/" />
 </paths>

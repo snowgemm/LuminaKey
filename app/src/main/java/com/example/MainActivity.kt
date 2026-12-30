@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.AppUpdateDownloader
 import com.example.data.KeyboardRepository
 import com.example.data.LuminaCrashGuard
 import com.example.data.WallpaperBitmapCache
@@ -35,6 +36,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         LuminaCrashGuard.install(applicationContext)
+        AppUpdateDownloader.cleanupOldApks(applicationContext)
 
         // STEP 1: Configure Firebase App Check with launch intent BEFORE Compose UI, ViewModels, or Firebase ops.
         configureAppCheck(this, intent)
@@ -47,6 +49,18 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge(statusBarStyle = barStyle(statusOnDark), navigationBarStyle = barStyle(navigationOnDark))
                 }
             )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppUpdateDownloader.tryAutoResumePendingInstall(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            AppUpdateDownloader.tryAutoResumePendingInstall(this)
         }
     }
 

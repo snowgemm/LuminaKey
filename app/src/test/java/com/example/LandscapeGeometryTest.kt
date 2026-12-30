@@ -44,15 +44,15 @@ class LandscapeGeometryTest {
     fun cutoutDodgesIndependentlyPerSideWhileBedStaysFullWidth() {
         for ((width, height) in screens) {
             val leftCutout = compute(width, height, start = 40f, end = 0f)
-            assertEquals(leftCutout.startInsetDp, leftCutout.endInsetDp, 0.01f)
             assertTrue(leftCutout.startInsetDp >= 40f)
+            assertEquals(4f, leftCutout.endInsetDp, 0.01f)
             assertEquals(width, leftCutout.bedWidthDp, 0.01f)
             assertFalse(leftCutout.hugBedToContent)
-            assertTrue(leftCutout.contentWidthDp <= AdaptiveKeyboardMetricsCalculator.MAX_CENTERED_LANDSCAPE_WIDTH_DP)
+            assertTrue(leftCutout.contentWidthDp <= AdaptiveKeyboardMetricsCalculator.MAX_LANDSCAPE_PHONE_WIDTH_DP)
             assertEquals(width, leftCutout.contentWidthDp + leftCutout.startInsetDp + leftCutout.endInsetDp, 0.05f)
 
             val rightCutout = compute(width, height, start = 0f, end = 40f)
-            assertEquals(rightCutout.startInsetDp, rightCutout.endInsetDp, 0.01f)
+            assertEquals(4f, rightCutout.startInsetDp, 0.01f)
             assertTrue(rightCutout.endInsetDp >= 40f)
             assertEquals(width, rightCutout.bedWidthDp, 0.01f)
             assertEquals(leftCutout.contentWidthDp, rightCutout.contentWidthDp, 0.01f)
@@ -62,10 +62,15 @@ class LandscapeGeometryTest {
     @Test
     fun fullWidthAndSplitThumbModesAndLegacyFallback() {
         val full = compute(915f, 412f, mode = LandscapeLayoutMode.FULL_WIDTH)
-        assertEquals(AdaptiveKeyboardMetricsCalculator.MAX_CENTERED_LANDSCAPE_WIDTH_DP, full.contentWidthDp, 0.01f)
-        assertEquals(full.startInsetDp, full.endInsetDp, 0.01f)
+        assertEquals(907f, full.contentWidthDp, 0.01f)
+        assertEquals(4f, full.startInsetDp, 0.01f)
+        assertEquals(4f, full.endInsetDp, 0.01f)
         assertEquals(0f, full.splitGapDp, 0.01f)
         assertEquals(915f, full.bedWidthDp, 0.01f)
+
+        val tablet = compute(1280f, 800f, mode = LandscapeLayoutMode.FULL_WIDTH)
+        assertEquals(AdaptiveKeyboardMetricsCalculator.MAX_LANDSCAPE_PHONE_WIDTH_DP, tablet.contentWidthDp, 0.01f)
+        assertEquals(tablet.startInsetDp, tablet.endInsetDp, 0.01f)
 
         val split = compute(915f, 412f, mode = LandscapeLayoutMode.SPLIT_THUMB)
         assertEquals(915f, split.bedWidthDp, 0.01f)

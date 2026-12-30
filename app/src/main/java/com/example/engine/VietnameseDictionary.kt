@@ -114,6 +114,22 @@ object VietnameseDictionary {
         englishVocab.mapTo(HashSet(englishVocab.size * 2)) { it.lowercase(Locale.ROOT) }
     }
 
+    fun isEnglishWord(word: String): Boolean {
+        val lower = word.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty()) return false
+        return lower in englishWordSet || OfflineLexiconStore.isKnownEnglishWord(lower)
+    }
+
+    fun isKnownVietnameseWord(word: String): Boolean {
+        val lower = word.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty()) return false
+        return OfflineLexiconStore.isKnownVietnameseWord(lower) || lower in coreViLowerSet
+    }
+
+    private val coreViLowerSet: Set<String> by lazy {
+        vietnameseVocab.mapTo(HashSet(vietnameseVocab.size * 2)) { it.lowercase(Locale.ROOT) }
+    }
+
     // Diacritic-free Vietnamese -> most frequent accented Vietnamese word (Gboard auto-accent restoration)
     val diacriticFreeMap: Map<String, String> by lazy {
         mapOf(
@@ -724,7 +740,7 @@ object VietnameseDictionary {
                 best2Word?.let { results.add(it) }
             }
 
-            // 5. Frequency-ranked Vietnamese prefix completions (pre-indexed flat array)
+            // 5. Frequency-ranked Vietnamese prefix completions (core 0ms + 11,500+ O(1) 2-char asset buckets)
             if (languageMode != LanguageMode.EN) {
                 val bucket = viPrefixBuckets[bucketIdx]
                 var added = 0
@@ -735,7 +751,17 @@ object VietnameseDictionary {
                         if (++added >= 4) break
                     }
                 }
-                if (results.size < 4 && asciiComp == lowerComp) {
+                if (results.size < 5) {
+                    val extBucket = OfflineLexiconStore.viBucketFor(asciiComp)
+                    for (i in extBucket.indices) {
+                        val entry = extBucket[i]
+                        if (entry.lower.startsWith(lowerComp) && entry.lower != lowerComp) {
+                            results.add(entry.word)
+                            if (results.size >= 6) break
+                        }
+                    }
+                }
+                if (results.size < 5 && asciiComp == lowerComp) {
                     var addedAscii = 0
                     for (i in bucket.indices) {
                         val entry = bucket[i]
@@ -744,10 +770,20 @@ object VietnameseDictionary {
                             if (++addedAscii >= 3) break
                         }
                     }
+                    if (results.size < 5) {
+                        val extBucket = OfflineLexiconStore.viBucketFor(asciiComp)
+                        for (i in extBucket.indices) {
+                            val entry = extBucket[i]
+                            if (entry.ascii.startsWith(asciiComp) && entry.lower != lowerComp) {
+                                results.add(entry.word)
+                                if (results.size >= 6) break
+                            }
+                        }
+                    }
                 }
             }
 
-            // 6. English bilingual completions (pre-indexed flat array)
+            // 6. English bilingual completions (core 0ms + 5,500+ O(1) 2-char asset buckets)
             if (languageMode != LanguageMode.VI || results.size < 3) {
                 val bucket = enPrefixBuckets[bucketIdx]
                 var addedEn = 0
@@ -756,6 +792,16 @@ object VietnameseDictionary {
                     if (entry.lower.startsWith(lowerComp) && entry.lower != lowerComp) {
                         results.add(entry.word)
                         if (++addedEn >= 3) break
+                    }
+                }
+                if (results.size < 5) {
+                    val extBucket = OfflineLexiconStore.enBucketFor(lowerComp)
+                    for (i in extBucket.indices) {
+                        val entry = extBucket[i]
+                        if (entry.lower.startsWith(lowerComp) && entry.lower != lowerComp) {
+                            results.add(entry.word)
+                            if (results.size >= 6) break
+                        }
                     }
                 }
             }
@@ -789,6 +835,9 @@ object VietnameseDictionary {
             }
 
             nextWordBigrams[lastWord]?.forEach { results.add(it) }
+            if (results.size < 5) {
+                OfflineLexiconStore.lookupBigrams(lastWord)?.forEach { results.add(it) }
+            }
             if (includeEmoji) {
                 predictEmoji("", lastWord)?.let { results.add(it) }
             }
@@ -796,7 +845,7 @@ object VietnameseDictionary {
             // back to toolbar icons right after tapping a suggestion mid-sentence.
             if (results.isEmpty() && lastWord.isNotEmpty()) {
                 val connectors = if (languageMode == LanguageMode.EN ||
-                    (languageMode == LanguageMode.VI_EN && lastWord in englishWordSet && lastWord.all { it.code < 128 })
+                    (languageMode == LanguageMode.VI_EN && isEnglishWord(lastWord) && lastWord.all { it.code < 128 })
                 ) {
                     EN_CONTINUATION_FALLBACK
                 } else {
@@ -829,11 +878,17 @@ object VietnameseDictionary {
     fun suggestAutoCorrection(word: String, languageMode: LanguageMode): String? {
         if (word.length < 2) return null
         val lower = word.lowercase(Locale.ROOT)
-        val fixed = diacriticFreeMap[lower] ?: return null
-        if (fixed == word) return null
+        // Never overwrite valid English words when typing in VI_EN or EN mode
+        if (languageMode == LanguageMode.VI_EN && (lower in ENGLISH_AMBIGUOUS_KEEP ||
+                (lower !in diacriticFreeMap && isEnglishWord(lower)))
+        ) {
+            return null
+        }
+        val fixed = diacriticFreeMap[lower]
+            ?: OfflineLexiconStore.lookupAutoDiacritic(lower)
+            ?: return null
+        if (fixed.equals(word, ignoreCase = false)) return null
         if (languageMode == LanguageMode.EN && fixed.any { it.code > 127 }) return null
-        // Avoid replacing valid English words in VI_EN mode (e.g., "the", "can", "may", "ban", "van", "mat", "tin")
-        if (languageMode == LanguageMode.VI_EN && lower in ENGLISH_AMBIGUOUS_KEEP) return null
         return if (word.first().isUpperCase()) {
             fixed.replaceFirstChar { it.uppercaseChar() }
         } else {

@@ -27,12 +27,14 @@ object AdaptiveKeyboardMetricsCalculator {
     private const val STRIP = 36f
     private const val MIN_KEY = 24f
     private const val MAX_KEY = 38f
-    const val MAX_CENTERED_LANDSCAPE_WIDTH_DP = 640f
+    const val MAX_LANDSCAPE_PHONE_WIDTH_DP = 1080f
 
     /**
-     * Cả bàn phím (thanh gợi ý, các hàng phím, lề dưới) không quá nửa màn hình.
-     * Nền luôn trải kín 100% mép màn hình; ở chế độ thường khi xoay ngang, khung phím căn giữa tối đa 640dp
-     * với lề đối xứng hai bên để phím không bị kéo bè và căn thẳng mép với thanh công cụ.
+     * Bố cục xoay ngang trải rộng chuẩn Gboard:
+     * - Cả bàn phím (thanh gợi ý, các hàng phím, lề dưới) gọn dưới 48% chiều cao màn hình.
+     * - Nền luôn trải kín 100% mép màn hình (kể cả vùng đục lỗ camera).
+     * - Các phím và thanh công cụ dùng toàn chiều ngang khả dụng (chỉ chừa đúng phần khuyết camera/lề
+     *   riêng cho từng cạnh trái/phải, chỉ giới hạn trên màn máy tính bảng lớn > 1080dp).
      */
     fun compute(
         widthDp: Float,
@@ -52,42 +54,44 @@ object AdaptiveKeyboardMetricsCalculator {
         forceNumberRow: Boolean = false
     ): AdaptiveKeyboardMetrics {
         val gap = rowGapDp.coerceIn(2.5f, 4.5f)
-        val room = viewportHeightDp * 0.5f - topBarDp - bottomPadDp
+        val room = viewportHeightDp * 0.48f - topBarDp - bottomPadDp
         fun keyFor(numberRow: Boolean): Float {
             val rows = if (numberRow) 4f + NUMBER_ROW_RATIO else 4f
             val gaps = (if (numberRow) 5 else 4) * gap
             val fit = (room - gaps) / rows
-            return (fit * heightScale.coerceIn(0.7f, 1f)).coerceIn(MIN_KEY, MAX_KEY)
+            return (fit * heightScale.coerceIn(0.72f, 1f)).coerceIn(MIN_KEY, MAX_KEY)
         }
-        // Hàng số chỉ hiện khi phím vẫn còn đủ cao để bấm trúng.
+        // Hàng số chỉ hiện khi phím vẫn còn đủ cao để bấm trúng; khi tự ẩn sẽ bật gợi ý số phụ 1..0 trên hàng Q-P.
         val numberRow = wantNumberRow && (forceNumberRow || keyFor(true) >= 28f)
         val key = keyFor(numberRow)
         val grid = key * 4 + gap * 4 + if (numberRow) key * NUMBER_ROW_RATIO + gap else 0f
 
-        val margin = sideMarginDp.coerceIn(0f, 20f)
-        val safeEdge = maxOf(cutoutStartDp.coerceAtLeast(0f), cutoutEndDp.coerceAtLeast(0f), margin)
-        val rawUsable = (widthDp - safeEdge * 2f).coerceAtLeast(320f)
+        val margin = sideMarginDp.coerceIn(4f, 18f)
+        val startSafe = maxOf(cutoutStartDp.coerceAtLeast(0f), margin)
+        val endSafe = maxOf(cutoutEndDp.coerceAtLeast(0f), margin)
+        val rawUsable = (widthDp - startSafe - endSafe).coerceAtLeast(320f)
         val useSplit = mode == LandscapeLayoutMode.SPLIT_THUMB && rawUsable >= 520f
         val contentWidth = if (useSplit) {
             rawUsable
         } else {
-            rawUsable.coerceAtMost(MAX_CENTERED_LANDSCAPE_WIDTH_DP)
+            rawUsable.coerceAtMost(MAX_LANDSCAPE_PHONE_WIDTH_DP)
         }
         val extraCenterInset = ((rawUsable - contentWidth) / 2f).coerceAtLeast(0f)
-        val symmetricInset = safeEdge + extraCenterInset
+        val finalStartInset = startSafe + extraCenterInset
+        val finalEndInset = endSafe + extraCenterInset
         val split = if (useSplit) {
             splitGapDp.coerceIn(48f, contentWidth * 0.24f)
         } else {
             0f
         }
-        val fontFactor = (key / 42f).coerceIn(0.76f, 1.0f)
-        val maxCorner = (key * 0.28f).coerceIn(6f, 10f)
+        val fontFactor = (key / 40f).coerceIn(0.78f, 1.0f)
+        val maxCorner = (key * 0.26f).coerceIn(6f, 9f)
         return AdaptiveKeyboardMetrics(
             topStripHeightDp = STRIP,
             keyHeightDp = key,
             rowGapDp = gap,
             showNumberRow = numberRow,
-            sideInsetDp = symmetricInset,
+            sideInsetDp = maxOf(finalStartInset, finalEndInset),
             contentWidthDp = contentWidth,
             splitGapDp = split,
             totalHeightDp = topBarDp + grid + bottomPadDp,
@@ -95,8 +99,8 @@ object AdaptiveKeyboardMetricsCalculator {
             hugBedToContent = false,
             keyFontScaleFactor = fontFactor,
             maxKeyCornerDp = maxCorner,
-            startInsetDp = symmetricInset,
-            endInsetDp = symmetricInset
+            startInsetDp = finalStartInset,
+            endInsetDp = finalEndInset
         )
     }
 }

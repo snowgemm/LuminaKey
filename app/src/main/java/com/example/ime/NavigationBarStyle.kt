@@ -49,6 +49,7 @@ internal fun NavigationBarIcons(window: Window?) {
         view.addOnLayoutChangeListener(listener)
         onDispose { view.removeOnLayoutChangeListener(listener) }
     }
+    var lastAppliedLight by remember(window) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(tokens.photo?.res, tokens.photo?.path, tokens.bed, tokens.lite, window, viewSize) {
         if (window == null || viewSize.width <= 0 || viewSize.height <= 0) return@LaunchedEffect
         val light = try {
@@ -66,6 +67,7 @@ internal fun NavigationBarIcons(window: Window?) {
             LuminaCrashGuard.recordHandled(context, "NavigationBarStyle.measure", t)
             !tokens.isDark
         }
+        if (lastAppliedLight == light) return@LaunchedEffect
         try {
             if (KeyboardGesturesAndShield.needsLegacyLightNavScrim(Build.VERSION.SDK_INT, light)) {
                 window.navigationBarColor = 0x66000000
@@ -73,6 +75,7 @@ internal fun NavigationBarIcons(window: Window?) {
                 window.navigationBarColor = Color.TRANSPARENT
                 WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = light
             }
+            lastAppliedLight = light
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {

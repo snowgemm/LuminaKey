@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private enum class StickerSubTab(val label: String) {
+internal enum class StickerSubTab(val label: String) {
     KITCHEN("Ghép emoji"),
     ANIMATED("Động"),
     MEME("Meme chữ"),
@@ -370,6 +370,7 @@ internal fun ExpressionStickerTab(
     query: String,
     customStickers: List<String>,
     lastCommittedWord: String,
+    subTab: StickerSubTab,
     gridState: LazyGridState,
     sendingMediaId: String?,
     allowNetwork: Boolean = true,
@@ -380,8 +381,6 @@ internal fun ExpressionStickerTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
-    val tokens = LocalLumina.current
-    var subTab by remember { mutableStateOf(StickerSubTab.KITCHEN) }
 
     val kitchenPairs = remember(lastCommittedWord) {
         ExpressionMediaCache.moodPairsForWord(lastCommittedWord)
@@ -389,45 +388,15 @@ internal fun ExpressionStickerTab(
     val animatedStickers = remember(query) { ExpressionMediaCache.searchAnimatedGifs(query) }
     val memeTemplates = remember(query) { EmojiCatalog.searchStickers(query) }
 
-    Column(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        state = gridState,
         modifier = Modifier
             .fillMaxSize()
             .testTag("expr_sticker_tab"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            StickerSubTab.entries.forEach { tab ->
-                val selected = subTab == tab
-                Surface(
-                    onClick = { subTab = tab },
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (selected) colors.primaryContainer else tokens.key.copy(alpha = 0.55f)
-                ) {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) colors.onPrimaryContainer else colors.onSurface,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            state = gridState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
             when (subTab) {
                 StickerSubTab.KITCHEN -> {
                     items(kitchenPairs, key = { "sk:${it.pairKey}" }) { pair ->
@@ -631,7 +600,6 @@ internal fun ExpressionStickerTab(
                     }
                 }
             }
-        }
     }
 }
 

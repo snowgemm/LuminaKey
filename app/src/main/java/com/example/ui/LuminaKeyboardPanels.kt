@@ -197,9 +197,10 @@ private fun LuminaFullPanelContent(
             panelMode = core.panelMode,
             oneHandedMode = layout.oneHanded,
             incognitoMode = effectiveIncognito,
-            showAiControls = core.showAiControls,
+            examSafeMode = core.isExamSafeMode,
+            showAiControls = core.showAiControls && !core.isExamSafeMode,
             lastCopied = panel.clipboardItems.maxByOrNull { it.createdAtMillis }
-                ?.takeIf { core.featurePrefs.clipboardHistoryEnabled && !core.isSensitiveField && !effectiveIncognito },
+                ?.takeIf { core.featurePrefs.clipboardHistoryEnabled && !core.isSensitiveField && !effectiveIncognito && !core.isExamSafeMode },
             toolsDrag = runtime.toolsDrag,
             onPasteCopied = { item ->
                 if (item.isImage) clipCb.onClipboardPasteImage?.invoke(item)
@@ -221,11 +222,17 @@ private fun LuminaFullPanelContent(
             globalEmojiSkinTone = core.featurePrefs.globalEmojiSkinTone,
             emojiSizeScale = core.featurePrefs.emojiSizeScale,
             emojiKitchenFavorites = panel.emojiKitchenFavorites,
+            activeUnicodeStyle = core.activeUnicodeStyle,
+            onSelectUnicodeStyle = panelCb.onSelectUnicodeStyle,
             onToggleKitchenFavorite = panelCb.onToggleEmojiKitchenFavorite,
             onSetGlobalSkinTone = panelCb.onSetGlobalSkinTone,
             onEmojiSelected = {
                 runtime.fireKeyFeedback(false, KeyKind.LETTER)
                 panelCb.onEmojiClick(it)
+            },
+            onTextSymbolSelected = {
+                runtime.fireKeyFeedback(false, KeyKind.LETTER)
+                panelCb.onTextSymbolClick(it)
             },
             onSendMedia = panelCb.onSendMedia,
             onBackspace = {
@@ -253,6 +260,7 @@ private fun LuminaFullPanelContent(
         )
         KeyboardPanelMode.TEXT_EDIT -> TextEditingPanel(
             isSelectionActive = core.isSelectionActive,
+            capabilities = core.textEditCapabilities,
             keyHeight = layout.keyHeight,
             cornerRadius = layout.keyCorner,
             canUndo = core.canUndo,

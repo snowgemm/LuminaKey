@@ -80,6 +80,97 @@ object EmojiCatalog {
         "🏂", "🏌️", "🏄", "🚣", "🏊", "⛹️", "🏋️", "🚴", "🚵", "🤸", "🤽", "🤾", "🤹", "🧘"
     )
 
+    const val RECENT_EMOJI_COLUMNS = 8
+    const val RECENT_EMOJI_MAX_ROWS = 4
+    const val MAX_RECENT_EMOJIS = RECENT_EMOJI_COLUMNS * RECENT_EMOJI_MAX_ROWS
+
+    private val knownEmojiBaseSet: Set<String> by lazy {
+        categories.asSequence()
+            .flatMap { it.items.asSequence() }
+            .map { stripEmojiModifiers(it.symbol) }
+            .toHashSet()
+    }
+
+    private fun stripEmojiModifiers(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val cp = raw.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val isSkinTone = cp in 0x1F3FB..0x1F3FF
+            if (cp != 0xFE0F && !isSkinTone) {
+                sb.appendCodePoint(cp)
+            }
+            i += charCount
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Chỉ chấp nhận emoji chuẩn (bao gồm tổ hợp màu da, ZWJ, cờ quốc gia, phím số keycap).
+     * Lọc bỏ hoàn toàn chữ cái Latin/tiếng Việt, chữ kiểu Unicode (Bold/Italic/Circle...),
+     * kaomoji và ký hiệu toán học/mũi tên để mục Gần đây luôn sạch sẽ.
+     */
+    fun isStrictEmoji(raw: String): Boolean {
+        val token = raw.trim()
+        if (token.isEmpty() || token.length > 24) return false
+        if (token.any { it.isWhitespace() }) return false
+
+        // Keycap emoji: 0️⃣..9️⃣, #️⃣, *️⃣
+        if (token.contains('\u20E3')) {
+            val stripped = token.replace("\uFE0F", "")
+            return stripped.length == 2 &&
+                (stripped[0] in '0'..'9' || stripped[0] == '#' || stripped[0] == '*') &&
+                stripped[1] == '\u20E3'
+        }
+
+        val base = stripEmojiModifiers(token)
+        if (base.isNotEmpty() && base in knownEmojiBaseSet) return true
+
+        var hasPictographic = false
+        var hasVariationSelector = false
+        var hasMiscSymbol = false
+        var regionalCount = 0
+        var totalCodePoints = 0
+        var i = 0
+        while (i < token.length) {
+            val cp = token.codePointAt(i)
+            val count = Character.charCount(cp)
+            totalCodePoints++
+
+            // Từ chối chữ cái (kể cả chữ kiểu Unicode Mathematical Alphanumerics 1D400..1D7FF),
+            // ký tự ASCII/Fullwidth/Enclosed chữ số và ngoặc Kaomoji.
+            if (cp < 0x80 || cp in 0x1D400..0x1D7FF || cp in 0xFF00..0xFFEF || Character.isLetter(cp)) {
+                return false
+            }
+
+            when {
+                cp in 0x1F300..0x1F6FF || cp in 0x1F900..0x1FAFF -> hasPictographic = true
+                cp in 0x1F1E6..0x1F1FF -> regionalCount++
+                cp == 0xFE0F -> hasVariationSelector = true
+                cp == 0x200D || cp in 0x1F3FB..0x1F3FF || cp in 0xE0020..0xE007F -> Unit
+                cp in 0x2600..0x27BF || cp in 0x2300..0x23FF || cp in 0x2B00..0x2BFF -> hasMiscSymbol = true
+                else -> return false
+            }
+            i += count
+        }
+
+        if (regionalCount > 0) {
+            return regionalCount == 2 && totalCodePoints == 2
+        }
+        return hasPictographic || (hasMiscSymbol && hasVariationSelector)
+    }
+
+    fun sanitizeRecentEmojis(
+        items: List<String>,
+        maxCount: Int = MAX_RECENT_EMOJIS
+    ): List<String> = items.asSequence()
+        .map { it.trim() }
+        .filter { isStrictEmoji(it) }
+        .distinct()
+        .take(maxCount.coerceAtLeast(0))
+        .toList()
+
     fun supportsSkinTone(emoji: String): Boolean {
         val base = emoji.replace("\uFE0F", "")
         return emoji in skinToneEligibleSet || base in skinToneEligibleSet

@@ -28,6 +28,8 @@ class VoicePermissionActivity : Activity() {
         if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
             if (permission == Manifest.permission.RECORD_AUDIO) {
                 pendingVoiceAutoStart.set(true)
+            } else if (permission == Manifest.permission.CAMERA) {
+                pendingCameraAutoOpen.set(true)
             }
             finishNoAnim()
             return
@@ -44,8 +46,12 @@ class VoicePermissionActivity : Activity() {
         if (requestCode == REQ_PERMISSION) {
             val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
             val permission = permissions.firstOrNull() ?: intent?.getStringExtra(EXTRA_PERMISSION)
-            if (granted && permission == Manifest.permission.RECORD_AUDIO) {
-                pendingVoiceAutoStart.set(true)
+            if (granted) {
+                if (permission == Manifest.permission.RECORD_AUDIO) {
+                    pendingVoiceAutoStart.set(true)
+                } else if (permission == Manifest.permission.CAMERA) {
+                    pendingCameraAutoOpen.set(true)
+                }
             }
         }
         finishNoAnim()
@@ -70,10 +76,13 @@ class VoicePermissionActivity : Activity() {
         )
 
         private val pendingVoiceAutoStart = AtomicBoolean(false)
+        private val pendingCameraAutoOpen = AtomicBoolean(false)
 
         fun isAllowedPermission(permission: String): Boolean = permission in ALLOWED_PERMISSIONS
 
         fun consumePendingVoiceAutoStart(): Boolean = pendingVoiceAutoStart.getAndSet(false)
+
+        fun consumePendingCameraAutoOpen(): Boolean = pendingCameraAutoOpen.getAndSet(false)
 
         fun requestMic(context: Context): Boolean = request(context, Manifest.permission.RECORD_AUDIO)
 

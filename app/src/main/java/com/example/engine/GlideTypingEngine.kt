@@ -24,39 +24,76 @@ object GlideTypingEngine {
         val lastIdx: Int get() = skelIdx[skelIdx.size - 1]
     }
 
-    private val LEXICON_BY_FIRST_KEY: Array<Array<LexEntry>> by lazy {
-        val buckets = Array(FastTextTables.ALPHA_SIZE) { ArrayList<LexEntry>() }
-        val viVocab = VietnameseDictionary.vietnameseVocab
-        for (idx in viVocab.indices) {
-            val w = viVocab[idx]
-            val skel = buildCollapsedAlphaIndices(w, stripDiacritics = true) ?: continue
+    private class LexiconCache(
+        val revKey: Long,
+        val buckets: Array<Array<LexEntry>>
+    )
+
+    @Volatile
+    private var cachedLexicon: LexiconCache? = null
+
+    private fun currentLexiconBuckets(): Array<Array<LexEntry>> {
+        val revKey = (OfflineLexiconStore.revision.toLong() shl 32) or
+            (com.example.data.DictionaryPackManager.revision.toLong() and 0xFFFF_FFFFL)
+        val existing = cachedLexicon
+        if (existing != null && existing.revKey == revKey) return existing.buckets
+
+        val buckets = Array(FastTextTables.ALPHA_SIZE) { ArrayList<LexEntry>(256) }
+        val seenVi = HashSet<String>(4096)
+        val seenEn = HashSet<String>(4096)
+
+        fun addEntry(w: String, isVi: Boolean, priority: Int) {
+            if (w.isBlank() || w.contains(' ')) return
+            val lower = w.lowercase(Locale.ROOT)
+            val seen = if (isVi) seenVi else seenEn
+            if (!seen.add(lower)) return
+            val skel = buildCollapsedAlphaIndices(w, stripDiacritics = isVi) ?: return
             buckets[skel[0]].add(
                 LexEntry(
                     word = w,
-                    wordLower = w.lowercase(Locale.ROOT),
+                    wordLower = lower,
                     skelIdx = skel,
-                    isVietnamese = true,
-                    priority = 400 - idx.coerceAtMost(350),
+                    isVietnamese = isVi,
+                    priority = priority,
                     startsUpper = w.isNotEmpty() && w[0].isUpperCase()
                 )
             )
+        }
+
+        val viVocab = VietnameseDictionary.vietnameseVocab
+        for (idx in viVocab.indices) {
+            addEntry(viVocab[idx], isVi = true, priority = 400 - idx.coerceAtMost(350))
         }
         val enVocab = VietnameseDictionary.englishVocab
         for (idx in enVocab.indices) {
-            val w = enVocab[idx]
-            val skel = buildCollapsedAlphaIndices(w, stripDiacritics = false) ?: continue
-            buckets[skel[0]].add(
-                LexEntry(
-                    word = w,
-                    wordLower = w.lowercase(Locale.ROOT),
-                    skelIdx = skel,
-                    isVietnamese = false,
-                    priority = 320 - idx.coerceAtMost(280),
-                    startsUpper = w.isNotEmpty() && w[0].isUpperCase()
-                )
-            )
+            addEntry(enVocab[idx], isVi = false, priority = 320 - idx.coerceAtMost(280))
         }
-        Array(FastTextTables.ALPHA_SIZE) { i -> buckets[i].toTypedArray() }
+
+        // Incorporate 17,000+ offline asset lexicon when loaded (cap single-word entries cleanly)
+        OfflineLexiconStore.snapshot?.let { snap ->
+            val maxVi = snap.viWords.size.coerceAtMost(5000)
+            for (idx in 0 until maxVi) {
+                addEntry(snap.viWords[idx], isVi = true, priority = (360 - (idx / 16)).coerceAtLeast(35))
+            }
+            val maxEn = snap.enWords.size.coerceAtMost(4500)
+            for (idx in 0 until maxEn) {
+                addEntry(snap.enWords[idx], isVi = false, priority = (290 - (idx / 18)).coerceAtLeast(30))
+            }
+        }
+
+        // Incorporate installed VI/EN dictionary packs
+        val packVi = com.example.data.DictionaryPackManager.getExtraWords(KeyboardLanguage.VI)
+        for (idx in packVi.indices) {
+            addEntry(packVi[idx], isVi = true, priority = (240 - (idx / 12)).coerceAtLeast(40))
+        }
+        val packEn = com.example.data.DictionaryPackManager.getExtraWords(KeyboardLanguage.EN)
+        for (idx in packEn.indices) {
+            addEntry(packEn[idx], isVi = false, priority = (220 - (idx / 12)).coerceAtLeast(35))
+        }
+
+        val built = Array(FastTextTables.ALPHA_SIZE) { i -> buckets[i].toTypedArray() }
+        cachedLexicon = LexiconCache(revKey, built)
+        return built
     }
 
     /**
@@ -160,7 +197,7 @@ object GlideTypingEngine {
 
         // 1. Scan only neighbor buckets within 1.35f of firstIdx (~4-7 buckets instead of all 26)
         val neighborBuckets = FastTextTables.glideStartNeighbors[firstIdx]
-        val lexiconBuckets = LEXICON_BY_FIRST_KEY
+        val lexiconBuckets = currentLexiconBuckets()
         for (b in neighborBuckets.indices) {
             val entries = lexiconBuckets[neighborBuckets[b]]
             for (i in entries.indices) {

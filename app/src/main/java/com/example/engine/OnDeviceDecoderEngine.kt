@@ -68,32 +68,87 @@ class PersonalizedSpatialModel(initialOffsets: Map<Char, Pair<Float, Float>> = e
 
     private val offsetX = FloatArray(FastTextTables.ALPHA_SIZE)
     private val offsetY = FloatArray(FastTextTables.ALPHA_SIZE)
+    private val slipCounts = IntArray(FastTextTables.ALPHA_SIZE * FastTextTables.ALPHA_SIZE)
     private var presentMask: Int = 0
+    @Volatile
+    var isDirty: Boolean = false
+        private set
     private val sigmaX = 0.68f
     private val invSigmaXSqHalf = -0.5f / (sigmaX * sigmaX)
 
     init {
-        for ((ch, pair) in initialOffsets) {
+        loadOffsets(initialOffsets)
+    }
+
+    fun loadOffsets(offsets: Map<Char, Pair<Float, Float>>) {
+        for ((ch, pair) in offsets) {
             val idx = FastTextTables.alphaIndex(ch)
             if (idx >= 0) {
-                offsetX[idx] = pair.first
-                offsetY[idx] = pair.second
+                offsetX[idx] = pair.first.coerceIn(-0.38f, 0.38f)
+                offsetY[idx] = pair.second.coerceIn(-0.38f, 0.38f)
                 presentMask = presentMask or (1 shl idx)
             }
         }
+        isDirty = false
+    }
+
+    fun offsetFor(ch: Char): Pair<Float, Float> {
+        val idx = FastTextTables.alphaIndex(ch)
+        if (idx < 0 || (presentMask and (1 shl idx)) == 0) return 0f to 0f
+        return offsetX[idx] to offsetY[idx]
     }
 
     fun recordTapOffset(keyChar: Char, normDx: Float, normDy: Float) {
         val idx = FastTextTables.alphaIndex(keyChar)
         if (idx < 0) return
-        val clampedDx = normDx.coerceIn(-0.45f, 0.45f)
-        val clampedDy = normDy.coerceIn(-0.45f, 0.45f)
+        val clampedDx = normDx.coerceIn(-0.38f, 0.38f)
+        val clampedDy = normDy.coerceIn(-0.38f, 0.38f)
         // Exponential moving average so adaptation is smooth & bounded
         val alpha = 0.14f
         val oneMinusAlpha = 1f - alpha
-        offsetX[idx] = offsetX[idx] * oneMinusAlpha + clampedDx * alpha
-        offsetY[idx] = offsetY[idx] * oneMinusAlpha + clampedDy * alpha
+        offsetX[idx] = (offsetX[idx] * oneMinusAlpha + clampedDx * alpha).coerceIn(-0.38f, 0.38f)
+        offsetY[idx] = (offsetY[idx] * oneMinusAlpha + clampedDy * alpha).coerceIn(-0.38f, 0.38f)
         presentMask = presentMask or (1 shl idx)
+        isDirty = true
+    }
+
+    /**
+     * Learns directly from rapid `wrongChar -> Backspace -> rightChar` self-corrections:
+     * nudges `rightChar`'s effective center slightly toward `wrongChar` and records the slip pair.
+     */
+    fun recordCorrectionBias(wrongChar: Char, rightChar: Char) {
+        val iw = FastTextTables.alphaIndex(wrongChar)
+        val ir = FastTextTables.alphaIndex(rightChar)
+        if (iw < 0 || ir < 0 || iw == ir) return
+        val pairIdx = iw * FastTextTables.ALPHA_SIZE + ir
+        slipCounts[pairIdx] = (slipCounts[pairIdx] + 1).coerceAtMost(20)
+        // Nudge rightChar's learned center modestly toward wrongChar's QWERTY position
+        val dCol = (FastTextTables.keyCol(iw) - FastTextTables.keyCol(ir)).coerceIn(-1f, 1f)
+        val dRow = (FastTextTables.keyRow(iw) - FastTextTables.keyRow(ir)).coerceIn(-1f, 1f)
+        offsetX[ir] = (offsetX[ir] + dCol * 0.06f).coerceIn(-0.38f, 0.38f)
+        offsetY[ir] = (offsetY[ir] + dRow * 0.06f).coerceIn(-0.38f, 0.38f)
+        presentMask = presentMask or (1 shl ir)
+        isDirty = true
+    }
+
+    fun slipBias(wrongChar: Char, targetChar: Char): Float {
+        val iw = FastTextTables.alphaIndex(wrongChar)
+        val ir = FastTextTables.alphaIndex(targetChar)
+        if (iw < 0 || ir < 0 || iw == ir) return 0f
+        val count = slipCounts[iw * FastTextTables.ALPHA_SIZE + ir]
+        return (count / 6f).coerceIn(0f, 1f)
+    }
+
+    fun markSaved() {
+        isDirty = false
+    }
+
+    fun clearAll() {
+        offsetX.fill(0f)
+        offsetY.fill(0f)
+        slipCounts.fill(0)
+        presentMask = 0
+        isDirty = false
     }
 
     fun gaussianProximity(typedChar: Char, targetChar: Char): Float {
@@ -102,10 +157,11 @@ class PersonalizedSpatialModel(initialOffsets: Map<Char, Pair<Float, Float>> = e
         if (ia == ib && ia >= 0) return 1.0f
         if (typedChar.lowercaseChar() == targetChar.lowercaseChar()) return 1.0f
         val baseDist = DynamicHitboxDecoder.keyDistance(typedChar, targetChar)
+        val slipBoost = slipBias(typedChar, targetChar) * 0.35f
         val adjustedDist = if (ia >= 0 && (presentMask and (1 shl ia)) != 0) {
-            (baseDist - hypot(offsetX[ia], offsetY[ia]) * 0.4f).coerceAtLeast(0.15f)
+            (baseDist - hypot(offsetX[ia], offsetY[ia]) * 0.4f - slipBoost).coerceAtLeast(0.15f)
         } else {
-            baseDist.coerceAtLeast(0.15f)
+            (baseDist - slipBoost).coerceAtLeast(0.15f)
         }
         val exponent = invSigmaXSqHalf * adjustedDist * adjustedDist
         return exp(exponent.toDouble()).toFloat()

@@ -78,6 +78,7 @@ internal fun ToolsPanel(
     panelMode: KeyboardPanelMode,
     oneHandedMode: OneHandedMode,
     incognitoMode: Boolean,
+    examSafeMode: Boolean = false,
     showAiControls: Boolean,
     lastCopied: ClipboardItem?,
     toolsDrag: ToolsDragCoordinator? = null,
@@ -91,18 +92,20 @@ internal fun ToolsPanel(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalLumina.current
     val allOrdered = remember(featurePrefs.keys) { featurePrefs.orderedTools() }
-    val pinnedList = remember(featurePrefs.pinnedToolbarTools, featurePrefs.keys.hiddenTools, showAiControls) {
+    val pinnedList = remember(featurePrefs.pinnedToolbarTools, featurePrefs.keys.hiddenTools, showAiControls, examSafeMode) {
         featurePrefs.pinnedToolbarTools
             .mapNotNull { runCatching { GboardToolId.valueOf(it) }.getOrNull() }
             .filterNot { featurePrefs.isToolHidden(it) }
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
+            .filter { !examSafeMode || !com.example.ime.ExamSafeGuard.isToolBlockedInExam(it) }
             .take(4)
     }
-    val tools = remember(allOrdered, pinnedList, showAiControls, featurePrefs.keys.hiddenTools) {
+    val tools = remember(allOrdered, pinnedList, showAiControls, featurePrefs.keys.hiddenTools, examSafeMode) {
         allOrdered
             .filterNot { featurePrefs.isToolHidden(it) }
             .filterNot { it in pinnedList }
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
+            .filter { !examSafeMode || !com.example.ime.ExamSafeGuard.isToolBlockedInExam(it) }
     }
     val unpinHighlight = toolsDrag?.isHoveringUnpinZone == true
 
@@ -150,7 +153,7 @@ internal fun ToolsPanel(
         ) {
             items(tools, key = { it.name }) { tool ->
                 val isPinned = tool in pinnedList
-                val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode)
+                val isActive = isToolActive(tool, panelMode, featurePrefs, oneHandedMode, incognitoMode, examSafeMode)
                 ToolGridTile(
                     tool = tool,
                     active = isActive,
@@ -348,7 +351,8 @@ internal fun isToolActive(
     panelMode: KeyboardPanelMode,
     featurePrefs: GboardFeaturePrefs,
     oneHandedMode: OneHandedMode,
-    incognitoMode: Boolean
+    incognitoMode: Boolean,
+    examSafeMode: Boolean = false
 ): Boolean = when (tool) {
     GboardToolId.CLIPBOARD -> panelMode == KeyboardPanelMode.CLIPBOARD
     GboardToolId.TRANSLATE -> panelMode == KeyboardPanelMode.TRANSLATE
@@ -363,5 +367,6 @@ internal fun isToolActive(
     GboardToolId.SPLIT -> featurePrefs.splitKeyboardMode
     GboardToolId.RESIZE -> panelMode == KeyboardPanelMode.RESIZE
     GboardToolId.INCOGNITO -> incognitoMode
+    GboardToolId.EXAM_MODE -> examSafeMode
     else -> false
 }

@@ -1,6 +1,8 @@
 package com.example.data
 
+import android.app.Activity
 import android.app.DownloadManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,12 +10,17 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,30 +60,46 @@ enum class InstallApkResult {
 }
 
 /**
- * Trình tải và cài đặt trực tiếp bản cập nhật APK ngay trong ứng dụng:
- * - Lưu APK vào thư mục riêng `externalFilesDir/updates/` (tự dọn bản cũ trước khi tải).
- * - Khi tải xong, kiểm tra quyền `canRequestPackageInstalls()` và mở trực tiếp trình cài đặt gói qua FileProvider.
+ * Direct HTTPS streaming APK updater & installer:
+ * - Downloads directly to app-internal `filesDir/updates/app.apk.part` (no flaky DownloadManager /
+ *   FUSE external-storage URI mismatches on ColorOS / Android 13-16).
+ * - Validates every HTTPS redirect hop against GitHub's release host allowlist, verifies APK
+ *   magic bytes (`PK\x03\x04`), atomically renames `.part` -> `.apk`, and hands a ClipData-backed
+ *   FileProvider URI directly to Android's PackageInstaller.
+ * - Remembers pending install across the `ACTION_MANAGE_UNKNOWN_APP_SOURCES` round-trip so
+ *   returning to the app auto-launches installation immediately, and cleans stale APKs on launch.
  */
 object AppUpdateDownloader {
 
     private const val UPDATES_SUBDIR = "updates"
+    private const val MAX_APK_BYTES = 180L * 1024L * 1024L
+    private const val MAX_REDIRECTS = 5
     private val ALLOWED_UPDATE_HOSTS = setOf(
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
         "github-releases.githubusercontent.com"
     )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val nextDownloadId = AtomicLong(1L)
     private val _state = MutableStateFlow<ApkDownloadState>(ApkDownloadState.Idle)
     val state: StateFlow<ApkDownloadState> = _state.asStateFlow()
 
-    private var pollJob: Job? = null
+    @Volatile
+    private var downloadJob: Job? = null
+
+    @Volatile
+    private var pendingInstallAfterPermissionPath: String? = null
+
+    @Volatile
+    private var lastAutoInstalledDownloadId: Long = -1L
 
     internal fun isAllowedUpdateUrl(url: String): Boolean {
         val trimmed = url.trim()
         if (!trimmed.startsWith("https://", ignoreCase = true)) return false
         return runCatching {
-            val parsed = java.net.URI(trimmed)
+            val parsed = URI(trimmed)
             val host = parsed.host?.lowercase(Locale.ROOT).orEmpty()
             parsed.scheme.equals("https", ignoreCase = true) && host in ALLOWED_UPDATE_HOSTS
         }.getOrDefault(false)
@@ -97,6 +120,31 @@ object AppUpdateDownloader {
         }.getOrDefault(false)
     }
 
+    internal fun internalUpdatesDir(context: Context): File =
+        File(context.applicationContext.filesDir, UPDATES_SUBDIR).apply { mkdirs() }
+
+    /** Removes stale downloaded APK / `.part` files on app launch when no download/install is active. */
+    fun cleanupOldApks(context: Context) {
+        if (_state.value is ApkDownloadState.Downloading || pendingInstallAfterPermissionPath != null) return
+        val appContext = context.applicationContext
+        scope.launch {
+            runCatching {
+                listOfNotNull(
+                    File(appContext.filesDir, UPDATES_SUBDIR),
+                    appContext.getExternalFilesDir(UPDATES_SUBDIR)
+                ).forEach { dir ->
+                    if (dir.isDirectory) {
+                        dir.listFiles()?.forEach { f ->
+                            if (f.isFile && (f.name.endsWith(".apk", ignoreCase = true) || f.name.endsWith(".part", ignoreCase = true))) {
+                                runCatching { f.delete() }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun startDownload(
         context: Context,
         apkUrl: String,
@@ -108,19 +156,9 @@ object AppUpdateDownloader {
             return
         }
         val appContext = context.applicationContext
-        val downloadManager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-        if (downloadManager == null) {
-            _state.value = ApkDownloadState.Failed("Không mở được trình tải xuống của máy. Bạn thử tải qua trình duyệt nhé.")
-            return
-        }
-
-        // Cancel any previous in-flight download to avoid duplicate APK files on disk
-        val prev = _state.value
-        pollJob?.cancel()
-        pollJob = null
-        if (prev is ApkDownloadState.Downloading) {
-            runCatching { downloadManager.remove(prev.downloadId) }
-        }
+        downloadJob?.cancel()
+        downloadJob = null
+        pendingInstallAfterPermissionPath = null
 
         val sanitizedFileName = fileName
             .replace(Regex("""[^A-Za-z0-9._\-]"""), "_")
@@ -128,52 +166,168 @@ object AppUpdateDownloader {
             .ifBlank { "LuminaKey-$versionLabel.apk" }
             .let { if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk" }
 
-        runCatching {
-            val updatesDir = appContext.getExternalFilesDir(UPDATES_SUBDIR)
-            if (updatesDir == null) {
-                _state.value = ApkDownloadState.Failed("Bộ nhớ máy đang bận, chưa lưu được tệp cài đặt.")
-                return
-            }
-            updatesDir.mkdirs()
-            updatesDir.listFiles()?.filter { it.extension.equals("apk", ignoreCase = true) }?.forEach {
-                runCatching { it.delete() }
-            }
-            val targetFile = File(updatesDir, sanitizedFileName)
+        val downloadId = nextDownloadId.getAndIncrement()
+        _state.value = ApkDownloadState.Downloading(
+            downloadId = downloadId,
+            fileName = sanitizedFileName,
+            progressPercent = 0,
+            downloadedBytes = 0L,
+            totalBytes = -1L
+        )
 
-            val request = DownloadManager.Request(Uri.parse(apkUrl))
-                .setTitle("LuminaKey $versionLabel")
-                .setDescription("Đang tải bản cập nhật $sanitizedFileName")
-                .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setAllowedOverMetered(true)
-                .setAllowedOverRoaming(true)
-                .setDestinationInExternalFilesDir(appContext, UPDATES_SUBDIR, sanitizedFileName)
+        downloadJob = scope.launch {
+            val updatesDir = internalUpdatesDir(appContext)
+            updatesDir.listFiles()?.forEach { f ->
+                if (f.isFile && (f.name.endsWith(".apk", ignoreCase = true) || f.name.endsWith(".part", ignoreCase = true))) {
+                    runCatching { f.delete() }
+                }
+            }
+            val partFile = File(updatesDir, "$sanitizedFileName.part")
+            val finalFile = File(updatesDir, sanitizedFileName)
 
-            val downloadId = downloadManager.enqueue(request)
-            _state.value = ApkDownloadState.Downloading(
-                downloadId = downloadId,
-                fileName = sanitizedFileName,
-                progressPercent = 0,
-                downloadedBytes = 0L,
-                totalBytes = -1L
-            )
-            startPollingProgress(downloadManager, downloadId, sanitizedFileName, targetFile.absolutePath)
-        }.onFailure { error ->
-            _state.value = ApkDownloadState.Failed(
-                error.message ?: "Chưa tải được tệp cài đặt. Thử lại hoặc mở trang GitHub nhé."
-            )
+            var conn: HttpURLConnection? = null
+            try {
+                conn = openValidatedConnection(apkUrl)
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    _state.value = ApkDownloadState.Failed("Máy chủ trả về mã $code. Bạn thử lại hoặc tải từ GitHub nhé.")
+                    return@launch
+                }
+                val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: -1L
+                if (totalBytes > MAX_APK_BYTES) {
+                    _state.value = ApkDownloadState.Failed("Tệp cập nhật vượt quá dung lượng cho phép.")
+                    return@launch
+                }
+
+                var downloaded = 0L
+                var lastEmitMs = 0L
+                conn.inputStream.use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (isActive) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (downloaded > MAX_APK_BYTES) {
+                                throw IllegalStateException("Tệp cập nhật vượt quá dung lượng cho phép.")
+                            }
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmitMs >= 160L) {
+                                lastEmitMs = now
+                                val pct = if (totalBytes > 0L) ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 99) else 0
+                                _state.value = ApkDownloadState.Downloading(
+                                    downloadId = downloadId,
+                                    fileName = sanitizedFileName,
+                                    progressPercent = pct,
+                                    downloadedBytes = downloaded,
+                                    totalBytes = totalBytes
+                                )
+                            }
+                        }
+                        output.fd.sync()
+                    }
+                }
+
+                if (!isActive) {
+                    runCatching { partFile.delete() }
+                    return@launch
+                }
+                if (downloaded <= 0L || (totalBytes > 0L && downloaded < totalBytes) || !hasValidApkMagic(partFile)) {
+                    runCatching { partFile.delete() }
+                    _state.value = ApkDownloadState.Failed("Tệp tải về chưa nguyên vẹn. Bạn thử tải lại nhé.")
+                    return@launch
+                }
+                if (finalFile.exists()) runCatching { finalFile.delete() }
+                val moved = partFile.renameTo(finalFile) || run {
+                    partFile.copyTo(finalFile, overwrite = true)
+                    partFile.delete()
+                    true
+                }
+                if (!moved || !finalFile.isFile) {
+                    _state.value = ApkDownloadState.Failed("Không lưu được tệp cài đặt vào bộ nhớ ứng dụng.")
+                    return@launch
+                }
+
+                _state.value = ApkDownloadState.Completed(
+                    downloadId = downloadId,
+                    fileName = sanitizedFileName,
+                    localFilePath = finalFile.absolutePath
+                )
+            } catch (ce: CancellationException) {
+                runCatching { partFile.delete() }
+                throw ce
+            } catch (e: Exception) {
+                runCatching { partFile.delete() }
+                _state.value = ApkDownloadState.Failed(
+                    e.message?.take(120) ?: "Chưa tải được tệp cài đặt. Kiểm tra mạng rồi thử lại nhé."
+                )
+            } finally {
+                conn?.disconnect()
+            }
         }
+    }
+
+    private fun openValidatedConnection(initialUrl: String): HttpURLConnection {
+        var currentUrl = initialUrl
+        for (hop in 0..MAX_REDIRECTS) {
+            require(isAllowedUpdateUrl(currentUrl)) { "Địa chỉ chuyển hướng không hợp lệ." }
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 12_000
+                readTimeout = 25_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "LuminaKey-Android-Updater")
+                setRequestProperty("Accept", "application/octet-stream, application/vnd.android.package-archive")
+            }
+            val code = conn.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = conn.getHeaderField("Location").orEmpty().trim()
+                conn.disconnect()
+                require(loc.isNotEmpty()) { "Liên kết chuyển hướng trống." }
+                currentUrl = URI(currentUrl).resolve(loc).toString()
+                continue
+            }
+            return conn
+        }
+        throw IllegalStateException("Quá nhiều lần chuyển hướng khi tải bản cập nhật.")
+    }
+
+    /** Returns true if this completed download hasn't been auto-launched yet and marks it launched. */
+    fun markAutoInstallTriggered(downloadId: Long): Boolean {
+        if (downloadId <= 0L || downloadId == lastAutoInstalledDownloadId) return false
+        lastAutoInstalledDownloadId = downloadId
+        return true
+    }
+
+    /**
+     * Automatically resumes installation once when the user returns to the app after toggling
+     * "Install unknown apps" permission.
+     */
+    fun tryAutoResumePendingInstall(context: Context): InstallApkResult? {
+        val pending = pendingInstallAfterPermissionPath ?: return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val canInstall = runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+            if (!canInstall) return null
+        }
+        pendingInstallAfterPermissionPath = null
+        return installDownloadedApk(context, pending)
     }
 
     fun installDownloadedApk(context: Context, localFilePath: String): InstallApkResult {
         if (localFilePath.isBlank()) return InstallApkResult.FILE_MISSING
         val appContext = context.applicationContext
-        val updatesDir = appContext.getExternalFilesDir(UPDATES_SUBDIR) ?: return InstallApkResult.FILE_MISSING
         val file = File(localFilePath)
+        val allowedRoots = listOfNotNull(
+            File(appContext.filesDir, UPDATES_SUBDIR),
+            appContext.getExternalFilesDir(UPDATES_SUBDIR)
+        )
         val confined = runCatching {
-            val rootCanonical = updatesDir.canonicalPath
             val fileCanonical = file.canonicalPath
-            fileCanonical.startsWith("$rootCanonical${File.separator}")
+            allowedRoots.any { root ->
+                val rootCanonical = root.canonicalPath
+                fileCanonical.startsWith("$rootCanonical${File.separator}")
+            }
         }.getOrDefault(false)
         if (!confined || !file.isFile || file.length() <= 0L) {
             return InstallApkResult.FILE_MISSING
@@ -185,138 +339,73 @@ object AppUpdateDownloader {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val canInstall = runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
             if (!canInstall) {
+                pendingInstallAfterPermissionPath = file.absolutePath
                 runCatching {
                     val permIntent = Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:${context.packageName}")
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ).apply {
+                        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
                     context.startActivity(permIntent)
                 }
                 return InstallApkResult.NEED_UNKNOWN_SOURCES_PERMISSION
             }
         }
-        return runCatching {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        pendingInstallAfterPermissionPath = null
+        val uri = runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }.getOrNull() ?: return InstallApkResult.ERROR
+
+        val primaryOk = runCatching {
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("apk", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(installIntent)
-            InstallApkResult.LAUNCHED
-        }.getOrElse { InstallApkResult.ERROR }
+            true
+        }.getOrDefault(false)
+        if (primaryOk) return InstallApkResult.LAUNCHED
+
+        @Suppress("DEPRECATION")
+        val fallbackOk = runCatching {
+            val fallbackIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                data = uri
+                clipData = ClipData.newRawUri("apk", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                putExtra(Intent.EXTRA_RETURN_RESULT, false)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(fallbackIntent)
+            true
+        }.getOrDefault(false)
+        return if (fallbackOk) InstallApkResult.LAUNCHED else InstallApkResult.ERROR
     }
 
-    fun cancelDownload(context: Context) {
-        val current = _state.value
-        pollJob?.cancel()
-        pollJob = null
-        if (current is ApkDownloadState.Downloading) {
-            runCatching {
-                val dm = context.applicationContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-                dm?.remove(current.downloadId)
-            }
-        }
+    fun cancelDownload(@Suppress("UNUSED_PARAMETER") context: Context) {
+        downloadJob?.cancel()
+        downloadJob = null
+        pendingInstallAfterPermissionPath = null
         _state.value = ApkDownloadState.Idle
     }
 
     fun resetState() {
-        pollJob?.cancel()
-        pollJob = null
+        downloadJob?.cancel()
+        downloadJob = null
+        pendingInstallAfterPermissionPath = null
         _state.value = ApkDownloadState.Idle
     }
 
     fun openDownloadsFolder(context: Context): Boolean {
         return runCatching {
             val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
             true
         }.getOrDefault(false)
-    }
-
-    private fun startPollingProgress(
-        downloadManager: DownloadManager,
-        downloadId: Long,
-        fileName: String,
-        expectedFilePath: String
-    ) {
-        pollJob?.cancel()
-        pollJob = scope.launch {
-            while (isActive) {
-                val query = DownloadManager.Query().setFilterById(downloadId)
-                val finished = runCatching {
-                    downloadManager.query(query)?.use { cursor ->
-                        if (!cursor.moveToFirst()) {
-                            _state.value = ApkDownloadState.Idle
-                            return@use true
-                        }
-                        val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                        val bytesIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                        val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                        val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                        val localUriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
-
-                        val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else DownloadManager.STATUS_FAILED
-                        val downloaded = if (bytesIdx >= 0) cursor.getLong(bytesIdx).coerceAtLeast(0L) else 0L
-                        val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
-
-                        when (status) {
-                            DownloadManager.STATUS_SUCCESSFUL -> {
-                                val resolvedPath = resolveDownloadedPath(
-                                    localUri = if (localUriIdx >= 0) cursor.getString(localUriIdx) else null,
-                                    expectedPath = expectedFilePath
-                                )
-                                _state.value = ApkDownloadState.Completed(
-                                    downloadId = downloadId,
-                                    fileName = fileName,
-                                    localFilePath = resolvedPath
-                                )
-                                true
-                            }
-                            DownloadManager.STATUS_FAILED -> {
-                                val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1
-                                _state.value = ApkDownloadState.Failed(
-                                    "Tải thất bại (mã $reason). Bạn thử mở trang GitHub để tải thủ công nhé."
-                                )
-                                true
-                            }
-                            else -> {
-                                val percent = if (total > 0L) {
-                                    ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                                } else {
-                                    0
-                                }
-                                _state.value = ApkDownloadState.Downloading(
-                                    downloadId = downloadId,
-                                    fileName = fileName,
-                                    progressPercent = percent,
-                                    downloadedBytes = downloaded,
-                                    totalBytes = total,
-                                    waitingForNetwork = status == DownloadManager.STATUS_PAUSED
-                                )
-                                false
-                            }
-                        }
-                    } ?: true
-                }.getOrDefault(true)
-
-                if (finished) break
-                delay(450L)
-            }
-        }
-    }
-
-    private fun resolveDownloadedPath(localUri: String?, expectedPath: String): String {
-        if (!localUri.isNullOrBlank()) {
-            val parsed = runCatching { Uri.parse(localUri) }.getOrNull()
-            if (parsed != null && parsed.scheme.equals("file", ignoreCase = true)) {
-                val path = parsed.path
-                if (!path.isNullOrBlank() && File(path).isFile) {
-                    return path
-                }
-            }
-        }
-        return expectedPath
     }
 }

@@ -140,6 +140,7 @@ fun LuminaAppShell(
 
     // Quay lại từ Cài đặt máy hoặc đóng bảng chọn bàn phím đều làm cửa sổ nhận lại tiêu điểm.
     val focused = LocalWindowInfo.current.isWindowFocused
+    var autoPickerShownOnHome by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focused) {
         if (focused) {
             viewModel.refreshImeStatus(context)
@@ -147,10 +148,26 @@ fun LuminaAppShell(
             viewModel.refreshImeStatus(context)
         }
     }
+    LaunchedEffect(focused, setupDone, onboardingDone, imeStatus.isEnabledInSystem, imeStatus.isSelectedDefault) {
+        if (onboardingDone && !setupDone && focused && imeStatus.isEnabledInSystem && !imeStatus.isSelectedDefault && !autoPickerShownOnHome) {
+            autoPickerShownOnHome = true
+            delay(220L)
+            runCatching {
+                (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                    ?.showInputMethodPicker()
+            }
+        }
+    }
     LaunchedEffect(ready) {
         if (ready) {
             setupDone = true
             SetupState.markDone(context)
+        }
+    }
+    LaunchedEffect(apkDownloadState) {
+        val completed = apkDownloadState as? com.example.data.ApkDownloadState.Completed ?: return@LaunchedEffect
+        if (com.example.data.AppUpdateDownloader.markAutoInstallTriggered(completed.downloadId)) {
+            viewModel.installDownloadedApk(context)
         }
     }
 

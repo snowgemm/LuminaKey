@@ -125,24 +125,60 @@ object DynamicHitboxDecoder {
         // 2. Never fuzzy-replace words that already have Vietnamese diacritics (user typed Telex/VNI intentionally!)
         if (hasNonAscii) return null
 
-        // 3. Never fuzzy-replace in Vietnamese / VI-EN mode against a tiny word list — Vietnamese has
-        // thousands of valid syllables (e.g. "tôi", "còn", "nữa", "tui", "xem") that would false-match!
-        if (languageMode != LanguageMode.EN || len < 5) return null
-
-        if (lower in coreVocabEnSet) return null
+        // Never replace words that are already valid in Vietnamese or English dictionaries
+        if (lower in coreVocabEnSet ||
+            OfflineLexiconStore.isKnownEnglishWord(lower) ||
+            OfflineLexiconStore.isKnownVietnameseWord(lower)
+        ) {
+            return null
+        }
 
         val baseLower = FastTextTables.stripDiacriticsFast(lower)
         var bestWord: String? = null
-        var bestCost = 1.15f
+        var bestCost = 1.18f
 
-        if (baseLower.length < coreVocabEnByLength.size) {
-            val bucket = coreVocabEnByLength[baseLower.length]
-            for (i in bucket.indices) {
-                val candBase = bucket[i]
-                val cost = spatialSubstitutionCost(baseLower, candBase)
-                if (cost < bestCost) {
-                    bestCost = cost
-                    bestWord = candBase
+        // 3. Vietnamese adjacent-key slip recovery against top-ranked OfflineLexiconStore entries (len >= 4)
+        if (languageMode != LanguageMode.EN && baseLower.length >= 4) {
+            val snap = OfflineLexiconStore.snapshot
+            if (snap != null && baseLower.length < snap.viByAsciiLength.size) {
+                val viBucket = snap.viByAsciiLength[baseLower.length]
+                // Only scan top high-frequency words (rank < 2600) so obscure syllables never hijack slang
+                for (i in viBucket.indices) {
+                    val entry = viBucket[i]
+                    if (entry.rank > 2600) break
+                    val cost = spatialSubstitutionCost(baseLower, entry.ascii)
+                    if (cost < bestCost) {
+                        bestCost = cost
+                        bestWord = entry.word
+                    }
+                }
+            }
+        }
+
+        // 4. English adjacent-key slip recovery (core + full 5,500+ OfflineLexiconStore)
+        if ((languageMode != LanguageMode.VI || bestWord == null) && baseLower.length >= 4) {
+            if (baseLower.length < coreVocabEnByLength.size) {
+                val bucket = coreVocabEnByLength[baseLower.length]
+                for (i in bucket.indices) {
+                    val candBase = bucket[i]
+                    val cost = spatialSubstitutionCost(baseLower, candBase)
+                    if (cost < bestCost) {
+                        bestCost = cost
+                        bestWord = candBase
+                    }
+                }
+            }
+            val snap = OfflineLexiconStore.snapshot
+            if (snap != null && baseLower.length < snap.enByLength.size) {
+                val enBucket = snap.enByLength[baseLower.length]
+                val scanLimit = enBucket.size.coerceAtMost(900)
+                for (i in 0 until scanLimit) {
+                    val candBase = enBucket[i]
+                    val cost = spatialSubstitutionCost(baseLower, candBase)
+                    if (cost < bestCost) {
+                        bestCost = cost
+                        bestWord = candBase
+                    }
                 }
             }
         }
@@ -150,15 +186,7 @@ object DynamicHitboxDecoder {
         if (learnedWords.isNotEmpty()) {
             for (candidate in learnedWords.keys) {
                 if (candidate.length != baseLower.length) continue
-                var asciiOnly = true
-                for (i in 0 until candidate.length) {
-                    if (candidate[i].code > 127) {
-                        asciiOnly = false
-                        break
-                    }
-                }
-                if (!asciiOnly) continue
-                val candBase = candidate.lowercase(Locale.ROOT)
+                val candBase = FastTextTables.stripDiacriticsFast(candidate.lowercase(Locale.ROOT))
                 if (candBase == lower) return null
                 val cost = spatialSubstitutionCost(baseLower, candBase)
                 if (cost < bestCost) {

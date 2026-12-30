@@ -67,8 +67,13 @@ object DictionaryPackManager {
     private val _installedPackIds = MutableStateFlow<Set<String>>(emptySet())
     val installedPackIds: StateFlow<Set<String>> = _installedPackIds.asStateFlow()
 
+    private val revisionCounter = java.util.concurrent.atomic.AtomicInteger(0)
+    val revision: Int get() = revisionCounter.get()
+
     @Volatile
     private var loadedByLang: Map<String, LoadedPackData> = emptyMap()
+
+    private val autoDownloadAttempted = java.util.Collections.synchronizedSet(HashSet<String>())
 
     internal fun isAllowedPackUrl(url: String): Boolean {
         val trimmed = url.trim()
@@ -141,6 +146,7 @@ object DictionaryPackManager {
                         bigrams = bigrams[lang].orEmpty().mapValues { (_, list) -> list.distinct() }
                     )
                 }
+                revisionCounter.incrementAndGet()
             }
         }
     }
@@ -191,15 +197,53 @@ object DictionaryPackManager {
         val clean = prefix.trim().lowercase(Locale.ROOT)
         if (clean.isEmpty()) return emptyList()
         val words = loadedByLang[language.code]?.words ?: return emptyList()
-        val exact = ArrayList<String>()
-        val starts = ArrayList<String>()
+        val strippedClean = com.example.engine.FastTextTables.stripDiacriticsFast(clean)
+        val exact = ArrayList<String>(2)
+        val starts = ArrayList<String>(limit * 2)
+        val asciiStarts = ArrayList<String>(limit * 2)
+        val fuzzy = ArrayList<String>(2)
+
         for (w in words) {
             val lw = w.lowercase(Locale.ROOT)
-            if (lw == clean) exact.add(w)
-            else if (lw.startsWith(clean)) starts.add(w)
+            val asciiW = com.example.engine.FastTextTables.stripDiacriticsFast(lw)
+            when {
+                lw == clean || (strippedClean.length >= 2 && asciiW == strippedClean) -> exact.add(w)
+                lw.startsWith(clean) -> if (starts.size < limit * 2) starts.add(w)
+                strippedClean.length >= 2 && asciiW.startsWith(strippedClean) ->
+                    if (asciiStarts.size < limit * 2) asciiStarts.add(w)
+                strippedClean.length >= 4 && asciiW.length == strippedClean.length && fuzzy.size < 2 -> {
+                    var diffs = 0
+                    var adjacent = true
+                    for (i in strippedClean.indices) {
+                        if (strippedClean[i] != asciiW[i]) {
+                            diffs++
+                            if (diffs > 1 || com.example.engine.FastTextTables.hitboxDistance(strippedClean[i], asciiW[i]) > 1.55f) {
+                                adjacent = false
+                                break
+                            }
+                        }
+                    }
+                    if (diffs == 1 && adjacent) fuzzy.add(w)
+                }
+            }
             if (exact.size + starts.size >= limit * 2) break
         }
-        return (exact + starts).distinct().take(limit)
+        return (exact + starts + asciiStarts + fuzzy).distinct().take(limit)
+    }
+
+    /**
+     * Automatically downloads the matching language dictionary pack in the background
+     * when a user enables a secondary language (JA/KO/ZH/FR/DE/ES/RU/TH) and it is not installed yet.
+     */
+    suspend fun autoDownloadLanguagePackIfNeeded(context: Context, languageCode: String): Boolean {
+        val code = languageCode.trim().lowercase(Locale.ROOT)
+        if (code.isEmpty() || code == "vi" || code == "en") return false
+        val pack = defaultCatalog.firstOrNull { it.languageCode == code } ?: return false
+        if (isInstalled(pack.id)) return true
+        if (!autoDownloadAttempted.add(pack.id)) return false
+        val result = downloadPack(context, pack)
+        if (result.isFailure) autoDownloadAttempted.remove(pack.id)
+        return result.isSuccess
     }
 
     suspend fun fetchCatalog(): List<DictionaryPackInfo> = withContext(Dispatchers.IO) {

@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -79,7 +80,10 @@ private val HEIGHT_RANGE = 0.8f..1.3f
 
 /** Ô gõ thử nằm ở chân ảnh đầu trang. */
 @Composable
-internal fun TrialPill(modifier: Modifier = Modifier) {
+internal fun TrialPill(
+    modifier: Modifier = Modifier,
+    onFocusChanged: (Boolean) -> Unit = {}
+) {
     val tokens = LocalLumina.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -94,7 +98,11 @@ internal fun TrialPill(modifier: Modifier = Modifier) {
             maxLines = 4,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = tokens.ink),
             cursorBrush = SolidColor(tokens.ink),
-            modifier = Modifier.weight(1f).focusRequester(focus).testTag("home_trial_field"),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focus)
+                .onFocusChanged { onFocusChanged(it.isFocused) }
+                .testTag("home_trial_field"),
             decorationBox = { field ->
                 Box(Modifier.heightIn(min = 56.dp).padding(start = 22.dp, end = 12.dp, top = 14.dp, bottom = 14.dp), contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text("Chạm để gõ thử", style = MaterialTheme.typography.bodyLarge, color = tokens.ink)

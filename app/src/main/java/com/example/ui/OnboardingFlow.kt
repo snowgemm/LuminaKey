@@ -129,6 +129,20 @@ internal fun OnboardingFlow(
     }
 
     val imeReady = imeStatus.isEnabledInSystem && imeStatus.isSelectedDefault
+    var autoPickerShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(step) {
+        if (step != 2) autoPickerShown = false
+    }
+    LaunchedEffect(step, focused, imeStatus.isEnabledInSystem, imeStatus.isSelectedDefault) {
+        if (step == 2 && focused && imeStatus.isEnabledInSystem && !imeStatus.isSelectedDefault && !autoPickerShown) {
+            autoPickerShown = true
+            delay(220L)
+            runCatching {
+                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                    ?.showInputMethodPicker()
+            }
+        }
+    }
     LaunchedEffect(step, imeReady) {
         if (step == 2 && imeReady) {
             SetupState.markDone(context)

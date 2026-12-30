@@ -33,6 +33,7 @@ import com.example.data.SymbolsStart
 import com.example.data.TextShortcut
 import com.example.engine.KeyBounceFilter
 import com.example.engine.KeyboardLanguage
+import com.example.engine.TextTransformTools
 import com.example.ui.theme.AdaptiveKeyboardMetrics
 import com.example.ui.theme.KeyCorners
 import com.example.ui.theme.LuminaTokens
@@ -58,6 +59,21 @@ data class KeyboardCoreState(
     val isToolbarPinned: Boolean = true,
     val isSensitiveField: Boolean = false,
     val isSelectionActive: Boolean = false,
+    val textEditCapabilities: com.example.ime.TextEditCapabilities = com.example.ime.TextEditCapabilities(
+        hasText = true,
+        hasSelection = isSelectionActive,
+        canMoveLeft = true,
+        canMoveRight = true,
+        canMoveUp = true,
+        canMoveDown = true,
+        canHome = true,
+        canEnd = true,
+        canCycleCase = true,
+        canWrap = isSelectionActive,
+        canBackspace = true,
+        canPaste = true,
+        canToggleSelect = true
+    ),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val undoHistoryEntries: List<Pair<String, String>> = emptyList(),
@@ -67,7 +83,11 @@ data class KeyboardCoreState(
     val showKeysWithPhysicalKeyboard: Boolean = false,
     val showProgrammerRow: Boolean = false,
     val safeBottomInsetDp: Dp = 0.dp,
-    val isAutoIncognito: Boolean = false
+    val isAutoIncognito: Boolean = false,
+    val isExamSafeMode: Boolean = false,
+    val isAutoExamSafeMode: Boolean = false,
+    val examNoticeMessage: String? = null,
+    val activeUnicodeStyle: TextTransformTools.UnicodeStyle? = null
 )
 
 /** Suggestions, clipboard preview chips, and language model context. */
@@ -130,6 +150,7 @@ data class KeyboardUiState(
 @Immutable
 class KeyboardTypingCallbacks(
     val onCharKey: (Char) -> Unit = {},
+    val onCharKeyWithOffset: (Char, Float, Float) -> Unit = { ch, _, _ -> onCharKey(ch) },
     val onPunctuationKey: (String) -> Unit = {},
     val onDirectAccent: (Char) -> Unit = {},
     val onGlideWord: (List<String>) -> Unit = {},
@@ -172,15 +193,19 @@ class KeyboardPanelCallbacks(
     val onFloatingWidthDelta: (Float) -> Unit = {},
     val onFloatingCornerResize: (Float, Float, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
     val onFloatingDragEnd: () -> Unit = {},
+    val onResetFloatingSize: () -> Unit = {},
     val onHeightScaleChange: (Float) -> Unit = {},
     val onBottomLiftChange: (Int) -> Unit = {},
     val onToggleKeysWithPhysicalKeyboard: () -> Unit = {},
     val onSetGlobalSkinTone: (String) -> Unit = {},
     val onToggleEmojiKitchenFavorite: (String) -> Unit = {},
+    val onSelectUnicodeStyle: (TextTransformTools.UnicodeStyle?) -> Unit = {},
     val onVoiceToggle: () -> Unit = {},
     val onSuggestionClick: (String) -> Unit = {},
     val onBlockSuggestion: (String) -> Unit = {},
     val onEmojiClick: (String) -> Unit = {},
+    val onTextSymbolClick: (String) -> Unit = onEmojiClick,
+    val onToggleExamSafeMode: () -> Unit = {},
     val onSendMedia: ((File, String, String) -> Unit)? = null,
     val onQuickShortcutInsert: (String) -> Unit = {}
 )

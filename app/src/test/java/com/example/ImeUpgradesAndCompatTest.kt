@@ -64,9 +64,9 @@ class ImeUpgradesAndCompatTest {
         )
         assertFalse("FULL_WIDTH should span the full screen width edge-to-edge", fullWidth.hugBedToContent)
         assertEquals(914f, fullWidth.bedWidthDp, 0.5f)
-        assertEquals(fullWidth.startInsetDp, fullWidth.endInsetDp, 0.1f)
-        assertTrue(fullWidth.startInsetDp >= 32f)
-        assertEquals(AdaptiveKeyboardMetricsCalculator.MAX_CENTERED_LANDSCAPE_WIDTH_DP, fullWidth.contentWidthDp, 0.1f)
+        assertEquals(32f, fullWidth.startInsetDp, 0.1f)
+        assertEquals(4f, fullWidth.endInsetDp, 0.1f)
+        assertEquals(914f - 32f - 4f, fullWidth.contentWidthDp, 0.1f)
         assertTrue("Landscape key font scale factor should scale down proportionally", fullWidth.keyFontScaleFactor in 0.76f..1.0f)
         assertTrue("Landscape max key corner should prevent pill-like distortion", fullWidth.maxKeyCornerDp in 6f..10f)
 
@@ -85,7 +85,7 @@ class ImeUpgradesAndCompatTest {
         )
         assertFalse("SPLIT_THUMB should keep full edge-to-edge wallpaper bed", split.hugBedToContent)
         assertEquals(914f, split.bedWidthDp, 0.5f)
-        assertEquals(32f, split.startInsetDp, 0.1f)
+        assertEquals(4f, split.startInsetDp, 0.1f)
         assertEquals(32f, split.endInsetDp, 0.1f)
         assertTrue("SPLIT_THUMB should reserve positive split gap", split.splitGapDp > 0f)
     }

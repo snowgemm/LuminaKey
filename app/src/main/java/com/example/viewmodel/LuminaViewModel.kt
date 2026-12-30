@@ -1478,8 +1478,14 @@ class LuminaViewModel(
 
     fun onEmojiSelected(emoji: String) {
         insertDirectText(emoji)
-        if (!_localSettings.value.incognitoMode && !_playground.value.isSensitivePreviewMode) {
-            val updatedRecent = (listOf(emoji) + _recentEmojis.value.filterNot { it == emoji }).take(24)
+        if (!_localSettings.value.incognitoMode &&
+            !_playground.value.isSensitivePreviewMode &&
+            com.example.engine.EmojiCatalog.isStrictEmoji(emoji)
+        ) {
+            val updatedRecent = com.example.engine.EmojiCatalog.sanitizeRecentEmojis(
+                listOf(emoji) + _recentEmojis.value.filterNot { it == emoji },
+                com.example.engine.EmojiCatalog.MAX_RECENT_EMOJIS
+            )
             _recentEmojis.value = updatedRecent
             repository.saveRecentEmojis(updatedRecent)
         }

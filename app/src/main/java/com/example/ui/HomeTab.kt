@@ -187,9 +187,14 @@ internal fun HomeTab(
                 val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val shortcutCount = (activeShortcuts as? DataUiState.Success)?.data?.size ?: 0
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val short = maxHeight < 480.dp
+                    var trialFocused by remember { mutableStateOf(false) }
+                    val rawShort = maxHeight < 480.dp
+                    var stableShort by remember { mutableStateOf(rawShort) }
+                    LaunchedEffect(rawShort, trialFocused) {
+                        if (!trialFocused) stableShort = rawShort
+                    }
                     ScrollScreen(Modifier.fillMaxSize(), bottomSpace = 100.dp, wide = true) {
-                        PhotoHeader(minHeight = (if (short) 150.dp else 224.dp) + top) {
+                        PhotoHeader(minHeight = (if (stableShort) 150.dp else 224.dp) + top) {
                             Column(
                                 Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).padding(top = top + 12.dp, start = 20.dp, end = 16.dp).fillMaxWidth()
                             ) {
@@ -204,7 +209,10 @@ internal fun HomeTab(
                                 }
                             }
                             if (setupDone) {
-                                TrialPill(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+                                TrialPill(
+                                    modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                    onFocusChanged = { trialFocused = it }
+                                )
                             }
                         }
                         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth()) {

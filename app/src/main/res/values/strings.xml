@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">LuminaKey</string>
-    <string name="ime_service_name">LuminaKey Tiếng Việt</string>
+    <string name="ime_service_name">LuminaKey</string>
     <string name="ime_subtype_vietnamese">Tiếng Việt (Telex / VNI)</string>
     <string name="ime_subtype_english">English (QWERTY)</string>
     <string name="auth_subtitle">Bàn phím tiếng Việt cho Android, gõ Telex và VNI chính xác, tùy chọn đồng bộ cài đặt qua Google</string>

@@ -402,18 +402,38 @@ object ExpressionMediaCache {
 }
 
 /**
- * Tiện ích biến đổi chữ chuẩn tiếng Việt & Chữ kiểu Unicode 1 chạm.
+ * Tiện ích biến đổi chữ chuẩn tiếng Việt & 23 kiểu chữ Unicode hoạt động trực tiếp khi gõ.
+ * Tách NFD (ký tự gốc + dấu tổ hợp) để chữ tiếng Việt có dấu (á, ệ, ờ, đ...) vẫn đổi kiểu mượt
+ * và không bị ô vuông lỗi font trên mọi máy Android.
  */
 object TextTransformTools {
 
     private val viLocale = Locale.forLanguageTag("vi-VN")
 
     enum class UnicodeStyle(val label: String, val sample: String) {
-        BOLD("Đậm", "𝐁𝐨𝐥𝐝"),
-        ITALIC("Nghiêng", "𝐼𝑡𝑎𝑙𝑖𝑐"),
+        BOLD("Đậm cổ điển", "𝐁𝐨𝐥𝐝"),
+        SANS_BOLD("Đậm hiện đại", "𝗕𝗼𝗹𝗱"),
+        ITALIC("Nghiêng cổ điển", "𝐼𝑡𝑎𝑙𝑖𝑐"),
+        SANS_ITALIC("Nghiêng hiện đại", "𝘐𝘵𝘢𝘭𝘪𝘤"),
+        BOLD_ITALIC("Đậm nghiêng", "𝑩𝒐𝒍𝒅"),
+        SANS_BOLD_ITALIC("Đậm nghiêng Sans", "𝘽𝙤𝙡𝙙"),
+        SCRIPT_BOLD("Thư pháp đậm", "𝓑𝓸𝓵𝓭"),
+        SCRIPT("Viết tay", "𝒮𝒸𝓇𝒾𝓅𝓉"),
+        FRAKTUR_BOLD("Gothic đậm", "𝕲𝖔𝖙𝖍𝖎𝖈"),
+        FRAKTUR("Gothic cổ", "𝔊𝔬𝔱𝔥𝔦𝔠"),
+        DOUBLE_STRUCK("Nét đôi", "𝔻𝕠𝕦𝕓𝕝𝕖"),
+        SMALL_CAPS("Chữ hoa nhỏ", "ꜱᴍᴀʟʟ"),
         MONO("Máy chữ", "𝙼𝚘𝚗𝚘"),
-        CIRCLED("Tròn", "ⓒⓘⓡⓒⓛⓔ"),
-        STRIKE("Gạch ngang", "G̶ạ̶c̶h̶")
+        FULLWIDTH("Rộng kiểu Nhật", "Ｆｕｌｌ"),
+        SUPERSCRIPT("Chữ nhỏ trên", "ˢᵘᵖᵉʳ"),
+        UPSIDE_DOWN("Lộn ngược", "uʍop"),
+        CIRCLED("Vòng tròn", "ⓒⓘⓡⓒⓛⓔ"),
+        CIRCLED_FILLED("Tròn đặc", "🅒🅘🅡🅒🅛🅔"),
+        SQUARED("Ô vuông", "🅂🅀🅄🄰🅁🄴"),
+        SQUARED_FILLED("Vuông đặc", "🆂🆀🆄🅰🆁🅴"),
+        STRIKE("Gạch ngang", "G̶ạ̶c̶h̶"),
+        UNDERLINE("Gạch chân", "G̲ạ̲c̲h̲"),
+        SLASH("Gạch chéo", "G̷ạ̷c̷h̷")
     }
 
     enum class WrapPair(val label: String, val open: String, val close: String) {
@@ -422,6 +442,15 @@ object TextTransformTools {
         BRACKETS("[…]", "[", "]"),
         BACKTICKS("`…`", "`", "`")
     }
+
+    private const val SMALL_CAPS_LOWER = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ"
+    private const val SUPER_LOWER = "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖᵠʳˢᵗᵘᵛʷˣʸᶻ"
+    private const val SUPER_UPPER = "ᴬᴮᶜᴰᴱᶠᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᵠᴿˢᵀᵁⱽᵂˣʸᶻ"
+    private const val SUPER_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+    private const val FLIP_LOWER = "ɐqɔpǝɟƃɥᴉɾʞlɯuodbɹsʇnʌʍxʎz"
+    private const val FLIP_UPPER = "∀qƆpƎℲפHIſʞ˥WNOԀQɹS┴∩ΛMX⅄Z"
+    private const val FLIP_DIGITS = "0ƖᄅƐㄣϛ9ㄥ86"
+    private const val FILLED_CIRCLED_DIGITS = "⓿❶❷❸❹❺❻❼❽❾"
 
     fun cycleVietnameseCase(text: String): String {
         if (text.isEmpty()) return text
@@ -456,50 +485,240 @@ object TextTransformTools {
 
     fun styleUnicode(text: String, style: UnicodeStyle): String {
         if (text.isEmpty()) return text
-        if (style == UnicodeStyle.STRIKE) {
-            return buildString {
-                text.forEach { ch ->
-                    append(ch)
-                    if (!ch.isWhitespace()) append('\u0336')
+        when (style) {
+            UnicodeStyle.STRIKE -> return applyCombiningOverlay(text, '\u0336')
+            UnicodeStyle.UNDERLINE -> return applyCombiningOverlay(text, '\u0332')
+            UnicodeStyle.SLASH -> return applyCombiningOverlay(text, '\u0337')
+            UnicodeStyle.UPSIDE_DOWN -> {
+                val mapped = buildList(text.length) {
+                    for (ch in text) add(mapUpsideDown(ch))
                 }
+                return mapped.asReversed().joinToString("")
             }
+            else -> Unit
         }
-        return buildString {
+        return buildString(text.length * 2) {
             for (ch in text) {
-                append(mapChar(ch, style))
+                append(mapCharWithVietnameseNfd(ch, style))
             }
         }
     }
 
-    private fun mapChar(ch: Char, style: UnicodeStyle): String {
+    private fun applyCombiningOverlay(text: String, mark: Char): String = buildString(text.length * 2) {
+        for (ch in text) {
+            append(ch)
+            if (!ch.isWhitespace() && Character.getType(ch) != Character.NON_SPACING_MARK.toInt()) {
+                append(mark)
+            }
+        }
+    }
+
+    private fun mapCharWithVietnameseNfd(ch: Char, style: UnicodeStyle): String {
+        if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9') {
+            return mapAsciiChar(ch, style)
+        }
+        // Vietnamese đ / Đ doesn't decompose in NFD — style base d/D + combining stroke overlay
+        if (ch == 'đ' || ch == 'Đ') {
+            val base = mapAsciiChar(if (ch == 'Đ') 'D' else 'd', style)
+            return "$base\u0335"
+        }
+        if (style == UnicodeStyle.FULLWIDTH && ch.code in 0x21..0x7E) {
+            return (0xFF00 + (ch.code - 0x20)).toChar().toString()
+        }
+        // Preserve Vietnamese diacritics via NFD decomposition (e.g. 'ệ' -> 'e' + circumflex + dot below)
+        if (ch.code >= 0xC0) {
+            val nfd = java.text.Normalizer.normalize(ch.toString(), java.text.Normalizer.Form.NFD)
+            if (nfd.length >= 2) {
+                val base = nfd[0]
+                if (base in 'A'..'Z' || base in 'a'..'z') {
+                    val styledBase = mapAsciiChar(base, style)
+                    return if (style == UnicodeStyle.CIRCLED ||
+                        style == UnicodeStyle.CIRCLED_FILLED ||
+                        style == UnicodeStyle.SQUARED ||
+                        style == UnicodeStyle.SQUARED_FILLED
+                    ) {
+                        // Enclosed glyphs look cleaner with diacritic attached only if non-enclosed; keep diacritic for legibility
+                        styledBase + nfd.substring(1)
+                    } else {
+                        styledBase + nfd.substring(1)
+                    }
+                }
+            }
+        }
+        return ch.toString()
+    }
+
+    private fun mapUpsideDown(ch: Char): String {
+        val base = when {
+            ch in 'a'..'z' -> return FLIP_LOWER[ch - 'a'].toString()
+            ch in 'A'..'Z' -> return FLIP_UPPER[ch - 'A'].toString()
+            ch in '0'..'9' -> return FLIP_DIGITS[ch - '0'].toString()
+            ch == '?' -> return "¿"
+            ch == '!' -> return "¡"
+            ch == '.' -> return "˙"
+            ch == ',' -> return "'"
+            ch == '\'' -> return ","
+            ch == '(' -> return ")"
+            ch == ')' -> return "("
+            ch == '[' -> return "]"
+            ch == ']' -> return "["
+            ch == '{' -> return "}"
+            ch == '}' -> return "{"
+            ch == 'đ' -> 'd'
+            ch == 'Đ' -> 'D'
+            ch.code >= 0xC0 -> {
+                val nfd = java.text.Normalizer.normalize(ch.toString(), java.text.Normalizer.Form.NFD)
+                nfd.firstOrNull() ?: ch
+            }
+            else -> return ch.toString()
+        }
+        return when (base) {
+            in 'a'..'z' -> FLIP_LOWER[base - 'a'].toString()
+            in 'A'..'Z' -> FLIP_UPPER[base - 'A'].toString()
+            else -> ch.toString()
+        }
+    }
+
+    private fun cp(codePoint: Int): String = String(Character.toChars(codePoint))
+
+    private fun mapAsciiChar(ch: Char, style: UnicodeStyle): String {
         val code = ch.code
         return when (style) {
             UnicodeStyle.BOLD -> when (ch) {
-                in 'A'..'Z' -> String(Character.toChars(0x1D400 + (code - 'A'.code)))
-                in 'a'..'z' -> String(Character.toChars(0x1D41A + (code - 'a'.code)))
-                in '0'..'9' -> String(Character.toChars(0x1D7CE + (code - '0'.code)))
+                in 'A'..'Z' -> cp(0x1D400 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D41A + (code - 'a'.code))
+                in '0'..'9' -> cp(0x1D7CE + (code - '0'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.SANS_BOLD -> when (ch) {
+                in 'A'..'Z' -> cp(0x1D5D4 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D5EE + (code - 'a'.code))
+                in '0'..'9' -> cp(0x1D7EC + (code - '0'.code))
                 else -> ch.toString()
             }
             UnicodeStyle.ITALIC -> when (ch) {
-                in 'A'..'Z' -> String(Character.toChars(0x1D434 + (code - 'A'.code)))
+                in 'A'..'Z' -> cp(0x1D434 + (code - 'A'.code))
                 'h' -> "\u210E"
-                in 'a'..'z' -> String(Character.toChars(0x1D44E + (code - 'a'.code)))
+                in 'a'..'z' -> cp(0x1D44E + (code - 'a'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.SANS_ITALIC -> when (ch) {
+                in 'A'..'Z' -> cp(0x1D608 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D622 + (code - 'a'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.BOLD_ITALIC -> when (ch) {
+                in 'A'..'Z' -> cp(0x1D468 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D482 + (code - 'a'.code))
+                in '0'..'9' -> cp(0x1D7CE + (code - '0'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.SANS_BOLD_ITALIC -> when (ch) {
+                in 'A'..'Z' -> cp(0x1D63C + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D656 + (code - 'a'.code))
+                in '0'..'9' -> cp(0x1D7EC + (code - '0'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.SCRIPT_BOLD -> when (ch) {
+                in 'A'..'Z' -> cp(0x1D4D0 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D4EA + (code - 'a'.code))
+                in '0'..'9' -> cp(0x1D7CE + (code - '0'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.SCRIPT -> when (ch) {
+                'B' -> "\u212C"
+                'E' -> "\u2130"
+                'F' -> "\u2131"
+                'H' -> "\u210B"
+                'I' -> "\u2110"
+                'L' -> "\u2112"
+                'M' -> "\u2133"
+                'R' -> "\u211B"
+                'e' -> "\u212F"
+                'g' -> "\u210A"
+                'o' -> "\u2134"
+                in 'A'..'Z' -> cp(0x1D49C + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D4B6 + (code - 'a'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.FRAKTUR_BOLD -> when (ch) {
+                in 'A'..'Z' -> cp(0x1D56C + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D586 + (code - 'a'.code))
+                in '0'..'9' -> cp(0x1D7CE + (code - '0'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.FRAKTUR -> when (ch) {
+                'C' -> "\u212D"
+                'H' -> "\u210C"
+                'I' -> "\u2111"
+                'R' -> "\u211C"
+                'Z' -> "\u2128"
+                in 'A'..'Z' -> cp(0x1D504 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D51E + (code - 'a'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.DOUBLE_STRUCK -> when (ch) {
+                'C' -> "\u2102"
+                'H' -> "\u210D"
+                'N' -> "\u2115"
+                'P' -> "\u2119"
+                'Q' -> "\u211A"
+                'R' -> "\u211D"
+                'Z' -> "\u2124"
+                in 'A'..'Z' -> cp(0x1D538 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D552 + (code - 'a'.code))
+                in '0'..'9' -> cp(0x1D7D8 + (code - '0'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.SMALL_CAPS -> when (ch) {
+                in 'a'..'z' -> SMALL_CAPS_LOWER[ch - 'a'].toString()
                 else -> ch.toString()
             }
             UnicodeStyle.MONO -> when (ch) {
-                in 'A'..'Z' -> String(Character.toChars(0x1D670 + (code - 'A'.code)))
-                in 'a'..'z' -> String(Character.toChars(0x1D68A + (code - 'a'.code)))
-                in '0'..'9' -> String(Character.toChars(0x1D7F6 + (code - '0'.code)))
+                in 'A'..'Z' -> cp(0x1D670 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1D68A + (code - 'a'.code))
+                in '0'..'9' -> cp(0x1D7F6 + (code - '0'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.FULLWIDTH -> when (ch) {
+                in 'A'..'Z' -> (0xFF21 + (code - 'A'.code)).toChar().toString()
+                in 'a'..'z' -> (0xFF41 + (code - 'a'.code)).toChar().toString()
+                in '0'..'9' -> (0xFF10 + (code - '0'.code)).toChar().toString()
+                else -> ch.toString()
+            }
+            UnicodeStyle.SUPERSCRIPT -> when (ch) {
+                in 'a'..'z' -> SUPER_LOWER[ch - 'a'].toString()
+                in 'A'..'Z' -> SUPER_UPPER[ch - 'A'].toString()
+                in '0'..'9' -> SUPER_DIGITS[ch - '0'].toString()
                 else -> ch.toString()
             }
             UnicodeStyle.CIRCLED -> when (ch) {
-                in 'A'..'Z' -> String(Character.toChars(0x24B6 + (code - 'A'.code)))
-                in 'a'..'z' -> String(Character.toChars(0x24D0 + (code - 'a'.code)))
+                in 'A'..'Z' -> cp(0x24B6 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x24D0 + (code - 'a'.code))
                 '0' -> "⓪"
-                in '1'..'9' -> String(Character.toChars(0x2460 + (code - '1'.code)))
+                in '1'..'9' -> cp(0x2460 + (code - '1'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.CIRCLED_FILLED -> when (ch) {
+                in 'A'..'Z' -> cp(0x1F150 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1F150 + (code - 'a'.code))
+                in '0'..'9' -> FILLED_CIRCLED_DIGITS[ch - '0'].toString()
+                else -> ch.toString()
+            }
+            UnicodeStyle.SQUARED -> when (ch) {
+                in 'A'..'Z' -> cp(0x1F130 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1F130 + (code - 'a'.code))
+                else -> ch.toString()
+            }
+            UnicodeStyle.SQUARED_FILLED -> when (ch) {
+                in 'A'..'Z' -> cp(0x1F170 + (code - 'A'.code))
+                in 'a'..'z' -> cp(0x1F170 + (code - 'a'.code))
                 else -> ch.toString()
             }
             UnicodeStyle.STRIKE -> "$ch\u0336"
+            UnicodeStyle.UNDERLINE -> "$ch\u0332"
+            UnicodeStyle.SLASH -> "$ch\u0337"
+            UnicodeStyle.UPSIDE_DOWN -> mapUpsideDown(ch)
         }
     }
 

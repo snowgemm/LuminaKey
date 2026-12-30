@@ -224,7 +224,15 @@ internal fun UpdateCenterDetailSection(viewModel: LuminaViewModel) {
                 viewModel.updateGboardFeaturePrefs { it.copy(includePreReleases = on) }
             })
             var repo by remember(prefs.updateRepoSlug) { mutableStateOf(prefs.updateRepoSlug) }
-            SettingRow("Kho GitHub", "Nơi tải bản mới")
+            val validRepoPattern = remember { Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") }
+            LaunchedEffect(repo) {
+                val trimmed = repo.trim()
+                if (trimmed != prefs.updateRepoSlug && validRepoPattern.matches(trimmed)) {
+                    kotlinx.coroutines.delay(600L)
+                    viewModel.updateGboardFeaturePrefs { it.copy(updateRepoSlug = trimmed) }
+                }
+            }
+            SettingRow("Kho GitHub", "Tự lưu ngay khi nhập đúng định dạng tên-chủ/tên-kho")
             PlainField(repo, { repo = it }, "tên-chủ/tên-kho", Modifier.padding(horizontal = 18.dp), singleLine = true)
             SecondaryButton(
                 "Lưu kho", { viewModel.updateGboardFeaturePrefs { it.copy(updateRepoSlug = repo.trim()) } }, button,

@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,9 +52,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ime.TextEditCapabilities
 import com.example.ui.components.PanelHeader
 import com.example.ui.theme.LocalLumina
 import com.example.viewmodel.TextEditAction
@@ -64,10 +68,26 @@ import kotlin.math.abs
 
 /**
  * Bảng Con trỏ 4 chiều + Trackpad trượt theo vận tốc + đổi kiểu chữ tiếng Việt (Aa) + bọc ngoặc ("…").
+ * Chỉ hiện sáng và cho phép chạm các nút thật sự khả dụng theo ngữ cảnh ô nhập liệu hiện tại.
  */
 @Composable
 internal fun TextEditingPanel(
     isSelectionActive: Boolean,
+    capabilities: TextEditCapabilities = TextEditCapabilities(
+        hasText = true,
+        hasSelection = isSelectionActive,
+        canMoveLeft = true,
+        canMoveRight = true,
+        canMoveUp = true,
+        canMoveDown = true,
+        canHome = true,
+        canEnd = true,
+        canCycleCase = true,
+        canWrap = isSelectionActive,
+        canBackspace = true,
+        canPaste = true,
+        canToggleSelect = true
+    ),
     keyHeight: Dp,
     cornerRadius: Dp,
     canUndo: Boolean = false,
@@ -83,6 +103,7 @@ internal fun TextEditingPanel(
     val overlayMenu = LocalImeOverlayMenuController.current
     val density = LocalDensity.current
     val currentAction by rememberUpdatedState(onAction)
+    val currentCapabilities by rememberUpdatedState(capabilities)
     val stepPx = with(density) { 18.dp.toPx() }
     val fastWordPx = with(density) { 42.dp.toPx() }
 
@@ -90,13 +111,14 @@ internal fun TextEditingPanel(
         PanelHeader("Con trỏ", onClose) {
             IconButton(
                 onClick = { onAction(TextEditAction.CYCLE_CASE) },
+                enabled = capabilities.canCycleCase,
                 modifier = Modifier.testTag("text_edit_case_button")
             ) {
                 Text(
                     text = "Aa",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = tokens.ink
+                    color = if (capabilities.canCycleCase) tokens.ink else tokens.ink2.copy(alpha = 0.34f)
                 )
             }
             IconButton(
@@ -125,12 +147,13 @@ internal fun TextEditingPanel(
                         )
                     ) ?: onAction(TextEditAction.WRAP_QUOTES)
                 },
+                enabled = capabilities.canWrap,
                 modifier = Modifier.testTag("text_edit_wrap_button")
             ) {
                 Icon(
                     imageVector = Icons.Outlined.FormatQuote,
                     contentDescription = "Bọc ngoặc nhanh",
-                    tint = tokens.ink,
+                    tint = if (capabilities.canWrap) tokens.ink else tokens.ink2.copy(alpha = 0.34f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -142,7 +165,7 @@ internal fun TextEditingPanel(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Undo,
                     contentDescription = "Hoàn tác",
-                    tint = if (canUndo) tokens.ink else tokens.ink2.copy(alpha = 0.4f),
+                    tint = if (canUndo) tokens.ink else tokens.ink2.copy(alpha = 0.34f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -154,7 +177,7 @@ internal fun TextEditingPanel(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Redo,
                     contentDescription = "Làm lại",
-                    tint = if (canRedo) tokens.ink else tokens.ink2.copy(alpha = 0.4f),
+                    tint = if (canRedo) tokens.ink else tokens.ink2.copy(alpha = 0.34f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -172,7 +195,7 @@ internal fun TextEditingPanel(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Vùng Trackpad + D-pad 4 chiều: chạm bấm từng bước hoặc kéo trượt mượt (kéo nhanh nhảy theo từ!)
+                // Vùng Trackpad + D-pad 4 chiều: chạm bấm từng bước hoặc kéo trượt mượt theo đúng biên khả dụng
                 Box(
                     modifier = Modifier
                         .weight(1.35f)
@@ -185,27 +208,37 @@ internal fun TextEditingPanel(
                                     accY = 0f
                                 },
                                 onDrag = { change, dragAmount ->
+                                    val caps = currentCapabilities
+                                    if (!caps.hasText) return@detectDragGestures
                                     change.consume()
                                     accX += dragAmount.x
                                     accY += dragAmount.y
                                     if (abs(dragAmount.x) >= fastWordPx) {
-                                        currentAction(
-                                            if (dragAmount.x > 0f) TextEditAction.WORD_RIGHT else TextEditAction.WORD_LEFT
-                                        )
+                                        if (dragAmount.x > 0f && caps.canMoveRight) {
+                                            currentAction(TextEditAction.WORD_RIGHT)
+                                        } else if (dragAmount.x < 0f && caps.canMoveLeft) {
+                                            currentAction(TextEditAction.WORD_LEFT)
+                                        }
                                         accX = 0f
                                     } else {
                                         while (abs(accX) >= stepPx) {
-                                            currentAction(
-                                                if (accX > 0f) TextEditAction.RIGHT else TextEditAction.LEFT
-                                            )
-                                            accX += if (accX > 0f) -stepPx else stepPx
+                                            if (accX > 0f) {
+                                                if (caps.canMoveRight) currentAction(TextEditAction.RIGHT)
+                                                accX -= stepPx
+                                            } else {
+                                                if (caps.canMoveLeft) currentAction(TextEditAction.LEFT)
+                                                accX += stepPx
+                                            }
                                         }
                                     }
                                     while (abs(accY) >= stepPx * 1.4f) {
-                                        currentAction(
-                                            if (accY > 0f) TextEditAction.DOWN else TextEditAction.UP
-                                        )
-                                        accY += if (accY > 0f) -(stepPx * 1.4f) else (stepPx * 1.4f)
+                                        if (accY > 0f) {
+                                            if (caps.canMoveDown) currentAction(TextEditAction.DOWN)
+                                            accY -= stepPx * 1.4f
+                                        } else {
+                                            if (caps.canMoveUp) currentAction(TextEditAction.UP)
+                                            accY += stepPx * 1.4f
+                                        }
                                     }
                                 }
                             )
@@ -224,7 +257,10 @@ internal fun TextEditingPanel(
                                 label = "Đầu",
                                 height = rowH,
                                 shape = tileShape,
-                                modifier = Modifier.weight(1f),
+                                enabled = capabilities.canHome,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_home"),
                                 onClick = { onAction(TextEditAction.HOME) }
                             )
                             EditPanelKey(
@@ -233,8 +269,11 @@ internal fun TextEditingPanel(
                                 height = rowH,
                                 shape = tileShape,
                                 elevated = true,
+                                enabled = capabilities.canMoveUp,
                                 holdToRepeat = true,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_up"),
                                 onClick = { onAction(TextEditAction.UP) }
                             )
                             EditPanelKey(
@@ -242,7 +281,10 @@ internal fun TextEditingPanel(
                                 label = "Cuối",
                                 height = rowH,
                                 shape = tileShape,
-                                modifier = Modifier.weight(1f),
+                                enabled = capabilities.canEnd,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_end"),
                                 onClick = { onAction(TextEditAction.END) }
                             )
                         }
@@ -257,8 +299,11 @@ internal fun TextEditingPanel(
                                 height = rowH,
                                 shape = tileShape,
                                 elevated = true,
+                                enabled = capabilities.canMoveLeft,
                                 holdToRepeat = true,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_left"),
                                 onClick = { onAction(TextEditAction.LEFT) }
                             )
                             EditPanelKey(
@@ -267,6 +312,7 @@ internal fun TextEditingPanel(
                                 height = rowH,
                                 shape = tileShape,
                                 highlighted = isSelectionActive,
+                                enabled = capabilities.canToggleSelect,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("text_edit_select_toggle"),
@@ -278,8 +324,11 @@ internal fun TextEditingPanel(
                                 height = rowH,
                                 shape = tileShape,
                                 elevated = true,
+                                enabled = capabilities.canMoveRight,
                                 holdToRepeat = true,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_right"),
                                 onClick = { onAction(TextEditAction.RIGHT) }
                             )
                         }
@@ -293,7 +342,10 @@ internal fun TextEditingPanel(
                                 label = "ABC",
                                 height = rowH,
                                 shape = tileShape,
-                                modifier = Modifier.weight(1f),
+                                enabled = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_abc"),
                                 onClick = onClose
                             )
                             EditPanelKey(
@@ -302,8 +354,11 @@ internal fun TextEditingPanel(
                                 height = rowH,
                                 shape = tileShape,
                                 elevated = true,
+                                enabled = capabilities.canMoveDown,
                                 holdToRepeat = true,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_down"),
                                 onClick = { onAction(TextEditAction.DOWN) }
                             )
                             EditPanelKey(
@@ -311,8 +366,11 @@ internal fun TextEditingPanel(
                                 label = null,
                                 height = rowH,
                                 shape = tileShape,
+                                enabled = capabilities.canBackspace,
                                 holdToRepeat = true,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_backspace"),
                                 onClick = onBackspace
                             )
                         }
@@ -328,7 +386,10 @@ internal fun TextEditingPanel(
                         label = "Chọn hết",
                         height = sideH,
                         shape = tileShape,
-                        modifier = Modifier.fillMaxWidth(),
+                        enabled = capabilities.canSelectAll,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("text_edit_select_all"),
                         onClick = { onAction(TextEditAction.SELECT_ALL) }
                     )
                     EditPanelKey(
@@ -336,7 +397,10 @@ internal fun TextEditingPanel(
                         label = "Sao chép",
                         height = sideH,
                         shape = tileShape,
-                        modifier = Modifier.fillMaxWidth(),
+                        enabled = capabilities.canCopy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("text_edit_copy"),
                         onClick = { onAction(TextEditAction.COPY) }
                     )
                     EditPanelKey(
@@ -344,7 +408,10 @@ internal fun TextEditingPanel(
                         label = "Cắt",
                         height = sideH,
                         shape = tileShape,
-                        modifier = Modifier.fillMaxWidth(),
+                        enabled = capabilities.canCut,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("text_edit_cut"),
                         onClick = { onAction(TextEditAction.CUT) }
                     )
                     EditPanelKey(
@@ -352,7 +419,10 @@ internal fun TextEditingPanel(
                         label = "Dán",
                         height = sideH,
                         shape = tileShape,
-                        modifier = Modifier.fillMaxWidth(),
+                        enabled = capabilities.canPaste,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("text_edit_paste"),
                         onClick = { onAction(TextEditAction.PASTE) }
                     )
                 }
@@ -369,6 +439,7 @@ internal fun EditPanelKey(
     shape: RoundedCornerShape,
     elevated: Boolean = false,
     highlighted: Boolean = false,
+    enabled: Boolean = true,
     holdToRepeat: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -378,34 +449,85 @@ internal fun EditPanelKey(
     val touchResetEpoch = LocalTouchResetEpoch.current
     val scope = rememberCoroutineScope()
     val currentClick by rememberUpdatedState(onClick)
+    val currentEnabled by rememberUpdatedState(enabled)
     var isPressed by remember { mutableStateOf(false) }
 
-    val bg = when {
-        isPressed -> tokens.pressed(tokens.fnKey)
+    LaunchedEffect(enabled) {
+        if (!enabled) isPressed = false
+    }
+
+    val baseBg = when {
         highlighted -> tokens.ink
         elevated -> tokens.key
         else -> tokens.fnKey
     }
+    val bg = when {
+        !enabled -> baseBg.copy(alpha = 0.42f)
+        isPressed -> tokens.pressed(baseBg)
+        else -> baseBg
+    }
     val fg = when {
+        !enabled -> tokens.ink2.copy(alpha = 0.34f)
         highlighted -> tokens.bed
         elevated -> colors.onSurface
         else -> tokens.ink
     }
-    if (holdToRepeat) {
+
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label ?: "Điều hướng",
+                    tint = fg,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            if (icon != null && label != null) {
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            if (label != null) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = fg,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    if (!enabled) {
         Surface(
             shape = shape,
             color = bg,
             modifier = modifier
                 .height(height)
-                .pointerInput(touchResetEpoch) {
+                .semantics { disabled() }
+        ) {
+            content()
+        }
+    } else if (holdToRepeat) {
+        Surface(
+            shape = shape,
+            color = bg,
+            modifier = modifier
+                .height(height)
+                .pointerInput(touchResetEpoch, enabled) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        if (!currentEnabled) return@awaitEachGesture
                         isPressed = true
                         currentClick()
                         val repeatJob = scope.launch {
                             delay(310L)
                             var ticks = 0
-                            while (isActive && isPressed) {
+                            while (isActive && isPressed && currentEnabled) {
                                 currentClick()
                                 ticks++
                                 delay(if (ticks > 8) 36L else 68L)
@@ -420,66 +542,17 @@ internal fun EditPanelKey(
                     }
                 }
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label ?: "Điều hướng",
-                        tint = fg,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                if (icon != null && label != null) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                if (label != null) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = fg,
-                        maxLines = 1
-                    )
-                }
-            }
+            content()
         }
     } else {
         Surface(
             onClick = onClick,
+            enabled = true,
             shape = shape,
             color = bg,
             modifier = modifier.height(height)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label ?: "Điều hướng",
-                        tint = fg,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                if (icon != null && label != null) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                if (label != null) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = fg,
-                        maxLines = 1
-                    )
-                }
-            }
+            content()
         }
     }
 }

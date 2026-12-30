@@ -14,19 +14,25 @@ internal object FastTextTables {
     const val ALPHA_SIZE = 26
     const val BUCKET_COUNT = 27 // 0..25 for 'a'..'z', 26 for everything else
 
+    private val hitboxRows = floatArrayOf(
+        // a..z row coordinates matching DynamicHitboxDecoder
+        1f, 2f, 2f, 1f, 0f, 1f, 1f, 1f, 0f, 1f, 1f, 1f, 2f,
+        2f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 2f, 0f, 2f, 0f, 2f
+    )
+    private val hitboxCols = floatArrayOf(
+        // a..z col coordinates matching DynamicHitboxDecoder
+        0.4f, 5.2f, 3.2f, 2.4f, 2.0f, 3.4f, 4.4f, 5.4f, 7.0f, 6.4f, 7.4f, 8.4f, 7.2f,
+        6.2f, 8.0f, 9.0f, 0.0f, 3.0f, 1.4f, 4.0f, 6.0f, 4.2f, 1.0f, 2.2f, 5.0f, 1.2f
+    )
+
+    fun keyRow(idx: Int): Float = if (idx in 0 until ALPHA_SIZE) hitboxRows[idx] else 0f
+    fun keyCol(idx: Int): Float = if (idx in 0 until ALPHA_SIZE) hitboxCols[idx] else 0f
+
     // Flat 26x26 QWERTY Euclidean distance matrices (indexed by aIdx * 26 + bIdx).
     // Preserves the exact key coordinates of DynamicHitboxDecoder and GlideTypingEngine.
     val hitboxDistMatrix: FloatArray = buildDistMatrix(
-        rows = floatArrayOf(
-            // a..z row coordinates matching DynamicHitboxDecoder
-            1f, 2f, 2f, 1f, 0f, 1f, 1f, 1f, 0f, 1f, 1f, 1f, 2f,
-            2f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 2f, 0f, 2f, 0f, 2f
-        ),
-        cols = floatArrayOf(
-            // a..z col coordinates matching DynamicHitboxDecoder
-            0.4f, 5.2f, 3.2f, 2.4f, 2.0f, 3.4f, 4.4f, 5.4f, 7.0f, 6.4f, 7.4f, 8.4f, 7.2f,
-            6.2f, 8.0f, 9.0f, 0.0f, 3.0f, 1.4f, 4.0f, 6.0f, 4.2f, 1.0f, 2.2f, 5.0f, 1.2f
-        )
+        rows = hitboxRows,
+        cols = hitboxCols
     )
 
     val glideDistMatrix: FloatArray = buildDistMatrix(

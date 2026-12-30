@@ -31,7 +31,7 @@ class EveryPreferenceTest {
     /** Có chỗ chỉnh riêng ngoài danh mục (bảng trong bàn phím, tab khác), nên nút đặt lại của nhóm không đụng tới. */
     private val setElsewhere = mapOf(
         "floatingKeyboardMode" to "nút Phím nổi", "splitKeyboardMode" to "nút Tách đôi", "floatingXFraction" to "kéo bàn phím nổi",
-        "floatingYFraction" to "kéo bàn phím nổi", "enabledLanguages" to "trang Ngôn ngữ", "activeLanguageCode" to "giữ phím cách",
+        "floatingYFraction" to "kéo bàn phím nổi", "floatingHeightScale" to "kéo góc bàn phím nổi", "enabledLanguages" to "trang Ngôn ngữ", "activeLanguageCode" to "giữ phím cách",
         "katakanaMode" to "giữ phím cách", "globalEmojiSkinTone" to "bảng emoji", "autoCheckUpdates" to "trang Phiên bản",
         "updateRepoSlug" to "trang Phiên bản", "includePreReleases" to "trang Phiên bản", "aiProviderMode" to "trang Dịch và trợ lý viết",
         "openRouterApiKey" to "trang Dịch và trợ lý viết", "sharedOpenRouterApiKey" to "chủ app", "openRouterModel" to "trang Dịch và trợ lý viết",
