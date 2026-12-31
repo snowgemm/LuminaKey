@@ -37,7 +37,7 @@ class RustCoreFallbackTest {
         val input = "français déjà vu café crème; l'œuvre coûte €"
         assertEquals(
             "francais deja vu cafe creme; l'oeuvre coute €",
-            MultiLangLexiconStore.normalizeKey(KeyboardLanguage.FR, input)
+            MultiLangLexiconStore.normalizeKeyForIndex(KeyboardLanguage.FR, input)
         )
     }
 
@@ -46,7 +46,7 @@ class RustCoreFallbackTest {
         val input = "straße für große öl und schönheit"
         assertEquals(
             "strasse fur grosse ol und schonheit",
-            MultiLangLexiconStore.normalizeKey(KeyboardLanguage.DE, input)
+            MultiLangLexiconStore.normalizeKeyForIndex(KeyboardLanguage.DE, input)
         )
     }
 
@@ -55,13 +55,23 @@ class RustCoreFallbackTest {
         val input = "mañana pingüino corazón y canción"
         assertEquals(
             "manana pinguino corazon y cancion",
-            MultiLangLexiconStore.normalizeKey(KeyboardLanguage.ES, input)
+            MultiLangLexiconStore.normalizeKeyForIndex(KeyboardLanguage.ES, input)
+        )
+    }
+
+
+    @Test
+    fun longPredictionQueryStaysOnTheKotlinPath() {
+        val input = "français déjà vu café crème; l'œuvre coûte €"
+        assertEquals(
+            "francais deja vu cafe creme; l'oeuvre coute €",
+            MultiLangLexiconStore.normalizeKey(KeyboardLanguage.FR, input)
         )
     }
 
     @Test
     fun nonEuropeanLanguagesKeepTheirCurrentNormalization() {
         val input = "français mañana pingüino corazón"
-        assertEquals(input, MultiLangLexiconStore.normalizeKey(KeyboardLanguage.ZH, input))
+        assertEquals(input, MultiLangLexiconStore.normalizeKeyForIndex(KeyboardLanguage.ZH, input))
     }
 }
