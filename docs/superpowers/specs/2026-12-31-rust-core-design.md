@@ -2,7 +2,7 @@
 
 ## Intent
 
-Add a small Rust native component to the existing Android app without replacing the working Kotlin/Jetpack Compose app or destabilizing the input-method service. The immediate native use is limited to long French/German/Spanish dictionary lookup-key normalization; ordinary short prefixes remain on the existing Kotlin path.
+Add a small Rust native component to the existing Android app without replacing the working Kotlin/Jetpack Compose app or destabilizing the input-method service. The immediate native use is limited to long French/German/Spanish dictionary keys during the one-time `buildWordCsr` index construction. The live `predictWord` query path remains Kotlin-only, so JNI is never invoked from a keypress.
 
 ## Goals
 
