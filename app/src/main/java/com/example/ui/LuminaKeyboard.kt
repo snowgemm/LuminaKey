@@ -856,13 +856,13 @@ private fun rememberMergedSuggestions(
         top.add(SuggestionSlot(rawText, isRaw = true))
     } else {
         if (hasEmoji) {
-            val emojiText = s.emojiPrediction!!
+            val emojiText = s.emojiPrediction
             if (top.size >= slots) top[slots - 1] = SuggestionSlot(emojiText)
             else top.add(SuggestionSlot(emojiText))
         }
         // Phím gốc luôn là gợi ý cuối
         if (hasRaw) {
-            val rawText = s.rawKeysChoice!!
+            val rawText = s.rawKeysChoice
             top.removeAll { it.text == rawText }
             while (top.size > slots - 1) top.removeAt(top.lastIndex)
             top.add(SuggestionSlot(rawText, isRaw = true))
