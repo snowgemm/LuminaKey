@@ -99,6 +99,9 @@ mod tests {
     #[test]
     fn preserves_empty_input_and_unmapped_unicode() {
         assert_eq!(normalize_european_key(""), "");
-        assert_eq!(normalize_european_key("東京 🙂 e\u{301}"), "東京 🙂 e\u{301}");
+        assert_eq!(
+            normalize_european_key("東京 🙂 e\u{301}"),
+            "東京 🙂 e\u{301}"
+        );
     }
 }
