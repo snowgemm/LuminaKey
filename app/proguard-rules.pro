@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# JNI symbol names are resolved from this class at runtime.
+-keep class com.example.engine.RustNativeBridge { *; }
