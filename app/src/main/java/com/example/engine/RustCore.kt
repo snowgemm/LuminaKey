@@ -27,6 +27,8 @@ internal object RustCore {
             null
         } catch (_: SecurityException) {
             null
+        } catch (_: RuntimeException) {
+            null
         }
     }
 
