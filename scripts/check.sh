@@ -7,6 +7,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # name|command   (install.py fills these in; keep the whole run under about 2 minutes, leave slower suites to CI)
 STEPS=(
   "gradle|./gradlew -q --console=plain :app:testDebugUnitTest :app:assembleDebug"
+  "rust|if command -v cargo >/dev/null 2>&1; then cargo test --manifest-path native/rust-core/Cargo.toml; else echo 'skip Rust tests (Cargo unavailable; CI installs the Rust toolchain)'; fi"
   "release-notes|node --test scripts/release-notes.test.mjs"
 )
 
