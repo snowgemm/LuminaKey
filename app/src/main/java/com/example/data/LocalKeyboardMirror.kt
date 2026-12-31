@@ -346,7 +346,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     // --- Local-Only Clipboard History with Configurable TTL ---
 
-    private fun clipboardMax(): Int = prefs.getInt(KeysPrefs.CLIPBOARD_MAX_KEY, KeysPrefs().clipboardMaxItems).coerceIn(20, 200)
+    private fun clipboardMax(): Int = prefs.getInt(KeysPrefs.CLIPBOARD_MAX_KEY, KeysPrefs().clipboardMaxItems).coerceIn(10, 200)
 
     private fun resolveClipboardTtlMs(): Long {
         val mins = prefs.getInt(KEY_CLIPBOARD_TTL_MINUTES, 60)

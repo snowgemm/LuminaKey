@@ -131,10 +131,8 @@ class Android12And13StabilityTest {
 
     @Test
     fun middleTabOpensCleanlyOnFreshInstallAndShowsSafeModeRecovery() {
-        // Advance past first-launch 3-step onboarding into main app shell
-        rule.onNodeWithTag("onboarding_next_step_1").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("onboarding_next_step_2").performClick()
+        // Accept mandatory legal consent gate and skip first-launch onboarding into main app shell
+        rule.onNodeWithTag("legal_consent_agree").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("onboarding_skip_to_app").performClick()
         rule.waitForIdle()

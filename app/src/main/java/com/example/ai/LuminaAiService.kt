@@ -895,9 +895,9 @@ class LuminaAiService {
 
         if (isAppCheckOrInitIssue) {
             return if (!hasOpenRouter) {
-                "Chưa đồng bộ xong khóa AI cho tài khoản mới. Mở ứng dụng LuminaKey, đăng nhập Google rồi thử lại."
+                "Trợ lý AI chưa đồng bộ xong khóa cho tài khoản mới. Mở ứng dụng LuminaKey, đăng nhập Google rồi thử lại."
             } else {
-                "Xác thực Firebase AI bị từ chối trên bản cài đặt này. Mở Cài đặt AI để chuyển sang ưu tiên OpenRouter Free."
+                "Xác thực Firebase AI bị từ chối trên bản cài đặt này. Mở Cài đặt AI để chuyển sang Ưu tiên OpenRouter Free."
             }
         }
 

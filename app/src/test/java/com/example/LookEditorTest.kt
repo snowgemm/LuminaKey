@@ -46,7 +46,9 @@ class LookEditorTest {
     @get:Rule(order = 0)
     val prepare = object : TestWatcher() {
         override fun starting(description: Description) {
-            RuntimeEnvironment.getApplication().getSharedPreferences("lumina_setup", Context.MODE_PRIVATE).edit().putBoolean("setup_done", true).commit()
+            val app = RuntimeEnvironment.getApplication()
+            LocalKeyboardMirror(app).acceptLegalPolicy()
+            app.getSharedPreferences("lumina_setup", Context.MODE_PRIVATE).edit().putBoolean("setup_done", true).commit()
         }
     }
 

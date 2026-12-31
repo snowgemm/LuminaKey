@@ -26,9 +26,7 @@ class MainActivityTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     private fun advancePastOnboarding() {
-        rule.onNodeWithTag("onboarding_next_step_1").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("onboarding_next_step_2").performClick()
+        rule.onNodeWithTag("legal_consent_agree").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("onboarding_skip_to_app").performClick()
         rule.waitForIdle()
@@ -43,15 +41,14 @@ class MainActivityTest {
         rule.onNodeWithTag("nav_tab_shortcuts").assertIsDisplayed()
     }
 
-    /** Lần đầu mở app đi qua 3 bước (quyền -> câu hỏi -> bật & chọn bàn phím), chưa thấy danh sách cài đặt. */
+    /** Lần đầu mở app hiện hộp thoại điều khoản bắt buộc, sau đó vào bước bật & chọn bàn phím, chưa thấy cài đặt. */
     @Test
     fun firstOpenShowsOnlyTheTwoSteps() {
+        rule.onNodeWithTag("legal_consent_dialog").assertIsDisplayed()
+        rule.onNodeWithTag("legal_consent_agree").performClick()
+        rule.waitForIdle()
         rule.onNodeWithTag("onboarding_flow_root").assertIsDisplayed()
-        rule.onNodeWithTag("onboarding_next_step_1").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("onboarding_next_step_2").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("setup_enable").assertIsDisplayed()
+        rule.onNodeWithTag("setup_enable").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("setup_select").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("settings_search").assertDoesNotExist()
     }

@@ -290,7 +290,7 @@ class LuminaInputMethodService :
     private val cursorSyncGuard = CursorSyncGuard()
     private val hostLagBreaker = HostLagCircuitBreaker(SystemClock::uptimeMillis)
     private val editorShadow = EditorShadow(SystemClock::uptimeMillis, hostLagBreaker)
-    private val ipcActor = ImeIpcActor(hostLagBreaker, alwaysAsync = true)
+    private val ipcActor = ImeIpcActor(hostLagBreaker)
     private val speculativeDecodeCache = SpeculativeDecodeCache()
     private var trackedConnection: TrackedConnection? = null
     private val phantomSpace = PhantomSpaceController()
@@ -2116,6 +2116,12 @@ class LuminaInputMethodService :
                     }
                     resetAllComposingStates()
                     localTypedTail = ""
+                } else if (echo == SelectionEcho.FOREIGN) {
+                    val tail = editorShadow.peekBeforeCursor(expectedRendered.length)
+                    if (tail == null || tail != expectedRendered) {
+                        resetAllComposingStates()
+                        localTypedTail = ""
+                    }
                 } else if (!hostBusy) {
                     val tail = editorShadow.peekBeforeCursor(expectedRendered.length)
                     if (tail != null && tail != expectedRendered) {
@@ -2129,6 +2135,12 @@ class LuminaInputMethodService :
                 if (isSelectionActive || cursorLeftSpan) {
                     resetAllComposingStates()
                     localTypedTail = ""
+                } else if (noActiveSpan && echo == SelectionEcho.FOREIGN) {
+                    val tail = editorShadow.peekBeforeCursor(expectedRendered.length)
+                    if (tail == null || tail != expectedRendered) {
+                        resetAllComposingStates()
+                        localTypedTail = ""
+                    }
                 } else if (noActiveSpan && !hostBusy) {
                     val tail = editorShadow.peekBeforeCursor(expectedRendered.length)
                     if (tail != null && tail != expectedRendered) {
@@ -2140,17 +2152,21 @@ class LuminaInputMethodService :
         }
 
         // 3. Composing Buffer Recovery (Re-Compose on Cursor Return):
-        // Runs off the Main Thread so tapping inside a slow WebView/chat editor never freezes keyboard UI.
+        // Uses fast measured read on responsive hosts so an immediate keystroke after tapping a word
+        // composes accurately; falls back off the Main Thread when host is lagging or draining.
         if (composingWord.isEmpty() && !isSelectionActive && oldSelStart != newSelStart) {
             if (featurePrefs.recomposeOnCursorReturn &&
-                !hostBusy &&
                 !isSensitiveField &&
                 fieldType == KeyboardFieldType.NORMAL &&
                 activeInputTarget == ActiveInputTarget.HOST_APP &&
                 (activeLanguage == KeyboardLanguage.VI || activeLanguage == KeyboardLanguage.EN) &&
                 (isMinimalDeltaEnabledForCurrentLang() || editorQuirks.supportsComposingSpan)
             ) {
-                tryRecoverComposingWordAtCursorAsync(newSelStart)
+                if (!hostLagBreaker.isHostLagging && (!ipcActor.hasPendingWrites() || echo == SelectionEcho.FOREIGN)) {
+                    tryRecoverComposingWordAtCursorSync(newSelStart)
+                } else if (!hostBusy) {
+                    tryRecoverComposingWordAtCursorAsync(newSelStart)
+                }
             }
             // Vừa bấm Shift ngay sau dấu cách thì tin trễ không được tắt chữ hoa.
             if (echo != SelectionEcho.LATEST || shiftState != ShiftState.MANUAL_SHIFT) updateAutoCapitalization()
@@ -2159,6 +2175,39 @@ class LuminaInputMethodService :
         if (panelMode == KeyboardPanelMode.TEXT_EDIT) {
             refreshTextEditCapabilities()
         }
+    }
+
+    private fun applyRecoveredComposingWord(cursorPos: Int, before: String, after: String, selected: String) {
+        if (selected.isNotEmpty()) return
+        if (before.isNotEmpty() && !editorShadow.isRecentlyEdited()) {
+            editorShadow.resolve(before, 32)
+        }
+        val recovered = ComposingBufferRecovery.extractWordAtCursor(before, after) ?: return
+        if (recovered.charsAfterCursor != 0 || recovered.charsBeforeCursor <= 0) return
+        if (isMinimalDeltaEnabledForCurrentLang()) {
+            viState = VietnameseCompositionState(rawKeys = recovered.word, displayText = recovered.word)
+            composingWord = recovered.word
+            isMinimalDeltaWordActive = true
+            scheduleSuggestionsRefresh()
+            return
+        }
+        val spanStart = (cursorPos - recovered.charsBeforeCursor).coerceAtLeast(0)
+        if (spanStart < cursorPos) {
+            runCatching { currentInputConnection?.setComposingRegion(spanStart, cursorPos) }
+            viState = VietnameseCompositionState(rawKeys = recovered.word, displayText = recovered.word)
+            composingWord = recovered.word
+            isMinimalDeltaWordActive = false
+            scheduleSuggestionsRefresh()
+        }
+    }
+
+    private fun tryRecoverComposingWordAtCursorSync(cursorPos: Int) {
+        val ic = currentInputConnection ?: return
+        if (cursorPos <= 0) return
+        val snap = runCatching {
+            InputConnectionQuirks.getSurroundingTextCompat(ic, beforeLen = 32, afterLen = 24)
+        }.getOrNull() ?: return
+        applyRecoveredComposingWord(cursorPos, snap.before, snap.after, snap.selected)
     }
 
     private fun tryRecoverComposingWordAtCursorAsync(cursorPos: Int) {
@@ -2176,30 +2225,12 @@ class LuminaInputMethodService :
                 currentSelEnd != cursorPos ||
                 composingWord.isNotEmpty() ||
                 isSelectionActive ||
+                editorShadow.isRecentlyEdited() ||
                 snap.selected.isNotEmpty()
             ) {
                 return@launch
             }
-            if (snap.before.isNotEmpty()) {
-                editorShadow.resolve(snap.before, 32)
-            }
-            val recovered = ComposingBufferRecovery.extractWordAtCursor(snap.before, snap.after) ?: return@launch
-            if (recovered.charsAfterCursor != 0 || recovered.charsBeforeCursor <= 0) return@launch
-            if (isMinimalDeltaEnabledForCurrentLang()) {
-                viState = VietnameseCompositionState(rawKeys = recovered.word, displayText = recovered.word)
-                composingWord = recovered.word
-                isMinimalDeltaWordActive = true
-                scheduleSuggestionsRefresh()
-                return@launch
-            }
-            val spanStart = (cursorPos - recovered.charsBeforeCursor).coerceAtLeast(0)
-            if (spanStart < cursorPos) {
-                runCatching { currentInputConnection?.setComposingRegion(spanStart, cursorPos) }
-                viState = VietnameseCompositionState(rawKeys = recovered.word, displayText = recovered.word)
-                composingWord = recovered.word
-                isMinimalDeltaWordActive = false
-                scheduleSuggestionsRefresh()
-            }
+            applyRecoveredComposingWord(cursorPos, snap.before, snap.after, snap.selected)
         }
     }
 
@@ -5803,12 +5834,7 @@ class LuminaInputMethodService :
             if (gen != suggestionGeneration) return@launch
             val computed = withContext(Dispatchers.Default) {
                 val beforeText = initialBeforeText
-                    ?: getTextBeforeCursorCompat(rawIcForBgRead, 48).also { fetched ->
-                        if (fetched.isNotEmpty()) {
-                            editorShadow.resolve(fetched, 48)
-                            localTypedTail = fetched
-                        }
-                    }
+                    ?: getTextBeforeCursorCompat(rawIcForBgRead, 48)
                 val evaluatedMath = if (FastTextTables.combinedEndsWithEquals(beforeText, snapComposing)) {
                     val combined = beforeText + snapComposing
                     com.example.engine.InlineMicroTools.evaluateVndExpression(combined)

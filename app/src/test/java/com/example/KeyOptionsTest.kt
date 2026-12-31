@@ -211,7 +211,8 @@ class KeyOptionsTest {
         mirror.addClipboardItem("ghim", pinned = true, nowMillis = 1)
         repeat(30) { mirror.addClipboardItem("mục $it", nowMillis = 1000L + it) }
         val kept = mirror.loadClipboardItems(nowMillis = 9_000_000_000_000)
-        assertEquals(10, kept.size)
+        assertEquals(11, kept.size)
+        assertEquals(10, kept.count { !it.isPinned })
         assertEquals("ghim", kept.first().text)
         assertEquals("mục 29", kept[1].text)
     }

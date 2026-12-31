@@ -558,7 +558,7 @@ class TrackedConnection(
     fun applyComposingDelta(previousWord: String, nextWord: String, verifyTail: Boolean): Boolean {
         val delta = MinimalDeltaCommit.computeDelta(previousWord, nextWord)
         if (verifyTail && previousWord.isNotEmpty() && delta.deleteBeforeCursor > 0) {
-            val before = if (nonBlockingReads || shouldAsync()) {
+            val before = if (breaker.isHostLagging || actor?.hasPendingWrites() == true) {
                 shadow.peekBeforeCursor(previousWord.length)
             } else {
                 getTextBeforeCursor(previousWord.length, 0)?.toString()
@@ -596,13 +596,14 @@ class TrackedConnection(
         measured { InputConnectionQuirks.runBatchEdit(raw) { action(raw) } }
     }
 
+    private fun shouldUseShadowOnlyRead(): Boolean =
+        breaker.isHostLagging ||
+            actor?.hasPendingWrites() == true ||
+            (nonBlockingReads && shadow.isRecentlyEdited())
+
     override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
         if (n <= 0) return ""
-        // Zero-IPC fast path whenever alwaysAsync non-blocking reads are enabled or host is lagging/draining.
-        if (nonBlockingReads) {
-            return shadow.peekBeforeCursor(n)
-        }
-        if ((breaker.isHostLagging || actor?.hasPendingWrites() == true) && shadow.hasKnownTail()) {
+        if (shouldUseShadowOnlyRead() && shadow.hasKnownTail()) {
             return shadow.peekBeforeCursor(n)
         }
         val read = measured { super.getTextBeforeCursor(n, flags)?.toString() }
@@ -611,14 +612,7 @@ class TrackedConnection(
 
     @RequiresApi(31)
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? {
-        if (afterLength == 0 && nonBlockingReads) {
-            val local = shadow.peekBeforeCursor(beforeLength) ?: return null
-            return SurroundingText(local, local.length, local.length, -1)
-        }
-        if (afterLength == 0 &&
-            (breaker.isHostLagging || actor?.hasPendingWrites() == true) &&
-            shadow.hasKnownTail()
-        ) {
+        if (afterLength == 0 && shouldUseShadowOnlyRead() && shadow.hasKnownTail()) {
             val local = shadow.peekBeforeCursor(beforeLength).orEmpty()
             return SurroundingText(local, local.length, local.length, -1)
         }
@@ -634,7 +628,7 @@ class TrackedConnection(
     }
 
     override fun getSelectedText(flags: Int): CharSequence? {
-        if ((nonBlockingReads || breaker.isHostLagging || actor?.hasPendingWrites() == true) && !shadow.hasSelection) {
+        if (shouldUseShadowOnlyRead() && !shadow.hasSelection) {
             return null
         }
         return measured { super.getSelectedText(flags) }

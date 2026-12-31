@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.example.engine.KeyBounceFilter
 import com.example.ui.ExpressionDrawer
+import com.example.ui.ExpressionTab
 import com.example.ui.KeyPopupOverlayState
 import com.example.ui.KeyRolloverController
 import com.example.ui.dismissPopupIfOwner
@@ -142,9 +143,7 @@ class StuckKeyAndTabSwitchingTest {
 
     @Test
     fun switchingAppTabsPreservesUnsavedAppearanceDraftAndKeepsTabBarConsistent() {
-        rule.onNodeWithTag("onboarding_next_step_1").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("onboarding_next_step_2").performClick()
+        rule.onNodeWithTag("legal_consent_agree").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("onboarding_skip_to_app").performClick()
         rule.waitForIdle()
@@ -178,6 +177,7 @@ class StuckKeyAndTabSwitchingTest {
 
     @Test
     fun expressionDrawerQuickSearchWorksCleanlyAcrossEmojiKaomojiAndSymbolsTabs() {
+        val openedTabs = mutableListOf<ExpressionTab>()
         rule.activity.setContent {
             LuminaKeyTheme {
                 ExpressionDrawer(
@@ -185,6 +185,8 @@ class StuckKeyAndTabSwitchingTest {
                     customStickers = emptyList(),
                     customGifs = emptyList(),
                     litePerformanceMode = true,
+                    allowNetwork = false,
+                    onOpenInlineSearch = { openedTabs.add(it) },
                     onEmojiSelected = {},
                     onSendMedia = null,
                     onBackspace = {},
@@ -194,32 +196,33 @@ class StuckKeyAndTabSwitchingTest {
         }
         rule.waitForIdle()
 
-        // Open quick-search filter chips on Emoji tab
-        rule.onNodeWithTag("expr_search_toggle").performClick()
+        // Inline search pill on Emoji tab routes to Emoji inline search
+        rule.onNodeWithTag("expr_search_pill").assertIsDisplayed().performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("expr_quick_search_chips").assertIsDisplayed()
+        assertEquals(listOf(ExpressionTab.EMOJI), openedTabs)
 
-        // Switch to Kaomoji & Symbols -> quick-search remains available for 1,037 Kaomoji & 1,712 Symbols
+        // Switch to Kaomoji & Symbols -> inline search pill stays accessible and routes to the active tab
         rule.onNodeWithTag("expr_tab_kaomoji").performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("expr_search_toggle").assertIsDisplayed()
-        rule.onNodeWithTag("expr_quick_search_chips").assertIsDisplayed()
+        rule.onNodeWithTag("expr_search_pill").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(ExpressionTab.EMOJI, ExpressionTab.KAOMOJI), openedTabs)
 
         rule.onNodeWithTag("expr_tab_symbols").performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("expr_search_toggle").assertIsDisplayed()
-        rule.onNodeWithTag("expr_quick_search_chips").assertIsDisplayed()
-
-        // Toggling search off hides the chip bar cleanly without getting stuck
-        rule.onNodeWithTag("expr_search_toggle").performClick()
+        rule.onNodeWithTag("expr_search_pill").assertIsDisplayed().performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("expr_quick_search_chips").assertDoesNotExist()
+        assertEquals(listOf(ExpressionTab.EMOJI, ExpressionTab.KAOMOJI, ExpressionTab.SYMBOLS), openedTabs)
 
-        // Switch back to Emoji -> search toggle remains available and chip bar stays closed
+        // Switch back to Emoji -> search pill remains responsive and tab state does not get stuck
         rule.onNodeWithTag("expr_tab_emoji").performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("expr_search_toggle").assertIsDisplayed()
-        rule.onNodeWithTag("expr_quick_search_chips").assertDoesNotExist()
+        rule.onNodeWithTag("expr_search_pill").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(
+            listOf(ExpressionTab.EMOJI, ExpressionTab.KAOMOJI, ExpressionTab.SYMBOLS, ExpressionTab.EMOJI),
+            openedTabs
+        )
     }
 
     @Test
