@@ -23,6 +23,7 @@ runs:
           exit 1
         fi
         echo "ANDROID_NDK_HOME=$NDK_ROOT" >> "$GITHUB_ENV"
+        echo "ANDROID_NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
         echo "CARGO_NDK_PLATFORM=24" >> "$GITHUB_ENV"
 
     - name: Install pinned cargo-ndk
@@ -39,17 +40,23 @@ runs:
       shell: bash
       working-directory: native/rust-core
       run: |
-        rm -rf ../../app/src/main/jniLibs
+        JNI_LIBS_DIR="../../app/src/main/jniLibs"
+        mkdir -p "$JNI_LIBS_DIR"
+        for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+          mkdir -p "$JNI_LIBS_DIR/$abi"
+          rm -f "$JNI_LIBS_DIR/$abi/libluminakey_rust.so"
+        done
+
         cargo ndk \
           -t armeabi-v7a \
           -t arm64-v8a \
           -t x86 \
           -t x86_64 \
-          -o ../../app/src/main/jniLibs \
+          -o "$JNI_LIBS_DIR" \
           build --release
 
         for abi in armeabi-v7a arm64-v8a x86 x86_64; do
-          library="../../app/src/main/jniLibs/$abi/libluminakey_rust.so"
+          library="$JNI_LIBS_DIR/$abi/libluminakey_rust.so"
           if [ ! -s "$library" ]; then
             echo "::error::Missing native library: $library"
             exit 1
