@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   verify:
-    name: Unit Tests, Android Lint & Debug APK
+    name: Rust, Unit Tests, Android Lint & JNI Emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
 
     steps:
       - name: Checkout repository
@@ -39,6 +39,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Build Rust JNI libraries for all Android ABIs
+        uses: ./.github/actions/build-rust-core
+
       - name: Test release notes script
         run: node --test scripts/release-notes.test.mjs
 
@@ -53,5 +56,26 @@ jobs:
             (yes 2>/dev/null || true) | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Run unit tests, Android Lint, and Debug APK build
+      - name: Run Android unit tests, lint, and debug APK build
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon
+
+      - name: Verify all native ABIs are packaged in the APK
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            entry="lib/$abi/libluminakey_rust.so"
+            if ! unzip -Z1 "$APK" | grep -Fxq "$entry"; then
+              echo "::error::APK is missing $entry"
+              exit 1
+            fi
+          done
+
+      - name: Run JNI smoke tests on Android emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon
