@@ -4,8 +4,8 @@ description: Build the optional Rust JNI library for every supported Android ABI
 runs:
   using: composite
   steps:
-    - name: Install Rust toolchains
-      uses: dtolnay/rust-toolchain@stable
+    - name: Install pinned Rust toolchain
+      uses: dtolnay/rust-toolchain@1.101.0
       with:
         targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android, i686-linux-android
 
@@ -25,9 +25,9 @@ runs:
         echo "ANDROID_NDK_HOME=$NDK_ROOT" >> "$GITHUB_ENV"
         echo "CARGO_NDK_PLATFORM=24" >> "$GITHUB_ENV"
 
-    - name: Install cargo-ndk
+    - name: Install pinned cargo-ndk
       shell: bash
-      run: cargo install cargo-ndk --locked
+      run: cargo install cargo-ndk --version 4.1.2 --locked
 
     - name: Check Rust formatting and unit tests
       shell: bash
