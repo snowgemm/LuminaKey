@@ -10,7 +10,7 @@ object RustNativeBridge {
 }
 
 /**
- * Optional native acceleration for long dictionary keys.
+ * Optional native processing for long dictionary keys during the one-time lexicon-index build.
  *
  * Missing libraries, ABI mismatches and JNI failures return null so the caller can use its
  * existing Kotlin implementation. Short strings stay in Kotlin to avoid JNI overhead.
