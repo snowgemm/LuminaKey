@@ -106,7 +106,15 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon
+          avd-name: luminakey-api35-x86_64
+          force-avd-creation: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -cores 2 -memory 4096
+          disable-animations: true
+          script: |
+            adb devices -l
+            adb wait-for-device
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon
 
       - name: Upload Android unit test reports on failure
         if: failure()
