@@ -844,8 +844,8 @@ private fun rememberMergedSuggestions(
     val hasEmoji = !s.emojiPrediction.isNullOrBlank() && top.none { it.text == s.emojiPrediction }
     if (hasRaw && hasEmoji && slots >= 3) {
         // Keep primary word at index 0 (center), emoji at index 1 (left), and raw keys at last index (right).
-        val rawText = s.rawKeysChoice!!
-        val emojiText = s.emojiPrediction!!
+        val rawText = s.rawKeysChoice
+        val emojiText = s.emojiPrediction
         top.removeAll { it.text == rawText || it.text == emojiText }
         while (top.size > slots - 2) top.removeAt(top.lastIndex)
         if (top.isNotEmpty()) {
