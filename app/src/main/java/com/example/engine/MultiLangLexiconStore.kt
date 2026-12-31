@@ -337,7 +337,7 @@ object MultiLangLexiconStore {
         for (i in 0 until n) {
             val w = words[i]
             val lower = w.lowercase(Locale.ROOT)
-            val norm = normalizeKey(language, lower)
+            val norm = normalizeKeyForIndex(language, lower)
             keys[i] = if (norm == w) w else norm
             if (norm.isEmpty()) continue
             b1Counts[hash1(norm[0])]++
@@ -412,6 +412,20 @@ object MultiLangLexiconStore {
     private fun usesEuropeanAccents(language: KeyboardLanguage): Boolean =
         language == KeyboardLanguage.FR || language == KeyboardLanguage.DE || language == KeyboardLanguage.ES
 
+    /**
+     * Native normalization is limited to the one-time lexicon-index build path.
+     * predictWord() deliberately continues to use normalizeKey() and never crosses JNI.
+     */
+    internal fun normalizeKeyForIndex(language: KeyboardLanguage, lower: String): String {
+        if (!usesEuropeanAccents(language) ||
+            lower.length < RustCore.MIN_NATIVE_INPUT_LENGTH ||
+            lower.none { it.code > 127 }
+        ) {
+            return normalizeKey(language, lower)
+        }
+        return RustCore.normalizeEuropeanKey(lower) ?: normalizeKey(language, lower)
+    }
+
     internal fun normalizeKey(language: KeyboardLanguage, lower: String): String {
         if (!usesEuropeanAccents(language)) return lower
         var needsNorm = false
@@ -422,12 +436,6 @@ object MultiLangLexiconStore {
             }
         }
         if (!needsNorm) return lower
-
-        // Native processing is reserved for longer dictionary keys; short lookup prefixes stay
-        // entirely in Kotlin to avoid JNI overhead on the typing path.
-        if (lower.length >= RustCore.MIN_NATIVE_INPUT_LENGTH) {
-            RustCore.normalizeEuropeanKey(lower)?.let { return it }
-        }
 
         val sb = StringBuilder(lower.length)
         for (c in lower) {
