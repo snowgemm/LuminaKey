@@ -314,6 +314,12 @@ data class GboardFeaturePrefs(
     val glideTrailThicknessDp: Float = 4.5f,
     val activeCommunityThemeId: String = "",
     val customFontDisplayName: String = "",
+    val syncLearnedWordsEnabled: Boolean = true,
+    val examAutoDetectEnabled: Boolean = true,
+    val examBlockVoiceEnabled: Boolean = true,
+    val examHideSuggestionsEnabled: Boolean = false,
+    val examShowTimerEnabled: Boolean = true,
+    val examCustomPackages: String = "",
     val look: LookPrefs = LookPrefs(),
     val keys: KeysPrefs = KeysPrefs()
 )

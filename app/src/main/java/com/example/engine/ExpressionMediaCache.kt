@@ -8,15 +8,20 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.UserManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 data class AnimatedNotoGif(
     val id: String,
@@ -48,10 +53,22 @@ object ExpressionMediaCache {
 
     private const val MAX_CACHE_BYTES = 30L * 1024L * 1024L
     private const val MAX_MEDIA_BYTES = 4 * 1024 * 1024
-    private val ALLOWED_MEDIA_HOSTS = setOf("www.gstatic.com", "fonts.gstatic.com")
+    private const val NOTO_MANIFEST_URL = "https://googlefonts.github.io/noto-emoji-animation/data/api.json"
+    private const val NOTO_MANIFEST_TTL_MS = 24L * 60L * 60L * 1000L
+    private val ALLOWED_MEDIA_HOSTS = setOf("www.gstatic.com", "fonts.gstatic.com", "googlefonts.github.io")
+    private val downloadSemaphore = Semaphore(permits = 4)
+    private val catalogRev = AtomicInteger(0)
 
-    // Các mốc phát hành chính thức của Google Emoji Kitchen CDN
-    private val KITCHEN_DATES = listOf("20201001", "20210218", "20210521", "20210831", "20220506", "20220823", "20230301", "20231113")
+    @Volatile
+    private var syncedNotoGifs: List<AnimatedNotoGif>? = null
+
+    val catalogRevision: Int get() = catalogRev.get()
+
+    // Các mốc phát hành chính thức của Google Emoji Kitchen CDN (2020–2026)
+    private val KITCHEN_DATES = listOf(
+        "20260128", "20250501", "20250203", "20241029", "20240530", "20240206",
+        "20231113", "20230301", "20220823", "20220506", "20210831", "20210521", "20210218", "20201001"
+    )
 
     internal fun isAllowedMediaUrl(url: String): Boolean {
         val trimmed = url.trim()
@@ -61,6 +78,10 @@ object ExpressionMediaCache {
             uri.scheme.equals("https", ignoreCase = true) &&
                 (uri.host?.lowercase(Locale.ROOT) in ALLOWED_MEDIA_HOSTS)
         }.getOrDefault(false)
+    }
+
+    fun trimMemory() {
+        syncedNotoGifs = null
     }
 
     val curatedKitchenPairs: List<KitchenMashupPair> = listOf(
@@ -137,24 +158,137 @@ object ExpressionMediaCache {
         "giận" to listOf(KitchenMashupPair("😡", "🔥"), KitchenMashupPair("😱", "👻"))
     )
 
-    fun moodPairsForWord(lastWord: String?): List<KitchenMashupPair> {
+    fun moodPairsForWord(lastWord: String?, shuffleSeed: Int = 0): List<KitchenMashupPair> {
         val clean = lastWord?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        if (clean.isEmpty()) return curatedKitchenPairs
+        val verifiedPool = ExpressionAssetStore.trendingKitchenPairs(shuffleSeed = shuffleSeed, limit = 44)
+        val basePool = if (verifiedPool.isNotEmpty()) verifiedPool else curatedKitchenPairs
+        if (clean.isEmpty()) return basePool
         val matched = moodKeywordToPairs.entries
             .firstOrNull { (kw, _) -> clean.contains(kw) }
             ?.value
             .orEmpty()
-        return (matched + curatedKitchenPairs).distinctBy { it.pairKey }
+        return (matched + basePool).distinctBy { it.pairKey }
     }
 
-    fun searchAnimatedGifs(query: String): List<AnimatedNotoGif> {
-        val q = query.trim().lowercase(Locale.ROOT)
-        if (q.isEmpty()) return animatedNotoGifs
-        return animatedNotoGifs.filter {
-            it.label.lowercase(Locale.ROOT).contains(q) ||
-                it.keywords.lowercase(Locale.ROOT).contains(q) ||
-                it.emoji.contains(q)
+    fun allAvailableAnimatedGifs(): List<AnimatedNotoGif> {
+        val live = syncedNotoGifs
+        if (live.isNullOrEmpty()) return animatedNotoGifs
+        return live
+    }
+
+    fun searchAnimatedGifs(
+        query: String,
+        categoryFilter: String = "",
+        shuffleSeed: Int = 0
+    ): List<AnimatedNotoGif> {
+        val pool = allAvailableAnimatedGifs()
+        val rawQ = FastTextTables.stripDiacriticsFast(query.trim().lowercase(Locale.ROOT))
+        val catQ = FastTextTables.stripDiacriticsFast(categoryFilter.trim().lowercase(Locale.ROOT))
+        val filtered = pool.filter { item ->
+            val hay = FastTextTables.stripDiacriticsFast("${item.label} ${item.keywords}".lowercase(Locale.ROOT))
+            val matchQ = rawQ.isEmpty() || hay.contains(rawQ) || item.emoji.contains(query.trim())
+            val matchCat = catQ.isEmpty() || catQ == "all" || when (catQ) {
+                "trending" -> true
+                "laugh" -> hay.contains("cuoi") || hay.contains("laugh") || hay.contains("joy") || hay.contains("rofl") || hay.contains("grin")
+                "love" -> hay.contains("yeu") || hay.contains("tim") || hay.contains("love") || hay.contains("heart") || hay.contains("kiss")
+                "animal" -> hay.contains("meo") || hay.contains("cat") || hay.contains("dog") || hay.contains("animal") || hay.contains("bear") || hay.contains("rabbit")
+                "party" -> hay.contains("tiec") || hay.contains("chuc") || hay.contains("party") || hay.contains("fire") || hay.contains("sparkle") || hay.contains("star")
+                "greet" -> hay.contains("chao") || hay.contains("cam") || hay.contains("wave") || hay.contains("clap") || hay.contains("thumb") || hay.contains("pray")
+                else -> hay.contains(catQ)
+            }
+            matchQ && matchCat
         }
+        if (shuffleSeed == 0 || filtered.size <= 4) return filtered
+        val offset = ((shuffleSeed * 23) and 0x7FFFFFFF) % filtered.size
+        return filtered.drop(offset) + filtered.take(offset)
+    }
+
+    /**
+     * Đồng bộ danh mục chính thức 500+ GIF động Google Noto (cache đĩa 24h, không cần API key).
+     * Tự dừng ngay khi `allowNetwork == false` (Ngoại tuyến / Chế độ thi).
+     */
+    suspend fun syncNotoCatalogIfNeeded(context: Context, allowNetwork: Boolean): Int = withContext(Dispatchers.IO) {
+        if (syncedNotoGifs != null) return@withContext syncedNotoGifs!!.size
+        val manifestFile = File(cacheDir(context, "meta"), "noto_api_v1.json")
+        var rawJson: String? = null
+        val fresh = manifestFile.exists() &&
+            manifestFile.length() > 1000L &&
+            (System.currentTimeMillis() - manifestFile.lastModified()) < NOTO_MANIFEST_TTL_MS
+        if (fresh) {
+            rawJson = runCatching { manifestFile.readText(StandardCharsets.UTF_8) }.getOrNull()
+        }
+        if (rawJson == null && allowNetwork) {
+            val bytes = downloadSemaphore.withPermit { downloadBytes(NOTO_MANIFEST_URL) }
+            if (bytes != null && bytes.size > 1000) {
+                writeAtomic(manifestFile, bytes)
+                rawJson = String(bytes, StandardCharsets.UTF_8)
+            }
+        }
+        if (rawJson == null && manifestFile.exists()) {
+            rawJson = runCatching { manifestFile.readText(StandardCharsets.UTF_8) }.getOrNull()
+        }
+        if (rawJson != null) {
+            val parsed = parseNotoApiJson(rawJson)
+            if (parsed.size > animatedNotoGifs.size) {
+                syncedNotoGifs = parsed
+                catalogRev.incrementAndGet()
+                return@withContext parsed.size
+            }
+        }
+        animatedNotoGifs.size
+    }
+
+    internal fun parseNotoApiJson(rawJson: String): List<AnimatedNotoGif> = runCatching {
+        val root = JSONObject(rawJson)
+        val icons = root.optJSONArray("icons") ?: return@runCatching animatedNotoGifs
+        val curatedByCp = animatedNotoGifs.associateBy { it.codepointHex.lowercase(Locale.ROOT) }
+        val out = ArrayList<AnimatedNotoGif>(icons.length() + 32)
+        val seen = HashSet<String>(icons.length() * 2)
+        // Put curated Vietnamese-labeled GIFs first so top rows feel natural immediately
+        for (c in animatedNotoGifs) {
+            if (seen.add(c.codepointHex.lowercase(Locale.ROOT))) out.add(c)
+        }
+        for (i in 0 until icons.length()) {
+            val obj = icons.optJSONObject(i) ?: continue
+            val cp = obj.optString("codepoint").trim().lowercase(Locale.ROOT)
+            if (cp.isEmpty() || !seen.add(cp)) continue
+            if (curatedByCp.containsKey(cp)) continue
+            val emojiStr = codepointHexToEmoji(cp)
+            if (emojiStr.isEmpty()) continue
+            val tagsArr = obj.optJSONArray("tags")
+            val tags = buildList {
+                if (tagsArr != null) {
+                    for (t in 0 until tagsArr.length()) {
+                        val s = tagsArr.optString(t).trim()
+                        if (s.isNotEmpty()) add(s)
+                    }
+                }
+            }
+            val label = tags.firstOrNull()?.removePrefix(":")?.removeSuffix(":")?.replace('_', ' ')
+                ?.replaceFirstChar { it.uppercase(Locale.ROOT) }
+                ?: emojiStr
+            val kw = tags.joinToString(" ") { it.replace(':', ' ').replace('_', ' ') }
+            out.add(
+                AnimatedNotoGif(
+                    id = "noto_$cp",
+                    codepointHex = cp,
+                    emoji = emojiStr,
+                    label = label.take(18),
+                    keywords = kw
+                )
+            )
+        }
+        out
+    }.getOrDefault(animatedNotoGifs)
+
+    private fun codepointHexToEmoji(cpHex: String): String {
+        val parts = cpHex.split('_')
+        val sb = StringBuilder(parts.size * 2)
+        for (p in parts) {
+            val code = p.toIntOrNull(16) ?: continue
+            sb.append(Character.toChars(code))
+        }
+        return sb.toString()
     }
 
     fun emojiToKitchenCodepoint(emoji: String): String {
@@ -170,19 +304,25 @@ object ExpressionMediaCache {
     }
 
     fun buildKitchenCandidateUrls(left: String, right: String, preferredDate: String? = null): List<String> {
+        val urls = ArrayList<String>(16)
+        // 1. Exact verified Google CDN URL from our 113,687-pair index (0% 404!)
+        ExpressionAssetStore.resolveVerifiedKitchen(left, right)?.let { (resolvedL, resolvedR, verifiedDate) ->
+            urls.add("https://www.gstatic.com/android/keyboard/emojikitchen/$verifiedDate/$resolvedL/${resolvedL}_$resolvedR.png")
+        }
         val a = emojiToKitchenCodepoint(left)
         val b = emojiToKitchenCodepoint(right)
-        if (a.isEmpty() || b.isEmpty()) return emptyList()
+        if (a.isEmpty() || b.isEmpty()) return urls
         val dates = if (preferredDate != null) {
             (listOf(preferredDate) + KITCHEN_DATES).distinct()
         } else {
             KITCHEN_DATES
         }
-        val urls = ArrayList<String>(dates.size * 2)
         for (d in dates) {
-            urls.add("https://www.gstatic.com/android/keyboard/emojikitchen/$d/$a/${a}_$b.png")
+            val u1 = "https://www.gstatic.com/android/keyboard/emojikitchen/$d/$a/${a}_$b.png"
+            if (u1 !in urls) urls.add(u1)
             if (a != b) {
-                urls.add("https://www.gstatic.com/android/keyboard/emojikitchen/$d/$b/${b}_$a.png")
+                val u2 = "https://www.gstatic.com/android/keyboard/emojikitchen/$d/$b/${b}_$a.png"
+                if (u2 !in urls) urls.add(u2)
             }
         }
         return urls
@@ -221,12 +361,14 @@ object ExpressionMediaCache {
         }
         if (allowNetwork) {
             val urls = buildKitchenCandidateUrls(left, right, preferredDate)
-            for (url in urls.take(6)) {
-                val bytes = downloadBytes(url)
-                if (bytes != null && bytes.size > 200) {
-                    writeAtomic(dst, bytes)
-                    trimCacheLru(safeCacheRoot(context))
-                    return@withContext dst
+            downloadSemaphore.withPermit {
+                for (url in urls.take(5)) {
+                    val bytes = downloadBytes(url)
+                    if (bytes != null && bytes.size > 200) {
+                        writeAtomic(dst, bytes)
+                        trimCacheLru(safeCacheRoot(context))
+                        return@withContext dst
+                    }
                 }
             }
         }
@@ -246,7 +388,7 @@ object ExpressionMediaCache {
             return@withContext dst
         }
         if (!allowNetwork) return@withContext null
-        val bytes = downloadBytes(item.gifUrl)
+        val bytes = downloadSemaphore.withPermit { downloadBytes(item.gifUrl) }
         if (bytes != null && bytes.size > 300) {
             writeAtomic(dst, bytes)
             trimCacheLru(safeCacheRoot(context))

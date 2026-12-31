@@ -467,6 +467,29 @@ object JapaneseRomajiEngine {
             word
         }
     }
+
+    /**
+     * Converts current composing Hiragana/Katakana/Romaji into Kanji/Katakana candidates
+     * using the 113k+ Google Mozc OSS CSR dictionary loaded on-demand by MultiLangLexiconStore.
+     */
+    fun getKanjiCandidates(composing: String, katakanaMode: Boolean = false, limit: Int = 5): List<String> {
+        if (composing.isEmpty()) return emptyList()
+        val flushed = flushTrailingN(composing, katakanaMode = false)
+        // Normalize Katakana back to Hiragana for Mozc reading lookup
+        val hiragana = buildString(flushed.length) {
+            for (c in flushed) {
+                if (c in '\u30A1'..'\u30F6') append((c.code - 0x60).toChar()) else append(c)
+            }
+        }
+        val results = linkedSetOf<String>()
+        MultiLangLexiconStore.lookupJapaneseKana(hiragana, limit = limit).forEach { results.add(it) }
+        if (hiragana.isNotEmpty()) {
+            results.add(if (katakanaMode) toKatakana(hiragana) else hiragana)
+            val altKana = if (katakanaMode) hiragana else toKatakana(hiragana)
+            if (altKana != hiragana) results.add(altKana)
+        }
+        return results.take(limit)
+    }
 }
 
 /**
@@ -806,25 +829,32 @@ object ChinesePinyinEngine {
         if (clean.isEmpty()) return emptyList()
         val results = linkedSetOf<String>()
 
-        // 1. Exact phrase match (e.g. "nihao" -> "你好")
+        // 1. High-priority curated everyday phrases (0ms instant)
         phraseMap[clean]?.forEach { results.add(it) }
 
-        // 2. Prefix phrase matches
-        phraseMap.entries.asSequence()
-            .filter { it.key.startsWith(clean) && it.key != clean }
-            .take(3)
-            .forEach { entry -> entry.value.firstOrNull()?.let { results.add(it) } }
+        // 2. 108,000+ CC-CEDICT CSR index (exact + prefix matches, ranked by zh_cn corpus frequency)
+        MultiLangLexiconStore.lookupChinesePinyin(clean, limit = 6).forEach { results.add(it) }
 
-        // 3. Exact single syllable match (e.g. "nv" -> "女")
-        syllableMap[clean]?.forEach { results.add(it) }
+        // 3. Curated prefix phrase matches
+        if (results.size < 5) {
+            phraseMap.entries.asSequence()
+                .filter { it.key.startsWith(clean) && it.key != clean }
+                .take(3)
+                .forEach { entry -> entry.value.firstOrNull()?.let { results.add(it) } }
+        }
 
-        // 4. Greedy multi-syllable segmentation if not in phraseMap (e.g. "woqu" -> "我去")
-        if (results.isEmpty() && clean.length >= 3) {
+        // 4. Exact single syllable match (e.g. "nv" -> "女")
+        if (results.size < 6) {
+            syllableMap[clean]?.forEach { results.add(it) }
+        }
+
+        // 5. Greedy multi-syllable segmentation (longest CC-CEDICT phrase or syllable first)
+        if (results.size < 2 && clean.length >= 3) {
             val segmented = segmentToHanzi(clean)
             if (segmented != null) results.add(segmented)
         }
 
-        // 5. Prefix single-syllable fallback
+        // 6. Prefix single-syllable fallback
         if (results.size < 4) {
             syllableMap.entries.asSequence()
                 .filter { it.key.startsWith(clean) }
@@ -832,7 +862,7 @@ object ChinesePinyinEngine {
                 .forEach { entry -> entry.value.firstOrNull()?.let { results.add(it) } }
         }
 
-        return results.take(5)
+        return results.take(6)
     }
 
     private fun segmentToHanzi(input: String): String? {
@@ -841,9 +871,12 @@ object ChinesePinyinEngine {
         var matchedCount = 0
         while (pos < input.length) {
             var matched = false
-            for (len in minOf(6, input.length - pos) downTo 1) {
+            // Try longer multi-syllable phrases in CC-CEDICT first (up to 12 chars), then single syllables
+            for (len in minOf(12, input.length - pos) downTo 1) {
                 val sub = input.substring(pos, pos + len)
-                val hanzi = syllableMap[sub]?.firstOrNull()
+                val hanzi = phraseMap[sub]?.firstOrNull()
+                    ?: MultiLangLexiconStore.exactChineseTop(sub)
+                    ?: if (len <= 6) syllableMap[sub]?.firstOrNull() else null
                 if (hanzi != null) {
                     sb.append(hanzi)
                     pos += len

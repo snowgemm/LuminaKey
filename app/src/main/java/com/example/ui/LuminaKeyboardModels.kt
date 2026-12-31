@@ -76,6 +76,7 @@ data class KeyboardCoreState(
     ),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val showQuickUndoRedo: Boolean = false,
     val undoHistoryEntries: List<Pair<String, String>> = emptyList(),
     val showAiControls: Boolean = true,
     val isNearBottomDock: Boolean = false,
@@ -87,6 +88,7 @@ data class KeyboardCoreState(
     val isExamSafeMode: Boolean = false,
     val isAutoExamSafeMode: Boolean = false,
     val examNoticeMessage: String? = null,
+    val examStartedAtMs: Long = 0L,
     val activeUnicodeStyle: TextTransformTools.UnicodeStyle? = null
 )
 
@@ -110,6 +112,8 @@ data class KeyboardSuggestionState(
     val isFetchingAiSuggestions: Boolean = false,
     val learnedWords: Map<String, Int> = emptyMap(),
     val personalBigrams: Map<String, Map<String, Int>> = emptyMap(),
+    val learnedWordsProvider: (() -> Map<String, Int>)? = null,
+    val personalBigramsProvider: (() -> Map<String, Map<String, Int>>)? = null,
     val lastCommittedWord: String = ""
 )
 

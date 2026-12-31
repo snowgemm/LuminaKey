@@ -116,7 +116,7 @@ internal fun FastActionKey(
     val currentChordCancel by rememberUpdatedState(onChordCancel)
     val currentRollover by rememberUpdatedState(rolloverController)
     var isPressed by remember { mutableStateOf(false) }
-    var keyOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    val keyOrigin = remember { KeyLayoutAnchor() }
     val chordThresholdPx = with(density) { 28.dp.toPx() }
     val cancelSlopPx = with(density) { 18.dp.toPx() }
 
@@ -124,7 +124,8 @@ internal fun FastActionKey(
         modifier = modifier
             .height(slotHeight)
             .onGloballyPositioned { coords ->
-                keyOriginInRoot = coords.positionInRoot()
+                val p = coords.positionInRoot()
+                keyOrigin.updateOrigin(p.x, p.y)
             }
             .pointerInput(touchResetEpoch) {
                 awaitEachGesture {
@@ -191,8 +192,8 @@ internal fun FastActionKey(
                         }
                         if (!cancelled && !firedLong && enteredChording) {
                             val rootRelease = Offset(
-                                keyOriginInRoot.x + lastPos.x,
-                                keyOriginInRoot.y + lastPos.y
+                                keyOrigin.left + lastPos.x,
+                                keyOrigin.top + lastPos.y
                             )
                             chordResolved = currentChordRelease?.invoke(rootRelease) == true
                         }
@@ -229,7 +230,7 @@ internal class KeyRolloverController {
 
     fun onKeyDown(commitPreviousCandidate: () -> Unit): Pair<Long, Boolean> {
         val now = android.os.SystemClock.uptimeMillis()
-        val isRapidBurst = (now - lastKeyDownMs) in 1L..165L
+        val isRapidBurst = lastKeyDownMs > 0L && (now - lastKeyDownMs) in 1L..165L
         lastKeyDownMs = now
         val prevCommit = pendingCommit
         pendingCommit = null
@@ -323,7 +324,7 @@ internal fun KeyButton(
     val currentRollover by rememberUpdatedState(rolloverController)
 
     var isPressed by remember { mutableStateOf(false) }
-    var keyRect by remember { mutableStateOf(Rect.Zero) }
+    val keyAnchor = remember { KeyLayoutAnchor() }
 
     val flickThresholdPx = with(density) { 30.dp.toPx() }
     val slideCancelMarginPx = with(density) { 42.dp.toPx() }
@@ -333,7 +334,7 @@ internal fun KeyButton(
             .height(slotHeight)
             .onGloballyPositioned { coords ->
                 val r = coords.boundsInRoot()
-                keyRect = r
+                keyAnchor.update(r.left, r.top, r.right, r.bottom)
                 onBoundsChanged?.invoke(r)
             }
             .pointerInput(longPressDelayMs, touchResetEpoch) {
@@ -377,8 +378,8 @@ internal fun KeyButton(
                                 primaryLabel = currentLabel,
                                 options = currentTrayOptions,
                                 isTrayExpanded = false,
-                                centerXInRoot = keyRect.center.x,
-                                topYInRoot = keyRect.top,
+                                centerXInRoot = keyAnchor.centerX,
+                                topYInRoot = keyAnchor.top,
                                 ownerId = keyId
                             )
                         )
@@ -393,7 +394,7 @@ internal fun KeyButton(
                                 currentRollover?.clearPending(rolloverToken)
                                 val metrics = computePopupTrayMetrics(
                                     options = currentTrayOptions,
-                                    centerXInRoot = keyRect.center.x,
+                                    centerXInRoot = keyAnchor.centerX,
                                     containerLeftInRoot = currentContainerLeft,
                                     containerWidthPx = currentContainerWidth,
                                     density = density
@@ -408,8 +409,8 @@ internal fun KeyButton(
                                         options = currentTrayOptions,
                                         selectedOptionIndex = selectedIdx,
                                         isTrayExpanded = true,
-                                        centerXInRoot = keyRect.center.x,
-                                        topYInRoot = keyRect.top,
+                                        centerXInRoot = keyAnchor.centerX,
+                                        topYInRoot = keyAnchor.top,
                                         ownerId = keyId
                                     )
                                 )
@@ -442,12 +443,12 @@ internal fun KeyButton(
                                 activeChange.consume()
                                 val metrics = trayMetrics ?: computePopupTrayMetrics(
                                     options = currentTrayOptions,
-                                    centerXInRoot = keyRect.center.x,
+                                    centerXInRoot = keyAnchor.centerX,
                                     containerLeftInRoot = currentContainerLeft,
                                     containerWidthPx = currentContainerWidth,
                                     density = density
                                 )
-                                val fingerXInRoot = keyRect.left + activeChange.position.x
+                                val fingerXInRoot = keyAnchor.left + activeChange.position.x
                                 val nextIdx = resolveTrayOptionIndex(
                                     metrics = metrics,
                                     optionCount = currentTrayOptions.size,
@@ -463,8 +464,8 @@ internal fun KeyButton(
                                             options = currentTrayOptions,
                                             selectedOptionIndex = selectedIdx,
                                             isTrayExpanded = true,
-                                            centerXInRoot = keyRect.center.x,
-                                            topYInRoot = keyRect.top,
+                                            centerXInRoot = keyAnchor.centerX,
+                                            topYInRoot = keyAnchor.top,
                                             ownerId = keyId
                                         )
                                     )
@@ -484,9 +485,10 @@ internal fun KeyButton(
                                 val outsideKey = activeChange.position.x < 0f || activeChange.position.x > size.width ||
                                     activeChange.position.y < 0f || activeChange.position.y > size.height
                                 if (outsideKey) {
-                                    val rootPt = Offset(keyRect.left + activeChange.position.x, keyRect.top + activeChange.position.y)
+                                    val rootX = keyAnchor.left + activeChange.position.x
+                                    val rootY = keyAnchor.top + activeChange.position.y
                                     val neighbor = if (currentSlideEnabled && keyBoundsMap != null && currentSlideCommit != null) {
-                                        keyBoundsMap.keyAt(rootPt)
+                                        keyBoundsMap.keyAt(rootX, rootY)
                                     } else {
                                         null
                                     }
@@ -510,8 +512,8 @@ internal fun KeyButton(
                                                         primaryLabel = neighborLabel,
                                                         options = emptyList(),
                                                         isTrayExpanded = false,
-                                                        centerXInRoot = rootPt.x,
-                                                        topYInRoot = keyRect.top,
+                                                        centerXInRoot = rootX,
+                                                        topYInRoot = keyAnchor.top,
                                                         ownerId = keyId
                                                     )
                                                 )

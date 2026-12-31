@@ -32,6 +32,11 @@ import com.example.data.LocalKeyboardMirror.Companion.KEY_EMOJI_FAST_BAR
 import com.example.data.LocalKeyboardMirror.Companion.KEY_EMOJI_SIZE_SCALE
 import com.example.data.LocalKeyboardMirror.Companion.KEY_EMOJI_SUGGESTIONS
 import com.example.data.LocalKeyboardMirror.Companion.KEY_ENABLED_LANGUAGES
+import com.example.data.LocalKeyboardMirror.Companion.KEY_EXAM_AUTO_DETECT
+import com.example.data.LocalKeyboardMirror.Companion.KEY_EXAM_BLOCK_VOICE
+import com.example.data.LocalKeyboardMirror.Companion.KEY_EXAM_CUSTOM_PACKAGES
+import com.example.data.LocalKeyboardMirror.Companion.KEY_EXAM_HIDE_SUGGESTIONS
+import com.example.data.LocalKeyboardMirror.Companion.KEY_EXAM_SHOW_TIMER
 import com.example.data.LocalKeyboardMirror.Companion.KEY_FLICK_KEYS
 import com.example.data.LocalKeyboardMirror.Companion.KEY_FLOATING_H
 import com.example.data.LocalKeyboardMirror.Companion.KEY_FLOATING_MODE
@@ -88,6 +93,7 @@ import com.example.data.LocalKeyboardMirror.Companion.KEY_SPACEBAR_SENSITIVITY
 import com.example.data.LocalKeyboardMirror.Companion.KEY_SPLIT_GAP_DP
 import com.example.data.LocalKeyboardMirror.Companion.KEY_SPLIT_KEYBOARD
 import com.example.data.LocalKeyboardMirror.Companion.KEY_SPLIT_MISSING_SPACE
+import com.example.data.LocalKeyboardMirror.Companion.KEY_SYNC_LEARNED_WORDS
 import com.example.data.LocalKeyboardMirror.Companion.KEY_TELEX_ADVANCED
 import com.example.data.LocalKeyboardMirror.Companion.KEY_UNDO_AUTOCORRECT_BS
 import com.example.data.LocalKeyboardMirror.Companion.KEY_UPDATE_REPO_SLUG
@@ -267,6 +273,12 @@ internal fun readFeaturePrefs(
         glideTrailThicknessDp = prefs.getFloat(KEY_GLIDE_THICKNESS_DP, 4.5f).coerceIn(2f, 10f),
         activeCommunityThemeId = prefs.getString(KEY_ACTIVE_COMMUNITY_THEME_ID, "") ?: "",
         customFontDisplayName = prefs.getString(KEY_CUSTOM_FONT_DISPLAY_NAME, "") ?: "",
+        syncLearnedWordsEnabled = prefs.getBoolean(KEY_SYNC_LEARNED_WORDS, true),
+        examAutoDetectEnabled = prefs.getBoolean(KEY_EXAM_AUTO_DETECT, true),
+        examBlockVoiceEnabled = prefs.getBoolean(KEY_EXAM_BLOCK_VOICE, true),
+        examHideSuggestionsEnabled = prefs.getBoolean(KEY_EXAM_HIDE_SUGGESTIONS, false),
+        examShowTimerEnabled = prefs.getBoolean(KEY_EXAM_SHOW_TIMER, true),
+        examCustomPackages = (prefs.getString(KEY_EXAM_CUSTOM_PACKAGES, "") ?: "").take(500),
         look = LookPrefs.SPECS.readAll(prefs, LookPrefs()),
         keys = KeysPrefs.SPECS.readAll(prefs, KeysPrefs())
     )
@@ -386,6 +398,12 @@ internal fun writeFeaturePrefs(
         .putFloat(KEY_GLIDE_THICKNESS_DP, featurePrefs.glideTrailThicknessDp)
         .putString(KEY_ACTIVE_COMMUNITY_THEME_ID, featurePrefs.activeCommunityThemeId)
         .putString(KEY_CUSTOM_FONT_DISPLAY_NAME, featurePrefs.customFontDisplayName)
+        .putBoolean(KEY_SYNC_LEARNED_WORDS, featurePrefs.syncLearnedWordsEnabled)
+        .putBoolean(KEY_EXAM_AUTO_DETECT, featurePrefs.examAutoDetectEnabled)
+        .putBoolean(KEY_EXAM_BLOCK_VOICE, featurePrefs.examBlockVoiceEnabled)
+        .putBoolean(KEY_EXAM_HIDE_SUGGESTIONS, featurePrefs.examHideSuggestionsEnabled)
+        .putBoolean(KEY_EXAM_SHOW_TIMER, featurePrefs.examShowTimerEnabled)
+        .putString(KEY_EXAM_CUSTOM_PACKAGES, featurePrefs.examCustomPackages.take(500))
     LookPrefs.SPECS.writeAll(editor, featurePrefs.look)
     KeysPrefs.SPECS.writeAll(editor, featurePrefs.keys)
 }

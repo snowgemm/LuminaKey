@@ -54,12 +54,57 @@ class FirestoreCommunityStore(
     private fun marker(id: String, kind: String) = themes.document(id).collection(kind).document(me())
     private fun part(id: String, index: Int) = db.collection("communityPhotos").document(id).collection("parts").document("$index")
 
+    @Volatile
+    private var cachedList: List<SharedLook>? = null
+
+    @Volatile
+    private var cachedListAtMs: Long = 0L
+
+    @Volatile
+    private var cachedListUid: String? = null
+
+    private val likedCacheLock = Any()
+    private var likedCacheUid: String? = null
+    private val likedCache = mutableMapOf<String, Boolean>()
+
+    private fun invalidateListCache() {
+        cachedList = null
+        cachedListAtMs = 0L
+    }
+
+    private fun cachedLikeFor(userId: String, themeId: String): Boolean? = synchronized(likedCacheLock) {
+        if (likedCacheUid != userId) {
+            likedCache.clear()
+            likedCacheUid = userId
+            return null
+        }
+        likedCache[themeId]
+    }
+
+    private fun putCachedLike(userId: String, themeId: String, liked: Boolean) = synchronized(likedCacheLock) {
+        if (likedCacheUid != userId) {
+            likedCache.clear()
+            likedCacheUid = userId
+        }
+        likedCache[themeId] = liked
+    }
+
     override suspend fun list(): List<SharedLook> {
         val mine = uid
         val admin = isAdmin()
-        return themes.orderBy("createdAt", Query.Direction.DESCENDING).limit(CommunityLimits.PAGE).get(Source.SERVER).await()
+        val nowMs = System.currentTimeMillis()
+        val cached = cachedList
+        if (cached != null && cachedListUid == mine && nowMs - cachedListAtMs < LIST_CACHE_TTL_MS) {
+            return cached
+        }
+        val fresh = themes.orderBy("createdAt", Query.Direction.DESCENDING).limit(CommunityLimits.PAGE)
+            .get(Source.SERVER).await()
             .documents.mapNotNull { read(it) }
             .filter { !it.hidden || it.theme.authorUid == mine || admin }
+        cachedList = fresh
+        cachedListUid = mine
+        cachedListAtMs = nowMs
+        return fresh
     }
 
     private fun read(doc: DocumentSnapshot): SharedLook? = runCatching {
@@ -94,25 +139,22 @@ class FirestoreCommunityStore(
         val activeDeferred = if (admin) {
             async { readable { users.whereGreaterThan("lastActive", since).count().get(AggregateSource.SERVER).await().count } }
         } else null
-        val downloadsDeferred = async {
+        // Gộp tổng lượt tải và tổng dung lượng vào 1 truy vấn aggregate duy nhất để giảm nửa số lượt đọc.
+        val downloadsField = AggregateField.sum("downloadsCount")
+        val sizeBytesField = AggregateField.sum("sizeBytes")
+        val themeSumsDeferred = async {
             readable {
-                themes.aggregate(AggregateField.sum("downloadsCount"))
+                val snap = themes.aggregate(downloadsField, sizeBytesField)
                     .get(AggregateSource.SERVER).await()
-                    .getLong(AggregateField.sum("downloadsCount"))
+                snap.getLong(downloadsField) to snap.getLong(sizeBytesField)
             }
         }
-        val sharedBytesDeferred = async {
-            readable {
-                themes.aggregate(AggregateField.sum("sizeBytes"))
-                    .get(AggregateSource.SERVER).await()
-                    .getLong(AggregateField.sum("sizeBytes"))
-            }
-        }
+        val sums = themeSumsDeferred.await()
         CommunityStats(
             users = usersDeferred?.await(),
             activeToday = activeDeferred?.await(),
-            downloads = downloadsDeferred.await(),
-            sharedBytes = sharedBytesDeferred.await()
+            downloads = sums?.first,
+            sharedBytes = sums?.second
         )
     }
 
@@ -138,7 +180,13 @@ class FirestoreCommunityStore(
         }
     }
 
-    override suspend fun liked(id: String): Boolean = marker(id, "likes").get(Source.SERVER).await().exists()
+    override suspend fun liked(id: String): Boolean {
+        val userId = me()
+        cachedLikeFor(userId, id)?.let { return it }
+        val isLiked = marker(id, "likes").get(Source.SERVER).await().exists()
+        putCachedLike(userId, id, isLiked)
+        return isLiked
+    }
 
     override suspend fun publish(theme: CommunityTheme, look: String, photo: ByteArray?): String {
         val author = me()
@@ -161,12 +209,18 @@ class FirestoreCommunityStore(
         )
         parts.forEachIndexed { i, bytes -> batch.set(part(doc.id, i), mapOf("data" to Blob.fromBytes(bytes))) }
         withTimeout(PUBLISH_TIMEOUT) { batch.commit().await() }
+        invalidateListCache()
         return doc.id
     }
 
-    override suspend fun photoPart(id: String, index: Int): ByteArray =
-        part(id, index).get(Source.SERVER).await().getBlob("data")?.toBytes()
+    /** Ảnh giao diện cộng đồng là bất biến: ưu tiên cache đĩa Firestore trước khi tải từ mạng. */
+    override suspend fun photoPart(id: String, index: Int): ByteArray {
+        val docRef = part(id, index)
+        val cachedBytes = runCatching { docRef.get(Source.CACHE).await().getBlob("data")?.toBytes() }.getOrNull()
+        if (cachedBytes != null) return cachedBytes
+        return docRef.get(Source.SERVER).await().getBlob("data")?.toBytes()
             ?: throw PlainFailure("Giao diện này đã bị gỡ.")
+    }
 
     /** Mỗi người tính một lượt: đã có dấu thì thôi. */
     override suspend fun countDownload(id: String) {
@@ -179,12 +233,18 @@ class FirestoreCommunityStore(
     }
 
     override suspend fun setLike(id: String, liked: Boolean) {
+        val userId = me()
         val mark = marker(id, "likes")
-        if (mark.get(Source.SERVER).await().exists() == liked) return
+        if (mark.get(Source.SERVER).await().exists() == liked) {
+            putCachedLike(userId, id, liked)
+            return
+        }
         val batch = db.batch()
         if (liked) batch.set(mark, mapOf("at" to FieldValue.serverTimestamp())) else batch.delete(mark)
         batch.update(themes.document(id), "likesCount", FieldValue.increment(if (liked) 1L else -1L))
         withTimeout(TIMEOUT) { batch.commit().await() }
+        putCachedLike(userId, id, liked)
+        invalidateListCache()
     }
 
     override suspend fun report(id: String) {
@@ -194,6 +254,7 @@ class FirestoreCommunityStore(
             .set(mark, mapOf("at" to FieldValue.serverTimestamp()))
             .update(themes.document(id), "reportsCount", FieldValue.increment(1))
         withTimeout(TIMEOUT) { batch.commit().await() }
+        invalidateListCache()
     }
 
     override suspend fun delete(item: SharedLook) {
@@ -201,6 +262,7 @@ class FirestoreCommunityStore(
         repeat(item.photoParts) { batch.delete(part(item.id, it)) }
         batch.delete(themes.document(item.id))
         withTimeout(TIMEOUT) { batch.commit().await() }
+        invalidateListCache()
     }
 
     private companion object {
@@ -208,5 +270,6 @@ class FirestoreCommunityStore(
         const val PUBLISH_TIMEOUT = 60_000L
         const val DAY = 24 * 60 * 60 * 1000L
         const val ACTIVE_EVERY = 21 * 60 * 60 * 1000L
+        const val LIST_CACHE_TTL_MS = 3L * 60L * 1000L
     }
 }

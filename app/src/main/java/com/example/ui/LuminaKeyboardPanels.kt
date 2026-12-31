@@ -217,7 +217,7 @@ private fun LuminaFullPanelContent(
             customStickers = panel.customStickers,
             customGifs = panel.customGifs,
             litePerformanceMode = tokens.lite,
-            allowNetwork = !core.settings.offlinePrivacyMode,
+            allowNetwork = !core.settings.offlinePrivacyMode && !core.isExamSafeMode && !effectiveIncognito,
             lastCommittedWord = state.suggestion.lastCommittedWord,
             globalEmojiSkinTone = core.featurePrefs.globalEmojiSkinTone,
             emojiSizeScale = core.featurePrefs.emojiSizeScale,

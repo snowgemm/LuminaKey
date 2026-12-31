@@ -139,9 +139,14 @@ private val DEFAULT_TOOL_ORDER: List<GboardToolId> = listOf(
 fun GboardFeaturePrefs.bottomKeys(): List<BottomKey> = BottomKey.parse(keys.bottomRow).ifEmpty {
     buildList {
         add(BottomKey.SYMBOLS)
-        add(BottomKey.EMOJI)
+        if (hideCommaPeriod) {
+            // Khi ẩn dấu phẩy và dấu chấm, giữ phím Emoji rời để luôn mở nhanh bảng Biểu cảm.
+            add(BottomKey.EMOJI)
+        } else {
+            // Gộp Emoji vào thao tác nhấn giữ phím dấu phẩy để tránh bấm nhầm và mở rộng phím cách.
+            add(BottomKey.COMMA)
+        }
         if (showGlobeKey) add(BottomKey.GLOBE)
-        if (!hideCommaPeriod) add(BottomKey.COMMA)
         add(BottomKey.SPACE)
         if (!hideCommaPeriod) add(BottomKey.PERIOD)
         add(BottomKey.ENTER)

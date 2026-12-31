@@ -99,12 +99,7 @@ export function generateReleaseNotes({
   }
 
   const lines = [];
-  const modeLabel = buildType === "release" ? "Release APK đã ký số" : "Debug APK cài trực tiếp";
   lines.push(`## LuminaKey ${tagName}`);
-  lines.push("");
-  lines.push(
-    `Bản dựng **${modeLabel}** (\`versionName: ${versionName || tagName}\`, \`versionCode: ${versionCode || "-"}\`), đã vượt qua toàn bộ kiểm thử tự động.`
-  );
 
   if (extraNotes && extraNotes.trim()) {
     lines.push("");

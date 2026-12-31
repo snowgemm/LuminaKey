@@ -59,33 +59,62 @@ internal enum class EmojiQuickAction(
 internal data class EmojiQuickMenuState(
     val anchorCenterXInRoot: Float,
     val anchorTopYInRoot: Float,
-    val selectedIndex: Int = EmojiQuickAction.EMOJI.ordinal
+    val actions: List<EmojiQuickAction> = EmojiQuickMenuLayout.LETTERS_COMMA_ACTIONS,
+    val defaultIndex: Int = 1,
+    val selectedIndex: Int = defaultIndex
 ) {
     val selectedAction: EmojiQuickAction
-        get() = EmojiQuickAction.entries[selectedIndex.coerceIn(0, EmojiQuickAction.entries.lastIndex)]
+        get() {
+            val list = actions.ifEmpty { EmojiQuickMenuLayout.LETTERS_COMMA_ACTIONS }
+            return list[selectedIndex.coerceIn(0, list.lastIndex)]
+        }
 }
 
 internal object EmojiQuickMenuLayout {
     const val ITEM_SLOT_DP = 52f
     const val HORIZ_PAD_DP = 8f
-    const val PILL_WIDTH_DP = ITEM_SLOT_DP * 4 + HORIZ_PAD_DP * 2
     const val PILL_HEIGHT_DP = 64f
+
+    /** Thanh nổi 3 nút trên phím dấu phẩy ở lớp chữ: Một tay | Emoji (mặc định) | Cài đặt. */
+    val LETTERS_COMMA_ACTIONS: List<EmojiQuickAction> = listOf(
+        EmojiQuickAction.ONE_HANDED,
+        EmojiQuickAction.EMOJI,
+        EmojiQuickAction.SETTINGS
+    )
+
+    /** Thanh nổi 2 nút trên phím dấu phẩy ở trang ký hiệu 1: Cài đặt (mặc định) | Một tay. */
+    val SYMBOLS_COMMA_ACTIONS: List<EmojiQuickAction> = listOf(
+        EmojiQuickAction.SETTINGS,
+        EmojiQuickAction.ONE_HANDED
+    )
+
+    /** Thanh nổi đầy đủ khi người dùng chọn thêm nút Emoji riêng ở hàng dưới. */
+    val FULL_EMOJI_KEY_ACTIONS: List<EmojiQuickAction> = listOf(
+        EmojiQuickAction.ONE_HANDED,
+        EmojiQuickAction.EMOJI,
+        EmojiQuickAction.CLIPBOARD,
+        EmojiQuickAction.SETTINGS
+    )
+
+    fun pillWidthDp(actionCount: Int): Float =
+        ITEM_SLOT_DP * actionCount.coerceAtLeast(1) + HORIZ_PAD_DP * 2
 
     fun selectedIndexForDragDelta(
         initialIndex: Int,
         dragDeltaXPx: Float,
-        slotWidthPx: Float
+        slotWidthPx: Float,
+        itemCount: Int = LETTERS_COMMA_ACTIONS.size
     ): Int {
-        if (slotWidthPx <= 1f) return initialIndex
+        if (itemCount <= 1 || slotWidthPx <= 1f) return initialIndex.coerceIn(0, (itemCount - 1).coerceAtLeast(0))
         val step = (dragDeltaXPx / slotWidthPx).roundToInt()
-        return (initialIndex + step).coerceIn(0, EmojiQuickAction.entries.lastIndex)
+        return (initialIndex + step).coerceIn(0, itemCount - 1)
     }
 }
 
 /**
- * In-IME floating pill above the Emoji key (zero Popup/Dialog so Android never steals IME focus).
- * All 4 action circles have equal width and sit symmetrically inside the rounded capsule,
- * clamped neatly inside keyboard bounds.
+ * In-IME floating pill above the Comma or Emoji key (zero Popup/Dialog so Android never steals IME focus).
+ * Action circles sit symmetrically inside the rounded capsule, anchored over the pressed key
+ * and clamped strictly inside keyboard bounds.
  */
 @Composable
 internal fun EmojiQuickMenuOverlay(
@@ -114,19 +143,19 @@ internal fun EmojiQuickMenuOverlay(
         modifier = modifier.zIndex(92f)
     ) {
         val active = state ?: return@AnimatedVisibility
-        val pillWidthPx = with(density) { EmojiQuickMenuLayout.PILL_WIDTH_DP.dp.toPx() }
+        val actions = active.actions.ifEmpty { EmojiQuickMenuLayout.LETTERS_COMMA_ACTIONS }
+        val pillWidthPx = with(density) { EmojiQuickMenuLayout.pillWidthDp(actions.size).dp.toPx() }
         val pillHeightPx = with(density) { EmojiQuickMenuLayout.PILL_HEIGHT_DP.dp.toPx() }
         val edgeMarginPx = with(density) { 8.dp.toPx() }
         val verticalGapPx = with(density) { 8.dp.toPx() }
 
         val localAnchorX = active.anchorCenterXInRoot - containerLeftInRoot
-        // Place the EMOJI (index 1) slot directly above the emoji key when room allows,
-        // then clamp strictly inside [8.dp, containerWidth - pillWidth - 8.dp].
-        val emojiSlotCenterOffsetPx = with(density) {
-            (EmojiQuickMenuLayout.HORIZ_PAD_DP + EmojiQuickMenuLayout.ITEM_SLOT_DP * 1.5f).dp.toPx()
+        val anchorSlotIdx = active.defaultIndex.coerceIn(0, actions.lastIndex)
+        val anchorSlotCenterOffsetPx = with(density) {
+            (EmojiQuickMenuLayout.HORIZ_PAD_DP + EmojiQuickMenuLayout.ITEM_SLOT_DP * (anchorSlotIdx + 0.5f)).dp.toPx()
         }
         val maxLeft = (containerWidthPx - pillWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-        val xPx = (localAnchorX - emojiSlotCenterOffsetPx).coerceIn(edgeMarginPx, maxLeft)
+        val xPx = (localAnchorX - anchorSlotCenterOffsetPx).coerceIn(edgeMarginPx, maxLeft)
         val yPx = (active.anchorTopYInRoot - containerTopInRoot - pillHeightPx - verticalGapPx)
             .coerceAtLeast(with(density) { 4.dp.toPx() })
 
@@ -150,7 +179,7 @@ internal fun EmojiQuickMenuOverlay(
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EmojiQuickAction.entries.forEachIndexed { idx, action ->
+                actions.forEachIndexed { idx, action ->
                     val selected = idx == active.selectedIndex
                     Column(
                         modifier = Modifier

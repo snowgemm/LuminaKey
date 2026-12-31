@@ -24,6 +24,8 @@ data class TextEditCapabilities(
     val canToggleSelect: Boolean = false
 ) {
     val canSelectAll: Boolean get() = hasText && !isAllSelected
+    val canClearSelection: Boolean get() = hasSelection
+    val showLeftNavigationControls: Boolean get() = hasText
     val canCopy: Boolean get() = hasSelection
     val canCut: Boolean get() = hasSelection
 

@@ -25,10 +25,18 @@ fun offlineShortcuts(edited: Set<String>, shortcuts: List<TextShortcut>): List<T
  * Tài liệu chưa có thì tạo, có rồi thì chỉ cập nhật thứ người dùng đã sửa.
  * Mẫu có sẵn chưa ai sửa không được ghi đè bản trên mạng.
  */
-fun planOfflineWrites(edited: Set<String>, shortcuts: List<TextShortcut>, remoteIds: Set<String>, remoteHasSettings: Boolean): List<OfflineWrite> =
+fun planOfflineWrites(
+    edited: Set<String>,
+    shortcuts: List<TextShortcut>,
+    remoteIds: Set<String>,
+    remoteHasSettings: Boolean,
+    includeSettings: Boolean = true
+): List<OfflineWrite> =
     buildList {
         // Bản cũ chỉ lưu một cờ, không lưu đã sửa gì: coi như cài đặt có đổi.
-        if (edited.isEmpty() || OFFLINE_SETTINGS in edited) add(OfflineWrite(OFFLINE_SETTINGS, create = !remoteHasSettings))
+        if (includeSettings && (edited.isEmpty() || OFFLINE_SETTINGS in edited)) {
+            add(OfflineWrite(OFFLINE_SETTINGS, create = !remoteHasSettings))
+        }
         offlineShortcuts(edited, shortcuts).forEach { item ->
             val docId = remoteShortcutId(item.id)
             val exists = docId in remoteIds
@@ -38,9 +46,52 @@ fun planOfflineWrites(edited: Set<String>, shortcuts: List<TextShortcut>, remote
         }
     }
 
-private fun isUntouchedSeed(item: TextShortcut): Boolean {
+internal fun isUntouchedSeed(item: TextShortcut): Boolean {
     val seed = DefaultVietnameseShortcuts.seeds.getOrNull(item.id.removePrefix(LOCAL_PREFIX).toIntOrNull() ?: -1) ?: return false
     return item.enabled && Triple(item.trigger, item.expansion, item.category) == Triple(seed.first, seed.second, seed.third.name)
+}
+
+/** Còn mẫu gõ tắt tự tạo trên máy (không phải mẫu mặc định nguyên bản) chưa lên mạng. */
+fun hasUnuploadedLocalShortcuts(shortcuts: List<TextShortcut>): Boolean =
+    shortcuts.any { it.id.startsWith(LOCAL_PREFIX) && !isUntouchedSeed(it) }
+
+/**
+ * Hợp nhất danh sách gõ tắt từ máy chủ với bản lưu trên máy mà không làm mất:
+ * - Gõ tắt tự tạo trên máy (`local_*`) chưa kịp đẩy lên mạng.
+ * - Gõ tắt đang tắt (`enabled == false`) khi luồng nghe chỉ lọc mẫu đang bật.
+ * - Gõ tắt trên máy khi máy chủ trả về rỗng tạm thời (sau cập nhật hoặc chưa có cache).
+ */
+fun mergeRemoteShortcutsWithLocal(
+    remoteActive: List<TextShortcut>,
+    localAll: List<TextShortcut>,
+    remoteIncludesDisabled: Boolean = false
+): List<TextShortcut> {
+    if (remoteActive.isEmpty()) {
+        if (!remoteIncludesDisabled) {
+            // Luồng lọc enabled==true trả về rỗng: giữ nguyên các mẫu tắt và mẫu tự tạo cục bộ.
+            val preserved = localAll.filter { !it.enabled || (it.id.startsWith(LOCAL_PREFIX) && !isUntouchedSeed(it)) }
+            if (preserved.isNotEmpty()) return preserved
+            // Nếu chỉ có mẫu cục bộ tùy chỉnh hoặc không có tín hiệu xóa chủ động, giữ mẫu cục bộ để không mất dữ liệu sau khi cập nhật.
+            if (localAll.any { !isUntouchedSeed(it) }) return localAll
+        } else {
+            val unsyncedLocal = localAll.filter { it.id.startsWith(LOCAL_PREFIX) && !isUntouchedSeed(it) }
+            if (unsyncedLocal.isNotEmpty()) return unsyncedLocal
+        }
+        return remoteActive
+    }
+
+    val remoteIds = remoteActive.map { it.id }.toSet()
+    val remoteKeys = remoteActive.map { it.trigger.trim().lowercase() to it.expansion.trim() }.toSet()
+
+    val preservedLocal = localAll.filter { local ->
+        if (local.id in remoteIds) return@filter false
+        val isUnsyncedCustom = local.id.startsWith(LOCAL_PREFIX) && !isUntouchedSeed(local) &&
+            (local.trigger.trim().lowercase() to local.expansion.trim()) !in remoteKeys
+        val isLocalDisabled = !remoteIncludesDisabled && !local.enabled
+        isUnsyncedCustom || isLocalDisabled
+    }
+
+    return remoteActive + preservedLocal
 }
 
 /** Nơi giữ thay đổi chưa đưa lên. */
@@ -59,16 +110,35 @@ interface OfflineRemote {
 /** Mỗi lúc chỉ một lượt đưa lên. Hỏng giữa chừng thì giữ nguyên dấu để lần sau làm lại. */
 class OfflineEditsUploader(private val store: OfflineEditsStore) {
     private val oneAtATime = Mutex()
+    private val uploadedOrphanSignatures = mutableSetOf<String>()
+
+    private fun shortcutSignature(item: TextShortcut): String =
+        "${item.id}|${item.trigger}|${item.expansion}|${item.enabled}|${item.category}"
 
     suspend fun upload(remote: OfflineRemote): Result<Unit> = oneAtATime.withLock {
-        if (!store.hasOfflineEdits) return Result.success(Unit)
+        val shortcutsSnapshot = store.loadShortcuts()
+        val pendingOrphans = shortcutsSnapshot.filter {
+            it.id.startsWith(LOCAL_PREFIX) &&
+                !isUntouchedSeed(it) &&
+                shortcutSignature(it) !in uploadedOrphanSignatures
+        }
+        val includeSettings = store.hasOfflineEdits
+        if (!includeSettings && pendingOrphans.isEmpty()) return Result.success(Unit)
         try {
-            val edited = store.offlineEditIds
-            val shortcuts = store.loadShortcuts()
-            val remoteIds = offlineShortcuts(edited, shortcuts).map { remoteShortcutId(it.id) }.filter { remote.hasShortcut(it) }.toSet()
-            planOfflineWrites(edited, shortcuts, remoteIds, remote.hasSettings()).forEach { remote.write(it) }
+            val edited = if (includeSettings) store.offlineEditIds else emptySet()
+            val targetShortcuts = if (includeSettings) shortcutsSnapshot else pendingOrphans
+            val remoteIds = offlineShortcuts(edited, targetShortcuts)
+                .map { remoteShortcutId(it.id) }
+                .filter { remote.hasShortcut(it) }
+                .toSet()
+            val remoteHasSettings = if (includeSettings) remote.hasSettings() else true
+            val writes = planOfflineWrites(edited, targetShortcuts, remoteIds, remoteHasSettings, includeSettings)
+            writes.forEach { remote.write(it) }
+            writes.mapNotNull { it.shortcut }
+                .filter { it.id.startsWith(LOCAL_PREFIX) }
+                .forEach { uploadedOrphanSignatures += shortcutSignature(it) }
             // Có sửa thêm trong lúc đang đưa lên thì để dành cho lượt sau.
-            if (store.offlineEditIds == edited && store.loadShortcuts() == shortcuts) {
+            if (store.hasOfflineEdits && store.offlineEditIds == edited && store.loadShortcuts() == shortcutsSnapshot) {
                 store.offlineEditIds = emptySet()
                 store.hasOfflineEdits = false
             }

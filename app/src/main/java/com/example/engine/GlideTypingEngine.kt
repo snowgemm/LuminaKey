@@ -62,22 +62,22 @@ object GlideTypingEngine {
 
         val viVocab = VietnameseDictionary.vietnameseVocab
         for (idx in viVocab.indices) {
-            addEntry(viVocab[idx], isVi = true, priority = 400 - idx.coerceAtMost(350))
+            addEntry(viVocab[idx], isVi = true, priority = 500 - (idx / 4).coerceAtMost(240))
         }
         val enVocab = VietnameseDictionary.englishVocab
         for (idx in enVocab.indices) {
-            addEntry(enVocab[idx], isVi = false, priority = 320 - idx.coerceAtMost(280))
+            addEntry(enVocab[idx], isVi = false, priority = 440 - (idx / 4).coerceAtMost(220))
         }
 
-        // Incorporate 17,000+ offline asset lexicon when loaded (cap single-word entries cleanly)
+        // Incorporate 144k+ VI & 160k+ EN offline asset lexicon below curated core vocabulary priority
         OfflineLexiconStore.snapshot?.let { snap ->
             val maxVi = snap.viWords.size.coerceAtMost(5000)
             for (idx in 0 until maxVi) {
-                addEntry(snap.viWords[idx], isVi = true, priority = (360 - (idx / 16)).coerceAtLeast(35))
+                addEntry(snap.viWords[idx], isVi = true, priority = (240 - (idx / 25)).coerceAtLeast(35))
             }
             val maxEn = snap.enWords.size.coerceAtMost(4500)
             for (idx in 0 until maxEn) {
-                addEntry(snap.enWords[idx], isVi = false, priority = (290 - (idx / 18)).coerceAtLeast(30))
+                addEntry(snap.enWords[idx], isVi = false, priority = (200 - (idx / 25)).coerceAtLeast(30))
             }
         }
 

@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -184,7 +186,7 @@ internal fun HomeTab(
                 )
             }
             HomeRoute.Main -> {
-                val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val top = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues().calculateTopPadding()
                 val shortcutCount = (activeShortcuts as? DataUiState.Success)?.data?.size ?: 0
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     var trialFocused by remember { mutableStateOf(false) }

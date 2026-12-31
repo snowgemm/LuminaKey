@@ -172,6 +172,8 @@ object EmojiCatalog {
         .toList()
 
     fun supportsSkinTone(emoji: String): Boolean {
+        val assetSet = ExpressionAssetStore.emojiSnapshot?.skinToneSet
+        if (assetSet != null && emoji in assetSet) return true
         val base = emoji.replace("\uFE0F", "")
         return emoji in skinToneEligibleSet || base in skinToneEligibleSet
     }
@@ -185,17 +187,47 @@ object EmojiCatalog {
     }
 
     val quickSearchChips: List<Pair<String, String>> = listOf(
-        "😊 Vui" to "vui",
-        "❤️ Tim" to "tim",
-        "😢 Buồn" to "buon",
-        "🍜 Ăn" to "an",
-        "☕ Cafe" to "cafe",
-        "🐱 Mèo" to "meo",
-        "🌸 Hoa" to "hoa",
-        "🎉 Tiệc" to "tiec",
-        "🔥 Ngầu" to "lua",
-        "🇻🇳 VN" to "viet"
+        "Cười xỉu" to "cuoi",
+        "Thả tim" to "tim",
+        "Yêu lắm" to "yeu",
+        "Buồn khóc" to "khoc",
+        "Mèo con" to "meo",
+        "Trà sữa" to "tra sua",
+        "Cà phê" to "ca phe",
+        "Cháy phố" to "lua",
+        "Ngầu" to "ngau",
+        "Tiệc mừng" to "tiec",
+        "Ngủ ngon" to "ngu",
+        "Hoa lá" to "hoa",
+        "Sao sáng" to "sao",
+        "Bio nơ" to "bio",
+        "Deadline" to "deadline",
+        "Cảm ơn" to "cam on"
     )
+
+    private val trendingEmojiPool: List<String> = listOf(
+        "😭", "😂", "🥹", "🥰", "🫶", "🔥", "✨", "💀", "🤡", "🫠", "🫡", "💅", "👀", "🥺", "❤️‍🔥", "🩷",
+        "🩵", "🤍", "🎀", "🧸", "🧋", "☕", "🍜", "🐱", "🐶", "🐣", "🦋", "🌸", "🌙", "⭐", "🎉", "🥳",
+        "💯", "🤝", "🙏", "👍", "😎", "🤩", "🤯", "😱", "😤", "😴", "🤤", "😋", "🫣", "🤭", "🤫", "🤔",
+        "🙂‍↔️", "🙂‍↕️", "🐦‍🔥", "🍋‍🟩", "🍄‍🟫", "⛓️‍💥", "🫩", "🫆", "🪾", "🫜", "🪉", "🪏", "🫟", "🪩", "🫧", "🪷"
+    )
+
+    fun trendingEmojis(shuffleSeed: Int = 0, limit: Int = 32): List<String> {
+        val seed = (ExpressionAssetStore.daySeed() + shuffleSeed * 17) and 0x7FFFFFFF
+        val n = trendingEmojiPool.size
+        val out = ArrayList<String>(limit.coerceAtMost(n))
+        var idx = seed % n
+        val step = 5
+        val seen = HashSet<String>(limit * 2)
+        var tries = 0
+        while (out.size < limit && tries < n * 2) {
+            tries++
+            val e = trendingEmojiPool[idx]
+            if (seen.add(e)) out.add(e)
+            idx = (idx + step) % n
+        }
+        return out
+    }
 
     private fun parseEmojiBlock(raw: String, defaultKeywords: String): List<EmojiEntry> {
         return raw.trim()
@@ -278,7 +310,10 @@ object EmojiCatalog {
         "🇹🇭" to "thai lan th flag", "🇬🇧" to "anh uk flag"
     )
 
-    val categories: List<EmojiCategory> by lazy {
+    val categories: List<EmojiCategory>
+        get() = ExpressionAssetStore.emojiSnapshot?.categories?.ifEmpty { fallbackCategories } ?: fallbackCategories
+
+    private val fallbackCategories: List<EmojiCategory> by lazy {
         listOf(
             EmojiCategory(
                 id = "smileys",
@@ -436,40 +471,109 @@ object EmojiCatalog {
     }
 
     val stickerTemplates: List<StickerTemplate> = listOf(
-        // Pack: Việt Nam Chat Hằng Ngày
-        StickerTemplate("vn_okela", "Việt Chat", "👌", "Okela nha!", 0xFF0E7490, 0xFF2563EB),
-        StickerTemplate("vn_dinh", "Việt Chat", "🔥", "Đỉnh nóc!", 0xFFEA580C, 0xFFDC2626),
-        StickerTemplate("vn_camon", "Việt Chat", "🙏", "Cảm ơn nhiều!", 0xFF059669, 0xFF0D9488),
+        // Việt Chat hằng ngày
+        StickerTemplate("vn_okela", "Việt Chat", "👌", "Okela nha", 0xFF0E7490, 0xFF2563EB),
+        StickerTemplate("vn_dinh", "Việt Chat", "🔥", "Đỉnh của chóp", 0xFFEA580C, 0xFFDC2626),
+        StickerTemplate("vn_camon", "Việt Chat", "🙏", "Cảm ơn nhiều", 0xFF059669, 0xFF0D9488),
         StickerTemplate("vn_yeu", "Việt Chat", "🥰", "Yêu lắm luôn", 0xFFDB2777, 0xFFF43F5E),
         StickerTemplate("vn_chut", "Việt Chat", "⏳", "Chờ chút xíu", 0xFF4F46E5, 0xFF7C3AED),
         StickerTemplate("vn_ngungon", "Việt Chat", "🌙", "Ngủ ngon nhé", 0xFF1E3A8A, 0xFF312E81),
-        StickerTemplate("vn_cafe", "Việt Chat", "☕", "Đi cà phê ko?", 0xFF78350F, 0xFFB45309),
-        StickerTemplate("vn_trasua", "Việt Chat", "🧋", "Trà sữa thôi!", 0xFFD97706, 0xFFEA580C),
-        // Pack: Cảm Xúc Gen Z
+        StickerTemplate("vn_cafe", "Việt Chat", "☕", "Đi cà phê không", 0xFF78350F, 0xFFB45309),
+        StickerTemplate("vn_trasua", "Việt Chat", "🧋", "Trà sữa thôi", 0xFFD97706, 0xFFEA580C),
+        StickerTemplate("vn_chao", "Việt Chat", "👋", "Chào buổi sáng", 0xFF0284C7, 0xFF38BDF8),
+        StickerTemplate("vn_ve", "Việt Chat", "🏠", "Đang về nhà", 0xFF16A34A, 0xFF22C55E),
+        StickerTemplate("vn_an", "Việt Chat", "🍜", "Ăn cơm chưa", 0xFFEA580C, 0xFFF97316),
+        StickerTemplate("vn_nho", "Việt Chat", "💭", "Nhớ bạn quá", 0xFF9333EA, 0xFFC084FC),
+        // Gen Z & Mạng xã hội
         StickerTemplate("gz_hetnc", "Gen Z", "💯", "Hết nước chấm", 0xFF0284C7, 0xFF06B6D4),
-        StickerTemplate("gz_hong", "Gen Z", "👀", "Hóng biến!", 0xFF7C3AED, 0xFFA855F7),
+        StickerTemplate("gz_hong", "Gen Z", "👀", "Chấm hóng", 0xFF7C3AED, 0xFFA855F7),
         StickerTemplate("gz_botay", "Gen Z", "🤦", "Bó tay luôn", 0xFF475569, 0xFF334155),
-        StickerTemplate("gz_toilien", "Gen Z", "🛵", "Đang tới liền!", 0xFF16A34A, 0xFF15803D),
-        StickerTemplate("gz_chucmung", "Gen Z", "🎉", "Chúc mừng!", 0xFFCA8A04, 0xFFEA580C),
+        StickerTemplate("gz_toilien", "Gen Z", "🛵", "Đang tới liền", 0xFF16A34A, 0xFF15803D),
+        StickerTemplate("gz_chucmung", "Gen Z", "🎉", "Chúc mừng nhé", 0xFFCA8A04, 0xFFEA580C),
         StickerTemplate("gz_haha", "Gen Z", "🤣", "Cười xỉu luôn", 0xFFE11D48, 0xFFF97316),
         StickerTemplate("gz_xinloi", "Gen Z", "🥺", "Xin lỗi nha", 0xFF6366F1, 0xFF3B82F6),
-        StickerTemplate("gz_xinchao", "Gen Z", "👋", "Xin chào nè!", 0xFF0D9488, 0xFF10B981)
+        StickerTemplate("gz_xinchao", "Gen Z", "👋", "Xin chào nè", 0xFF0D9488, 0xFF10B981),
+        StickerTemplate("gz_ulatroi", "Gen Z", "😱", "U là trời", 0xFFDC2626, 0xFFF97316),
+        StickerTemplate("gz_keoli", "Gen Z", "💅", "Keo lì quá trời", 0xFFDB2777, 0xFFA855F7),
+        StickerTemplate("gz_maidinh", "Gen Z", "👑", "Mãi đỉnh luôn", 0xFFD97706, 0xFFF59E0B),
+        StickerTemplate("gz_etoes", "Gen Z", "🆘", "Ét ô ét cứu tui", 0xFFDC2626, 0xFFEF4444),
+        StickerTemplate("gz_tenten", "Gen Z", "🤡", "Tẻn tẻn rồi", 0xFF7C3AED, 0xFFEC4899),
+        StickerTemplate("gz_ode", "Gen Z", "🫠", "Ô dề quá nha", 0xFF0891B2, 0xFF06B6D4),
+        StickerTemplate("gz_chualanh", "Gen Z", "🌿", "Đi chữa lành", 0xFF059669, 0xFF34D399),
+        StickerTemplate("gz_xanhchin", "Gen Z", "🤝", "Xanh chín luôn", 0xFF2563EB, 0xFF3B82F6),
+        StickerTemplate("gz_baton", "Gen Z", "😵‍💫", "Bất ổn quá", 0xFF4F46E5, 0xFF6366F1),
+        StickerTemplate("gz_flex", "Gen Z", "😎", "Flex nhẹ cái", 0xFF0F172A, 0xFF334155),
+        StickerTemplate("gz_hetcuu", "Gen Z", "💀", "Ca này hết cứu", 0xFF334155, 0xFF64748B),
+        StickerTemplate("gz_khoc", "Gen Z", "😭", "Khóc dòng sông", 0xFF0284C7, 0xFF38BDF8),
+        // Thả thính & Cặp đôi
+        StickerTemplate("tt_iu", "Thả thính", "❤️", "Thương bạn nhất", 0xFFE11D48, 0xFFF43F5E),
+        StickerTemplate("tt_tim", "Thả thính", "🫶", "Gửi ngàn trái tim", 0xFFDB2777, 0xFFEC4899),
+        StickerTemplate("tt_hon", "Thả thính", "😘", "Hôn cái nè", 0xFFBE185D, 0xFFF43F5E),
+        StickerTemplate("tt_xinh", "Thả thính", "🌸", "Xinh xỉu luôn", 0xFFEC4899, 0xFFF472B6),
+        StickerTemplate("tt_om", "Thả thính", "🤗", "Lại đây ôm cái", 0xFFD97706, 0xFFF59E0B),
+        StickerTemplate("tt_ngu", "Thả thính", "🌟", "Mơ đẹp nha", 0xFF312E81, 0xFF4F46E5),
+        StickerTemplate("tt_doi", "Thả thính", "🥺", "Đừng giận nữa", 0xFF6366F1, 0xFF818CF8),
+        StickerTemplate("tt_hen", "Thả thính", "🎬", "Đi chơi nhé", 0xFF7C3AED, 0xFF9333EA),
+        // Đi làm & Deadline
+        StickerTemplate("dl_rosep", "Đi làm", "🫡", "Rõ thưa sếp", 0xFF1D4ED8, 0xFF3B82F6),
+        StickerTemplate("dl_chay", "Đi làm", "🔥", "Đang chạy deadline", 0xFFDC2626, 0xFFEA580C),
+        StickerTemplate("dl_luong", "Đi làm", "🤑", "Ting ting lương về", 0xFF15803D, 0xFF22C55E),
+        StickerTemplate("dl_tan", "Đi làm", "🏃", "Tan làm thôi", 0xFF0284C7, 0xFF0EA5E9),
+        StickerTemplate("dl_met", "Đi làm", "🫩", "Hết pin rồi", 0xFF475569, 0xFF64748B),
+        StickerTemplate("dl_hop", "Đi làm", "💻", "Đang họp nha", 0xFF1E3A8A, 0xFF2563EB),
+        StickerTemplate("dl_ck", "Đi làm", "💸", "Đã chuyển khoản", 0xFF059669, 0xFF10B981),
+        StickerTemplate("dl_chot", "Đi làm", "✅", "Chốt đơn ngay", 0xFF16A34A, 0xFF22C55E),
+        // Học hành & Thi cử
+        StickerTemplate("hh_bai", "Học tập", "📚", "Đang làm bài", 0xFF4F46E5, 0xFF6366F1),
+        StickerTemplate("hh_thi", "Học tập", "🍀", "Chúc thi tốt", 0xFF15803D, 0xFF22C55E),
+        StickerTemplate("hh_muoi", "Học tập", "💯", "Mười điểm luôn", 0xFFCA8A04, 0xFFEAB308),
+        StickerTemplate("hh_lu", "Học tập", "🤯", "Lú cái đầu rồi", 0xFF9333EA, 0xFFA855F7),
+        // Ăn uống & Mèo chó & Game
+        StickerTemplate("au_doi", "Ăn uống", "🤤", "Đói bụng quá", 0xFFEA580C, 0xFFF59E0B),
+        StickerTemplate("au_pho", "Ăn uống", "🍲", "Làm tô phở không", 0xFFB45309, 0xFFD97706),
+        StickerTemplate("au_mlem", "Ăn uống", "😋", "Ngon nhức nách", 0xFFDB2777, 0xFFF97316),
+        StickerTemplate("au_khao", "Ăn uống", "🧋", "Khao trà sữa đi", 0xFF0891B2, 0xFF06B6D4),
+        StickerTemplate("mc_meo", "Mèo chó", "🐱", "Meo meo nè", 0xFFEA580C, 0xFFF59E0B),
+        StickerTemplate("mc_cho", "Mèo chó", "🐶", "Gâu gâu yêu", 0xFF0284C7, 0xFF38BDF8),
+        StickerTemplate("mc_ngu", "Mèo chó", "😴", "Mèo đi ngủ", 0xFF1E293B, 0xFF475569),
+        StickerTemplate("gm_ganh", "Game", "🎮", "Vào gánh team", 0xFF7C3AED, 0xFF2563EB),
+        StickerTemplate("gm_gg", "Game", "🏆", "Thắng lớn rồi", 0xFFD97706, 0xFFEAB308),
+        StickerTemplate("gm_len", "Game", "⚡", "Lên kèo thôi", 0xFF2563EB, 0xFF06B6D4),
+        // Chúc lễ & Sinh nhật
+        StickerTemplate("cl_hpbd", "Chúc mừng", "🎂", "Sinh nhật vui vẻ", 0xFFDB2777, 0xFFF43F5E),
+        StickerTemplate("cl_tet", "Chúc mừng", "🧧", "Chúc mừng năm mới", 0xFFDC2626, 0xFFF59E0B),
+        StickerTemplate("cl_tot", "Chúc mừng", "💐", "Mọi điều tốt lành", 0xFF059669, 0xFF10B981),
+        StickerTemplate("cl_co", "Chúc mừng", "💪", "Cố lên bạn ơi", 0xFF2563EB, 0xFF0EA5E9)
     )
 
     val gifTemplates: List<GifReactionTemplate> = listOf(
-        GifReactionTemplate("gif_haha", "😂", "✨", "HAHAHA!", "cuoi vui haha", 0xFFFEF3C7, 0xFFD97706, GifAnimStyle.BOUNCE),
-        GifReactionTemplate("gif_love", "❤️", "💖", "Yêu quá!", "yeu tim love", 0xFFFCE7F3, 0xFFDB2777, GifAnimStyle.PULSE),
-        GifReactionTemplate("gif_ok", "👍", "⭐", "OK CHUẨN!", "ok duoc like", 0xFFDCFCE7, 0xFF16A34A, GifAnimStyle.BOUNCE),
-        GifReactionTemplate("gif_fire", "🔥", "⚡", "QUÁ ĐỈNH!", "lua dinh ngau fire", 0xFFFFEDD5, 0xFFEA580C, GifAnimStyle.SPARKLE),
-        GifReactionTemplate("gif_party", "🥳", "🎉", "CHÚC MỪNG!", "tiec chuc mung party", 0xFFEDE9FE, 0xFF7C3AED, GifAnimStyle.SPARKLE),
-        GifReactionTemplate("gif_cry", "😭", "💧", "HUHUHU!", "khoc buon cry", 0xFFE0F2FE, 0xFF0284C7, GifAnimStyle.WAVE),
-        GifReactionTemplate("gif_thanks", "🙏", "✨", "CẢM ƠN!", "cam on thanks", 0xFFCCFBF1, 0xFF0D9488, GifAnimStyle.PULSE),
-        GifReactionTemplate("gif_hi", "👋", "💫", "XIN CHÀO!", "chao hello hi", 0xFFDBEAFE, 0xFF2563EB, GifAnimStyle.WAVE),
-        GifReactionTemplate("gif_sleep", "😴", "🌙", "NGỦ NGON", "ngu dem sleep", 0xFF1E293B, 0xFF38BDF8, GifAnimStyle.PULSE),
-        GifReactionTemplate("gif_wow", "🤯", "💥", "TRỜI ƠI!", "soc wow bat ngo", 0xFFFAE8FF, 0xFFC026D3, GifAnimStyle.BOUNCE)
+        GifReactionTemplate("gif_haha", "😂", "✨", "Cười xỉu", "cuoi vui haha xu huong", 0xFFFEF3C7, 0xFFD97706, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_love", "❤️", "💖", "Yêu quá", "yeu tim love tha thinh", 0xFFFCE7F3, 0xFFDB2777, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_ok", "👍", "⭐", "Okela luôn", "ok duoc like chao cam on", 0xFFDCFCE7, 0xFF16A34A, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_fire", "🔥", "⚡", "Đỉnh của chóp", "lua dinh ngau fire xu huong", 0xFFFFEDD5, 0xFFEA580C, GifAnimStyle.SPARKLE),
+        GifReactionTemplate("gif_party", "🥳", "🎉", "Chúc mừng", "tiec chuc mung party", 0xFFEDE9FE, 0xFF7C3AED, GifAnimStyle.SPARKLE),
+        GifReactionTemplate("gif_cry", "😭", "💧", "Khóc dòng sông", "khoc buon cry", 0xFFE0F2FE, 0xFF0284C7, GifAnimStyle.WAVE),
+        GifReactionTemplate("gif_thanks", "🙏", "✨", "Cảm ơn nhé", "cam on thanks chao", 0xFFCCFBF1, 0xFF0D9488, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_hi", "👋", "💫", "Xin chào nè", "chao hello hi", 0xFFDBEAFE, 0xFF2563EB, GifAnimStyle.WAVE),
+        GifReactionTemplate("gif_sleep", "😴", "🌙", "Ngủ ngon nhé", "ngu dem sleep", 0xFF1E293B, 0xFF38BDF8, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_wow", "🤯", "💥", "U là trời", "soc wow bat ngo ca khia", 0xFFFAE8FF, 0xFFC026D3, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_hong", "👀", "☕", "Chấm hóng", "hong drama ca khia xu huong", 0xFFF3E8FF, 0xFF7C3AED, GifAnimStyle.WAVE),
+        GifReactionTemplate("gif_keoli", "💅", "✨", "Keo lì quá", "keo li ngau xu huong", 0xFFFCE7F3, 0xFFEC4899, GifAnimStyle.SPARKLE),
+        GifReactionTemplate("gif_deadline", "💻", "🔥", "Cứu deadline", "deadline di lam met", 0xFFFFEDD5, 0xFFDC2626, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_trasua", "🧋", "💖", "Trà sữa thôi", "tra sua an uong", 0xFFFEF3C7, 0xFFB45309, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_cat", "🐱", "❤️", "Meo meo yêu", "meo thu cung cat", 0xFFFEE2E2, 0xFFE11D48, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_game", "🎮", "⚡", "Vào gánh team", "game choi thang", 0xFFE0E7FF, 0xFF4F46E5, GifAnimStyle.SPARKLE),
+        GifReactionTemplate("gif_salute", "🫡", "⭐", "Rõ thưa sếp", "sep deadline ok", 0xFFDCFCE7, 0xFF15803D, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_luong", "🤑", "💸", "Lương về rồi", "tien luong deadline", 0xFFECFCCB, 0xFF16A34A, GifAnimStyle.SPARKLE),
+        GifReactionTemplate("gif_clown", "🤡", "✨", "Tẻn tẻn rồi", "he ca khia cuoi", 0xFFFDF2F8, 0xFFDB2777, GifAnimStyle.WAVE),
+        GifReactionTemplate("gif_hug", "🤗", "💕", "Ôm cái nào", "om tha thinh yeu", 0xFFFFF1F2, 0xFFF43F5E, GifAnimStyle.PULSE)
     )
 
-    val emojiKitchenPartners: List<String> = listOf("❤️", "🔥", "✨", "😂", "😎", "🎉", "🥺", "👑")
+    val emojiKitchenPartners: List<String> = listOf(
+        "❤️", "🔥", "✨", "😂", "😎", "🎉", "🥺", "👑",
+        "😭", "🥰", "🐱", "🐶", "👻", "💀", "🌸", "🌙",
+        "⭐", "☕", "🧋", "😡", "🤯", "🤩", "😴", "🍀"
+    )
 
     val kaomojiCategories: List<TextSymbolCategory> = listOf(
         TextSymbolCategory(
@@ -532,8 +636,24 @@ object EmojiCatalog {
     )
 
     fun search(query: String): List<String> {
-        val clean = VietnameseDictionary.stripDiacritics(query.trim().lowercase(Locale.ROOT))
+        val raw = query.trim().lowercase(Locale.ROOT)
+        val clean = FastTextTables.stripDiacriticsFast(raw)
         if (clean.isEmpty()) return emptyList()
+        val source = ExpressionAssetStore.emojiSnapshot?.allItems
+        if (source != null) {
+            val out = ArrayList<String>(72)
+            val seen = HashSet<String>(96)
+            for (entry in source) {
+                val kwNorm = FastTextTables.stripDiacriticsFast(entry.keywords.lowercase(Locale.ROOT))
+                if (kwNorm.contains(clean) || entry.keywords.contains(raw, ignoreCase = true) || entry.symbol.contains(raw)) {
+                    if (seen.add(entry.symbol)) {
+                        out.add(entry.symbol)
+                        if (out.size >= 72) break
+                    }
+                }
+            }
+            return out
+        }
         return categories
             .asSequence()
             .flatMap { it.items.asSequence() }
@@ -542,25 +662,25 @@ object EmojiCatalog {
             }
             .map { it.symbol }
             .distinct()
-            .take(64)
+            .take(72)
             .toList()
     }
 
     fun searchGifs(query: String): List<GifReactionTemplate> {
-        val clean = VietnameseDictionary.stripDiacritics(query.trim().lowercase(Locale.ROOT))
+        val clean = FastTextTables.stripDiacriticsFast(query.trim().lowercase(Locale.ROOT))
         if (clean.isEmpty()) return gifTemplates
         return gifTemplates.filter {
-            it.keywords.contains(clean, ignoreCase = true) ||
-                VietnameseDictionary.stripDiacritics(it.caption.lowercase(Locale.ROOT)).contains(clean)
+            FastTextTables.stripDiacriticsFast(it.keywords.lowercase(Locale.ROOT)).contains(clean) ||
+                FastTextTables.stripDiacriticsFast(it.caption.lowercase(Locale.ROOT)).contains(clean)
         }
     }
 
     fun searchStickers(query: String): List<StickerTemplate> {
-        val clean = VietnameseDictionary.stripDiacritics(query.trim().lowercase(Locale.ROOT))
+        val clean = FastTextTables.stripDiacriticsFast(query.trim().lowercase(Locale.ROOT))
         if (clean.isEmpty()) return stickerTemplates
         return stickerTemplates.filter {
-            VietnameseDictionary.stripDiacritics(it.caption.lowercase(Locale.ROOT)).contains(clean) ||
-                VietnameseDictionary.stripDiacritics(it.pack.lowercase(Locale.ROOT)).contains(clean)
+            FastTextTables.stripDiacriticsFast(it.caption.lowercase(Locale.ROOT)).contains(clean) ||
+                FastTextTables.stripDiacriticsFast(it.pack.lowercase(Locale.ROOT)).contains(clean)
         }
     }
 }

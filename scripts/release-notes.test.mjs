@@ -41,4 +41,5 @@ test("strips [apk] marker and generates structured 4-section markdown with SHA-2
   assert.match(md, /https:\/\/github\.com\/snowgemm\/LuminaKey\/compare\/v2\.0\.0\.\.\.v2\.1\.0/);
   assert.doesNotMatch(md, /\[apk\]/i);
   assert.doesNotMatch(md, /Merge branch/);
+  assert.doesNotMatch(md, /Bản dựng.*đã vượt qua toàn bộ kiểm thử tự động/);
 });

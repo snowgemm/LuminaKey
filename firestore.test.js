@@ -705,3 +705,74 @@ test("Allowlisted admin emails work without /admins/{uid} and author theme edits
   await assertSucceeds(look(admin2).update({ reportsCount: 0 }));
 });
 
+test("Personal dictionary enforces owner-only singleton /dictionary/personal, payload caps, and cross-user isolation", async () => {
+  const created = new Date(Date.now() - 5000);
+  const validDict = (uid, ts = created) => ({
+    userId: uid,
+    words: { luminakey: 5, "hà nội": 3 },
+    keepRaw: ["cursor", "github"],
+    blocked: ["spamword"],
+    deletedWords: ["oldword"],
+    bigramsJson: JSON.stringify({ "chào": ["bạn", "mọi người"] }),
+    createdAt: ts,
+    updatedAt: ts,
+  });
+
+  const alice = dbOf(ALICE_UID);
+  const bob = dbOf(BOB_UID);
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const aliceCol = alice.collection("users").doc(ALICE_UID).collection("dictionary");
+  const aliceDoc = aliceCol.doc("personal");
+
+  // Unauthenticated cannot read or write
+  await assertFails(unauth.collection("users").doc(ALICE_UID).collection("dictionary").doc("personal").get());
+  await assertFails(unauth.collection("users").doc(ALICE_UID).collection("dictionary").doc("personal").set(validDict(ALICE_UID)));
+
+  // Wrong doc ID rejected; listing rejected
+  await assertFails(aliceCol.doc("other").set(validDict(ALICE_UID)));
+  await assertFails(aliceCol.limit(5).get());
+
+  // Owner create, read, and partial update succeed
+  await assertSucceeds(aliceDoc.set(validDict(ALICE_UID)));
+  await assertSucceeds(aliceDoc.get());
+  await assertSucceeds(
+    aliceDoc.update({
+      words: { luminakey: 8, "hà nội": 3, "đà nẵng": 2 },
+      keepRaw: ["cursor", "github", "kotlin"],
+      blocked: ["spamword"],
+      deletedWords: ["oldword"],
+      bigramsJson: JSON.stringify({ "chào": ["bạn"] }),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject immutable createdAt mutation and oversized bigramsJson
+  await assertFails(
+    aliceDoc.update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDoc.update({
+      bigramsJson: "x".repeat(49153),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDoc.update({
+      keepRaw: Array.from({ length: 201 }, (_, i) => `w${i}`),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Cross-user isolation: Bob cannot read, update, or delete Alice's dictionary
+  const bobRef = bob.collection("users").doc(ALICE_UID).collection("dictionary").doc("personal");
+  await assertFails(bobRef.get());
+  await assertFails(bobRef.update({ words: {}, updatedAt: new Date(Date.now() - 500) }));
+  await assertFails(bobRef.delete());
+
+  await assertSucceeds(aliceDoc.delete());
+});
+
+

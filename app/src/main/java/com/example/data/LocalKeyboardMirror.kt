@@ -172,7 +172,31 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         hasOfflineEdits = true
     }
 
-    fun saveShortcuts(shortcuts: List<TextShortcut>) {
+    private fun shortcutsMirrorFile(): File = File(storageContext.filesDir, SHORTCUTS_MIRROR_FILE)
+
+    private fun parseShortcutsJson(raw: String): List<TextShortcut>? = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val trigger = obj.optString("trigger").trim()
+                val expansion = obj.optString("expansion").trim()
+                if (trigger.isNotEmpty() && expansion.isNotEmpty()) {
+                    add(
+                        TextShortcut(
+                            id = obj.optString("id"),
+                            trigger = trigger,
+                            expansion = expansion,
+                            category = obj.optString("category", ShortcutCategory.GENERAL.name),
+                            enabled = obj.optBoolean("enabled", true)
+                        )
+                    )
+                }
+            }
+        }
+    }.getOrNull()
+
+    private fun serializeShortcutsJson(shortcuts: List<TextShortcut>): String {
         val arr = JSONArray()
         shortcuts.forEach { item ->
             arr.put(
@@ -185,40 +209,71 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                 }
             )
         }
-        prefs.edit().putString(KEY_SHORTCUTS_JSON, arr.toString()).apply()
+        return arr.toString()
     }
 
-    override fun loadShortcuts(): List<TextShortcut> {
-        val raw = prefs.getString(KEY_SHORTCUTS_JSON, null)
-        if (raw.isNullOrBlank()) {
-            return DefaultVietnameseShortcuts.seeds.mapIndexed { idx, (trigger, expansion, cat) ->
-                TextShortcut(
-                    id = "local_$idx",
-                    trigger = trigger,
-                    expansion = expansion,
-                    category = cat.name,
-                    enabled = true
-                )
+    private fun readShortcutsMirrorFile(): List<TextShortcut>? {
+        val file = shortcutsMirrorFile()
+        if (!file.exists()) return null
+        return runCatching { parseShortcutsJson(file.readText()) }.getOrNull()
+    }
+
+    private fun writeShortcutsMirrorFileAtomic(json: String) {
+        runCatching {
+            val dst = shortcutsMirrorFile()
+            dst.parentFile?.mkdirs()
+            val tmp = File(dst.parentFile, "${dst.name}.${UUID.randomUUID()}.tmp")
+            try {
+                tmp.writeText(json)
+                if (!tmp.renameTo(dst)) {
+                    dst.writeText(json)
+                }
+            } finally {
+                if (tmp.exists()) runCatching { tmp.delete() }
             }
         }
-        return try {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    add(
-                        TextShortcut(
-                            id = obj.optString("id"),
-                            trigger = obj.optString("trigger"),
-                            expansion = obj.optString("expansion"),
-                            category = obj.optString("category", ShortcutCategory.GENERAL.name),
-                            enabled = obj.optBoolean("enabled", true)
-                        )
-                    )
+    }
+
+    fun hasUnuploadedCustomShortcuts(): Boolean = hasUnuploadedLocalShortcuts(loadShortcuts())
+
+    fun saveShortcuts(shortcuts: List<TextShortcut>) = synchronized(SHORTCUTS_LOCK) {
+        saveShortcutsLocked(shortcuts)
+    }
+
+    private fun saveShortcutsLocked(shortcuts: List<TextShortcut>) {
+        val json = serializeShortcutsJson(shortcuts)
+        prefs.edit().putString(KEY_SHORTCUTS_JSON, json).commit()
+        writeShortcutsMirrorFileAtomic(json)
+    }
+
+    override fun loadShortcuts(): List<TextShortcut> = synchronized(SHORTCUTS_LOCK) {
+        val raw = prefs.getString(KEY_SHORTCUTS_JSON, null)
+        val fromPrefs = if (raw.isNullOrBlank()) null else parseShortcutsJson(raw)
+        if (fromPrefs != null) {
+            if (fromPrefs.isEmpty()) {
+                val mirrored = readShortcutsMirrorFile()
+                if (!mirrored.isNullOrEmpty() && raw == null) {
+                    saveShortcutsLocked(mirrored)
+                    return@synchronized mirrored
                 }
             }
-        } catch (_: Exception) {
-            emptyList()
+            return@synchronized fromPrefs
+        }
+        val mirrored = readShortcutsMirrorFile()
+        if (mirrored != null) {
+            if (mirrored.isNotEmpty() || raw != null) {
+                saveShortcutsLocked(mirrored)
+                return@synchronized mirrored
+            }
+        }
+        DefaultVietnameseShortcuts.seeds.mapIndexed { idx, (trigger, expansion, cat) ->
+            TextShortcut(
+                id = "local_$idx",
+                trigger = trigger,
+                expansion = expansion,
+                category = cat.name,
+                enabled = true
+            )
         }
     }
 
@@ -586,6 +641,8 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         } else {
             current
         }
+        removeDeletedLearnedWord(clean)
+        markLearnedSyncDirty()
         saveLearnedWordsLocked(capped)
         val ts = loadLearnedWordTimestamps().toMutableMap()
         ts[clean] = nowMillis
@@ -594,6 +651,79 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         }
         sensitivePrefs.edit().putString(KEY_LEARNED_TIMESTAMPS, tsObj.toString()).apply()
         capped
+    }
+
+    /**
+     * Coalesced batch persistence for words and bigrams accumulated during active typing.
+     * Serializes and writes to flash storage ONCE per batch instead of on every single word.
+     */
+    fun recordLearnedBatch(
+        words: List<String>,
+        bigrams: List<Pair<String, String>>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Pair<Map<String, Int>, Map<String, List<String>>?> {
+        val updatedWords = synchronized(LEARNED_LOCK) {
+            val validWords = words.asSequence()
+                .map { it.trim() }
+                .filter { it.length in 2..36 }
+                .toList()
+            if (validWords.isEmpty()) {
+                loadLearnedWordsLocked()
+            } else {
+                val current = loadLearnedWordsLocked().toMutableMap()
+                val deleted = loadDeletedLearnedWords().toMutableSet()
+                var deletedChanged = false
+                validWords.forEach { w ->
+                    current[w] = (current[w] ?: 0) + 1
+                    if (deleted.remove(w.lowercase())) deletedChanged = true
+                }
+                val capped = if (current.size > 2000) {
+                    current.entries.sortedByDescending { it.value }.take(1800).associate { it.toPair() }
+                } else {
+                    current
+                }
+                if (deletedChanged) {
+                    sensitivePrefs.edit().putStringSet(KEY_DELETED_LEARNED_WORDS, deleted).apply()
+                }
+                markLearnedSyncDirty()
+                saveLearnedWordsLocked(capped)
+                val ts = loadLearnedWordTimestamps().toMutableMap()
+                validWords.forEach { ts[it] = nowMillis }
+                val tsObj = JSONObject().apply {
+                    capped.keys.forEach { k -> put(k, ts[k] ?: nowMillis) }
+                }
+                sensitivePrefs.edit().putString(KEY_LEARNED_TIMESTAMPS, tsObj.toString()).apply()
+                capped
+            }
+        }
+        val updatedBigrams = if (bigrams.isEmpty()) {
+            null
+        } else {
+            val map = loadPersonalBigrams().toMutableMap()
+            var changed = false
+            bigrams.forEach { (prevRaw, nextRaw) ->
+                val prev = prevRaw.trim().lowercase()
+                val next = nextRaw.trim()
+                if (prev.length in 2..24 && next.length in 2..28) {
+                    val existing = map[prev].orEmpty().filterNot { it.equals(next, ignoreCase = true) }
+                    map[prev] = (listOf(next) + existing).take(4)
+                    changed = true
+                }
+            }
+            if (changed) {
+                val capped = if (map.size > 180) {
+                    map.entries.toList().takeLast(150).associate { it.toPair() }
+                } else {
+                    map
+                }
+                savePersonalBigrams(capped)
+                markLearnedSyncDirty()
+                capped
+            } else {
+                null
+            }
+        }
+        return updatedWords to updatedBigrams
     }
 
     /**
@@ -620,21 +750,67 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         decayed
     }
 
-    /** Từ người dùng chọn giữ nguyên, không bỏ dấu (chỉ lưu trên máy). */
+    /** Từ người dùng chọn giữ nguyên, không bỏ dấu (chỉ lưu trên máy hoặc đồng bộ nếu bật). */
     fun loadKeepRawWords(): Set<String> = sensitivePrefs.getStringSet(KEY_KEEP_RAW_WORDS, emptySet()).orEmpty().toSet()
 
-    fun addKeepRawWord(word: String): Set<String> = saveKeepRawWords(loadKeepRawWords() + word.lowercase())
+    fun addKeepRawWord(word: String): Set<String> {
+        val clean = word.trim().lowercase()
+        if (clean.isEmpty()) return loadKeepRawWords()
+        removeDeletedLearnedWord(clean)
+        markLearnedSyncDirty()
+        return saveKeepRawWords(loadKeepRawWords() + clean)
+    }
 
-    fun removeKeepRawWord(word: String): Set<String> = saveKeepRawWords(loadKeepRawWords() - word.lowercase())
+    fun removeKeepRawWord(word: String): Set<String> {
+        val clean = word.trim().lowercase()
+        if (clean.isNotEmpty()) addDeletedLearnedWord(clean)
+        markLearnedSyncDirty()
+        return saveKeepRawWords(loadKeepRawWords() - clean)
+    }
 
-    private fun saveKeepRawWords(words: Set<String>): Set<String> {
-        sensitivePrefs.edit().putStringSet(KEY_KEEP_RAW_WORDS, words).apply()
-        return words
+    fun saveKeepRawWords(words: Set<String>): Set<String> {
+        val cleaned = words.asSequence().map { it.trim().lowercase() }.filter { it.isNotEmpty() }.take(500).toSet()
+        sensitivePrefs.edit().putStringSet(KEY_KEEP_RAW_WORDS, cleaned).apply()
+        return cleaned
+    }
+
+    fun loadDeletedLearnedWords(): Set<String> =
+        sensitivePrefs.getStringSet(KEY_DELETED_LEARNED_WORDS, emptySet()).orEmpty().toSet()
+
+    fun saveDeletedLearnedWords(words: Set<String>) {
+        val cleaned = words.asSequence().map { it.trim().lowercase() }.filter { it.isNotEmpty() }.take(200).toSet()
+        sensitivePrefs.edit().putStringSet(KEY_DELETED_LEARNED_WORDS, cleaned).apply()
+    }
+
+    private fun addDeletedLearnedWord(word: String) {
+        val clean = word.trim().lowercase()
+        if (clean.isEmpty()) return
+        val next = (loadDeletedLearnedWords() + clean).toList().takeLast(200).toSet()
+        sensitivePrefs.edit().putStringSet(KEY_DELETED_LEARNED_WORDS, next).apply()
+    }
+
+    private fun removeDeletedLearnedWord(word: String) {
+        val clean = word.trim().lowercase()
+        if (clean.isEmpty()) return
+        val cur = loadDeletedLearnedWords()
+        if (clean in cur) {
+            sensitivePrefs.edit().putStringSet(KEY_DELETED_LEARNED_WORDS, cur - clean).apply()
+        }
+    }
+
+    var isLearnedSyncDirty: Boolean
+        get() = sensitivePrefs.getBoolean(KEY_LEARNED_SYNC_DIRTY, false)
+        set(value) = sensitivePrefs.edit().putBoolean(KEY_LEARNED_SYNC_DIRTY, value).apply()
+
+    fun markLearnedSyncDirty() {
+        isLearnedSyncDirty = true
     }
 
     fun removeLearnedWord(word: String): Map<String, Int> = synchronized(LEARNED_LOCK) {
         val current = loadLearnedWordsLocked().toMutableMap()
         current.remove(word)
+        addDeletedLearnedWord(word)
+        markLearnedSyncDirty()
         saveLearnedWordsLocked(current)
         current
     }
@@ -689,14 +865,24 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         } else {
             map
         }
+        savePersonalBigrams(capped)
+        markLearnedSyncDirty()
+        return capped
+    }
+
+    fun savePersonalBigrams(bigrams: Map<String, List<String>>) {
+        val capped = if (bigrams.size > 180) {
+            bigrams.entries.toList().takeLast(180).associate { it.toPair() }
+        } else {
+            bigrams
+        }
         val obj = JSONObject()
         capped.forEach { (k, list) ->
             val arr = JSONArray()
-            list.forEach { arr.put(it) }
+            list.take(4).forEach { arr.put(it) }
             obj.put(k, arr)
         }
         sensitivePrefs.edit().putString(KEY_PERSONAL_BIGRAMS, obj.toString()).apply()
-        return capped
     }
 
     fun loadBlockedSuggestions(): Set<String> {
@@ -776,7 +962,10 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         sensitivePrefs.edit().putString(KEY_SPATIAL_OFFSETS, obj.toString()).apply()
     }
 
-    fun clearAllLearnedData() {
+    fun clearAllLearnedData() = synchronized(LEARNED_LOCK) {
+        val previousWords = loadLearnedWordsLocked().keys.map { it.lowercase() }
+        val previousKeepRaw = loadKeepRawWords().map { it.lowercase() }
+        val tombstones = (loadDeletedLearnedWords() + previousWords + previousKeepRaw).toList().takeLast(200).toSet()
         sensitivePrefs.edit()
             .remove(KEY_LEARNED_WORDS)
             .remove(KEY_KEEP_RAW_WORDS)
@@ -786,7 +975,10 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
             .remove(KEY_BLOCKED_SUGGESTIONS)
             .remove(KEY_NEGATIVE_FEEDBACK)
             .remove(KEY_SPATIAL_OFFSETS)
-            .apply()
+            .putStringSet(KEY_DELETED_LEARNED_WORDS, tombstones)
+            .putBoolean(KEY_LEARNED_SYNC_DIRTY, true)
+            .commit()
+        runCatching { learnedMirrorFile().delete() }
     }
 
     // --- Local-First JSON Backup & Restore (Settings + Theme Studio + Shortcuts + Learned Words) ---
@@ -851,6 +1043,11 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
             })
             put("blockedSuggestions", JSONArray().apply {
                 loadBlockedSuggestions().sorted().forEach { put(it) }
+            })
+            put("personalBigrams", JSONObject().apply {
+                loadPersonalBigrams().forEach { (prev, nextList) ->
+                    put(prev, JSONArray().apply { nextList.forEach { put(it) } })
+                }
             })
             put("shortcuts", JSONArray().apply {
                 loadShortcuts().forEach { sc ->
@@ -981,13 +1178,59 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                     }
                 }
             }
+            val newBigrams = root.optJSONObject("personalBigrams")?.let { pb ->
+                buildMap {
+                    val keys = pb.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next().trim().lowercase()
+                        val arr = pb.optJSONArray(k) ?: continue
+                        val list = buildList {
+                            for (i in 0 until arr.length()) {
+                                val v = arr.optString(i).trim()
+                                if (v.isNotEmpty()) add(v)
+                            }
+                        }
+                        if (k.isNotEmpty() && list.isNotEmpty()) put(k, list.take(4))
+                    }
+                }
+            }
             newSettings?.let(::saveSettings)
             saveGboardFeaturePrefs(curF)
             if (newLooks.isNotEmpty()) saveLooks(ownLooks + newLooks)
-            if (!newWords.isNullOrEmpty()) saveLearnedWords(newWords)
-            if (!newKeepRaw.isNullOrEmpty()) saveKeepRawWords(loadKeepRawWords() + newKeepRaw)
-            if (!newBlocked.isNullOrEmpty()) saveBlockedSuggestions(loadBlockedSuggestions() + newBlocked)
-            if (!newShortcuts.isNullOrEmpty()) saveShortcuts(newShortcuts)
+            if (!newWords.isNullOrEmpty()) {
+                val mergedWords = loadLearnedWords().toMutableMap()
+                newWords.forEach { (w, c) -> mergedWords[w] = maxOf(mergedWords[w] ?: 0, c) }
+                saveLearnedWords(mergedWords)
+                markLearnedSyncDirty()
+            }
+            if (!newKeepRaw.isNullOrEmpty()) {
+                saveKeepRawWords(loadKeepRawWords() + newKeepRaw)
+                markLearnedSyncDirty()
+            }
+            if (!newBlocked.isNullOrEmpty()) {
+                saveBlockedSuggestions(loadBlockedSuggestions() + newBlocked)
+                markLearnedSyncDirty()
+            }
+            if (!newBigrams.isNullOrEmpty()) {
+                val mergedBigrams = loadPersonalBigrams().toMutableMap()
+                newBigrams.forEach { (k, list) ->
+                    val combined = (list + mergedBigrams[k].orEmpty()).distinctBy { it.lowercase() }.take(4)
+                    mergedBigrams[k] = combined
+                }
+                savePersonalBigrams(mergedBigrams)
+                markLearnedSyncDirty()
+            }
+            if (!newShortcuts.isNullOrEmpty()) {
+                val normalizedImported = newShortcuts.mapIndexed { idx, sc ->
+                    if (sc.id.isBlank() || sc.id.startsWith("imp_")) {
+                        sc.copy(id = "local_imp_${System.currentTimeMillis()}_$idx")
+                    } else {
+                        sc
+                    }
+                }
+                saveShortcuts(normalizedImported)
+                markOfflineEdits(normalizedImported.map { it.id }.toSet())
+            }
             true
         }.getOrDefault(false)
     }
@@ -1076,18 +1319,9 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         loadClipboardItems().forEach { cleanupImageFile(it.imagePath) }
         prefs.edit()
             .remove(KEY_RECENT_EMOJIS)
-            .remove(KEY_SHORTCUTS_JSON)
             .apply()
         sensitivePrefs.edit()
             .remove(KEY_CLIPBOARD_JSON)
-            .remove(KEY_LEARNED_WORDS)
-            .remove(KEY_KEEP_RAW_WORDS)
-            .remove(KEY_LEARNED_TIMESTAMPS)
-            .remove(KEY_LAST_DECAY_MS)
-            .remove(KEY_PERSONAL_BIGRAMS)
-            .remove(KEY_BLOCKED_SUGGESTIONS)
-            .remove(KEY_NEGATIVE_FEEDBACK)
-            .remove(KEY_SPATIAL_OFFSETS)
             .apply()
     }
 
@@ -1244,6 +1478,15 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         internal const val KEY_ACTIVE_COMMUNITY_THEME_ID = "community_active_theme_id"
         internal const val KEY_CUSTOM_FONT_DISPLAY_NAME = "studio_custom_font_display_name"
 
+        internal const val KEY_DELETED_LEARNED_WORDS = "learned_deleted_words_set"
+        internal const val KEY_LEARNED_SYNC_DIRTY = "learned_sync_dirty"
+        internal const val KEY_SYNC_LEARNED_WORDS = "sync_learned_words_enabled"
+        internal const val KEY_EXAM_AUTO_DETECT = "exam_auto_detect_enabled"
+        internal const val KEY_EXAM_BLOCK_VOICE = "exam_block_voice_enabled"
+        internal const val KEY_EXAM_HIDE_SUGGESTIONS = "exam_hide_suggestions_enabled"
+        internal const val KEY_EXAM_SHOW_TIMER = "exam_show_timer_enabled"
+        internal const val KEY_EXAM_CUSTOM_PACKAGES = "exam_custom_packages"
+
         val DEFAULT_PINNED_TOOLS = listOf(
             GboardToolId.CLIPBOARD.name,
             GboardToolId.TRANSLATE.name,
@@ -1267,19 +1510,24 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
             KEY_PERSONAL_BIGRAMS,
             KEY_BLOCKED_SUGGESTIONS,
             KEY_NEGATIVE_FEEDBACK,
-            KEY_SPATIAL_OFFSETS
+            KEY_SPATIAL_OFFSETS,
+            KEY_DELETED_LEARNED_WORDS,
+            KEY_LEARNED_SYNC_DIRTY
         )
 
         private val UNUSED_BY_KEYBOARD = setOf(
             KEY_LEARNED_TIMESTAMPS, KEY_LAST_DECAY_MS, KEY_NEGATIVE_FEEDBACK, KEY_SPATIAL_OFFSETS,
-            KEY_OFFLINE_EDITS, KEY_OFFLINE_EDIT_IDS, KEY_DIRECT_BOOT_MIGRATED
+            KEY_OFFLINE_EDITS, KEY_OFFLINE_EDIT_IDS, KEY_DIRECT_BOOT_MIGRATED,
+            KEY_DELETED_LEARNED_WORDS, KEY_LEARNED_SYNC_DIRTY
         )
         val DEFAULT_ENABLED_LANGUAGES = listOf("vi", "en")
         const val LEGACY_UPDATE_REPO = "LuminaKey/LuminaKey"
         const val DEFAULT_UPDATE_REPO = "snowgemm/LuminaKey"
         const val DEFAULT_OPENROUTER_MODEL = "openrouter/free"
         private const val LEARNED_MIRROR_FILE = "personal_dictionary_v1.json"
+        private const val SHORTCUTS_MIRROR_FILE = "shortcuts_mirror_v1.json"
         private val LEARNED_LOCK = Any()
+        private val SHORTCUTS_LOCK = Any()
 
         val DEFAULT_RECENT_EMOJIS = listOf(
             "😊", "❤️", "👍", "😂", "🙏", "✨", "🎉", "🔥", "😍", "🥰", "👏", "💯",

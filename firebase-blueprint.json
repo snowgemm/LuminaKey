@@ -270,6 +270,22 @@
       "properties": {
         "grantedAt": { "type": "string", "format": "date-time" }
       }
+    },
+    "PersonalDictionary": {
+      "title": "PersonalDictionary",
+      "description": "Owner-only synced personal learned words, raw keep-list, blocked suggestions, tombstones, and personal bigrams for seamless cross-device restoration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "words": { "type": "object", "description": "Learned word frequencies map (max 500 entries)" },
+        "keepRaw": { "type": "array", "items": { "type": "string" }, "description": "Raw words kept without diacritics (max 200)" },
+        "blocked": { "type": "array", "items": { "type": "string" }, "description": "Blocked suggestion words (max 200)" },
+        "deletedWords": { "type": "array", "items": { "type": "string" }, "description": "Tombstones for deleted learned words (max 200)" },
+        "bigramsJson": { "type": "string", "description": "Compact JSON map of personal next-word bigrams (<= 48 KB)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "words", "keepRaw", "blocked", "deletedWords", "bigramsJson", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -296,6 +312,10 @@
     "/users/{userId}/themes/{themeId}": {
       "schema": { "$ref": "#/entities/CustomThemePreset" },
       "description": "User's custom Liquid Glass keyboard color themes; queried with bounded cursor pagination ordered by createdAt DESC."
+    },
+    "/users/{userId}/dictionary/personal": {
+      "schema": { "$ref": "#/entities/PersonalDictionary" },
+      "description": "Singleton owner-only personal learned dictionary synced across devices (get/create/update/delete only; list disabled)."
     },
     "/communityThemes/{themeId}": {
       "schema": { "$ref": "#/entities/CommunityTheme" },

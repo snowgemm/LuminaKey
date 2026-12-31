@@ -117,7 +117,7 @@ class SymmetryAndFixesTest {
     }
 
     @Test
-    fun landscapeMetricsUseFullUsableWidthAndDodgeCutoutPerSide() {
+    fun landscapeMetricsUseBalancedSymmetricWidthAndDodgeCutoutSymmetrically() {
         val m = AdaptiveKeyboardMetricsCalculator.compute(
             widthDp = 880f,
             viewportHeightDp = 390f,
@@ -131,10 +131,10 @@ class SymmetryAndFixesTest {
             mode = LandscapeLayoutMode.FULL_WIDTH,
             splitGapDp = 64f
         )
-        assertEquals(24f, m.startInsetDp, 0.01f)
-        assertEquals(8f, m.endInsetDp, 0.01f)
-        assertEquals(880f - 24f - 8f, m.contentWidthDp, 0.01f)
-        assertTrue(m.contentWidthDp <= AdaptiveKeyboardMetricsCalculator.MAX_LANDSCAPE_PHONE_WIDTH_DP)
+        assertEquals(m.startInsetDp, m.endInsetDp, 0.01f)
+        assertTrue(m.startInsetDp >= 24f)
+        assertEquals(AdaptiveKeyboardMetricsCalculator.MAX_LANDSCAPE_PHONE_WIDTH_DP, m.contentWidthDp, 0.01f)
+        assertEquals(880f, m.contentWidthDp + m.startInsetDp + m.endInsetDp, 0.05f)
         assertEquals(880f, m.bedWidthDp, 0.01f)
         assertTrue(m.maxKeyCornerDp in 6f..10f)
     }

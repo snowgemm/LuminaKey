@@ -207,7 +207,7 @@ private fun LuminaKeyBoardMatrix(
     val currentPrevWordProvider by rememberUpdatedState(lastCommittedWordProvider)
     val currentLearnedProvider by rememberUpdatedState(learnedWordsProvider)
     val currentBigramsProvider by rememberUpdatedState(personalBigramsProvider)
-    val gridOrigin = remember { mutableStateOf(Offset.Zero) }
+    val gridOrigin = remember { KeyLayoutAnchor() }
 
     val isSplit = if (layout.landscape != null) {
         layout.landscape.splitGapDp > 0f && layout.oneHanded == OneHandedMode.NONE
@@ -234,7 +234,10 @@ private fun LuminaKeyBoardMatrix(
                     pass = PointerEventPass.Initial
                 )
                 val startPos = down.position
-                val startKey = runtime.keyBoundsMap.keyAt(startPos + gridOrigin.value) ?: return@awaitEachGesture
+                val startKey = runtime.keyBoundsMap.keyAt(
+                    startPos.x + gridOrigin.left,
+                    startPos.y + gridOrigin.top
+                ) ?: return@awaitEachGesture
                 runtime.glidePoints.clear()
                 runtime.glideLetters.clear()
                 runtime.glidePoints.add(startPos)
@@ -252,7 +255,7 @@ private fun LuminaKeyBoardMatrix(
                         if (!change.pressed) break
 
                         val pos = change.position
-                        runtime.keyBoundsMap.keyAt(pos + gridOrigin.value)?.let { ch ->
+                        runtime.keyBoundsMap.keyAt(pos.x + gridOrigin.left, pos.y + gridOrigin.top)?.let { ch ->
                             if (runtime.glideLetters.lastOrNull() != ch) {
                                 runtime.glideLetters.add(ch)
                             }
@@ -310,7 +313,10 @@ private fun LuminaKeyBoardMatrix(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { gridOrigin.value = it.positionInRoot() }
+                .onGloballyPositioned {
+                    val p = it.positionInRoot()
+                    gridOrigin.updateOrigin(p.x, p.y)
+                }
                 .then(glideModifier),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
@@ -452,9 +458,10 @@ private fun LuminaAlphaAndSymbolRows(
         )
     }
 
-    // Row 2: strict 50/50 mirror wings in split mode so all 4 vertical lines align pixel-straight
+    // Row 2: exact 5.0u | splitGap | 5.0u uniform grid in split mode (9-key row adds ',' at far right of right wing)
     if (showSplitGap) {
         val leftCount = if (rows.row2.size == 9) 5 else (rows.row2.size + 1) / 2
+        val rightCount = rows.row2.size - leftCount
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -476,7 +483,8 @@ private fun LuminaAlphaAndSymbolRows(
                         core = core,
                         callbacks = callbacks,
                         layout = layout,
-                        runtime = runtime
+                        runtime = runtime,
+                        weight = SplitLayoutGeometry.LETTER_WEIGHT
                     )
                 }
             }
@@ -486,9 +494,6 @@ private fun LuminaAlphaAndSymbolRows(
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val rightCount = rows.row2.size - leftCount
-                val needsRightCenterPad = rows.row2.size == 9 && rightCount == 4
-                if (needsRightCenterPad) Spacer(modifier = Modifier.weight(0.5f))
                 for (idx in leftCount until rows.row2.size) {
                     val raw = rows.row2[idx]
                     CharacterGridKey(
@@ -500,10 +505,23 @@ private fun LuminaAlphaAndSymbolRows(
                         core = core,
                         callbacks = callbacks,
                         layout = layout,
-                        runtime = runtime
+                        runtime = runtime,
+                        weight = SplitLayoutGeometry.LETTER_WEIGHT
                     )
                 }
-                if (needsRightCenterPad) Spacer(modifier = Modifier.weight(0.5f))
+                if (rightCount < leftCount) {
+                    SplitPunctuationFillerKey(
+                        label = ",",
+                        secondaryHint = ";",
+                        trayOptions = listOf(",", ";", ":", "-"),
+                        slotHeight = slotHeight,
+                        core = core,
+                        callbacks = callbacks,
+                        layout = layout,
+                        runtime = runtime,
+                        weight = SplitLayoutGeometry.LETTER_WEIGHT
+                    )
+                }
             }
         }
     } else {
@@ -531,15 +549,12 @@ private fun LuminaAlphaAndSymbolRows(
         }
     }
 
-    // Row 3: Shift + letters + Backspace — strict 50/50 split wings when active
+    // Row 3: exact 5.0u | splitGap | 5.0u uniform grid in split mode:
+    // Left wing (5.0u):  [Shift(1.0) Z(1.0) X(1.0) C(1.0) V(1.0)]
+    // Right wing (5.0u): [B(1.0) N(1.0) M(1.0) ?(1.0) Backspace(1.0)]
     if (showSplitGap) {
         val leftCount = (rows.row3.size + 1) / 2
-        val isStandard7 = rows.row3.size == 7
-        val leftLetterWeight = if (isStandard7) 0.9125f else 1f
-        val rightLetterWeight = if (isStandard7) 1.15f else 1f
-        val shiftSplitWeight = if (isStandard7) 1.35f else 1.3f
-        val backspaceSplitWeight = if (isStandard7) 1.55f else 1.3f
-
+        val rightCount = rows.row3.size - leftCount
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -550,7 +565,7 @@ private fun LuminaAlphaAndSymbolRows(
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ShiftActionKey(core, callbacks, layout, runtime, slotHeight, weight = shiftSplitWeight)
+                ShiftActionKey(core, callbacks, layout, runtime, slotHeight, weight = SplitLayoutGeometry.SHIFT_WEIGHT)
                 for (idx in 0 until leftCount) {
                     val raw = rows.row3[idx]
                     CharacterGridKey(
@@ -563,7 +578,7 @@ private fun LuminaAlphaAndSymbolRows(
                         callbacks = callbacks,
                         layout = layout,
                         runtime = runtime,
-                        weight = leftLetterWeight
+                        weight = SplitLayoutGeometry.LETTER_WEIGHT
                     )
                 }
             }
@@ -585,10 +600,34 @@ private fun LuminaAlphaAndSymbolRows(
                         callbacks = callbacks,
                         layout = layout,
                         runtime = runtime,
-                        weight = rightLetterWeight
+                        weight = SplitLayoutGeometry.LETTER_WEIGHT
                     )
                 }
-                BackspaceGridKey(core, callbacks, layout, runtime, slotHeight, weight = backspaceSplitWeight)
+                if (rightCount < leftCount) {
+                    val fillerLabel = if (core.isSymbolsLayer) {
+                        if (symbolSubPage == 0) "," else "…"
+                    } else {
+                        "?"
+                    }
+                    val fillerHint = if (core.isSymbolsLayer) null else "!"
+                    val fillerTray = if (core.isSymbolsLayer) {
+                        listOf(",", "…", "!", "?")
+                    } else {
+                        listOf("?", "!", ":", ";")
+                    }
+                    SplitPunctuationFillerKey(
+                        label = fillerLabel,
+                        secondaryHint = fillerHint,
+                        trayOptions = fillerTray,
+                        slotHeight = slotHeight,
+                        core = core,
+                        callbacks = callbacks,
+                        layout = layout,
+                        runtime = runtime,
+                        weight = SplitLayoutGeometry.LETTER_WEIGHT
+                    )
+                }
+                BackspaceGridKey(core, callbacks, layout, runtime, slotHeight, weight = SplitLayoutGeometry.BACKSPACE_WEIGHT)
             }
         }
     } else {
@@ -677,6 +716,50 @@ private fun RowScope.CharacterGridKey(
         } else {
             null
         },
+        onTrayCommit = { picked -> callbacks.typing.onPunctuationKey(picked) },
+        modifier = Modifier.weight(weight)
+    )
+}
+
+/** Phím dấu câu đối xứng cánh phải trong chế độ tách đôi (',' ở hàng 2, '?' ở hàng 3) giữ lưới 5×5 thẳng tắp. */
+@Composable
+private fun RowScope.SplitPunctuationFillerKey(
+    label: String,
+    secondaryHint: String?,
+    trayOptions: List<String>,
+    slotHeight: Dp,
+    core: KeyboardCoreState,
+    callbacks: KeyboardCallbacks,
+    layout: KeyboardLayoutSpec,
+    runtime: KeyboardRuntimeState,
+    weight: Float = SplitLayoutGeometry.LETTER_WEIGHT
+) {
+    KeyButton(
+        label = label,
+        secondaryHint = secondaryHint,
+        slotHeight = slotHeight,
+        corner = layout.corners.function,
+        horizPad = layout.keyHorizPad,
+        vertPad = layout.keyVertPad,
+        fontFamily = layout.keyFontFamily,
+        fontWeight = layout.keyFontWeight,
+        fontScale = layout.keyFontScale,
+        letterSpacingSp = layout.keyLetterSpacingSp,
+        hintScale = layout.hintScale,
+        showHint = layout.showHintLabels && !secondaryHint.isNullOrBlank(),
+        isActionTint = true,
+        rolloverController = runtime.rolloverController,
+        flickEnabled = core.featurePrefs.flickKeysEnabled && !secondaryHint.isNullOrBlank(),
+        showPopup = layout.effectiveShowPopup,
+        longPressDelayMs = core.featurePrefs.longPressDelayMs.toLong(),
+        containerLeftInRoot = runtime.containerLeftInRoot.floatValue,
+        containerWidthPx = runtime.containerWidthPx.floatValue,
+        trayOptions = trayOptions,
+        onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
+        onTrayTickFeedback = { runtime.fireKeyFeedback(true, KeyKind.LETTER) },
+        onPopupChange = { runtime.activePopupState.value = it },
+        onPopupDismiss = runtime.dismissOwnedPopup,
+        onClick = { callbacks.typing.onPunctuationKey(label) },
         onTrayCommit = { picked -> callbacks.typing.onPunctuationKey(picked) },
         modifier = Modifier.weight(weight)
     )

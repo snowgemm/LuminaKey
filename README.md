@@ -76,8 +76,8 @@ Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Bộ gõ tiếng Việt &amp; Từ điển 10 ngôn ngữ nhẹ máy</h3>
-      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong>, dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>) và cũ (<code>hòa</code>, <code>thủy</code>), không nhảy dấu trên tiếng Anh/URL/email. Tích hợp <strong>350+ từ viết tắt đa ngữ cảnh</strong>, tính nhanh tiền Việt (<code>125k*3= → 375.000đ</code>), chèn ngày giờ (<code>homnay</code>, <code>baygio</code>) và <strong>gói từ điển 2 tầng tải theo nhu cầu</strong> cho 10 ngôn ngữ giúp giữ APK gọn nhẹ.</p>
+      <h3>Bộ gõ tiếng Việt &amp; Từ điển 10 ngôn ngữ tích hợp sẵn</h3>
+      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong>, dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>) và cũ (<code>hòa</code>, <code>thủy</code>), không nhảy dấu trên tiếng Anh/URL/email. Tích hợp sẵn <strong>hơn 1,1 triệu từ điển cho 10 ngôn ngữ</strong> (~5,8 MB dùng ngoại tuyến ngay, không cần tải thêm gói), <strong>350+ từ viết tắt đa ngữ cảnh</strong>, tính nhanh tiền Việt (<code>125k*3= → 375.000đ</code>) và chèn ngày giờ (<code>homnay</code>, <code>baygio</code>).</p>
     </td>
     <td width="50%" valign="top">
       <h3>Tùy biến ảnh nền thật &amp; Cộng đồng 1:1</h3>
@@ -86,18 +86,18 @@ Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Bảng nhớ Masonry, OTP và học từ bền vững</h3>
-      <p>Bảng nhớ dạng lưới <strong>Masonry</strong> tự co giãn cho cả chữ lẫn ảnh chụp màn hình, nhấn giữ để Ghim/Chỉnh sửa/Xóa ngay trong phím và dán nhanh mã <strong>OTP</strong>. Từ đã học được sao lưu nguyên tử ngay trên máy, giữ nguyên bền vững qua mọi lần cập nhật phiên bản.</p>
+      <h3>Bảng nhớ Masonry, gõ tắt &amp; từ đã học bền vững</h3>
+      <p>Bảng nhớ dạng lưới <strong>Masonry</strong> tự co giãn cho cả chữ lẫn ảnh chụp màn hình, nhấn giữ để Ghim/Chỉnh sửa/Xóa ngay trong phím và dán nhanh mã <strong>OTP</strong>. Từ gõ tắt và từ đã học được sao lưu nguyên tử ngay trên máy để không mất khi cập nhật, đồng thời hỗ trợ đồng bộ qua Firebase hoặc sao lưu/khôi phục tệp <code>.json</code> khi đổi máy.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>Thoải mái ở mọi tư thế &amp; Phím nổi kéo 4 góc</h3>
-      <p>Hỗ trợ một tay, tách đôi, xoay ngang tự né lỗ camera và <strong>phím nổi kéo 4 góc kiểu Gboard</strong> để chỉnh cả rộng lẫn cao mượt mà. Bàn rê <strong>Trackpad con trỏ</strong> nhạy tốc độ kèm nút đổi HOA/thường tiếng Việt (<code>Aa</code>), bọc dấu ngoặc (<code>"…"</code>) và xóa nguyên từ không vỡ emoji.</p>
+      <h3>Mọi tư thế gõ &amp; Chế độ thi an toàn</h3>
+      <p>Hỗ trợ một tay, <strong>tách đôi cân bằng 5-5</strong>, xoay ngang đối xứng tự né lỗ camera và <strong>phím nổi kéo 4 góc</strong>. Bàn rê <strong>Trackpad con trỏ</strong> đổi HOA/thường (<code>Aa</code>), bọc dấu ngoặc, Hoàn tác/Làm lại khi xóa đoạn dài. Tích hợp <strong>Chế độ thi an toàn</strong> tự nhận diện 15+ app thi &amp; học trực tuyến (OLM, Azota, Shub, VioEdu, K12Online, Classroom, Teams…) cùng danh sách tự thêm, khóa AI/dịch/bảng nhớ/giọng nói/gợi ý và đếm thời gian thi.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Hệ Biểu cảm 5 tab &amp; Đủ công cụ tích hợp</h3>
-      <p>Tích hợp <strong>Google Emoji Kitchen</strong> ghép 2 emoji trực tiếp, <strong>GIF động Noto</strong>, sticker trong suốt, Kaomoji 14 nhóm, chữ kiểu Unicode, bảng phím số, hàng lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh và nhập giọng nói ngay trong khung chat.</p>
+      <h3>Kho Biểu cảm 5 tab phong phú &amp; Đủ công cụ</h3>
+      <p>Hỗ trợ trọn bộ <strong>Unicode 16.0 Emoji</strong>, hơn <strong>113.000 cặp Google Emoji Kitchen</strong>, <strong>500+ GIF động Noto</strong>, <strong>1.037 Kaomoji</strong>, <strong>1.712 Ký hiệu</strong>, sticker trong suốt, chữ kiểu Unicode, bảng phím số, hàng lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh và nhập giọng nói có nút Dừng đỏ dễ thao tác.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Dịch và viết lại câu (tùy chọn)</h3>
@@ -131,8 +131,9 @@ Mọi dòng dưới đây phản ánh trực tiếp hành vi trong mã nguồn �
 | **Ô mật khẩu** | Không học từ, không lưu bảng nhớ, không hiện gợi ý |
 | **Chế độ ẩn danh và Không dùng mạng** | Tự bật ẩn danh ở tab riêng tư; khi bật Không dùng mạng, khóa mọi cuộc gọi mạng cho dịch và viết lại |
 | **Dữ liệu gửi ra ngoài** | Chỉ gửi đoạn chữ bạn chọn khi bạn chủ động bấm **Dịch**, **Viết lại**, **Quét chữ** hoặc nhập giọng nói của hệ thống |
-| **Tài khoản** | Dùng đầy đủ không cần đăng nhập; đăng nhập Google chỉ là tùy chọn khi muốn đồng bộ cài đặt hoặc chia sẻ giao diện cộng đồng |
-| **Khóa AI, bảng nhớ và từ đã học** | Tách riêng vào tệp `luminakey_sensitive_local.xml` và thư mục `clipboard_images/`, loại hoàn toàn khỏi Google Auto Backup và sao lưu chuyển máy |
+| **Tài khoản & Đồng bộ** | Dùng đầy đủ không cần đăng nhập; đăng nhập Google chỉ là tùy chọn để đồng bộ cài đặt, từ gõ tắt, từ đã học (có nút bật/tắt riêng) hoặc chia sẻ giao diện cộng đồng |
+| **Khóa AI và bảng nhớ** | Khóa AI và bảng nhớ (kèm `clipboard_images/`) luôn nằm gọn trên máy trong `luminakey_sensitive_local.xml`, loại hoàn toàn khỏi Google Auto Backup và không bao giờ đồng bộ đám mây |
+| **Chế độ thi an toàn** | Chỉ đọc tên gói ứng dụng đang mở từ `EditorInfo.packageName` chuẩn của Android (0 quyền nhạy cảm, không dùng Accessibility hay `QUERY_ALL_PACKAGES`) |
 
 ---
 

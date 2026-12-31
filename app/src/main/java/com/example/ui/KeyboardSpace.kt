@@ -1,13 +1,14 @@
 package com.example.ui
 
-import com.example.data.bottomKeys
-import com.example.data.LandscapeNumberRow
-import com.example.data.GboardFeaturePrefs
-import com.example.data.BottomKey
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.example.data.BottomKey
+import com.example.data.GboardFeaturePrefs
+import com.example.data.KeyboardFieldType
+import com.example.data.LandscapeNumberRow
+import com.example.data.bottomKeys
 
 /** Cửa sổ cao từ mức này thì hàng số đi theo công tắc, kể cả khi xoay ngang. */
 private val ROOMY_HEIGHT = 480.dp
@@ -26,12 +27,49 @@ internal fun lowLayoutWantsNumberRow(space: DpSize, userSwitch: Boolean, choice:
 private const val ROW_WEIGHT = 10f
 internal const val EDGE_KEY_WEIGHT = 1.5f
 
+/**
+ * Hằng số hình học cho bàn phím tách đôi đối xứng tuyệt đối 5.0u | khe giữa | 5.0u.
+ * Mọi phím chữ đều dùng chung trọng số 1.0f để 5 cột trái và 5 cột phải thẳng hàng tăm tắp.
+ */
+internal object SplitLayoutGeometry {
+    const val WING_UNITS = 5.0f
+    const val LETTER_WEIGHT = 1.0f
+    const val SHIFT_WEIGHT = 1.0f
+    const val BACKSPACE_WEIGHT = 1.0f
+    const val EDGE_BOTTOM_WEIGHT = 1.25f
+    const val AUX_BOTTOM_WEIGHT = 1.0f
+    const val SPACE_WING_WEIGHT = 2.75f
+
+    fun leftWingBottomTotal(): Float = EDGE_BOTTOM_WEIGHT + AUX_BOTTOM_WEIGHT + SPACE_WING_WEIGHT
+    fun rightWingBottomTotal(): Float = SPACE_WING_WEIGHT + AUX_BOTTOM_WEIGHT + EDGE_BOTTOM_WEIGHT
+}
+
 /** Phím cách lấp phần còn lại để hàng cuối luôn đủ 10 phần, thẳng mép với Shift và Xóa. */
 internal fun spaceBarWeight(keys: List<BottomKey>): Float = ROW_WEIGHT - EDGE_KEY_WEIGHT * 2 - keys.count { !it.fixed }
 
-/** Hàng cuối cho ô đang gõ: ô email và địa chỉ web luôn có phím @ hoặc / và dấu chấm, lớp ký hiệu cũng vậy. */
-internal fun bottomRowFor(prefs: GboardFeaturePrefs, needsPunctuation: Boolean): List<BottomKey> {
-    val keys = prefs.bottomKeys()
+/**
+ * Hàng cuối cho ô đang gõ:
+ * - Ô email và địa chỉ web luôn có phím @ hoặc / và dấu chấm, lớp ký hiệu cũng vậy.
+ * - Trên lớp ký hiệu 123 ở ô nhập thường (không phải ô nhập số/SĐT), ẩn nút Bàn phím số
+ *   thừa cạnh nút ABC để hàng cuối thoáng và phím cách rộng hơn (vẫn mở được Bàn số trong Công cụ).
+ */
+internal fun bottomRowFor(
+    prefs: GboardFeaturePrefs,
+    needsPunctuation: Boolean,
+    isSymbolsLayer: Boolean = false,
+    fieldType: KeyboardFieldType = KeyboardFieldType.NORMAL
+): List<BottomKey> {
+    val rawKeys = prefs.bottomKeys()
+    val keys = when {
+        isSymbolsLayer && fieldType != KeyboardFieldType.NUMBER_PHONE -> {
+            rawKeys.filterNot { it == BottomKey.EMOJI }
+        }
+        isSymbolsLayer && fieldType == KeyboardFieldType.NUMBER_PHONE && BottomKey.EMOJI !in rawKeys -> {
+            val insertAt = rawKeys.indexOf(BottomKey.SPACE).coerceAtLeast(1)
+            rawKeys.take(insertAt) + BottomKey.EMOJI + rawKeys.drop(insertAt)
+        }
+        else -> rawKeys
+    }
     if (!needsPunctuation || (BottomKey.COMMA in keys && BottomKey.PERIOD in keys)) return keys
     // Chỗ trên hàng có hạn, nên tạm bỏ các phím phụ người dùng thêm vào.
     val extras = setOf(BottomKey.MIC, BottomKey.CLIPBOARD, BottomKey.LEFT, BottomKey.RIGHT)
@@ -40,18 +78,96 @@ internal fun bottomRowFor(prefs: GboardFeaturePrefs, needsPunctuation: Boolean):
     return kept.take(at) + BottomKey.COMMA + BottomKey.SPACE + BottomKey.PERIOD + kept.drop(at + 1)
 }
 
-/** Vị trí các phím chữ. Bố cục đổi ([layout] khác) thì vị trí cũ bị bỏ, không lẫn với bố cục mới. */
-internal class KeyBoundsMap {
-    private val bounds = HashMap<Char, Rect>(40)
-    private var current: Any? = null
+/**
+ * Giữ tọa độ bố cục dạng trường float nguyên thủy (không phải Compose State)
+ * để onGloballyPositioned không bao giờ kích hoạt thêm lượt recompose thừa.
+ */
+internal class KeyLayoutAnchor {
+    var left: Float = 0f
+    var top: Float = 0f
+    var right: Float = 0f
+    var bottom: Float = 0f
 
-    fun put(layout: Any, key: Char, rect: Rect) {
-        if (layout != current) {
-            bounds.clear()
-            current = layout
-        }
-        bounds[key] = rect
+    val centerX: Float get() = (left + right) * 0.5f
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+
+    fun update(l: Float, t: Float, r: Float, b: Float) {
+        left = l
+        top = t
+        right = r
+        bottom = b
     }
 
-    fun keyAt(point: Offset): Char? = bounds.entries.firstOrNull { it.value.contains(point) }?.key
+    fun updateOrigin(x: Float, y: Float) {
+        left = x
+        top = y
+    }
+}
+
+/**
+ * Bản đồ vùng phím dạng mảng phẳng kiểu Rust (SoA: CharArray + FloatArray[4 * N]).
+ * - Không cấp phát HashMap.Entry, Iterator hay boxed Char khi quét cảm ứng 120Hz (keyAt).
+ * - Khi [layout] đổi, bộ đếm [count] đặt về 0 ngay mà không cấp phát lại mảng.
+ */
+internal class KeyBoundsMap(initialCapacity: Int = 48) {
+    private var keys = CharArray(initialCapacity)
+    // Mỗi phím chiếm 4 float liên tiếp: [left, top, right, bottom]
+    private var rects = FloatArray(initialCapacity * 4)
+    private var count: Int = 0
+    private var current: Any? = null
+
+    val size: Int get() = count
+
+    fun put(layout: Any, key: Char, rect: Rect) {
+        put(layout, key, rect.left, rect.top, rect.right, rect.bottom)
+    }
+
+    fun put(layout: Any, key: Char, left: Float, top: Float, right: Float, bottom: Float) {
+        if (layout != current) {
+            count = 0
+            current = layout
+        }
+        val n = count
+        for (i in 0 until n) {
+            if (keys[i] == key) {
+                val base = i shl 2
+                rects[base] = left
+                rects[base + 1] = top
+                rects[base + 2] = right
+                rects[base + 3] = bottom
+                return
+            }
+        }
+        if (count >= keys.size) {
+            val nextCap = keys.size * 2
+            keys = keys.copyOf(nextCap)
+            rects = rects.copyOf(nextCap * 4)
+        }
+        val idx = count++
+        keys[idx] = key
+        val base = idx shl 2
+        rects[base] = left
+        rects[base + 1] = top
+        rects[base + 2] = right
+        rects[base + 3] = bottom
+    }
+
+    fun keyAt(point: Offset): Char? = keyAt(point.x, point.y)
+
+    fun keyAt(x: Float, y: Float): Char? {
+        val n = count
+        val r = rects
+        val k = keys
+        var i = 0
+        var base = 0
+        while (i < n) {
+            if (x >= r[base] && x < r[base + 2] && y >= r[base + 1] && y < r[base + 3]) {
+                return k[i]
+            }
+            i++
+            base += 4
+        }
+        return null
+    }
 }

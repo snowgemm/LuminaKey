@@ -90,11 +90,12 @@ internal fun PrivacyPerformanceDetailSection(viewModel: LuminaViewModel, focus: 
 
     ScrollScreen {
         OptionTiles(OptionCatalog.of(SettingsGroup.PRIVACY), rememberChoices(viewModel), viewModel.saver(), focus)
+        ExamSafeModeSettingsSection(viewModel)
         // Bản cài không có Firebase thì ẩn hẳn phần tài khoản.
         if (com.example.data.firebaseAuthOrNull() != null) {
             SettingsTile {
                 if (user == null) {
-                    SettingRow("Đăng nhập Google", "Để đồng bộ cài đặt và đăng chủ đề")
+                    SettingRow("Đăng nhập Google", "Để đồng bộ cài đặt, gõ tắt, từ đã học và đăng chủ đề")
                     SecondaryButton("Đăng nhập với Google", {
                         onGoogleSignInClicked(
                             context = context, credentialManager = credentials,

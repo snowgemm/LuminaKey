@@ -214,6 +214,43 @@ object RichMediaGenerator {
     }
 
     /**
+     * Generates an instant custom animated GIF89a from arbitrary user text (works 100% offline).
+     */
+    fun renderCustomTextGif(
+        context: Context,
+        rawText: String,
+        styleIndex: Int = 0
+    ): File {
+        val clean = rawText.trim().take(24).ifEmpty { "Chào bạn" }
+        val presets = arrayOf(
+            Triple(0xFF1A103D.toInt(), 0xFF38BDF8.toInt(), "✨"),
+            Triple(0xFF3B0764.toInt(), 0xFFF472B6.toInt(), "💖"),
+            Triple(0xFF064E3B.toInt(), 0xFF34D399.toInt(), "🔥"),
+            Triple(0xFF431407.toInt(), 0xFFFBBF24.toInt(), "🎉")
+        )
+        val (bgHex, accentHex, badgeEmoji) = presets[styleIndex.mod(presets.size)]
+        val style = when (styleIndex.mod(3)) {
+            0 -> GifAnimStyle.BOUNCE
+            1 -> GifAnimStyle.PULSE
+            else -> GifAnimStyle.WAVE
+        }
+        val hash = "${clean}_${styleIndex}".hashCode().toString().replace('-', 'n')
+        return renderAnimatedReactionGif(
+            context,
+            GifReactionTemplate(
+                id = "custom_$hash",
+                emoji = badgeEmoji,
+                accentEmoji = badgeEmoji,
+                caption = clean,
+                keywords = clean,
+                bgColorHex = bgHex.toLong() and 0xFFFFFFFFL,
+                accentColorHex = accentHex.toLong() and 0xFFFFFFFFL,
+                style = style
+            )
+        )
+    }
+
+    /**
      * Pure-Kotlin standards-compliant GIF89a animated image encoder (64-color uniform 4x4x4 RGB palette
      * + NETSCAPE2.0 infinite loop extension + LZW compression). Zero native deps, testable on JVM.
      */

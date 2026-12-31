@@ -149,6 +149,26 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    // Validation Helper: PersonalDictionary (/users/{userId}/dictionary/personal)
+    function isValidPersonalDictionary(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'words', 'keepRaw', 'blocked', 'deletedWords', 'bigramsJson',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'words', 'keepRaw', 'blocked', 'deletedWords', 'bigramsJson',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.words is map && data.words.size() <= 500 &&
+             data.keepRaw is list && data.keepRaw.size() <= 200 &&
+             data.blocked is list && data.blocked.size() <= 200 &&
+             data.deletedWords is list && data.deletedWords.size() <= 200 &&
+             data.bigramsJson is string && data.bigramsJson.size() <= 49152 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     // Validation Helper: Owner-only AI Config (OpenRouter Free key + model + mode)
     function isValidUserAiConfig(data, userId) {
       return data.keys().hasAll([
@@ -390,6 +410,26 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(themeId);
+      }
+
+      // User-scoped singleton personal learned dictionary (/users/{userId}/dictionary/personal)
+      match /dictionary/{docId} {
+        allow get: if isOwner(userId) && docId == 'personal';
+        allow list: if false;
+
+        allow create: if isOwner(userId) &&
+                         docId == 'personal' &&
+                         isValidPersonalDictionary(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         docId == 'personal' &&
+                         isValidPersonalDictionary(incoming(), userId) &&
+                         isMonotonicUpdate() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'words', 'keepRaw', 'blocked', 'deletedWords', 'bigramsJson', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && docId == 'personal';
       }
     }
 

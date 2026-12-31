@@ -2,22 +2,16 @@ package com.example.data
 
 import android.content.Context
 import com.example.engine.KeyboardLanguage
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.ByteArrayOutputStream
+import java.io.BufferedReader
 import java.io.File
-import java.io.InputStream
-import java.net.HttpURLConnection
+import java.io.InputStreamReader
 import java.net.URI
-import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Locale
-import java.util.UUID
+import java.util.zip.GZIPInputStream
 
 data class DictionaryPackInfo(
     val id: String,
@@ -36,16 +30,16 @@ data class LoadedPackData(
 )
 
 /**
- * Kho gói từ điển 2 tầng tải về máy (nhẹ APK, bền vững qua cập nhật trong deviceProtectedStorage).
- * Người dùng chỉ tải ngôn ngữ hoặc chủ đề họ cần và có thể xóa bất cứ lúc nào để tiết kiệm dung lượng.
+ * Kho gói từ điển, từ viết tắt và cụm nối từ tích hợp sẵn hoàn toàn trong ứng dụng
+ * (`assets/dict/builtin_packs.txt.gz`, ~29 KB nén). Hoạt động 100% ngoại tuyến,
+ * không cần tải thêm từ mạng.
  */
 object DictionaryPackManager {
 
     private const val BASE_URL = "https://snowgemm.github.io/LuminaKey/dictionaries/"
-    private const val MANIFEST_URL = "${BASE_URL}manifest.json"
-    private const val PACKS_DIR = "dict_packs"
-    private const val MAX_MANIFEST_BYTES = 512 * 1024
-    private const val MAX_PACK_BYTES = 2 * 1024 * 1024
+    private const val BUILTIN_ASSET_PATH = "dict/builtin_packs.txt.gz"
+    private const val BUILTIN_ASSET_PLAIN_PATH = "dict/builtin_packs.txt"
+    private const val LEGACY_PACKS_DIR = "dict_packs"
 
     private val packLock = Any()
 
@@ -64,7 +58,9 @@ object DictionaryPackManager {
         DictionaryPackInfo("th_pack", "th", "Tiếng Thái (ภาษาไทย)", "Từ vựng tiếng Thái thông dụng và giao tiếp", 22, 800, "${BASE_URL}th_pack.txt")
     )
 
-    private val _installedPackIds = MutableStateFlow<Set<String>>(emptySet())
+    private val allBuiltinIds: Set<String> = defaultCatalog.map { it.id }.toSet()
+
+    private val _installedPackIds = MutableStateFlow<Set<String>>(allBuiltinIds)
     val installedPackIds: StateFlow<Set<String>> = _installedPackIds.asStateFlow()
 
     private val revisionCounter = java.util.concurrent.atomic.AtomicInteger(0)
@@ -73,7 +69,8 @@ object DictionaryPackManager {
     @Volatile
     private var loadedByLang: Map<String, LoadedPackData> = emptyMap()
 
-    private val autoDownloadAttempted = java.util.Collections.synchronizedSet(HashSet<String>())
+    @Volatile
+    private var builtinLoaded: Boolean = false
 
     internal fun isAllowedPackUrl(url: String): Boolean {
         val trimmed = url.trim()
@@ -87,67 +84,95 @@ object DictionaryPackManager {
         }.getOrDefault(false)
     }
 
-    private fun readBoundedUtf8(stream: InputStream, maxBytes: Int): String {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (true) {
-            val n = stream.read(buf)
-            if (n <= 0) break
-            total += n
-            require(total <= maxBytes) { "Tệp vượt quá dung lượng cho phép" }
-            out.write(buf, 0, n)
-        }
-        return out.toString(StandardCharsets.UTF_8.name())
-    }
-
-    private fun packsDir(context: Context): File {
-        val dp = context.applicationContext.createDeviceProtectedStorageContext()
-        return File(dp.filesDir, PACKS_DIR).apply { mkdirs() }
-    }
-
-    private fun packFile(context: Context, packId: String): File {
-        val safeId = packId.replace(Regex("[^a-zA-Z0-9_-]"), "").ifEmpty { "pack" }
-        return File(packsDir(context), "$safeId.txt")
-    }
-
+    /**
+     * Nạp toàn bộ từ vựng chuyên đề, từ viết tắt và cụm nối từ tích hợp sẵn trong APK.
+     * Đồng thời dọn dẹp thư mục gói tải cũ (nếu còn từ phiên bản trước) để giải phóng bộ nhớ máy.
+     */
     fun refreshInstalledAndLoad(context: Context) {
         synchronized(packLock) {
-            runCatching {
-                val dir = packsDir(context)
-                val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") && f.length() > 0L }.orEmpty()
-                val ids = files.map { it.name.removeSuffix(".txt") }.toSet()
-                _installedPackIds.value = ids
-                val grouped = mutableMapOf<String, MutableList<String>>()
-                val abbrevs = mutableMapOf<String, MutableMap<String, MutableList<String>>>()
-                val bigrams = mutableMapOf<String, MutableMap<String, MutableList<String>>>()
-
-                files.forEach { file ->
-                    val packId = file.name.removeSuffix(".txt")
-                    val lang = defaultCatalog.firstOrNull { it.id == packId }?.languageCode
-                        ?: packId.substringBefore('_').lowercase(Locale.ROOT)
-                    val parsed = parsePackText(runCatching { file.readText() }.getOrDefault(""))
-                    grouped.getOrPut(lang) { ArrayList() }.addAll(parsed.words)
-                    val langAbbr = abbrevs.getOrPut(lang) { LinkedHashMap() }
-                    parsed.abbreviations.forEach { (k, v) ->
-                        langAbbr.getOrPut(k) { ArrayList() }.addAll(v)
-                    }
-                    val langBi = bigrams.getOrPut(lang) { LinkedHashMap() }
-                    parsed.bigrams.forEach { (k, v) ->
-                        langBi.getOrPut(k) { ArrayList() }.addAll(v)
-                    }
-                }
-
-                val allLangs = grouped.keys + abbrevs.keys + bigrams.keys
-                loadedByLang = allLangs.associateWith { lang ->
-                    LoadedPackData(
-                        words = grouped[lang].orEmpty().distinct(),
-                        abbreviations = abbrevs[lang].orEmpty().mapValues { (_, list) -> list.distinct() },
-                        bigrams = bigrams[lang].orEmpty().mapValues { (_, list) -> list.distinct() }
-                    )
-                }
-                revisionCounter.incrementAndGet()
+            if (builtinLoaded && loadedByLang.isNotEmpty()) {
+                _installedPackIds.value = allBuiltinIds
+                return
             }
+            val parsedByLang = runCatching {
+                val am = context.applicationContext.assets
+                val stream = runCatching { GZIPInputStream(am.open(BUILTIN_ASSET_PATH), 16_384) }
+                    .getOrElse { am.open(BUILTIN_ASSET_PLAIN_PATH) }
+                stream.use { input ->
+                    BufferedReader(InputStreamReader(input, StandardCharsets.UTF_8)).use { reader ->
+                        parseBundledPacksText(reader.readText())
+                    }
+                }
+            }.getOrDefault(emptyMap())
+
+            loadedByLang = parsedByLang
+            _installedPackIds.value = allBuiltinIds
+            builtinLoaded = parsedByLang.isNotEmpty()
+            revisionCounter.incrementAndGet()
+
+            // Dọn các tệp gói từ điển tải cũ từ phiên bản trước vì toàn bộ đã gộp sẵn vào app.
+            runCatching {
+                val dp = context.applicationContext.createDeviceProtectedStorageContext()
+                val legacyDir = File(dp.filesDir, LEGACY_PACKS_DIR)
+                if (legacyDir.exists() && legacyDir.isDirectory) {
+                    legacyDir.listFiles()?.forEach { runCatching { it.delete() } }
+                }
+            }
+        }
+    }
+
+    /** Phân tích định dạng gói nhiều ngôn ngữ với tiêu đề `[lang=<code>]`. */
+    internal fun parseBundledPacksText(raw: String): Map<String, LoadedPackData> {
+        val grouped = mutableMapOf<String, MutableList<String>>()
+        val abbrevs = mutableMapOf<String, MutableMap<String, MutableList<String>>>()
+        val bigrams = mutableMapOf<String, MutableMap<String, MutableList<String>>>()
+        var currentLang = "vi"
+
+        raw.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEach
+            if (line.startsWith("[lang=") && line.endsWith("]")) {
+                currentLang = line.substring(6, line.length - 1).trim().lowercase(Locale.ROOT).ifEmpty { "vi" }
+                return@forEach
+            }
+            when {
+                line.startsWith("abbr:") -> {
+                    val body = line.removePrefix("abbr:")
+                    val eq = body.indexOf('=')
+                    if (eq > 0 && eq < body.lastIndex) {
+                        val key = body.substring(0, eq).trim().lowercase(Locale.ROOT)
+                        val vals = body.substring(eq + 1).split('|').map { it.trim() }.filter { it.isNotEmpty() }
+                        if (key.isNotEmpty() && vals.isNotEmpty()) {
+                            abbrevs.getOrPut(currentLang) { LinkedHashMap() }
+                                .getOrPut(key) { ArrayList() }
+                                .addAll(vals)
+                        }
+                    }
+                }
+                line.startsWith("bi:") -> {
+                    val body = line.removePrefix("bi:")
+                    val eq = body.indexOf('=')
+                    if (eq > 0 && eq < body.lastIndex) {
+                        val prev = body.substring(0, eq).trim().lowercase(Locale.ROOT)
+                        val nexts = body.substring(eq + 1).split('|').map { it.trim() }.filter { it.isNotEmpty() }
+                        if (prev.isNotEmpty() && nexts.isNotEmpty()) {
+                            bigrams.getOrPut(currentLang) { LinkedHashMap() }
+                                .getOrPut(prev) { ArrayList() }
+                                .addAll(nexts)
+                        }
+                    }
+                }
+                else -> grouped.getOrPut(currentLang) { ArrayList() }.add(line)
+            }
+        }
+
+        val allLangs = grouped.keys + abbrevs.keys + bigrams.keys
+        return allLangs.associateWith { lang ->
+            LoadedPackData(
+                words = grouped[lang].orEmpty().distinct(),
+                abbreviations = abbrevs[lang].orEmpty().mapValues { (_, list) -> list.distinct() },
+                bigrams = bigrams[lang].orEmpty().mapValues { (_, list) -> list.distinct() }
+            )
         }
     }
 
@@ -231,111 +256,22 @@ object DictionaryPackManager {
         return (exact + starts + asciiStarts + fuzzy).distinct().take(limit)
     }
 
-    /**
-     * Automatically downloads the matching language dictionary pack in the background
-     * when a user enables a secondary language (JA/KO/ZH/FR/DE/ES/RU/TH) and it is not installed yet.
-     */
+    /** Mọi gói ngôn ngữ đã tích hợp sẵn trong ứng dụng nên luôn sẵn sàng mà không gọi mạng. */
     suspend fun autoDownloadLanguagePackIfNeeded(context: Context, languageCode: String): Boolean {
-        val code = languageCode.trim().lowercase(Locale.ROOT)
-        if (code.isEmpty() || code == "vi" || code == "en") return false
-        val pack = defaultCatalog.firstOrNull { it.languageCode == code } ?: return false
-        if (isInstalled(pack.id)) return true
-        if (!autoDownloadAttempted.add(pack.id)) return false
-        val result = downloadPack(context, pack)
-        if (result.isFailure) autoDownloadAttempted.remove(pack.id)
-        return result.isSuccess
-    }
-
-    suspend fun fetchCatalog(): List<DictionaryPackInfo> = withContext(Dispatchers.IO) {
-        runCatching {
-            val conn = (URL(MANIFEST_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6_000
-                readTimeout = 8_000
-                requestMethod = "GET"
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 200..299) {
-                    val json = conn.inputStream.use { readBoundedUtf8(it, MAX_MANIFEST_BYTES) }
-                    val root = JSONObject(json)
-                    val arr: JSONArray = root.optJSONArray("packs") ?: return@runCatching defaultCatalog
-                    buildList {
-                        for (i in 0 until arr.length()) {
-                            val o = arr.optJSONObject(i) ?: continue
-                            val id = o.optString("id").trim()
-                            val file = o.optString("file").trim()
-                            val resolvedUrl = if (file.startsWith("https://", ignoreCase = true)) file else "$BASE_URL$file"
-                            if (id.isNotEmpty() && file.isNotEmpty() && isAllowedPackUrl(resolvedUrl)) {
-                                add(
-                                    DictionaryPackInfo(
-                                        id = id,
-                                        languageCode = o.optString("lang", "vi"),
-                                        title = o.optString("title", id),
-                                        subtitle = o.optString("subtitle", ""),
-                                        sizeKb = o.optInt("sizeKb", 24),
-                                        wordCount = o.optInt("wordCount", 800),
-                                        url = resolvedUrl
-                                    )
-                                )
-                            }
-                        }
-                    }.ifEmpty { defaultCatalog }
-                } else {
-                    defaultCatalog
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrDefault(defaultCatalog)
-    }
-
-    suspend fun downloadPack(context: Context, pack: DictionaryPackInfo): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            require(isAllowedPackUrl(pack.url)) { "Địa chỉ gói từ điển không hợp lệ" }
-            val conn = (URL(pack.url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8_000
-                readTimeout = 15_000
-                requestMethod = "GET"
-            }
-            val text = try {
-                val code = conn.responseCode
-                require(code in 200..299) { "Máy chủ chưa sẵn sàng (mã $code)" }
-                conn.inputStream.use { readBoundedUtf8(it, MAX_PACK_BYTES) }
-            } finally {
-                conn.disconnect()
-            }
-            require(text.isNotBlank()) { "Gói từ điển trống" }
-            synchronized(packLock) {
-                val dst = packFile(context, pack.id)
-                dst.parentFile?.mkdirs()
-                val tmp = File(dst.parentFile, "${dst.name}.${UUID.randomUUID()}.tmp")
-                try {
-                    tmp.writeText(text, StandardCharsets.UTF_8)
-                    val renamed = tmp.renameTo(dst) || run {
-                        dst.writeText(text, StandardCharsets.UTF_8)
-                        true
-                    }
-                    check(renamed) { "Không lưu được gói từ điển vào máy" }
-                } finally {
-                    if (tmp.exists()) runCatching { tmp.delete() }
-                }
-            }
-            refreshInstalledAndLoad(context)
-        }
-    }
-
-    fun deletePack(context: Context, packId: String): Boolean {
-        val ok = synchronized(packLock) {
-            runCatching { packFile(context, packId).delete() }.getOrDefault(false)
-        }
         refreshInstalledAndLoad(context)
-        return ok
+        return true
     }
 
-    fun isInstalled(packId: String): Boolean = packId in _installedPackIds.value
+    suspend fun fetchCatalog(): List<DictionaryPackInfo> = defaultCatalog
 
-    fun installedStorageKb(context: Context): Int {
-        val bytes = runCatching { packsDir(context).listFiles()?.sumOf { it.length() } }.getOrNull() ?: 0L
-        return ((bytes + 1023L) / 1024L).toInt()
+    suspend fun downloadPack(context: Context, pack: DictionaryPackInfo): Result<Unit> {
+        refreshInstalledAndLoad(context)
+        return Result.success(Unit)
     }
+
+    fun deletePack(context: Context, packId: String): Boolean = false
+
+    fun isInstalled(packId: String): Boolean = packId in allBuiltinIds
+
+    fun installedStorageKb(context: Context): Int = 0
 }

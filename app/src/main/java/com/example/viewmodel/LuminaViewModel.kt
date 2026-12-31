@@ -38,6 +38,7 @@ import com.example.data.KeyboardVisualStyle
 import com.example.data.LanguageMode
 import com.example.data.LocalKeyboardMirror
 import com.example.data.OneHandedMode
+import com.example.data.PersonalDictionarySyncStatus
 import com.example.data.ShortcutCategory
 import com.example.data.TextShortcut
 import com.example.data.ThemeMode
@@ -102,6 +103,7 @@ enum class TextEditAction {
     END,
     TOGGLE_SELECT,
     SELECT_ALL,
+    CLEAR_SELECTION,
     CUT,
     COPY,
     PASTE,
@@ -417,6 +419,12 @@ class LuminaViewModel(
     private val _imeStatus = MutableStateFlow(ImeStatus())
     val imeStatus: StateFlow<ImeStatus> = _imeStatus.asStateFlow()
 
+    private val _personalDictionarySyncStatus = MutableStateFlow<PersonalDictionarySyncStatus>(
+        PersonalDictionarySyncStatus.LocalOnly
+    )
+    val personalDictionarySyncStatus: StateFlow<PersonalDictionarySyncStatus> =
+        _personalDictionarySyncStatus.asStateFlow()
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -424,6 +432,7 @@ class LuminaViewModel(
     private var deepAssistJob: Job? = null
     private var inlineTranslateJob: Job? = null
     private var settingsSaveJob: Job? = null
+    private var learnedSyncJob: Job? = null
 
     /** Có thay đổi chưa ghi xuống máy: bản trên máy đang cũ, không được nạp đè lên. */
     private var hasUnsavedSettings = false
@@ -494,6 +503,42 @@ class LuminaViewModel(
             repository.fetchAppRemoteControls()?.let { controls ->
                 _remoteControls.value = controls
             }
+            syncPersonalDictionary(force = false)
+        }
+    }
+
+    fun syncPersonalDictionary(force: Boolean = false, announceResult: Boolean = false) {
+        learnedSyncJob?.cancel()
+        learnedSyncJob = viewModelScope.launch {
+            _personalDictionarySyncStatus.value = PersonalDictionarySyncStatus.Syncing
+            val status = withContext(Dispatchers.IO) {
+                repository.syncPersonalDictionary(force = force)
+            }
+            _personalDictionarySyncStatus.value = status
+            _learnedWords.value = repository.loadLearnedWords()
+            _keepRawWords.value = repository.loadKeepRawWords()
+            if (announceResult) {
+                _snackbarMessage.value = when (status) {
+                    is PersonalDictionarySyncStatus.Synced ->
+                        "Đã đồng bộ ${status.wordCount} từ đã học."
+                    is PersonalDictionarySyncStatus.Paused ->
+                        status.reason
+                    PersonalDictionarySyncStatus.LocalOnly ->
+                        "Đăng nhập Google và bật Đồng bộ từ đã học để lưu lên tài khoản."
+                    PersonalDictionarySyncStatus.Syncing -> null
+                }
+            }
+        }
+    }
+
+    private fun schedulePersonalDictionarySync() {
+        learnedSyncJob?.cancel()
+        learnedSyncJob = viewModelScope.launch {
+            delay(1_800L)
+            val status = withContext(Dispatchers.IO) {
+                repository.syncPersonalDictionary(force = true)
+            }
+            _personalDictionarySyncStatus.value = status
         }
     }
 
@@ -672,7 +717,7 @@ class LuminaViewModel(
         refreshLocalSuggestions()
         settingsSaveJob?.cancel()
         settingsSaveJob = viewModelScope.launch {
-            delay(280L)
+            delay(700L)
             hasUnsavedSettings = false
             val result = repository.saveSettings(updated)
             result.onFailure { err ->
@@ -1248,6 +1293,9 @@ class LuminaViewModel(
                         cursorPosition = merged.length
                     )
                 }
+            }
+            TextEditAction.CLEAR_SELECTION -> {
+                _playground.update { it.copy(selectionAnchor = null) }
             }
             TextEditAction.COPY -> {
                 val copied = extractSelectedOrFullText(state)
@@ -2035,6 +2083,7 @@ class LuminaViewModel(
 
     fun removeKeepRawWord(word: String) {
         _keepRawWords.value = repository.removeKeepRawWord(word)
+        schedulePersonalDictionarySync()
     }
 
     fun addLearnedWord(word: String) {
@@ -2044,11 +2093,13 @@ class LuminaViewModel(
             return
         }
         _learnedWords.value = repository.addLearnedWord(clean)
+        schedulePersonalDictionarySync()
     }
 
     fun removeLearnedWord(word: String) {
         _learnedWords.value = repository.removeLearnedWord(word)
         _snackbarMessage.value = "Đã xóa từ \"$word\" khỏi từ đã học."
+        schedulePersonalDictionarySync()
     }
 
     fun pinImageToClipboard(context: Context, uri: Uri, label: String = "Ảnh đã ghim") {
@@ -2235,6 +2286,7 @@ class LuminaViewModel(
         _learnedWords.value = emptyMap()
         _keepRawWords.value = emptySet()
         _snackbarMessage.value = "Đã xóa hết từ riêng và thói quen gõ đã học."
+        schedulePersonalDictionarySync()
     }
 
     fun backupSummary(): LocalKeyboardMirror.BackupSummary = repository.backupSummary()
@@ -2253,6 +2305,7 @@ class LuminaViewModel(
             savedLooks.reload()
             val summary = repository.backupSummary()
             _snackbarMessage.value = "Đã khôi phục cài đặt (${summary.shortcutsCount} gõ tắt, ${summary.looksCount} chủ đề, ${summary.learnedWordsCount} từ đã học)."
+            schedulePersonalDictionarySync()
         } else {
             _snackbarMessage.value = "Bản sao lưu không hợp lệ. Kiểm tra lại tệp hoặc đoạn mã bạn đã chọn nhé."
         }

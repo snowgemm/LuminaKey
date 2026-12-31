@@ -76,8 +76,8 @@ Actual screens showing the companion settings app, tools panel, light/dark keybo
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Verified Vietnamese Engine &amp; 10-Language On-Demand Packs</h3>
-      <p>Supports <strong>Telex</strong> and <strong>VNI</strong>, modern (<code>hoà</code>, <code>thuỷ</code>) and classic (<code>hòa</code>, <code>thủy</code>) tones, and raw English/URL/email passthrough. Includes <strong>350+ context-aware abbreviations</strong>, instant VND math (<code>125k*3= → 375.000đ</code>), date/time tokens (<code>homnay</code>, <code>baygio</code>), and <strong>2-tier downloadable dictionary packs</strong> across 10 languages to keep the APK lightweight.</p>
+      <h3>Verified Vietnamese Engine &amp; Built-In 10-Language Dictionary</h3>
+      <p>Supports <strong>Telex</strong> and <strong>VNI</strong>, modern (<code>hoà</code>, <code>thuỷ</code>) and classic (<code>hòa</code>, <code>thủy</code>) tones, and raw English/URL/email passthrough. Ships with <strong>1.1M+ built-in offline words across 10 languages</strong> (~5.8 MB ready immediately with zero extra pack downloads), <strong>350+ context-aware abbreviations</strong>, instant VND math (<code>125k*3= → 375.000đ</code>), and date/time tokens (<code>homnay</code>, <code>baygio</code>).</p>
     </td>
     <td width="50%" valign="top">
       <h3>Photo-First Theme Studio &amp; 1:1 Community Previews</h3>
@@ -86,18 +86,18 @@ Actual screens showing the companion settings app, tools panel, light/dark keybo
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Masonry Clipboard, OTP &amp; Durable Word Learning</h3>
-      <p>Responsive <strong>Masonry</strong> grid for text and recent screenshots with in-keyboard long-press Pin/Edit/Delete actions and one-tap <strong>OTP</strong> paste. Learned words are backed by an atomic device-protected mirror so they survive every app update.</p>
+      <h3>Masonry Clipboard, Durable Shortcuts &amp; Learned-Word Sync</h3>
+      <p>Responsive <strong>Masonry</strong> grid for text and recent screenshots with in-keyboard long-press Pin/Edit/Delete actions and one-tap <strong>OTP</strong> paste. Text shortcuts and learned words use atomic local mirrors so they survive every app update, with optional Firebase sync and <code>.json</code> file backup when switching devices.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>Every Posture &amp; 4-Corner Resizable Floating Keyboard</h3>
-      <p>One-handed mode, split layout, cutout-aware landscape, and a <strong>Gboard-style 4-corner resizable floating keyboard</strong> with smooth 2D width and height handles. Includes a velocity-aware <strong>Trackpad cursor</strong> with Vietnamese case cycling (<code>Aa</code>), quote wrapping (<code>"…"</code>), and grapheme-safe swipe delete.</p>
+      <h3>Every Posture &amp; Complete Exam Safe Mode</h3>
+      <p>One-handed mode, <strong>balanced 5-5 split layout</strong>, symmetric cutout-aware landscape, and a <strong>4-corner resizable floating keyboard</strong>. Velocity <strong>Trackpad cursor</strong> with Vietnamese case cycling (<code>Aa</code>), bracket wrap, and long-delete Undo/Redo. Built-in <strong>Exam Safe Mode</strong> auto-detects 15+ Vietnamese &amp; international exam/LMS apps (OLM, Azota, Shub, VioEdu, K12Online, Classroom, Teams…) plus custom package IDs, locking AI/translate/clipboard/voice/suggestions with an elapsed exam timer.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>5-Tab Expression Hub &amp; Built-In Tools</h3>
-      <p>Real <strong>Google Emoji Kitchen</strong> mashups, <strong>Noto animated GIFs</strong>, transparent stickers, 14-group Kaomoji, Unicode text styling, numpad, programmer row, Vietnamese handwriting, camera text scan, and voice input right inside your chat app.</p>
+      <h3>Expanded 5-Tab Expression Hub &amp; Built-In Tools</h3>
+      <p>Full <strong>Unicode 16.0 Emoji</strong>, <strong>113,000+ Google Emoji Kitchen</strong> mashups, <strong>500+ Noto animated GIFs</strong>, <strong>1,037 Kaomoji</strong>, <strong>1,712 Symbols</strong>, transparent stickers, Unicode text styling, numpad, programmer row, Vietnamese handwriting, camera text scan, and voice typing with a clear red Stop button.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Optional AI Translate &amp; Rewrite</h3>
@@ -131,8 +131,9 @@ Every line below maps directly to code in this repository:
 | **Password fields** | Never learns words, never saves to clipboard, never shows suggestions |
 | **Incognito & Offline Mode** | Auto-enables incognito in private browser tabs; Offline Mode blocks all network calls for translate and rewrite |
 | **Outbound text** | Text leaves the device only when you tap **Translate**, **Rewrite**, **Text Scan**, or system voice input |
-| **Account** | Full keyboard works with zero sign-in; Google Sign-In is optional and only used for settings sync or community themes |
-| **AI keys, clipboard & learned words** | Stored in a dedicated `luminakey_sensitive_local.xml` file and `clipboard_images/` directory excluded from Google Auto Backup and device-to-device transfer |
+| **Account & Sync** | Full keyboard works with zero sign-in; Google Sign-In is optional for syncing settings, shortcuts, learned words (with its own toggle), or community themes |
+| **AI keys & clipboard** | AI keys and clipboard history (including `clipboard_images/`) stay strictly local in `luminakey_sensitive_local.xml`, excluded from Google Auto Backup and never synced to cloud |
+| **Exam Safe Mode** | Detects active exam apps exclusively via Android's standard `EditorInfo.packageName` (zero sensitive permissions, no Accessibility Service or `QUERY_ALL_PACKAGES`) |
 
 ---
 

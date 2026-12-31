@@ -79,16 +79,46 @@ class KeyboardRepository(
     private var settingsProfileExists: Boolean? = null
 
     @Volatile
+    private var lastUploadedSettingsKey: String? = null
+
+    @Volatile
     private var cachedAdminUid: String? = null
 
     @Volatile
     private var cachedAdminResult: Boolean = false
+
+    @Volatile
+    private var cachedAnnouncement: AppAnnouncement? = null
+
+    @Volatile
+    private var cachedControls: AppRemoteControls? = null
 
     private val uploadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val offlineUploader = OfflineEditsUploader(localMirror)
 
     /** Tăng sau mỗi lượt đưa lên, để màn hình thôi dùng bản trên máy. */
     private val uploadRounds = MutableStateFlow(0)
+
+    private fun isOfflinePrivacyEnabled(): Boolean = localMirror.loadSettings().offlinePrivacyMode
+
+    private fun settingsFingerprint(normalized: KeyboardSettings): String = listOf(
+        normalized.userId,
+        normalized.inputMethod,
+        normalized.languageMode,
+        normalized.themeMode,
+        normalized.selectedPresetId,
+        normalized.customAccentHex,
+        normalized.glassOpacity,
+        normalized.keyCornerRadiusDp,
+        normalized.keyboardHeightScale,
+        normalized.oneHandedMode,
+        normalized.showNumberRow,
+        normalized.autoSpellCheck,
+        normalized.hapticFeedback,
+        normalized.ecoBatteryMode,
+        normalized.incognitoMode,
+        normalized.offlinePrivacyMode
+    ).joinToString("|")
 
     private fun requireUserId(): String {
         return cloudUid
@@ -172,6 +202,8 @@ class KeyboardRepository(
     fun clearLocalCache() {
         cachedAdminUid = null
         cachedAdminResult = false
+        cachedAnnouncement = null
+        cachedControls = null
         metaPrefs?.edit()?.clear()?.apply()
         localMirror.clearLocalCache()
     }
@@ -195,6 +227,9 @@ class KeyboardRepository(
                         KeyboardSettings::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     ) ?: KeyboardSettings(userId = uid)
+                    if (snapshot.exists()) {
+                        lastUploadedSettingsKey = settingsFingerprint(normalizeSettings(uid, settings))
+                    }
                     localMirror.saveSettings(settings)
                     settings
                 }
@@ -232,15 +267,21 @@ class KeyboardRepository(
                 .limit(boundedLimit)
                 .snapshots()
                 .combine(uploadRounds) { snapshot, _ ->
-                    if (localMirror.hasOfflineEdits) {
+                    if (localMirror.hasOfflineEdits || localMirror.hasUnuploadedCustomShortcuts()) {
+                        startOfflineUpload(uid)
                         return@combine localMirror.loadShortcuts().filter { it.enabled }.take(boundedLimit.toInt())
                     }
-                    val list = snapshot.toObjects(
+                    val remoteActive = snapshot.toObjects(
                         TextShortcut::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     )
-                    localMirror.saveShortcuts(list)
-                    list
+                    val merged = mergeRemoteShortcutsWithLocal(
+                        remoteActive = remoteActive,
+                        localAll = localMirror.loadShortcuts(),
+                        remoteIncludesDisabled = false
+                    )
+                    localMirror.saveShortcuts(merged)
+                    merged.filter { it.enabled }.take(boundedLimit.toInt())
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -271,6 +312,7 @@ class KeyboardRepository(
             })
             return@flow
         }
+        startOfflineUpload(uid)
         val path = "users/$uid/shortcuts"
         val safePageSize = pageSize.coerceIn(1L, MAX_RULE_QUERY_LIMIT - 1L)
         val fetchLimit = (safePageSize + 1L).coerceAtMost(MAX_RULE_QUERY_LIMIT)
@@ -287,6 +329,14 @@ class KeyboardRepository(
                             TextShortcut::class.java,
                             DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                         )
+                    }
+                    if (category == null && !hasMore && !localMirror.hasOfflineEdits) {
+                        val merged = mergeRemoteShortcutsWithLocal(
+                            remoteActive = items,
+                            localAll = localMirror.loadShortcuts(),
+                            remoteIncludesDisabled = true
+                        )
+                        localMirror.saveShortcuts(merged)
                     }
                     FirestorePage(
                         items = items,
@@ -522,6 +572,11 @@ class KeyboardRepository(
             val normalized = normalizeSettings(uid, settings)
             localMirror.saveSettings(normalized)
 
+            val fingerprint = settingsFingerprint(normalized)
+            if (settingsProfileExists == true && lastUploadedSettingsKey == fingerprint) {
+                return Result.success(Unit)
+            }
+
             val docRef = db.collection("users").document(uid)
                 .collection("settings").document("profile")
             docPath = docRef.path
@@ -542,6 +597,7 @@ class KeyboardRepository(
                     }
                 }
             }
+            lastUploadedSettingsKey = fingerprint
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -556,6 +612,11 @@ class KeyboardRepository(
         var colPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/shortcuts"
         return try {
             val uid = requireUserId()
+            // Đẩy hết thay đổi / gõ tắt tự tạo trên máy lên trước để không bị ghi đè bởi bộ mẫu mặc định.
+            if (localMirror.hasOfflineEdits || localMirror.hasUnuploadedCustomShortcuts()) {
+                offlineUploader.upload(firestoreRemote(uid))
+                uploadRounds.update { it + 1 }
+            }
             val colRef = db.collection("users").document(uid).collection("shortcuts")
             colPath = colRef.path
             val existing = colRef.limit(1).get().await()
@@ -618,6 +679,15 @@ class KeyboardRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            val created = TextShortcut(
+                id = docRef.id,
+                userId = uid,
+                trigger = cleanTrigger,
+                expansion = cleanExpansion,
+                category = category.name,
+                enabled = true
+            )
+            localMirror.saveShortcuts(listOf(created) + localMirror.loadShortcuts().filterNot { it.id == created.id })
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -662,6 +732,18 @@ class KeyboardRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            localMirror.saveShortcuts(
+                localMirror.loadShortcuts().map { item ->
+                    if (item.id == shortcutId) {
+                        item.copy(
+                            trigger = cleanTrigger,
+                            expansion = cleanExpansion,
+                            category = category.name,
+                            enabled = enabled
+                        )
+                    } else item
+                }
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -688,6 +770,9 @@ class KeyboardRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            localMirror.saveShortcuts(
+                localMirror.loadShortcuts().map { if (it.id == shortcutId) it.copy(enabled = enabled) else it }
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -707,6 +792,7 @@ class KeyboardRepository(
                 .collection("shortcuts").document(shortcutId)
             docPath = docRef.path
             docRef.delete().await()
+            localMirror.saveShortcuts(localMirror.loadShortcuts().filterNot { it.id == shortcutId })
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -833,6 +919,10 @@ class KeyboardRepository(
             emit(null)
             return@flow
         }
+        if (isOfflinePrivacyEnabled()) {
+            emit(null)
+            return@flow
+        }
         val path = "appConfig/openrouter"
         val docRef = db.collection("appConfig").document("openrouter")
 
@@ -948,11 +1038,13 @@ class KeyboardRepository(
         return result
     }
 
-    suspend fun fetchAppAnnouncement(): AppAnnouncement? {
+    suspend fun fetchAppAnnouncement(forceRefresh: Boolean = false): AppAnnouncement? {
         val fs = firestore ?: return null
-        return try {
-            val snap = fs.collection("appConfig").document("announcement").get().await()
-            if (!snap.exists()) null else AppAnnouncement(
+        if (isOfflinePrivacyEnabled()) return null
+        val docRef = fs.collection("appConfig").document("announcement")
+
+        fun parseSnap(snap: DocumentSnapshot?): AppAnnouncement? =
+            if (snap == null || !snap.exists()) null else AppAnnouncement(
                 enabled = snap.getBoolean("enabled") ?: false,
                 id = snap.getString("id").orEmpty().trim(),
                 type = snap.getString("type").orEmpty().ifBlank { "info" },
@@ -964,28 +1056,147 @@ class KeyboardRepository(
                 minVersionCode = (snap.getLong("minVersionCode") ?: 0L).toInt().coerceAtLeast(0),
                 maxVersionCode = (snap.getLong("maxVersionCode") ?: 0L).toInt().coerceAtLeast(0)
             )
+
+        val nowMs = System.currentTimeMillis()
+        val lastFetchMs = metaPrefs?.getLong(KEY_ANNOUNCEMENT_FETCH_MS, 0L) ?: 0L
+        if (!forceRefresh && nowMs - lastFetchMs < ANNOUNCEMENT_TTL_MS) {
+            cachedAnnouncement?.let { return it }
+            val fromCache = runCatching { docRef.get(Source.CACHE).await() }.getOrNull()
+            if (fromCache != null) {
+                return parseSnap(fromCache).also { cachedAnnouncement = it }
+            }
+        }
+        return try {
+            val snap = docRef.get(Source.SERVER).await()
+            metaPrefs?.edit()?.putLong(KEY_ANNOUNCEMENT_FETCH_MS, nowMs)?.apply()
+            parseSnap(snap).also { cachedAnnouncement = it }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            cachedAnnouncement ?: parseSnap(runCatching { docRef.get(Source.CACHE).await() }.getOrNull())
         }
     }
 
-    suspend fun fetchAppRemoteControls(): AppRemoteControls? {
+    suspend fun fetchAppRemoteControls(forceRefresh: Boolean = false): AppRemoteControls? {
         val fs = firestore ?: return null
-        return try {
-            val snap = fs.collection("appConfig").document("controls").get().await()
-            if (!snap.exists()) null else AppRemoteControls(
+        if (isOfflinePrivacyEnabled()) return null
+        val docRef = fs.collection("appConfig").document("controls")
+
+        fun parseSnap(snap: DocumentSnapshot?): AppRemoteControls? =
+            if (snap == null || !snap.exists()) null else AppRemoteControls(
                 aiEnabled = snap.getBoolean("aiEnabled") ?: true,
                 communityEnabled = snap.getBoolean("communityEnabled") ?: true,
                 minSupportedVersionCode = (snap.getLong("minSupportedVersionCode") ?: 0L).toInt().coerceAtLeast(0),
                 defaultUpdateRepo = snap.getString("defaultUpdateRepo").orEmpty().trim(),
                 maintenanceMessage = snap.getString("maintenanceMessage").orEmpty().trim()
             )
+
+        val nowMs = System.currentTimeMillis()
+        val lastFetchMs = metaPrefs?.getLong(KEY_CONTROLS_FETCH_MS, 0L) ?: 0L
+        if (!forceRefresh && nowMs - lastFetchMs < CONTROLS_TTL_MS) {
+            cachedControls?.let { return it }
+            val fromCache = runCatching { docRef.get(Source.CACHE).await() }.getOrNull()
+            if (fromCache != null) {
+                return parseSnap(fromCache).also { cachedControls = it }
+            }
+        }
+        return try {
+            val snap = docRef.get(Source.SERVER).await()
+            metaPrefs?.edit()?.putLong(KEY_CONTROLS_FETCH_MS, nowMs)?.apply()
+            parseSnap(snap).also { cachedControls = it }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            cachedControls ?: parseSnap(runCatching { docRef.get(Source.CACHE).await() }.getOrNull())
+        }
+    }
+
+    // --- Cross-Device Personal Dictionary Sync (/users/{userId}/dictionary/personal) ---
+
+    fun lastPersonalDictionarySyncMs(): Long =
+        metaPrefs?.getLong(KEY_PERSONAL_DICT_SYNC_MS, 0L) ?: 0L
+
+    fun loadLocalPersonalDictionarySnapshot(): PersonalDictionarySnapshot =
+        PersonalDictionarySnapshot(
+            words = localMirror.loadLearnedWords(),
+            keepRaw = localMirror.loadKeepRawWords(),
+            blocked = localMirror.loadBlockedSuggestions(),
+            deletedWords = localMirror.loadDeletedLearnedWords(),
+            bigrams = localMirror.loadPersonalBigrams()
+        ).bounded()
+
+    /**
+     * Đồng bộ từ đã học, từ giữ nguyên, từ chặn gợi ý và cặp từ hay gõ giữa các máy.
+     * Tôn trọng chế độ Ẩn danh, Không dùng mạng và công tắc Đồng bộ từ đã học.
+     * Chạy tối đa 1 lần mỗi 12 giờ nếu không có thay đổi cục bộ để tiết kiệm lượt đọc/ghi Firestore.
+     */
+    suspend fun syncPersonalDictionary(force: Boolean = false): PersonalDictionarySyncStatus {
+        val uid = cloudUid ?: return PersonalDictionarySyncStatus.LocalOnly
+        val settings = localMirror.loadSettings()
+        if (settings.offlinePrivacyMode) {
+            return PersonalDictionarySyncStatus.Paused("Đang bật Không dùng mạng")
+        }
+        if (settings.incognitoMode) {
+            return PersonalDictionarySyncStatus.Paused("Đang bật Ẩn danh")
+        }
+        if (!localMirror.loadGboardFeaturePrefs().syncLearnedWordsEnabled) {
+            return PersonalDictionarySyncStatus.LocalOnly
+        }
+        val nowMs = System.currentTimeMillis()
+        val lastSyncMs = lastPersonalDictionarySyncMs()
+        if (!force && !localMirror.isLearnedSyncDirty && lastSyncMs > 0L && nowMs - lastSyncMs < PERSONAL_DICT_TTL_MS) {
+            return PersonalDictionarySyncStatus.Synced(lastSyncMs, localMirror.loadLearnedWords().size)
+        }
+
+        val docRef = db.collection("users").document(uid)
+            .collection("dictionary").document("personal")
+        return try {
+            val remoteSnap = docRef.get(Source.SERVER).await()
+            val remote = PersonalDictionarySnapshot.fromDocument(remoteSnap) ?: PersonalDictionarySnapshot()
+            val local = loadLocalPersonalDictionarySnapshot()
+            val merged = PersonalDictionarySnapshot.merge(local, remote)
+
+            if (merged.words != local.words) {
+                localMirror.saveLearnedWords(merged.words)
+            }
+            if (merged.keepRaw != local.keepRaw) {
+                localMirror.saveKeepRawWords(merged.keepRaw)
+            }
+            if (merged.blocked != local.blocked) {
+                localMirror.saveBlockedSuggestions(merged.blocked)
+            }
+            if (merged.bigrams != local.bigrams) {
+                localMirror.savePersonalBigrams(merged.bigrams)
+            }
+            if (merged.deletedWords != local.deletedWords) {
+                localMirror.saveDeletedLearnedWords(merged.deletedWords)
+            }
+
+            val needRemoteWrite = (!remoteSnap.exists() && !merged.isEmpty) ||
+                (remoteSnap.exists() && merged != remote)
+            if (needRemoteWrite) {
+                if (!remoteSnap.exists()) {
+                    docRef.set(merged.toFirestorePayload(uid, includeCreatedAt = true)).await()
+                } else {
+                    val updateMap = merged.toFirestorePayload(uid, includeCreatedAt = false) - "userId"
+                    docRef.update(updateMap).await()
+                }
+            }
+            localMirror.isLearnedSyncDirty = false
+            metaPrefs?.edit()?.putLong(KEY_PERSONAL_DICT_SYNC_MS, nowMs)?.apply()
+            PersonalDictionarySyncStatus.Synced(nowMs, merged.words.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                PersonalDictionarySyncStatus.Paused("Từ đã học đang lưu trên máy")
+            } else {
+                handleFirestoreError(e, OperationType.WRITE, docRef.path)
+                PersonalDictionarySyncStatus.Paused("Chưa đồng bộ được, thử lại khi có mạng")
+            }
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            PersonalDictionarySyncStatus.Paused("Chưa đồng bộ được, thử lại khi có mạng")
         }
     }
 
@@ -1032,7 +1243,7 @@ class KeyboardRepository(
 
     /** Chạy nền để màn hình có dữ liệu ngay; xong thì các luồng đang nghe tự lấy bản trên mạng. */
     private fun startOfflineUpload(uid: String) {
-        if (!localMirror.hasOfflineEdits) return
+        if (!localMirror.hasOfflineEdits && !localMirror.hasUnuploadedCustomShortcuts()) return
         uploadScope.launch {
             offlineUploader.upload(firestoreRemote(uid)).onFailure { e ->
                 if (e is Exception) handleFirestoreError(e, OperationType.WRITE, "users/$uid (thay đổi khi chưa đăng nhập)")
@@ -1095,8 +1306,14 @@ class KeyboardRepository(
     companion object {
         private const val META_PREFS_NAME = "lumina_firebase_meta"
         private const val KEY_OPENROUTER_FETCH_MS = "openrouter_fetch_ms"
+        private const val KEY_ANNOUNCEMENT_FETCH_MS = "announcement_fetch_ms"
+        private const val KEY_CONTROLS_FETCH_MS = "controls_fetch_ms"
+        private const val KEY_PERSONAL_DICT_SYNC_MS = "personal_dict_sync_ms"
         private const val KEY_COMMUNITY_ACTIVE_PREFIX = "community_active_ms_"
         private const val OPENROUTER_TTL_MS = 30L * 60L * 1000L
+        private const val ANNOUNCEMENT_TTL_MS = 30L * 60L * 1000L
+        private const val CONTROLS_TTL_MS = 60L * 60L * 1000L
+        private const val PERSONAL_DICT_TTL_MS = 12L * 60L * 60L * 1000L
         private const val FIRESTORE_CACHE_BYTES = 40L * 1024L * 1024L
 
         val APP_ADMIN_EMAILS: Set<String> = setOf(

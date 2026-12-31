@@ -4,12 +4,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,10 +76,11 @@ internal fun LuminaKeyboardBottomRow(
     touchResetEpoch: Int = 0
 ) {
     if (splitMode && splitGap > 0.5.dp) {
-        // Strict 50/50 mirror-symmetric split bottom row:
-        // Left wing (5.0f):  [123 (1.2f)] [Emoji (1.0f)] [Space-L (2.8f)]
+        // Strict 5.0u | splitGap | 5.0u mirror-symmetric split bottom row:
+        // Left wing (5.0u):  [123/ABC (1.25f)] [',' / '<' (with Emoji quick menu) or Dialpad on phone 123 (1.0f)] [Space-L (2.75f)]
         // Center gap:        [splitGap]
-        // Right wing (5.0f): [Space-R (2.8f)] [. (1.0f)] [Enter (1.2f)]
+        // Right wing (5.0u): [Space-R (2.75f)] ['.' / '>' (1.0f)] [Enter (1.25f)]
+        val showNumpadShortcutInSplit = core.isSymbolsLayer && core.fieldType == KeyboardFieldType.NUMBER_PHONE
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -88,9 +91,13 @@ internal fun LuminaKeyboardBottomRow(
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SymbolsBottomKey(core, callbacks, layout, runtime, slotHeight, weight = 1.2f)
-                EmojiOrNumpadBottomKey(core, callbacks, layout, runtime, slotHeight, touchResetEpoch, weight = 1.0f)
-                SpaceBottomKey(core, callbacks, layout, runtime, slotHeight, spaceWeight = 2.8f)
+                SymbolsBottomKey(core, callbacks, layout, runtime, slotHeight, weight = SplitLayoutGeometry.EDGE_BOTTOM_WEIGHT)
+                if (showNumpadShortcutInSplit) {
+                    EmojiOrNumpadBottomKey(core, callbacks, layout, runtime, slotHeight, touchResetEpoch, weight = SplitLayoutGeometry.AUX_BOTTOM_WEIGHT)
+                } else {
+                    CommaBottomKey(core, callbacks, layout, runtime, slotHeight, touchResetEpoch, weight = SplitLayoutGeometry.AUX_BOTTOM_WEIGHT)
+                }
+                SpaceBottomKey(core, callbacks, layout, runtime, slotHeight, spaceWeight = SplitLayoutGeometry.SPACE_WING_WEIGHT)
             }
             Spacer(modifier = Modifier.width(splitGap))
             Row(
@@ -98,9 +105,9 @@ internal fun LuminaKeyboardBottomRow(
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SpaceBottomKey(core, callbacks, layout, runtime, slotHeight, spaceWeight = 2.8f)
-                PeriodBottomKey(core, callbacks, layout, runtime, slotHeight, weight = 1.0f)
-                EnterBottomKey(core, callbacks, layout, runtime, slotHeight, weight = 1.2f)
+                SpaceBottomKey(core, callbacks, layout, runtime, slotHeight, spaceWeight = SplitLayoutGeometry.SPACE_WING_WEIGHT)
+                PeriodBottomKey(core, callbacks, layout, runtime, slotHeight, weight = SplitLayoutGeometry.AUX_BOTTOM_WEIGHT)
+                EnterBottomKey(core, callbacks, layout, runtime, slotHeight, weight = SplitLayoutGeometry.EDGE_BOTTOM_WEIGHT)
             }
         }
         return
@@ -108,10 +115,12 @@ internal fun LuminaKeyboardBottomRow(
 
     val bottomRow = remember(core.featurePrefs, core.fieldType, core.isSymbolsLayer) {
         bottomRowFor(
-            core.featurePrefs,
+            prefs = core.featurePrefs,
             needsPunctuation = core.isSymbolsLayer ||
                 core.fieldType == KeyboardFieldType.EMAIL ||
-                core.fieldType == KeyboardFieldType.URI
+                core.fieldType == KeyboardFieldType.URI,
+            isSymbolsLayer = core.isSymbolsLayer,
+            fieldType = core.fieldType
         )
     }
     Row(
@@ -124,7 +133,7 @@ internal fun LuminaKeyboardBottomRow(
                 BottomKey.SYMBOLS -> SymbolsBottomKey(core, callbacks, layout, runtime, slotHeight)
                 BottomKey.EMOJI -> EmojiOrNumpadBottomKey(core, callbacks, layout, runtime, slotHeight, touchResetEpoch)
                 BottomKey.GLOBE -> GlobeBottomKey(core, callbacks, layout, runtime, slotHeight)
-                BottomKey.COMMA -> CommaBottomKey(core, callbacks, layout, runtime, slotHeight)
+                BottomKey.COMMA -> CommaBottomKey(core, callbacks, layout, runtime, slotHeight, touchResetEpoch)
                 BottomKey.SPACE -> SpaceBottomKey(core, callbacks, layout, runtime, slotHeight, spaceBarWeight(bottomRow))
                 BottomKey.PERIOD -> PeriodBottomKey(core, callbacks, layout, runtime, slotHeight)
                 BottomKey.ENTER -> EnterBottomKey(core, callbacks, layout, runtime, slotHeight)
@@ -298,8 +307,7 @@ private fun RowScope.EmojiOrNumpadBottomKey(
     val currentPanelCb by rememberUpdatedState(callbacks.panel)
     val currentFeedback by rememberUpdatedState(runtime.fireKeyFeedback)
     var isPressed by remember { mutableStateOf(false) }
-    val keyCenterX = remember { mutableFloatStateOf(0f) }
-    val keyTopY = remember { mutableFloatStateOf(0f) }
+    val keyAnchor = remember { KeyLayoutAnchor() }
 
     LaunchedEffect(touchResetEpoch) {
         isPressed = false
@@ -312,8 +320,7 @@ private fun RowScope.EmojiOrNumpadBottomKey(
             .padding(horizontal = layout.keyHorizPad, vertical = layout.keyVertPad)
             .onGloballyPositioned { coords ->
                 val pos = coords.positionInRoot()
-                keyCenterX.floatValue = pos.x + coords.size.width / 2f
-                keyTopY.floatValue = pos.y
+                keyAnchor.update(pos.x, pos.y, pos.x + coords.size.width, pos.y + coords.size.height)
             }
             .testTag("key_emoji_or_numpad")
             .pointerInput(touchResetEpoch) {
@@ -321,16 +328,20 @@ private fun RowScope.EmojiOrNumpadBottomKey(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     isPressed = true
                     currentFeedback(false, KeyKind.LETTER)
+                    val actions = EmojiQuickMenuLayout.FULL_EMOJI_KEY_ACTIONS
+                    val defaultIdx = actions.indexOf(EmojiQuickAction.EMOJI).coerceAtLeast(0)
                     var menuOpened = false
-                    var selectedIdx = EmojiQuickAction.EMOJI.ordinal
+                    var selectedIdx = defaultIdx
                     val startX = down.position.x
                     val holdJob = scope.launch {
                         delay(230L)
                         menuOpened = true
                         currentFeedback(true, KeyKind.LETTER)
                         runtime.emojiQuickMenu.value = EmojiQuickMenuState(
-                            anchorCenterXInRoot = keyCenterX.floatValue,
-                            anchorTopYInRoot = keyTopY.floatValue,
+                            anchorCenterXInRoot = keyAnchor.centerX,
+                            anchorTopYInRoot = keyAnchor.top,
+                            actions = actions,
+                            defaultIndex = defaultIdx,
                             selectedIndex = selectedIdx
                         )
                     }
@@ -346,16 +357,19 @@ private fun RowScope.EmojiOrNumpadBottomKey(
                             if (menuOpened) {
                                 change.consume()
                                 val nextIdx = EmojiQuickMenuLayout.selectedIndexForDragDelta(
-                                    initialIndex = EmojiQuickAction.EMOJI.ordinal,
+                                    initialIndex = defaultIdx,
                                     dragDeltaXPx = change.position.x - startX,
-                                    slotWidthPx = slotWidthPx
+                                    slotWidthPx = slotWidthPx,
+                                    itemCount = actions.size
                                 )
                                 if (nextIdx != selectedIdx) {
                                     selectedIdx = nextIdx
                                     currentFeedback(true, KeyKind.LETTER)
                                     runtime.emojiQuickMenu.value = EmojiQuickMenuState(
-                                        anchorCenterXInRoot = keyCenterX.floatValue,
-                                        anchorTopYInRoot = keyTopY.floatValue,
+                                        anchorCenterXInRoot = keyAnchor.centerX,
+                                        anchorTopYInRoot = keyAnchor.top,
+                                        actions = actions,
+                                        defaultIndex = defaultIdx,
                                         selectedIndex = selectedIdx
                                     )
                                 }
@@ -368,23 +382,11 @@ private fun RowScope.EmojiOrNumpadBottomKey(
                         runtime.emojiQuickMenu.value = null
                         if (releasedCleanly) {
                             if (menuOpened && activeMenu != null) {
-                                when (activeMenu.selectedAction) {
-                                    EmojiQuickAction.ONE_HANDED -> {
-                                        currentPanelCb.onSetOneHanded(
-                                            if (currentOneHanded == OneHandedMode.NONE) OneHandedMode.RIGHT
-                                            else OneHandedMode.NONE
-                                        )
-                                    }
-                                    EmojiQuickAction.EMOJI -> {
-                                        currentPanelCb.onSelectPanel(KeyboardPanelMode.EMOJI)
-                                    }
-                                    EmojiQuickAction.CLIPBOARD -> {
-                                        currentPanelCb.onSelectPanel(KeyboardPanelMode.CLIPBOARD)
-                                    }
-                                    EmojiQuickAction.SETTINGS -> {
-                                        currentPanelCb.onInvokeTool(GboardToolId.SETTINGS)
-                                    }
-                                }
+                                dispatchEmojiQuickAction(
+                                    action = activeMenu.selectedAction,
+                                    currentOneHanded = currentOneHanded,
+                                    panelCallbacks = currentPanelCb
+                                )
                             } else {
                                 currentPanelCb.onSelectPanel(KeyboardPanelMode.EMOJI)
                             }
@@ -446,46 +448,280 @@ private fun RowScope.GlobeBottomKey(
     }
 }
 
+internal data class BottomPunctuationSpec(
+    val primaryLabel: String,
+    val secondaryHint: String? = null,
+    val showEmojiHint: Boolean = false,
+    val quickMenuActions: List<EmojiQuickAction> = emptyList(),
+    val quickMenuDefaultIndex: Int = 0,
+    val trayOptions: List<String> = emptyList()
+)
+
+internal object BottomPunctuationResolver {
+    private val LESS_THAN_TRAY = listOf("<", "≤", "«", "‹", ",")
+    private val GREATER_THAN_TRAY = listOf(">", "≥", "»", "›", ".")
+
+    fun resolveLeftKey(
+        isSymbolsLayer: Boolean,
+        symbolSubPage: Int,
+        fieldType: KeyboardFieldType
+    ): BottomPunctuationSpec {
+        if (isSymbolsLayer && symbolSubPage == 1) {
+            return BottomPunctuationSpec(
+                primaryLabel = "<",
+                trayOptions = LESS_THAN_TRAY
+            )
+        }
+        if (isSymbolsLayer) {
+            return BottomPunctuationSpec(
+                primaryLabel = ",",
+                quickMenuActions = EmojiQuickMenuLayout.SYMBOLS_COMMA_ACTIONS,
+                quickMenuDefaultIndex = 0
+            )
+        }
+        val label = when (fieldType) {
+            KeyboardFieldType.EMAIL -> "@"
+            KeyboardFieldType.URI -> "/"
+            else -> ","
+        }
+        return BottomPunctuationSpec(
+            primaryLabel = label,
+            showEmojiHint = true,
+            quickMenuActions = EmojiQuickMenuLayout.LETTERS_COMMA_ACTIONS,
+            quickMenuDefaultIndex = 1
+        )
+    }
+
+    fun resolveRightKey(
+        isSymbolsLayer: Boolean,
+        symbolSubPage: Int,
+        fieldType: KeyboardFieldType
+    ): BottomPunctuationSpec {
+        if (isSymbolsLayer && symbolSubPage == 1) {
+            return BottomPunctuationSpec(
+                primaryLabel = ">",
+                trayOptions = GREATER_THAN_TRAY
+            )
+        }
+        return BottomPunctuationSpec(
+            primaryLabel = ".",
+            secondaryHint = if (fieldType == KeyboardFieldType.EMAIL || fieldType == KeyboardFieldType.URI) ".com" else "!",
+            trayOptions = PopupTrays.optionsFor(".", null, false, fieldType)
+        )
+    }
+}
+
+private fun dispatchEmojiQuickAction(
+    action: EmojiQuickAction,
+    currentOneHanded: OneHandedMode,
+    panelCallbacks: KeyboardPanelCallbacks
+) {
+    when (action) {
+        EmojiQuickAction.ONE_HANDED -> {
+            panelCallbacks.onSetOneHanded(
+                if (currentOneHanded == OneHandedMode.NONE) OneHandedMode.RIGHT
+                else OneHandedMode.NONE
+            )
+        }
+        EmojiQuickAction.EMOJI -> panelCallbacks.onSelectPanel(KeyboardPanelMode.EMOJI)
+        EmojiQuickAction.CLIPBOARD -> panelCallbacks.onSelectPanel(KeyboardPanelMode.CLIPBOARD)
+        EmojiQuickAction.SETTINGS -> panelCallbacks.onInvokeTool(GboardToolId.SETTINGS)
+    }
+}
+
 @Composable
 private fun RowScope.CommaBottomKey(
     core: KeyboardCoreState,
     callbacks: KeyboardCallbacks,
     layout: KeyboardLayoutSpec,
     runtime: KeyboardRuntimeState,
-    slotHeight: Dp
+    slotHeight: Dp,
+    touchResetEpoch: Int,
+    weight: Float = 1f
 ) {
-    val leftPunct = when {
-        core.isSymbolsLayer -> ","
-        core.fieldType == KeyboardFieldType.EMAIL -> "@"
-        core.fieldType == KeyboardFieldType.URI -> "/"
-        else -> ","
-    }
-    KeyButton(
-        label = leftPunct,
-        secondaryHint = null,
-        slotHeight = slotHeight,
-        corner = layout.corners.function,
-        horizPad = layout.keyHorizPad,
-        vertPad = layout.keyVertPad,
-        fontFamily = layout.keyFontFamily,
-        fontWeight = layout.keyFontWeight,
-        fontScale = layout.keyFontScale,
-        isActionTint = true,
-        rolloverController = runtime.rolloverController,
-        flickEnabled = false,
-        showPopup = layout.effectiveShowPopup,
-        longPressDelayMs = core.featurePrefs.longPressDelayMs.toLong(),
-        containerLeftInRoot = runtime.containerLeftInRoot.floatValue,
-        containerWidthPx = runtime.containerWidthPx.floatValue,
-        trayOptions = listOf(",", "@", "/", "-", "_"),
-        onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
-        onTrayTickFeedback = { runtime.fireKeyFeedback(true, KeyKind.LETTER) },
-        onPopupChange = { runtime.activePopupState.value = it },
-        onPopupDismiss = runtime.dismissOwnedPopup,
-        onClick = { callbacks.typing.onPunctuationKey(leftPunct) },
-        onTrayCommit = { callbacks.typing.onPunctuationKey(it) },
-        modifier = Modifier.weight(1f)
+    val spec = BottomPunctuationResolver.resolveLeftKey(
+        isSymbolsLayer = core.isSymbolsLayer,
+        symbolSubPage = runtime.symbolSubPage.intValue,
+        fieldType = core.fieldType
     )
+
+    // Trang ký hiệu 2 (=\<): phím dấu phẩy biến đổi thành '<' kèm khay trượt < ≤ « ‹ ,
+    if (spec.quickMenuActions.isEmpty()) {
+        KeyButton(
+            label = spec.primaryLabel,
+            secondaryHint = spec.secondaryHint,
+            slotHeight = slotHeight,
+            corner = layout.corners.function,
+            horizPad = layout.keyHorizPad,
+            vertPad = layout.keyVertPad,
+            fontFamily = layout.keyFontFamily,
+            fontWeight = layout.keyFontWeight,
+            fontScale = layout.keyFontScale,
+            isActionTint = true,
+            rolloverController = runtime.rolloverController,
+            flickEnabled = false,
+            showPopup = layout.effectiveShowPopup,
+            longPressDelayMs = core.featurePrefs.longPressDelayMs.toLong(),
+            containerLeftInRoot = runtime.containerLeftInRoot.floatValue,
+            containerWidthPx = runtime.containerWidthPx.floatValue,
+            trayOptions = spec.trayOptions,
+            onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
+            onTrayTickFeedback = { runtime.fireKeyFeedback(true, KeyKind.LETTER) },
+            onPopupChange = { runtime.activePopupState.value = it },
+            onPopupDismiss = runtime.dismissOwnedPopup,
+            onClick = { callbacks.typing.onPunctuationKey(spec.primaryLabel) },
+            onTrayCommit = { callbacks.typing.onPunctuationKey(it) },
+            modifier = Modifier
+                .weight(weight)
+                .testTag("key_comma_bottom")
+        )
+        return
+    }
+
+    // Lớp chữ và trang ký hiệu 1: nhấn nhanh gõ ',' (hoặc '@' / '/'), nhấn giữ mở thanh nổi Gboard.
+    val tokens = LocalLumina.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val slotWidthPx = with(density) { EmojiQuickMenuLayout.ITEM_SLOT_DP.dp.toPx() }
+    val holdDelayMs = core.featurePrefs.longPressDelayMs.coerceIn(180, 320).toLong()
+    val currentSpec by rememberUpdatedState(spec)
+    val currentOneHanded by rememberUpdatedState(layout.oneHanded)
+    val currentPanelCb by rememberUpdatedState(callbacks.panel)
+    val currentTypingCb by rememberUpdatedState(callbacks.typing)
+    val currentFeedback by rememberUpdatedState(runtime.fireKeyFeedback)
+    var isPressed by remember { mutableStateOf(false) }
+    val keyAnchor = remember { KeyLayoutAnchor() }
+
+    LaunchedEffect(touchResetEpoch) {
+        isPressed = false
+    }
+
+    Box(
+        modifier = Modifier
+            .weight(weight)
+            .height(slotHeight)
+            .padding(horizontal = layout.keyHorizPad, vertical = layout.keyVertPad)
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInRoot()
+                keyAnchor.update(pos.x, pos.y, pos.x + coords.size.width, pos.y + coords.size.height)
+            }
+            .testTag("key_comma_bottom")
+            .pointerInput(touchResetEpoch, holdDelayMs) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isPressed = true
+                    currentFeedback(false, KeyKind.LETTER)
+                    val activeSpec = currentSpec
+                    val actions = activeSpec.quickMenuActions
+                    val defaultIdx = activeSpec.quickMenuDefaultIndex.coerceIn(0, (actions.size - 1).coerceAtLeast(0))
+                    var menuOpened = false
+                    var selectedIdx = defaultIdx
+                    val startX = down.position.x
+                    val holdJob = scope.launch {
+                        delay(holdDelayMs)
+                        menuOpened = true
+                        currentFeedback(true, KeyKind.LETTER)
+                        runtime.emojiQuickMenu.value = EmojiQuickMenuState(
+                            anchorCenterXInRoot = keyAnchor.centerX,
+                            anchorTopYInRoot = keyAnchor.top,
+                            actions = actions,
+                            defaultIndex = defaultIdx,
+                            selectedIndex = selectedIdx
+                        )
+                    }
+                    var releasedCleanly = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                releasedCleanly = true
+                                break
+                            }
+                            if (menuOpened) {
+                                change.consume()
+                                val nextIdx = EmojiQuickMenuLayout.selectedIndexForDragDelta(
+                                    initialIndex = defaultIdx,
+                                    dragDeltaXPx = change.position.x - startX,
+                                    slotWidthPx = slotWidthPx,
+                                    itemCount = actions.size
+                                )
+                                if (nextIdx != selectedIdx) {
+                                    selectedIdx = nextIdx
+                                    currentFeedback(true, KeyKind.LETTER)
+                                    runtime.emojiQuickMenu.value = EmojiQuickMenuState(
+                                        anchorCenterXInRoot = keyAnchor.centerX,
+                                        anchorTopYInRoot = keyAnchor.top,
+                                        actions = actions,
+                                        defaultIndex = defaultIdx,
+                                        selectedIndex = selectedIdx
+                                    )
+                                }
+                            }
+                        }
+                    } finally {
+                        holdJob.cancel()
+                        isPressed = false
+                        val activeMenu = runtime.emojiQuickMenu.value
+                        runtime.emojiQuickMenu.value = null
+                        if (releasedCleanly) {
+                            if (menuOpened && activeMenu != null) {
+                                dispatchEmojiQuickAction(
+                                    action = activeMenu.selectedAction,
+                                    currentOneHanded = currentOneHanded,
+                                    panelCallbacks = currentPanelCb
+                                )
+                            } else {
+                                currentTypingCb.onPunctuationKey(activeSpec.primaryLabel)
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .keySurface(
+                    fill = tokens.fnKey,
+                    corner = layout.corners.function,
+                    isPressed = isPressed
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (spec.showEmojiHint) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SentimentSatisfiedAlt,
+                        contentDescription = "Nhấn giữ để mở biểu tượng cảm xúc",
+                        tint = tokens.fnInk.copy(alpha = 0.62f),
+                        modifier = Modifier
+                            .size(11.dp)
+                            .offset(y = 1.dp)
+                    )
+                    Text(
+                        text = spec.primaryLabel,
+                        fontFamily = layout.keyFontFamily,
+                        fontSize = keySp(17f * layout.keyFontScale),
+                        fontWeight = layout.keyFontWeight,
+                        color = tokens.fnInk,
+                        modifier = Modifier.offset(y = (-2).dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = spec.primaryLabel,
+                    fontFamily = layout.keyFontFamily,
+                    fontSize = keySp(19f * layout.keyFontScale),
+                    fontWeight = layout.keyFontWeight,
+                    color = tokens.fnInk
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -539,9 +775,14 @@ private fun RowScope.PeriodBottomKey(
     slotHeight: Dp,
     weight: Float = 1f
 ) {
+    val spec = BottomPunctuationResolver.resolveRightKey(
+        isSymbolsLayer = core.isSymbolsLayer,
+        symbolSubPage = runtime.symbolSubPage.intValue,
+        fieldType = core.fieldType
+    )
     KeyButton(
-        label = ".",
-        secondaryHint = if (core.fieldType == KeyboardFieldType.EMAIL || core.fieldType == KeyboardFieldType.URI) ".com" else "!",
+        label = spec.primaryLabel,
+        secondaryHint = spec.secondaryHint,
         slotHeight = slotHeight,
         corner = layout.corners.function,
         horizPad = layout.keyHorizPad,
@@ -551,19 +792,21 @@ private fun RowScope.PeriodBottomKey(
         fontScale = layout.keyFontScale,
         isActionTint = true,
         rolloverController = runtime.rolloverController,
-        flickEnabled = core.featurePrefs.flickKeysEnabled,
+        flickEnabled = core.featurePrefs.flickKeysEnabled && spec.secondaryHint != null,
         showPopup = layout.effectiveShowPopup,
         longPressDelayMs = core.featurePrefs.longPressDelayMs.toLong(),
         containerLeftInRoot = runtime.containerLeftInRoot.floatValue,
         containerWidthPx = runtime.containerWidthPx.floatValue,
-        trayOptions = PopupTrays.optionsFor(".", null, false, core.fieldType),
+        trayOptions = spec.trayOptions,
         onPressFeedback = { runtime.fireKeyFeedback(false, KeyKind.LETTER) },
         onTrayTickFeedback = { runtime.fireKeyFeedback(true, KeyKind.LETTER) },
         onPopupChange = { runtime.activePopupState.value = it },
         onPopupDismiss = runtime.dismissOwnedPopup,
-        onClick = { callbacks.typing.onPunctuationKey(".") },
+        onClick = { callbacks.typing.onPunctuationKey(spec.primaryLabel) },
         onTrayCommit = { callbacks.typing.onPunctuationKey(it) },
-        modifier = Modifier.weight(weight)
+        modifier = Modifier
+            .weight(weight)
+            .testTag("key_period_bottom")
     )
 }
 

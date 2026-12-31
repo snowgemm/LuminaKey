@@ -68,5 +68,7 @@ internal val privacyOptions: List<Option> = listOf(
     Toggle("offline", "Không dùng mạng", "Chỉ dùng bộ gõ và từ điển trên máy", privacy, "offline",
         get = { it.s.offlinePrivacyMode }, set = { s { copy(offlinePrivacyMode = it) } }),
     Toggle("private_tab", "Tự ẩn danh ở tab riêng tư", "Khi trình duyệt báo đang mở tab ẩn danh", privacy, "trình duyệt",
-        get = { it.p.autoIncognitoPrivateBrowser }, set = { p { copy(autoIncognitoPrivateBrowser = it) } })
+        get = { it.p.autoIncognitoPrivateBrowser }, set = { p { copy(autoIncognitoPrivateBrowser = it) } }),
+    Toggle("sync_learned", "Đồng bộ từ đã học", "Giữ từ đã học theo tài khoản Google khi đổi máy", privacy, "từ điển cá nhân đồng bộ",
+        get = { it.p.syncLearnedWordsEnabled }, set = { p { copy(syncLearnedWordsEnabled = it) } })
 )

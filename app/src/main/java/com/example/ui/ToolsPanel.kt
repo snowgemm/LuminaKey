@@ -95,6 +95,7 @@ internal fun ToolsPanel(
     val pinnedList = remember(featurePrefs.pinnedToolbarTools, featurePrefs.keys.hiddenTools, showAiControls, examSafeMode) {
         featurePrefs.pinnedToolbarTools
             .mapNotNull { runCatching { GboardToolId.valueOf(it) }.getOrNull() }
+            .filterNot { it.isExcludedFromQuickTools() }
             .filterNot { featurePrefs.isToolHidden(it) }
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
             .filter { !examSafeMode || !com.example.ime.ExamSafeGuard.isToolBlockedInExam(it) }
@@ -102,6 +103,7 @@ internal fun ToolsPanel(
     }
     val tools = remember(allOrdered, pinnedList, showAiControls, featurePrefs.keys.hiddenTools, examSafeMode) {
         allOrdered
+            .filterNot { it.isExcludedFromQuickTools() }
             .filterNot { featurePrefs.isToolHidden(it) }
             .filterNot { it in pinnedList }
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }

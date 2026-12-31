@@ -752,13 +752,12 @@ object VietnameseDictionary {
                     }
                 }
                 if (results.size < 5) {
-                    val extBucket = OfflineLexiconStore.viBucketFor(asciiComp)
-                    for (i in extBucket.indices) {
-                        val entry = extBucket[i]
-                        if (entry.lower.startsWith(lowerComp) && entry.lower != lowerComp) {
-                            results.add(entry.word)
-                            if (results.size >= 6) break
+                    OfflineLexiconStore.forEachViPrefix(asciiComp) { word, lower, _, _ ->
+                        if (lower.startsWith(lowerComp) && lower != lowerComp) {
+                            results.add(word)
+                            if (results.size >= 6) return@forEachViPrefix false
                         }
+                        true
                     }
                 }
                 if (results.size < 5 && asciiComp == lowerComp) {
@@ -771,19 +770,18 @@ object VietnameseDictionary {
                         }
                     }
                     if (results.size < 5) {
-                        val extBucket = OfflineLexiconStore.viBucketFor(asciiComp)
-                        for (i in extBucket.indices) {
-                            val entry = extBucket[i]
-                            if (entry.ascii.startsWith(asciiComp) && entry.lower != lowerComp) {
-                                results.add(entry.word)
-                                if (results.size >= 6) break
+                        OfflineLexiconStore.forEachViPrefix(asciiComp) { word, lower, ascii, _ ->
+                            if (ascii.startsWith(asciiComp) && lower != lowerComp) {
+                                results.add(word)
+                                if (results.size >= 6) return@forEachViPrefix false
                             }
+                            true
                         }
                     }
                 }
             }
 
-            // 6. English bilingual completions (core 0ms + 5,500+ O(1) 2-char asset buckets)
+            // 6. English bilingual completions (core 0ms + 160,000+ O(1) CSR buckets)
             if (languageMode != LanguageMode.VI || results.size < 3) {
                 val bucket = enPrefixBuckets[bucketIdx]
                 var addedEn = 0
@@ -795,13 +793,12 @@ object VietnameseDictionary {
                     }
                 }
                 if (results.size < 5) {
-                    val extBucket = OfflineLexiconStore.enBucketFor(lowerComp)
-                    for (i in extBucket.indices) {
-                        val entry = extBucket[i]
-                        if (entry.lower.startsWith(lowerComp) && entry.lower != lowerComp) {
-                            results.add(entry.word)
-                            if (results.size >= 6) break
+                    OfflineLexiconStore.forEachEnPrefix(lowerComp) { word, lower, _ ->
+                        if (lower.startsWith(lowerComp) && lower != lowerComp) {
+                            results.add(word)
+                            if (results.size >= 6) return@forEachEnPrefix false
                         }
+                        true
                     }
                 }
             }

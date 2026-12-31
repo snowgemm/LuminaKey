@@ -1,6 +1,7 @@
 package com.example.ui
 
 import com.example.data.isToolHidden
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedContent
@@ -67,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -109,6 +111,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class TopStripCenterMode {
+    VOICE_STATUS,
     SWIPE_DELETE,
     BLOCK_CONFIRM,
     EXAM_NOTICE,
@@ -119,6 +122,10 @@ private enum class TopStripCenterMode {
     PINNED_TOOLS,
     SUGGESTIONS
 }
+
+/** Hoàn tác và Làm lại tự hiện trên thanh trên khi xóa đoạn dài nên không hiện trong bộ công cụ nhanh. */
+internal fun GboardToolId.isExcludedFromQuickTools(): Boolean =
+    this == GboardToolId.UNDO || this == GboardToolId.REDO
 
 @androidx.compose.runtime.Immutable
 internal data class SuggestionSlot(
@@ -170,6 +177,7 @@ internal fun TopStrip(
     freshClipboardIsImage: Boolean,
     canUndo: Boolean,
     canRedo: Boolean = false,
+    showQuickUndoRedo: Boolean = false,
     undoHistoryEntries: List<Pair<String, String>> = emptyList(),
     lastDeletedWordUndo: String?,
     smartComposeChip: String? = null,
@@ -177,6 +185,7 @@ internal fun TopStrip(
     suggestions: List<SuggestionSlot>,
     isFetchingAi: Boolean,
     voiceState: VoiceInputState,
+    voiceLanguageLabel: String = "",
     toolsDrag: ToolsDragCoordinator? = null,
     onUpdateToolbarLayout: (List<GboardToolId>, List<GboardToolId>) -> Unit = { _, _ -> },
     onDragHaptic: () -> Unit = {},
@@ -196,6 +205,7 @@ internal fun TopStrip(
     onSelectUnicodeStyle: (TextTransformTools.UnicodeStyle?) -> Unit = {},
     isExamSafeMode: Boolean = false,
     examNoticeMessage: String? = null,
+    examStartedAtMs: Long = 0L,
     onToggleExamSafeMode: () -> Unit = {},
     heightDp: Float = 54f,
     slotCount: Int = 3,
@@ -217,6 +227,7 @@ internal fun TopStrip(
     val pinnedTools = remember(featurePrefs.pinnedToolbarTools, featurePrefs.keys.hiddenTools, showAiControls, isExamSafeMode) {
         val raw = featurePrefs.pinnedToolbarTools
             .mapNotNull { runCatching { GboardToolId.valueOf(it) }.getOrNull() }
+            .filterNot { it.isExcludedFromQuickTools() }
             .filterNot { featurePrefs.isToolHidden(it) }
             .filter { showAiControls || (it != GboardToolId.AI_ASSIST && it != GboardToolId.TRANSLATE) }
             .filter { !isExamSafeMode || !com.example.ime.ExamSafeGuard.isToolBlockedInExam(it) }
@@ -224,7 +235,7 @@ internal fun TopStrip(
         if (raw.isNotEmpty()) {
             raw
         } else if (isExamSafeMode) {
-            listOf(GboardToolId.TEXT_EDIT, GboardToolId.NUMPAD, GboardToolId.UNDO, GboardToolId.EXAM_MODE)
+            listOf(GboardToolId.TEXT_EDIT, GboardToolId.NUMPAD, GboardToolId.RESIZE, GboardToolId.EXAM_MODE)
         } else {
             listOf(
                 GboardToolId.CLIPBOARD,
@@ -280,8 +291,10 @@ internal fun TopStrip(
         }
 
         // Center area — chỉ crossfade khi đổi chế độ (4 công cụ <-> gợi ý <-> bảng nhớ), không nhấp nháy khi đổi từ.
+        val isVoiceActive = voiceState is VoiceInputState.Listening || voiceState is VoiceInputState.Error
         val centerMode = when {
             panelMode == KeyboardPanelMode.TOOLS_GRID -> TopStripCenterMode.PINNED_TOOLS
+            isVoiceActive && panelMode == KeyboardPanelMode.NONE -> TopStripCenterMode.VOICE_STATUS
             swipeDeleteCount > 0 -> TopStripCenterMode.SWIPE_DELETE
             pendingBlockSuggestion != null -> TopStripCenterMode.BLOCK_CONFIRM
             !examNoticeMessage.isNullOrBlank() -> TopStripCenterMode.EXAM_NOTICE
@@ -305,6 +318,44 @@ internal fun TopStrip(
             label = "top_strip_center_mode"
         ) { mode ->
             when (mode) {
+                TopStripCenterMode.VOICE_STATUS -> {
+                    val isError = voiceState is VoiceInputState.Error
+                    val voiceText = when (voiceState) {
+                        is VoiceInputState.Listening -> voiceState.partialText.ifBlank {
+                            if (voiceLanguageLabel.isNotBlank()) "Đang nghe $voiceLanguageLabel..."
+                            else "Đang nghe..."
+                        }
+                        is VoiceInputState.Error -> voiceState.message
+                        VoiceInputState.Idle -> ""
+                    }
+                    Surface(
+                        onClick = onVoiceToggle,
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isError) colors.errorContainer else colors.primaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (heightDp < 44f) 30.dp else 34.dp)
+                            .padding(horizontal = 4.dp)
+                            .testTag("gboard_voice_status_pill")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                text = voiceText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = if (isError) colors.onErrorContainer else colors.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 TopStripCenterMode.SWIPE_DELETE -> {
                     Surface(
                         shape = CircleShape,
@@ -633,6 +684,29 @@ internal fun TopStrip(
                                 modifier = Modifier.size(17.dp)
                             )
                         }
+                        var examElapsedMs by remember(examStartedAtMs, isExamSafeMode) {
+                            mutableLongStateOf(
+                                if (examStartedAtMs > 0L) {
+                                    (SystemClock.elapsedRealtime() - examStartedAtMs).coerceAtLeast(0L)
+                                } else {
+                                    0L
+                                }
+                            )
+                        }
+                        LaunchedEffect(isExamSafeMode, examStartedAtMs, featurePrefs.examShowTimerEnabled) {
+                            if (!isExamSafeMode || !featurePrefs.examShowTimerEnabled || examStartedAtMs <= 0L) {
+                                return@LaunchedEffect
+                            }
+                            while (true) {
+                                examElapsedMs = (SystemClock.elapsedRealtime() - examStartedAtMs).coerceAtLeast(0L)
+                                delay(1000L)
+                            }
+                        }
+                        val examBadgeText = if (featurePrefs.examShowTimerEnabled && examStartedAtMs > 0L) {
+                            "Chế độ thi ${com.example.ime.ExamSafeGuard.formatElapsedExamTimer(examElapsedMs)}"
+                        } else {
+                            "Chế độ thi"
+                        }
                         Surface(
                             shape = RoundedCornerShape(17.dp),
                             color = colors.primaryContainer,
@@ -652,7 +726,7 @@ internal fun TopStrip(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Chế độ thi",
+                                    text = examBadgeText,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.onPrimaryContainer,
@@ -661,7 +735,30 @@ internal fun TopStrip(
                             }
                         }
                         TouchTarget(
-                            onClick = onToggleExamSafeMode,
+                            onClick = {
+                                if (menu != null) {
+                                    menu.show(
+                                        ImeOverlayMenuRequest(
+                                            title = "Tắt chế độ thi",
+                                            items = listOf(
+                                                ImeOverlayMenuItem(
+                                                    label = "Tiếp tục thi",
+                                                    icon = Icons.Outlined.VerifiedUser,
+                                                    onClick = {}
+                                                ),
+                                                ImeOverlayMenuItem(
+                                                    label = "Tắt chế độ thi",
+                                                    icon = Icons.Outlined.Close,
+                                                    isDestructive = true,
+                                                    onClick = onToggleExamSafeMode
+                                                )
+                                            )
+                                        )
+                                    )
+                                } else {
+                                    onToggleExamSafeMode()
+                                }
+                            },
                             modifier = Modifier.testTag("top_strip_exam_safe_off"),
                             visual = Modifier
                                 .size(34.dp)
@@ -930,52 +1027,11 @@ internal fun TopStrip(
             }
         }
 
-        // Right: Undo (+ long-press Edit History Log + companion Redo) OR Voice Mic button
-        if (!lastDeletedWordUndo.isNullOrBlank() || (canUndo && !featurePrefs.voiceButtonEnabled) || canRedo) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (canUndo || !lastDeletedWordUndo.isNullOrBlank()) {
-                    TouchTarget(
-                            onClick = onUndo,
-                            onLongClick = {
-                                        if (undoHistoryEntries.isNotEmpty()) {
-                                            menu?.show(
-                                                ImeOverlayMenuRequest(
-                                                    "Hoàn tác về",
-                                                    undoHistoryEntries.take(8).map { (label, snapshot) ->
-                                                        ImeOverlayMenuItem(label, subtitle = snapshot.take(40), icon = Icons.Outlined.History) { onRestoreUndoEntry(snapshot) }
-                                                    }
-                                                )
-                                            )
-                                        }
-                                    },
-                            modifier = Modifier.testTag("gboard_undo_quick_button"),
-                            visual = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Undo,
-                                contentDescription = "Hoàn tác (nhấn giữ để xem lịch sử)",
-                                tint = tokens.ink,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                }
-                if (canRedo) {
-                    TouchTarget(
-                            onClick = onRedo,
-                            modifier = Modifier.testTag("gboard_redo_quick_button"),
-                            visual = Modifier.size(38.dp)
-                        ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Redo,
-                            contentDescription = "Làm lại",
-                            tint = tokens.ink2,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-        } else if (featurePrefs.voiceButtonEnabled) {
-            val isListening = voiceState is VoiceInputState.Listening
+        // Right: Red Stop button ALWAYS takes top priority when voice is listening;
+        // otherwise show Undo/Redo ONLY after a long delete; otherwise Voice Mic or 48dp balancer.
+        val isVoiceListening = voiceState is VoiceInputState.Listening
+        val canShowUndoRedo = showQuickUndoRedo && (canUndo || canRedo || !lastDeletedWordUndo.isNullOrBlank())
+        if (isVoiceListening) {
             Box(
                 modifier = Modifier
                     .width(48.dp)
@@ -986,11 +1042,72 @@ internal fun TopStrip(
                 contentAlignment = Alignment.Center
             ) {
                 StripDisc(
-                    icon = if (isListening) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                    contentDescription = if (isListening) "Dừng nhập giọng nói" else "Nhập bằng giọng nói",
+                    icon = Icons.Outlined.Stop,
+                    contentDescription = "Dừng nhập giọng nói",
                     size = heightDp,
-                    fill = if (isListening) colors.errorContainer else tokens.round,
-                    tint = if (isListening) colors.onErrorContainer else tokens.ink
+                    fill = colors.errorContainer,
+                    tint = colors.onErrorContainer
+                )
+            }
+        } else if (canShowUndoRedo) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (canUndo || !lastDeletedWordUndo.isNullOrBlank()) {
+                    TouchTarget(
+                        onClick = onUndo,
+                        onLongClick = {
+                            if (undoHistoryEntries.isNotEmpty()) {
+                                menu?.show(
+                                    ImeOverlayMenuRequest(
+                                        "Hoàn tác về",
+                                        undoHistoryEntries.take(8).map { (label, snapshot) ->
+                                            ImeOverlayMenuItem(label, subtitle = snapshot.take(40), icon = Icons.Outlined.History) { onRestoreUndoEntry(snapshot) }
+                                        }
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("gboard_undo_quick_button"),
+                        visual = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Undo,
+                            contentDescription = "Hoàn tác (nhấn giữ để xem lịch sử)",
+                            tint = tokens.ink,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                if (canRedo) {
+                    TouchTarget(
+                        onClick = onRedo,
+                        modifier = Modifier.testTag("gboard_redo_quick_button"),
+                        visual = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Redo,
+                            contentDescription = "Làm lại",
+                            tint = tokens.ink2,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        } else if (featurePrefs.voiceButtonEnabled && !(isExamSafeMode && featurePrefs.examBlockVoiceEnabled)) {
+            Box(
+                modifier = Modifier
+                    .width(48.dp)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .combinedClickable(onClick = onVoiceToggle)
+                    .testTag("gboard_voice_mic_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                StripDisc(
+                    icon = Icons.Outlined.Mic,
+                    contentDescription = "Nhập bằng giọng nói",
+                    size = heightDp,
+                    fill = tokens.round,
+                    tint = tokens.ink
                 )
             }
         } else {

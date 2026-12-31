@@ -199,127 +199,153 @@ private fun rememberKeyboardLayoutSpec(
     val core = state.core
     val tokens = LocalLumina.current
     val density = LocalDensity.current
-    val isFloating = core.featurePrefs.floatingKeyboardMode && !core.isExamSafeMode
-    val keys = core.featurePrefs.keys
-    val landscapeNumbers = LandscapeNumberRow.fromRaw(keys.landscapeNumberRow)
-    val oneHanded = OneHandedMode.fromRaw(core.settings.oneHandedMode)
-    val scale = if (isFloating) {
-        core.featurePrefs.floatingHeightScale.coerceIn(0.72f, 1.28f)
-    } else {
-        core.settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
-    }
     val space = availableSpace ?: with(density) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
     val cutout = WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues()
-    val compactBar = core.panelMode == KeyboardPanelMode.TRANSLATE ||
-        (core.panelMode == KeyboardPanelMode.AI && state.panel.isAiPromptActive) ||
-        (core.panelMode == KeyboardPanelMode.CLIPBOARD && state.panel.isClipboardEditActive)
-
-    val landscape = if (!isFloating && usesLowLayout(space)) {
-        AdaptiveKeyboardMetricsCalculator.compute(
-            widthDp = space.width.value,
-            viewportHeightDp = space.height.value,
-            wantNumberRow = lowLayoutWantsNumberRow(space, core.settings.showNumberRow, landscapeNumbers),
-            heightScale = keys.landscapeHeight.takeIf { it >= 0f } ?: scale,
-            rowGapDp = core.featurePrefs.keyVerticalGapDp,
-            sideMarginDp = core.featurePrefs.sideMarginDp.toFloat(),
-            cutoutStartDp = cutout.calculateLeftPadding(LayoutDirection.Ltr).value,
-            cutoutEndDp = cutout.calculateRightPadding(LayoutDirection.Ltr).value,
-            bottomPadDp = core.safeBottomInsetDp.value + 4f,
-            mode = LandscapeLayoutMode.fromRaw(core.featurePrefs.landscapeLayout),
-            splitGapDp = core.featurePrefs.splitGapDp.toFloat(),
-            topBarDp = if (compactBar) 56f else 36f,
-            forceNumberRow = landscapeNumbers == LandscapeNumberRow.ON
-        )
-    } else {
-        null
-    }
-
-    val keyHeight = landscape?.keyHeightDp?.dp ?: (47f * scale).dp
+    val cutoutStartDp = cutout.calculateLeftPadding(LayoutDirection.Ltr).value
+    val cutoutEndDp = cutout.calculateRightPadding(LayoutDirection.Ltr).value
+    val isAiPromptActive = state.panel.isAiPromptActive
+    val isClipboardEditActive = state.panel.isClipboardEditActive
     val keyFontFamily = remember(core.featurePrefs.keyFontStyle, core.featurePrefs.customFontPath) {
         resolveKeyFontFamily(core.featurePrefs.keyFontStyle, core.featurePrefs.customFontPath)
     }
     val keyFontWeight = remember(core.featurePrefs.keyFontWeightLevel) {
         resolveKeyFontWeight(core.featurePrefs.keyFontWeightLevel)
     }
-    val keyFontScale = (core.featurePrefs.keyFontScale.coerceIn(0.85f, 1.30f) * (landscape?.keyFontScaleFactor ?: 1f))
-        .coerceIn(0.72f, 1.30f)
-    val rawCorners = resolveKeyCorners(core.settings, core.featurePrefs)
-    val corners = if (landscape != null) {
-        val cap = landscape.maxKeyCornerDp.dp
-        rawCorners.copy(
-            letter = minOf(rawCorners.letter, cap),
-            function = minOf(rawCorners.function, cap),
-            space = minOf(rawCorners.space, cap),
-            enter = minOf(rawCorners.enter, cap)
-        )
-    } else {
-        rawCorners
-    }
-    val keyHorizPad = (core.featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 11f / 18f).dp
-    val keyVertPad = landscape?.let { (it.rowGapDp / 2f).dp }
-        ?: (core.featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f).dp
-    val latinLayout = runCatching { LatinKeyboardLayout.valueOf(core.featurePrefs.latinLayout) }
-        .getOrDefault(LatinKeyboardLayout.QWERTY)
-    val containerShape = when {
-        isFloating -> RoundedCornerShape(26.dp)
-        landscape != null -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
-        else -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    }
-    val bottomLift = if (isFloating) 4.dp else {
-        core.safeBottomInsetDp + (4 + if (landscape != null) 0 else core.featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
-    }
     val bedTokens = remember(tokens) { tokens.onBed() }
     val stripTokens = remember(tokens) { if (tokens.strip.alpha == 0f) bedTokens else tokens.onBed(tokens.stripInk) }
-    val slimBar = core.isPhysicalKeyboardAttached && core.panelMode == KeyboardPanelMode.NONE
-    val keysHidden = slimBar && !core.showKeysWithPhysicalKeyboard
-    val toolPrefs = if (landscape == null) {
-        core.featurePrefs
-    } else {
-        core.featurePrefs.copy(
-            splitKeyboardMode = LandscapeLayoutMode.fromRaw(core.featurePrefs.landscapeLayout) == LandscapeLayoutMode.SPLIT_THUMB
+
+    return remember(
+        core.settings,
+        core.featurePrefs,
+        core.panelMode,
+        core.isSensitiveField,
+        core.isExamSafeMode,
+        core.isPhysicalKeyboardAttached,
+        core.showKeysWithPhysicalKeyboard,
+        core.safeBottomInsetDp,
+        isAiPromptActive,
+        isClipboardEditActive,
+        space,
+        cutoutStartDp,
+        cutoutEndDp,
+        keyFontFamily,
+        keyFontWeight,
+        bedTokens,
+        stripTokens,
+        tokens.trail
+    ) {
+        val isFloating = core.featurePrefs.floatingKeyboardMode && !core.isExamSafeMode
+        val keys = core.featurePrefs.keys
+        val landscapeNumbers = LandscapeNumberRow.fromRaw(keys.landscapeNumberRow)
+        val oneHanded = OneHandedMode.fromRaw(core.settings.oneHandedMode)
+        val scale = if (isFloating) {
+            core.featurePrefs.floatingHeightScale.coerceIn(0.72f, 1.28f)
+        } else {
+            core.settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
+        }
+        val compactBar = core.panelMode == KeyboardPanelMode.TRANSLATE ||
+            (core.panelMode == KeyboardPanelMode.AI && isAiPromptActive) ||
+            (core.panelMode == KeyboardPanelMode.CLIPBOARD && isClipboardEditActive)
+
+        val landscape = if (!isFloating && usesLowLayout(space)) {
+            AdaptiveKeyboardMetricsCalculator.compute(
+                widthDp = space.width.value,
+                viewportHeightDp = space.height.value,
+                wantNumberRow = lowLayoutWantsNumberRow(space, core.settings.showNumberRow, landscapeNumbers),
+                heightScale = keys.landscapeHeight.takeIf { it >= 0f } ?: scale,
+                rowGapDp = core.featurePrefs.keyVerticalGapDp,
+                sideMarginDp = core.featurePrefs.sideMarginDp.toFloat(),
+                cutoutStartDp = cutoutStartDp,
+                cutoutEndDp = cutoutEndDp,
+                bottomPadDp = core.safeBottomInsetDp.value + 4f,
+                mode = LandscapeLayoutMode.fromRaw(core.featurePrefs.landscapeLayout),
+                splitGapDp = core.featurePrefs.splitGapDp.toFloat(),
+                topBarDp = if (compactBar) 56f else 38f,
+                forceNumberRow = landscapeNumbers == LandscapeNumberRow.ON
+            )
+        } else {
+            null
+        }
+
+        val keyHeight = landscape?.keyHeightDp?.dp ?: (47f * scale).dp
+        val keyFontScale = (core.featurePrefs.keyFontScale.coerceIn(0.85f, 1.30f) * (landscape?.keyFontScaleFactor ?: 1f))
+            .coerceIn(0.72f, 1.30f)
+        val rawCorners = resolveKeyCorners(core.settings, core.featurePrefs)
+        val corners = if (landscape != null) {
+            val cap = landscape.maxKeyCornerDp.dp
+            rawCorners.copy(
+                letter = minOf(rawCorners.letter, cap),
+                function = minOf(rawCorners.function, cap),
+                space = minOf(rawCorners.space, cap),
+                enter = minOf(rawCorners.enter, cap)
+            )
+        } else {
+            rawCorners
+        }
+        val keyHorizPad = (core.featurePrefs.keyGapDp.coerceIn(1.5f, 8f) * 11f / 18f).dp
+        val keyVertPad = landscape?.let { (it.rowGapDp / 2f).dp }
+            ?: (core.featurePrefs.keyVerticalGapDp.coerceIn(2f, 10f) * 7f / 11f).dp
+        val latinLayout = runCatching { LatinKeyboardLayout.valueOf(core.featurePrefs.latinLayout) }
+            .getOrDefault(LatinKeyboardLayout.QWERTY)
+        val containerShape = when {
+            isFloating -> RoundedCornerShape(26.dp)
+            landscape != null -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+            else -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+        }
+        val bottomLift = if (isFloating) 4.dp else {
+            core.safeBottomInsetDp + (4 + if (landscape != null) 0 else core.featurePrefs.bottomLiftDp.coerceIn(0, 56)).dp
+        }
+        val slimBar = core.isPhysicalKeyboardAttached && core.panelMode == KeyboardPanelMode.NONE
+        val keysHidden = slimBar && !core.showKeysWithPhysicalKeyboard
+        val toolPrefs = if (landscape == null) {
+            core.featurePrefs
+        } else {
+            core.featurePrefs.copy(
+                splitKeyboardMode = LandscapeLayoutMode.fromRaw(core.featurePrefs.landscapeLayout) == LandscapeLayoutMode.SPLIT_THUMB
+            )
+        }
+        val fullPanel = when (core.panelMode) {
+            KeyboardPanelMode.NONE, KeyboardPanelMode.TRANSLATE -> false
+            KeyboardPanelMode.RESIZE -> landscape != null
+            KeyboardPanelMode.AI -> !isAiPromptActive
+            KeyboardPanelMode.CLIPBOARD -> !isClipboardEditActive
+            else -> true
+        }
+
+        KeyboardLayoutSpec(
+            isFloating = isFloating,
+            oneHanded = oneHanded,
+            scale = scale,
+            space = space,
+            compactBar = compactBar,
+            landscape = landscape,
+            keyHeight = keyHeight,
+            keyFontFamily = keyFontFamily,
+            keyFontWeight = keyFontWeight,
+            keyFontScale = keyFontScale,
+            keyLetterSpacingSp = core.featurePrefs.keyLetterSpacingSp.coerceIn(-0.5f, 2.0f),
+            hintScale = core.featurePrefs.secondaryHintScale.coerceIn(0.75f, 1.30f),
+            showHintLabels = core.featurePrefs.showSecondaryHints || (landscape != null && !landscape.showNumberRow),
+            corners = corners,
+            keyCorner = corners.letter,
+            keyHorizPad = keyHorizPad,
+            keyVertPad = keyVertPad,
+            effectiveShowPopup = core.featurePrefs.showKeyPopupPreview && !core.isSensitiveField,
+            glideTrailColor = tokens.trail,
+            latinLayout = latinLayout,
+            symbolsStart = SymbolsStart.fromRaw(keys.symbolsStart),
+            containerShape = containerShape,
+            bottomLift = bottomLift,
+            bedTokens = bedTokens,
+            stripTokens = stripTokens,
+            slimBar = slimBar,
+            keysHidden = keysHidden,
+            toolPrefs = toolPrefs,
+            fullPanel = fullPanel,
+            keepStrip = core.panelMode == KeyboardPanelMode.TOOLS_GRID && landscape == null,
+            stripHeight = landscape?.topStripHeightDp ?: keys.stripHeightDp.toFloat()
         )
     }
-    val fullPanel = when (core.panelMode) {
-        KeyboardPanelMode.NONE, KeyboardPanelMode.TRANSLATE -> false
-        KeyboardPanelMode.RESIZE -> landscape != null
-        KeyboardPanelMode.AI -> !state.panel.isAiPromptActive
-        KeyboardPanelMode.CLIPBOARD -> !state.panel.isClipboardEditActive
-        else -> true
-    }
-
-    return KeyboardLayoutSpec(
-        isFloating = isFloating,
-        oneHanded = oneHanded,
-        scale = scale,
-        space = space,
-        compactBar = compactBar,
-        landscape = landscape,
-        keyHeight = keyHeight,
-        keyFontFamily = keyFontFamily,
-        keyFontWeight = keyFontWeight,
-        keyFontScale = keyFontScale,
-        keyLetterSpacingSp = core.featurePrefs.keyLetterSpacingSp.coerceIn(-0.5f, 2.0f),
-        hintScale = core.featurePrefs.secondaryHintScale.coerceIn(0.75f, 1.30f),
-        showHintLabels = core.featurePrefs.showSecondaryHints || (landscape != null && !landscape.showNumberRow),
-        corners = corners,
-        keyCorner = corners.letter,
-        keyHorizPad = keyHorizPad,
-        keyVertPad = keyVertPad,
-        effectiveShowPopup = core.featurePrefs.showKeyPopupPreview && !core.isSensitiveField,
-        glideTrailColor = tokens.trail,
-        latinLayout = latinLayout,
-        symbolsStart = SymbolsStart.fromRaw(keys.symbolsStart),
-        containerShape = containerShape,
-        bottomLift = bottomLift,
-        bedTokens = bedTokens,
-        stripTokens = stripTokens,
-        slimBar = slimBar,
-        keysHidden = keysHidden,
-        toolPrefs = toolPrefs,
-        fullPanel = fullPanel,
-        keepStrip = core.panelMode == KeyboardPanelMode.TOOLS_GRID && landscape == null,
-        stripHeight = landscape?.topStripHeightDp ?: keys.stripHeightDp.toFloat()
-    )
 }
 
 @Composable
@@ -373,30 +399,38 @@ private fun rememberKeyboardRuntimeState(
         }
     }
 
-    return KeyboardRuntimeState(
-        symbolSubPage = symbolSubPage,
-        activePopupState = activePopupState,
-        swipeDeleteWords = swipeDeleteWords,
-        containerLeftInRoot = containerLeftInRoot,
-        containerTopInRoot = containerTopInRoot,
-        containerWidthPx = containerWidthPx,
-        containerHeightPx = containerHeightPx,
-        gridHeightPx = gridHeightPx,
-        keyBoundsMap = keyBoundsMap,
-        rollover = rollover,
-        rolloverController = rollover.takeIf { core.featurePrefs.keyRolloverEnabled },
-        glidePoints = glidePoints,
-        glideLetters = glideLetters,
-        isGliding = isGliding,
-        menuRequest = menuRequest,
-        menuController = menuController,
-        emojiQuickMenu = emojiQuickMenu,
-        lightboxImageItem = lightboxImageItem,
-        toolsDrag = toolsDrag,
-        bounceFilter = bounceFilter,
-        dismissOwnedPopup = dismissOwnedPopup,
-        fireKeyFeedback = fireKeyFeedback
-    )
+    val rolloverEnabled = core.featurePrefs.keyRolloverEnabled
+    return remember(
+        symbolSubPage,
+        gridHeightPx,
+        rolloverEnabled,
+        fireKeyFeedback
+    ) {
+        KeyboardRuntimeState(
+            symbolSubPage = symbolSubPage,
+            activePopupState = activePopupState,
+            swipeDeleteWords = swipeDeleteWords,
+            containerLeftInRoot = containerLeftInRoot,
+            containerTopInRoot = containerTopInRoot,
+            containerWidthPx = containerWidthPx,
+            containerHeightPx = containerHeightPx,
+            gridHeightPx = gridHeightPx,
+            keyBoundsMap = keyBoundsMap,
+            rollover = rollover,
+            rolloverController = rollover.takeIf { rolloverEnabled },
+            glidePoints = glidePoints,
+            glideLetters = glideLetters,
+            isGliding = isGliding,
+            menuRequest = menuRequest,
+            menuController = menuController,
+            emojiQuickMenu = emojiQuickMenu,
+            lightboxImageItem = lightboxImageItem,
+            toolsDrag = toolsDrag,
+            bounceFilter = bounceFilter,
+            dismissOwnedPopup = dismissOwnedPopup,
+            fireKeyFeedback = fireKeyFeedback
+        )
+    }
 }
 
 @Composable
@@ -461,38 +495,16 @@ private fun LuminaKeyboardScaffold(
                     .fillMaxWidth()
                     .padding(bottom = layout.bottomLift)
             ) {
-                val voiceVisible = state.panel.voiceState is VoiceInputState.Listening ||
-                    state.panel.voiceState is VoiceInputState.Error
+                val stripModifier = layout.landscape?.let {
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = it.startInsetDp.dp, end = it.endInsetDp.dp)
+                } ?: Modifier
                 val replaceTopStripWithTranslate = core.panelMode == KeyboardPanelMode.TRANSLATE
-                if ((!layout.fullPanel || layout.keepStrip) &&
-                    !replaceTopStripWithTranslate &&
-                    !(layout.compactBar && layout.landscape != null)
-                ) {
-                    if (voiceVisible && !layout.fullPanel) {
-                        VoiceStatusBanner(
-                            voiceState = state.panel.voiceState,
-                            languageLabel = core.activeLanguage.spaceLabel,
-                            heightDp = layout.stripHeight
-                        )
-                    } else {
-                        LuminaKeyboardTopStripHost(
-                            state = state,
-                            callbacks = callbacks,
-                            layout = layout,
-                            runtime = runtime,
-                            mergedSuggestions = mergedSuggestions,
-                            modifier = layout.landscape?.let {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = it.startInsetDp.dp, end = it.endInsetDp.dp)
-                            } ?: Modifier
-                        )
-                    }
-                }
-
-                LuminaKeyboardInlineBar(state = state, callbacks = callbacks, layout = layout)
-
                 val activeFullPanel = if (layout.fullPanel) core.panelMode else KeyboardPanelMode.NONE
+
+                // TopStrip nằm BÊN TRONG AnimatedContent cùng nhánh phím/công cụ để khi đóng/mở bảng toàn phần
+                // (Emoji, Bảng nhớ, Con trỏ, Bàn số...), thanh trên và bảng cũ không bao giờ xếp chồng làm nhảy +54dp!
                 AnimatedContent(
                     targetState = activeFullPanel,
                     transitionSpec = {
@@ -504,7 +516,18 @@ private fun LuminaKeyboardScaffold(
                     label = "ime_full_panel_transition"
                 ) { panelTarget ->
                     if (panelTarget != KeyboardPanelMode.NONE) {
+                        val targetKeepStrip = panelTarget == KeyboardPanelMode.TOOLS_GRID && layout.landscape == null
                         Column(Modifier.fillMaxWidth()) {
+                            if (targetKeepStrip) {
+                                LuminaKeyboardTopStripHost(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    layout = layout,
+                                    runtime = runtime,
+                                    mergedSuggestions = mergedSuggestions,
+                                    modifier = stripModifier
+                                )
+                            }
                             LuminaKeyboardFullPanelHost(
                                 state = state,
                                 callbacks = callbacks,
@@ -514,28 +537,47 @@ private fun LuminaKeyboardScaffold(
                             )
                         }
                     } else {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .onSizeChanged {
-                                    if (core.panelMode == KeyboardPanelMode.NONE && !layout.keysHidden) {
-                                        runtime.gridHeightPx.intValue = it.height
+                        Column(Modifier.fillMaxWidth()) {
+                            if (!replaceTopStripWithTranslate && !(layout.compactBar && layout.landscape != null)) {
+                                LuminaKeyboardTopStripHost(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    layout = layout,
+                                    runtime = runtime,
+                                    mergedSuggestions = mergedSuggestions,
+                                    modifier = stripModifier
+                                )
+                            }
+                            LuminaKeyboardInlineBar(state = state, callbacks = callbacks, layout = layout)
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged {
+                                        if (core.panelMode == KeyboardPanelMode.NONE && !layout.keysHidden) {
+                                            runtime.gridHeightPx.intValue = it.height
+                                        }
                                     }
-                                }
-                        ) {
-                            LuminaKeyboardUtilityBars(state = state, callbacks = callbacks, layout = layout, runtime = runtime)
-                            val latestSuggestion = rememberUpdatedState(state.suggestion)
-                            LuminaKeyboardGrid(
-                                core = core,
-                                voiceListening = state.panel.voiceState is VoiceInputState.Listening,
-                                lastCommittedWordProvider = { latestSuggestion.value.lastCommittedWord },
-                                learnedWordsProvider = { latestSuggestion.value.learnedWords },
-                                personalBigramsProvider = { latestSuggestion.value.personalBigrams },
-                                callbacks = callbacks,
-                                layout = layout,
-                                runtime = runtime,
-                                touchResetEpoch = touchResetEpoch
-                            )
+                            ) {
+                                LuminaKeyboardUtilityBars(state = state, callbacks = callbacks, layout = layout, runtime = runtime)
+                                val latestSuggestion = rememberUpdatedState(state.suggestion)
+                                LuminaKeyboardGrid(
+                                    core = core,
+                                    voiceListening = state.panel.voiceState is VoiceInputState.Listening,
+                                    lastCommittedWordProvider = { latestSuggestion.value.lastCommittedWord },
+                                    learnedWordsProvider = {
+                                        latestSuggestion.value.learnedWordsProvider?.invoke()
+                                            ?: latestSuggestion.value.learnedWords
+                                    },
+                                    personalBigramsProvider = {
+                                        latestSuggestion.value.personalBigramsProvider?.invoke()
+                                            ?: latestSuggestion.value.personalBigrams
+                                    },
+                                    callbacks = callbacks,
+                                    layout = layout,
+                                    runtime = runtime,
+                                    touchResetEpoch = touchResetEpoch
+                                )
+                            }
                         }
                     }
                 }
@@ -568,33 +610,18 @@ private fun LuminaKeyboardScaffold(
             }
         }
 
-        val activeMenu = runtime.menuRequest.value
-        val lastMenu = remember { mutableStateOf<ImeOverlayMenuRequest?>(null) }
-        if (activeMenu != null) lastMenu.value = activeMenu
-        AnimatedVisibility(
-            visible = activeMenu != null,
-            enter = LuminaMotion.imeOverlayEnter(reduce),
-            exit = LuminaMotion.imeOverlayExit(reduce),
+        ImeOverlayMenuHost(
+            menuRequestProvider = { runtime.menuRequest.value },
+            reduce = reduce,
+            onDismiss = { runtime.menuRequest.value = null },
             modifier = Modifier
                 .matchParentSize()
                 .zIndex(95f)
-        ) {
-            lastMenu.value?.let { request ->
-                ActiveImeOverlayMenu(
-                    request = request,
-                    onDismiss = { runtime.menuRequest.value = null },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
+        )
 
-        // Keep live lightbox item synced with pin state updates
-        val rawLightbox = runtime.lightboxImageItem.value
-        val syncedLightbox = rawLightbox?.let { target ->
-            state.panel.clipboardItems.firstOrNull { it.id == target.id } ?: target
-        }
-        ClipboardImageLightbox(
-            item = syncedLightbox,
+        ClipboardLightboxHost(
+            lightboxItemProvider = { runtime.lightboxImageItem.value },
+            clipboardItems = state.panel.clipboardItems,
             onPaste = { item -> callbacks.clipboard.onClipboardPasteImage?.invoke(item) },
             onTogglePin = callbacks.clipboard.onClipboardTogglePin,
             onDelete = callbacks.clipboard.onClipboardDelete,
@@ -608,11 +635,11 @@ private fun LuminaKeyboardScaffold(
             containerTopInRoot = runtime.containerTopInRoot.floatValue
         )
 
-        EmojiQuickMenuOverlay(
-            state = runtime.emojiQuickMenu.value,
-            containerLeftInRoot = runtime.containerLeftInRoot.floatValue,
-            containerTopInRoot = runtime.containerTopInRoot.floatValue,
-            containerWidthPx = runtime.containerWidthPx.floatValue
+        EmojiQuickMenuOverlayHost(
+            stateProvider = { runtime.emojiQuickMenu.value },
+            containerLeftInRootProvider = { runtime.containerLeftInRoot.floatValue },
+            containerTopInRootProvider = { runtime.containerTopInRoot.floatValue },
+            containerWidthPxProvider = { runtime.containerWidthPx.floatValue }
         )
 
         KeyPopupOverlayHost(
@@ -623,6 +650,71 @@ private fun LuminaKeyboardScaffold(
             scale = core.featurePrefs.look.popupScale.coerceIn(0.8f, 1.5f)
         )
     }
+}
+
+@Composable
+private fun ImeOverlayMenuHost(
+    menuRequestProvider: () -> ImeOverlayMenuRequest?,
+    reduce: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeMenu = menuRequestProvider()
+    val lastMenu = remember { mutableStateOf<ImeOverlayMenuRequest?>(null) }
+    if (activeMenu != null) lastMenu.value = activeMenu
+    AnimatedVisibility(
+        visible = activeMenu != null,
+        enter = LuminaMotion.imeOverlayEnter(reduce),
+        exit = LuminaMotion.imeOverlayExit(reduce),
+        modifier = modifier
+    ) {
+        lastMenu.value?.let { request ->
+            ActiveImeOverlayMenu(
+                request = request,
+                onDismiss = onDismiss,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClipboardLightboxHost(
+    lightboxItemProvider: () -> ClipboardItem?,
+    clipboardItems: List<ClipboardItem>,
+    onPaste: (ClipboardItem) -> Unit,
+    onTogglePin: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rawLightbox = lightboxItemProvider()
+    val syncedLightbox = rawLightbox?.let { target ->
+        clipboardItems.firstOrNull { it.id == target.id } ?: target
+    }
+    ClipboardImageLightbox(
+        item = syncedLightbox,
+        onPaste = onPaste,
+        onTogglePin = onTogglePin,
+        onDelete = onDelete,
+        onDismiss = onDismiss,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun EmojiQuickMenuOverlayHost(
+    stateProvider: () -> EmojiQuickMenuState?,
+    containerLeftInRootProvider: () -> Float,
+    containerTopInRootProvider: () -> Float,
+    containerWidthPxProvider: () -> Float
+) {
+    EmojiQuickMenuOverlay(
+        state = stateProvider(),
+        containerLeftInRoot = containerLeftInRootProvider(),
+        containerTopInRoot = containerTopInRootProvider(),
+        containerWidthPx = containerWidthPxProvider()
+    )
 }
 
 @Composable
@@ -653,6 +745,7 @@ private fun LuminaKeyboardTopStripHost(
             freshClipboardIsImage = sug.freshClipboardIsImage,
             canUndo = core.canUndo,
             canRedo = core.canRedo,
+            showQuickUndoRedo = core.showQuickUndoRedo,
             undoHistoryEntries = core.undoHistoryEntries,
             lastDeletedWordUndo = sug.lastDeletedWordUndo,
             smartComposeChip = sug.smartComposeChip,
@@ -660,6 +753,7 @@ private fun LuminaKeyboardTopStripHost(
             suggestions = mergedSuggestions,
             isFetchingAi = sug.isFetchingAiSuggestions,
             voiceState = state.panel.voiceState,
+            voiceLanguageLabel = core.activeLanguage.spaceLabel,
             toolsDrag = runtime.toolsDrag,
             onUpdateToolbarLayout = callbacks.panel.onUpdateToolbarLayout,
             onDragHaptic = { runtime.fireKeyFeedback(true, KeyKind.LETTER) },
@@ -684,54 +778,12 @@ private fun LuminaKeyboardTopStripHost(
             onSelectUnicodeStyle = callbacks.panel.onSelectUnicodeStyle,
             isExamSafeMode = core.isExamSafeMode,
             examNoticeMessage = core.examNoticeMessage,
+            examStartedAtMs = core.examStartedAtMs,
             onToggleExamSafeMode = callbacks.panel.onToggleExamSafeMode,
             heightDp = layout.stripHeight,
             slotCount = core.featurePrefs.keys.suggestionCount.coerceIn(3, 5),
             modifier = modifier
         )
-    }
-}
-
-@Composable
-private fun VoiceStatusBanner(
-    voiceState: VoiceInputState,
-    languageLabel: String,
-    heightDp: Float
-) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(heightDp.dp)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = if (voiceState is VoiceInputState.Error) colors.errorContainer else colors.primaryContainer.copy(alpha = 0.78f),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = when (voiceState) {
-                        is VoiceInputState.Listening -> voiceState.partialText.ifBlank {
-                            "Đang nghe $languageLabel. Nói “dấu chấm”, “xuống dòng”, “gửi” hoặc “xóa”"
-                        }
-                        is VoiceInputState.Error -> voiceState.message
-                        VoiceInputState.Idle -> ""
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (voiceState is VoiceInputState.Error) colors.onErrorContainer else colors.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
     }
 }
 

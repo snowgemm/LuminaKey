@@ -41,7 +41,10 @@ class EveryPreferenceTest {
         "customThemeDarkSurface" to "đi cùng màu nền", "wallpaperTintHex" to "giữ để quay lại màu của bạn",
         "customKeyFillHex" to "giữ để quay lại màu của bạn", "customKeyTextHex" to "giữ để quay lại màu của bạn", "photoAdjusted" to "đi cùng thanh chỉnh ảnh",
         "dayNightMode" to "trang Của bạn", "dayLookId" to "trang Của bạn", "nightLookId" to "trang Của bạn",
-        "nightStartMinute" to "trang Của bạn", "nightEndMinute" to "trang Của bạn"
+        "nightStartMinute" to "trang Của bạn", "nightEndMinute" to "trang Của bạn",
+        "examAutoDetectEnabled" to "mục Chế độ thi an toàn", "examBlockVoiceEnabled" to "mục Chế độ thi an toàn",
+        "examHideSuggestionsEnabled" to "mục Chế độ thi an toàn", "examShowTimerEnabled" to "mục Chế độ thi an toàn",
+        "examCustomPackages" to "mục Chế độ thi an toàn"
     )
 
     /** Chỉ là tên để hiện cho người dùng. */

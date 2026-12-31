@@ -85,14 +85,16 @@ private const val MAX_PINS = 4
 /** Thứ tự, ghim và ẩn từng công cụ. */
 @Composable
 private fun ToolsEditor(option: Special, now: Choices, onChange: Change) {
-    val tools = now.p.orderedTools()
-    val pinned = now.p.pinnedToolbarTools
+    val tools = now.p.orderedTools().filterNot { it.isExcludedFromQuickTools() }
+    val pinned = now.p.pinnedToolbarTools.filter { raw ->
+        runCatching { GboardToolId.valueOf(raw) }.getOrNull()?.isExcludedFromQuickTools() != true
+    }
     SettingRow(option.title, "${option.hint}. Ghim tối đa $MAX_PINS công cụ", changed = option.changed(now))
     tools.forEachIndexed { at, tool ->
         val hidden = now.p.isToolHidden(tool)
         val pin = tool.name in pinned && !hidden
         OrderRow(tool.label, if (hidden) "Đang ẩn" else if (pin) "Trên thanh gợi ý" else null, at > 0, at < tools.lastIndex, { by ->
-            onChange(option.id) { state -> state.withTools(tools.moved(at, by), state.p.pinnedToolbarTools) }
+            onChange(option.id) { state -> state.withTools(tools.moved(at, by), pinned) }
         }, tool.icon()) {
             IconToggle(Icons.Outlined.PushPin, "Ghim ${tool.label}", pin, enabled = !hidden && (pin && pinned.size > 1 || !pin && pinned.size < MAX_PINS)) { on ->
                 onChange(option.id) { it.withTools(tools, if (on) pinned + tool.name else pinned - tool.name) }

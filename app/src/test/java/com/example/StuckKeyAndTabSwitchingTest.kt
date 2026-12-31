@@ -177,7 +177,7 @@ class StuckKeyAndTabSwitchingTest {
     }
 
     @Test
-    fun expressionDrawerQuickSearchHidesCleanlyOnKaomojiAndSymbolsTabs() {
+    fun expressionDrawerQuickSearchWorksCleanlyAcrossEmojiKaomojiAndSymbolsTabs() {
         rule.activity.setContent {
             LuminaKeyTheme {
                 ExpressionDrawer(
@@ -199,21 +199,74 @@ class StuckKeyAndTabSwitchingTest {
         rule.waitForIdle()
         rule.onNodeWithTag("expr_quick_search_chips").assertIsDisplayed()
 
-        // Switch to Kaomoji -> quick-search chips and toggle must both hide (never trapped open)
+        // Switch to Kaomoji & Symbols -> quick-search remains available for 1,037 Kaomoji & 1,712 Symbols
         rule.onNodeWithTag("expr_tab_kaomoji").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("expr_quick_search_chips").assertDoesNotExist()
-        rule.onNodeWithTag("expr_search_toggle").assertDoesNotExist()
-
-        // Switch to Symbols -> still cleanly hidden
-        rule.onNodeWithTag("expr_tab_symbols").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("expr_quick_search_chips").assertDoesNotExist()
-
-        // Switch back to Emoji -> quick-search chips and toggle are restored cleanly
-        rule.onNodeWithTag("expr_tab_emoji").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("expr_search_toggle").assertIsDisplayed()
         rule.onNodeWithTag("expr_quick_search_chips").assertIsDisplayed()
+
+        rule.onNodeWithTag("expr_tab_symbols").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("expr_search_toggle").assertIsDisplayed()
+        rule.onNodeWithTag("expr_quick_search_chips").assertIsDisplayed()
+
+        // Toggling search off hides the chip bar cleanly without getting stuck
+        rule.onNodeWithTag("expr_search_toggle").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("expr_quick_search_chips").assertDoesNotExist()
+
+        // Switch back to Emoji -> search toggle remains available and chip bar stays closed
+        rule.onNodeWithTag("expr_tab_emoji").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("expr_search_toggle").assertIsDisplayed()
+        rule.onNodeWithTag("expr_quick_search_chips").assertDoesNotExist()
+    }
+
+    @Test
+    fun expressionDrawerTopBarAdaptsToAllFiveBottomTabs() {
+        rule.activity.setContent {
+            LuminaKeyTheme {
+                ExpressionDrawer(
+                    recentEmojis = listOf("😀", "🔥", "❤️"),
+                    customStickers = emptyList(),
+                    customGifs = emptyList(),
+                    litePerformanceMode = true,
+                    allowNetwork = false,
+                    onEmojiSelected = {},
+                    onSendMedia = null,
+                    onBackspace = {},
+                    onClose = {}
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        // Initial Emoji tab shows search button, top category pill, and 5-tab bottom bar
+        rule.onNodeWithTag("expr_bottom_nav_bar").assertIsDisplayed()
+        rule.onNodeWithTag("expr_top_category_strip").assertIsDisplayed()
+        rule.onNodeWithTag("expr_cat_recent").assertIsDisplayed()
+
+        // GIF tab adapts top bar to GIF filters
+        rule.onNodeWithTag("expr_tab_gifs").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("expr_cat_all").assertIsDisplayed()
+        rule.onNodeWithTag("expr_gif_grid").assertIsDisplayed()
+
+        // Sticker tab adapts top bar to continuous Sticker sections
+        rule.onNodeWithTag("expr_tab_stickers").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("expr_cat_kitchen").assertIsDisplayed()
+        rule.onNodeWithTag("expr_sticker_tab").assertIsDisplayed()
+
+        // Kaomoji tab adapts top bar to Kaomoji sections
+        rule.onNodeWithTag("expr_tab_kaomoji").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("expr_kaomoji_grid").assertIsDisplayed()
+
+        // Symbols tab adapts top bar to Symbol sections + Unicode style picker
+        rule.onNodeWithTag("expr_tab_symbols").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("expr_symbols_grid").assertIsDisplayed()
+        rule.onNodeWithTag("expr_unicode_style_picker").assertIsDisplayed()
     }
 }

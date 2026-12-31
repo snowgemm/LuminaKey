@@ -13,8 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.PersonalDictionarySyncStatus
 import com.example.ui.components.ChoiceChip
 import com.example.ui.components.SettingRow
 import com.example.viewmodel.LuminaViewModel
@@ -25,6 +27,9 @@ import com.example.viewmodel.LuminaViewModel
 internal fun PersonalLearnedWords(viewModel: LuminaViewModel) {
     val learned by viewModel.learnedWords.collectAsStateWithLifecycle()
     val keepRaw by viewModel.keepRawWords.collectAsStateWithLifecycle()
+    val syncStatus by viewModel.personalDictionarySyncStatus.collectAsStateWithLifecycle()
+    val featurePrefs by viewModel.gboardFeaturePrefs.collectAsStateWithLifecycle()
+    val signedIn = remember { com.example.data.currentFirebaseUser() != null }
     var query by rememberSaveable { mutableStateOf("") }
     val wanted = SettingsIndex.plain(query.trim())
     val sorted = remember(learned, wanted) {
@@ -32,8 +37,28 @@ internal fun PersonalLearnedWords(viewModel: LuminaViewModel) {
     }
     var forgetting by remember { mutableStateOf<String?>(null) }
     val fresh = query.trim().let { it.length >= 2 && it !in learned }
+    val syncCaption = when (val st = syncStatus) {
+        PersonalDictionarySyncStatus.Syncing -> "Đang đồng bộ từ đã học"
+        is PersonalDictionarySyncStatus.Synced -> "Đã đồng bộ với Google"
+        is PersonalDictionarySyncStatus.Paused -> st.reason
+        PersonalDictionarySyncStatus.LocalOnly -> if (signedIn && featurePrefs.syncLearnedWordsEnabled) {
+            "Sẵn sàng đồng bộ với Google"
+        } else {
+            "Chỉ lưu trên máy"
+        }
+    }
 
-    SettingRow("Từ đã học", if (learned.isEmpty() && keepRaw.isEmpty()) "Chưa có từ nào" else "Có ${learned.size} từ, chạm một từ để gỡ")
+    SettingRow(
+        "Từ đã học",
+        if (learned.isEmpty() && keepRaw.isEmpty()) "Chưa có từ nào, $syncCaption" else "Có ${learned.size} từ, chạm một từ để gỡ. $syncCaption"
+    )
+    if (signedIn && featurePrefs.syncLearnedWordsEnabled) {
+        SecondaryButton(
+            text = if (syncStatus == PersonalDictionarySyncStatus.Syncing) "Đang đồng bộ" else "Đồng bộ ngay",
+            onClick = { viewModel.syncPersonalDictionary(force = true, announceResult = true) },
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).fillMaxWidth().testTag("sync_learned_words_now_button")
+        )
+    }
     PlainField(query, { query = it.take(36) }, "Tìm hoặc thêm một từ", Modifier.padding(horizontal = 18.dp, vertical = 4.dp), singleLine = true)
     if (fresh) {
         SecondaryButton("Thêm \"${query.trim()}\"", {

@@ -137,25 +137,28 @@ object DynamicHitboxDecoder {
         var bestWord: String? = null
         var bestCost = 1.18f
 
-        // 3. Vietnamese adjacent-key slip recovery against top-ranked OfflineLexiconStore entries (len >= 4)
+        // 3. Vietnamese adjacent-key slip recovery against top-ranked CSR OfflineLexiconStore entries (len >= 4)
         if (languageMode != LanguageMode.EN && baseLower.length >= 4) {
             val snap = OfflineLexiconStore.snapshot
-            if (snap != null && baseLower.length < snap.viByAsciiLength.size) {
-                val viBucket = snap.viByAsciiLength[baseLower.length]
-                // Only scan top high-frequency words (rank < 2600) so obscure syllables never hijack slang
-                for (i in viBucket.indices) {
-                    val entry = viBucket[i]
-                    if (entry.rank > 2600) break
-                    val cost = spatialSubstitutionCost(baseLower, entry.ascii)
+            if (snap != null && baseLower.length <= OfflineLexiconStore.MAX_LEN_BUCKET) {
+                val start = snap.viLenOffsets[baseLower.length]
+                val end = snap.viLenOffsets[baseLower.length + 1]
+                val ids = snap.viLenIds
+                val asciis = snap.viAscii
+                val words = snap.viWords
+                for (p in start until end) {
+                    val id = ids[p]
+                    if (id > 3000) break
+                    val cost = spatialSubstitutionCost(baseLower, asciis[id])
                     if (cost < bestCost) {
                         bestCost = cost
-                        bestWord = entry.word
+                        bestWord = words[id]
                     }
                 }
             }
         }
 
-        // 4. English adjacent-key slip recovery (core + full 5,500+ OfflineLexiconStore)
+        // 4. English adjacent-key slip recovery (core + top-ranked CSR OfflineLexiconStore)
         if ((languageMode != LanguageMode.VI || bestWord == null) && baseLower.length >= 4) {
             if (baseLower.length < coreVocabEnByLength.size) {
                 val bucket = coreVocabEnByLength[baseLower.length]
@@ -169,11 +172,13 @@ object DynamicHitboxDecoder {
                 }
             }
             val snap = OfflineLexiconStore.snapshot
-            if (snap != null && baseLower.length < snap.enByLength.size) {
-                val enBucket = snap.enByLength[baseLower.length]
-                val scanLimit = enBucket.size.coerceAtMost(900)
-                for (i in 0 until scanLimit) {
-                    val candBase = enBucket[i]
+            if (snap != null && baseLower.length <= OfflineLexiconStore.MAX_LEN_BUCKET) {
+                val start = snap.enLenOffsets[baseLower.length]
+                val end = (start + 900).coerceAtMost(snap.enLenOffsets[baseLower.length + 1])
+                val ids = snap.enLenIds
+                val lowers = snap.enLower
+                for (p in start until end) {
+                    val candBase = lowers[ids[p]]
                     val cost = spatialSubstitutionCost(baseLower, candBase)
                     if (cost < bestCost) {
                         bestCost = cost
