@@ -51,8 +51,9 @@ class TypingRulesTest {
     @Test
     fun `bottom row always adds up to ten`() {
         for (commas in listOf(true, false)) for (globe in listOf(true, false)) {
-            val others = EDGE_KEY_WEIGHT * 2 + 1f + (if (commas) 2f else 0f) + (if (globe) 1f else 0f)
-            assertEquals(10f, others + spaceBarWeight(GboardFeaturePrefs(hideCommaPeriod = !commas, showGlobeKey = globe).bottomKeys()), 0.001f)
+            val keys = GboardFeaturePrefs(hideCommaPeriod = !commas, showGlobeKey = globe).bottomKeys()
+            val others = EDGE_KEY_WEIGHT * 2 + (if (commas) 2f else 1f) + (if (globe) 1f else 0f)
+            assertEquals(10f, others + spaceBarWeight(keys), 0.001f)
         }
     }
 

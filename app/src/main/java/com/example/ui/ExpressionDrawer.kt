@@ -459,19 +459,17 @@ internal fun ExpressionDrawer(
                                     }
                                 } else {
                                     if (showEmojiKitchenHeader) {
-                                        onSendMedia?.let { sendMedia ->
-                                            item(span = { GridItemSpan(maxLineSpan) }, key = "emoji_kitchen_hdr") {
-                                                LiveEmojiKitchenStrip(
-                                                    kitchenBaseEmoji = kitchenBaseEmoji,
-                                                    lastCommittedWord = lastCommittedWord,
-                                                    emojiKitchenFavorites = emojiKitchenFavorites,
-                                                    sendingMediaId = sendingMediaId,
-                                                    allowNetwork = allowNetwork,
-                                                    onSetSendingMediaId = { sendingMediaId = it },
-                                                    onToggleKitchenFavorite = onToggleKitchenFavorite,
-                                                    onSendMedia = sendMedia
-                                                )
-                                            }
+                                        item(span = { GridItemSpan(maxLineSpan) }, key = "emoji_kitchen_hdr") {
+                                            LiveEmojiKitchenStrip(
+                                                kitchenBaseEmoji = kitchenBaseEmoji,
+                                                lastCommittedWord = lastCommittedWord,
+                                                emojiKitchenFavorites = emojiKitchenFavorites,
+                                                sendingMediaId = sendingMediaId,
+                                                allowNetwork = allowNetwork,
+                                                onSetSendingMediaId = { sendingMediaId = it },
+                                                onToggleKitchenFavorite = onToggleKitchenFavorite,
+                                                onSendMedia = onSendMedia
+                                            )
                                         }
                                     }
                                     emojiSections.forEach { section ->
