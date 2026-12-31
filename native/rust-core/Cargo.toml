@@ -1,0 +1,12 @@
+[package]
+name = "luminakey-rust-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "luminakey_rust"
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = { version = "=0.21.1", default-features = false }
