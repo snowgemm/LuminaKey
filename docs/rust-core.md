@@ -27,6 +27,16 @@ CI cross-compiles the Rust `cdylib` for `armeabi-v7a`, `arm64-v8a`, `x86`, and `
 
 The pinned NDK version is 28.2.13676358. A source-only Gradle build that has not run the Rust build action does not require Cargo or a native library; Kotlin fallback remains available.
 
+## Google AI Studio Build Mode
+
+Google's current Android Build Mode documentation limits Android projects to a single-activity, single-module Kotlin/Jetpack Compose application and explicitly does not support the Android NDK or native code. LuminaKey already uses one Gradle app module and one launcher activity.
+
+The source-only project deliberately does not commit generated Rust shared libraries or run Cargo/NDK from Gradle. When those libraries are absent, RustCore catches the native-library load failure and the existing Kotlin normalization remains active. This is the compatibility path for environments that build only Kotlin/Compose, including AI Studio's documented Android Build Mode.
+
+The separate GitHub Actions pipeline is responsible for compiling Rust and packaging its JNI libraries into APKs built outside AI Studio. The Kotlin-only Gradle build is checked independently in CI. AI Studio's own cloud emulator has not been used as a verification environment for this repository, so platform-level runtime compatibility is not claimed.
+
+Reference: [Google AI Studio — Build Android apps](https://aistudio.google.com/docs/aistudio-android).
+
 ## Verification
 
 - Rust unit tests cover ASCII, French/Spanish diacritics, German umlauts and sharp-s, ligature expansions, empty strings and unmapped Unicode.
