@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.data.KeyboardLanguage
+import com.example.engine.KeyboardLanguage
 import com.example.engine.MultiLangLexiconStore
 import com.example.engine.RustCore
 import org.junit.Assert.assertEquals
