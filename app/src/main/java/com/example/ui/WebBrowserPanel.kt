@@ -34,7 +34,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.ShortText
+import androidx.compose.material.icons.automirrored.outlined.ShortText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -475,7 +475,7 @@ private fun WebReaderCard(
             )
             WebActionChip(
                 label = "Chèn tóm tắt",
-                icon = Icons.Outlined.ShortText,
+                icon = Icons.AutoMirrored.Outlined.ShortText,
                 onClick = onInsertSummary,
                 tag = "web_reader_insert_summary",
                 modifier = Modifier.weight(1f)
