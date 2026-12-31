@@ -56,8 +56,8 @@ jobs:
         shell: bash
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 --decode > app/google-services.json
             echo "created_temp=true" >> "$GITHUB_OUTPUT"
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 --decode > app/google-services.json
             echo "Firebase config loaded from GitHub Secret."
           elif [ -f app/google-services.json ]; then
             echo "created_temp=false" >> "$GITHUB_OUTPUT"
