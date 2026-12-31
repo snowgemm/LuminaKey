@@ -4,7 +4,7 @@ LuminaKey remains an Android application written in Kotlin and Jetpack Compose. 
 
 ## Scope
 
-The first native function mirrors the existing French/German/Spanish lookup-key normalization. Kotlin calls it only for longer keys (at least 32 UTF-16 code units). Ordinary short prefixes and all Telex/VNI key processing stay in Kotlin.
+The first native function mirrors the existing French/German/Spanish lookup-key normalization. Kotlin calls it only while building the language lexicon index, and only for keys of at least 32 UTF-16 code units. The live `predictWord()` path, ordinary search prefixes, IME handling and all Telex/VNI key processing stay entirely in Kotlin; JNI is never called for a keystroke.
 
 This is an isolation and portability step, not a performance claim. JNI transitions and string conversion have a cost; any broader native migration requires device benchmarks and behavior-parity tests first.
 
