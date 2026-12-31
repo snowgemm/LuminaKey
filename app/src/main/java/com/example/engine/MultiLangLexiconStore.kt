@@ -422,6 +422,13 @@ object MultiLangLexiconStore {
             }
         }
         if (!needsNorm) return lower
+
+        // Native processing is reserved for longer dictionary keys; short lookup prefixes stay
+        // entirely in Kotlin to avoid JNI overhead on the typing path.
+        if (lower.length >= RustCore.MIN_NATIVE_INPUT_LENGTH) {
+            RustCore.normalizeEuropeanKey(lower)?.let { return it }
+        }
+
         val sb = StringBuilder(lower.length)
         for (c in lower) {
             when (c) {
