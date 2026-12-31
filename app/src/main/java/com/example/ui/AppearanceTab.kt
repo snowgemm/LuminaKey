@@ -261,11 +261,11 @@ internal fun AppearanceTab(
                     }
                     LookPager(cards, pager, settings, prefs)
                     val currentCard = cards.getOrNull(selected)
-                    val isDeletableCard = currentCard != null && (
-                        currentCard.key == "photo" ||
-                            currentCard.key == "own" ||
-                            currentCard.key.startsWith("saved:")
-                        )
+                    val deletableCard = currentCard?.takeIf { card ->
+                        card.key == "photo" ||
+                            card.key == "own" ||
+                            card.key.startsWith("saved:")
+                    }
                     Row(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -282,11 +282,11 @@ internal fun AppearanceTab(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (isDeletableCard && currentCard != null) {
+                        deletableCard?.let { card ->
                             RoundButton(
                                 icon = Icons.Outlined.DeleteOutline,
-                                contentDescription = "Xóa giao diện ${currentCard.name}",
-                                onClick = { pendingDeleteCard = currentCard },
+                                contentDescription = "Xóa giao diện ${card.name}",
+                                onClick = { pendingDeleteCard = card },
                                 modifier = Modifier
                                     .padding(start = 8.dp)
                                     .testTag("appearance_delete_look")
