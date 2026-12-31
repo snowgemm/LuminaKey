@@ -62,9 +62,11 @@ internal fun LuminaKeyboardInlineBar(
     val reduceImeMotion = LocalReduceMotion.current
     val inlineMode = when {
         core.panelMode == KeyboardPanelMode.TRANSLATE -> KeyboardPanelMode.TRANSLATE
+        core.panelMode == KeyboardPanelMode.EMOJI && !layout.fullPanel -> KeyboardPanelMode.EMOJI
         core.panelMode == KeyboardPanelMode.AI && !layout.fullPanel -> KeyboardPanelMode.AI
         core.panelMode == KeyboardPanelMode.CLIPBOARD && !layout.fullPanel -> KeyboardPanelMode.CLIPBOARD
         core.panelMode == KeyboardPanelMode.RESIZE && !layout.fullPanel -> KeyboardPanelMode.RESIZE
+        core.panelMode == KeyboardPanelMode.WEB_SEARCH && !layout.fullPanel -> KeyboardPanelMode.WEB_SEARCH
         else -> KeyboardPanelMode.NONE
     }
     CompositionLocalProvider(LocalLumina provides layout.bedTokens) {
@@ -89,6 +91,23 @@ internal fun LuminaKeyboardInlineBar(
                         compact = layout.landscape != null
                     )
                 }
+                KeyboardPanelMode.EMOJI -> {
+                    val panel = state.panel
+                    val panelCb = callbacks.panel
+                    ExpressionInlineSearchBar(
+                        activeTab = panel.activeExpressionTab,
+                        query = panel.emojiSearchQuery,
+                        recentEmojis = panel.recentEmojis,
+                        globalEmojiSkinTone = core.featurePrefs.globalEmojiSkinTone,
+                        allowNetwork = !core.settings.offlinePrivacyMode && !core.isExamSafeMode && !effectiveIncognito,
+                        compact = layout.landscape != null,
+                        onEmojiSelected = panelCb.onEmojiClick,
+                        onTextSymbolSelected = panelCb.onTextSymbolClick,
+                        onSendMedia = panelCb.onSendMedia,
+                        onClearQuery = panelCb.onClearEmojiSearch,
+                        onCloseSearch = panelCb.onCloseEmojiSearch
+                    )
+                }
                 KeyboardPanelMode.AI -> LuminaAiPanel(state = state, callbacks = callbacks)
                 KeyboardPanelMode.CLIPBOARD -> ClipboardInlineEditBar(
                     isCreatingNew = state.panel.clipboardEditItemId == null,
@@ -105,6 +124,25 @@ internal fun LuminaKeyboardInlineBar(
                     onBottomLiftChange = callbacks.panel.onBottomLiftChange,
                     onDone = { callbacks.panel.onSelectPanel(KeyboardPanelMode.NONE) }
                 )
+                KeyboardPanelMode.WEB_SEARCH -> {
+                    val panel = state.panel
+                    val tools = callbacks.tools
+                    WebBrowserPanel(
+                        query = panel.webSearchQuery,
+                        isInputActive = panel.isWebSearchInputActive,
+                        lookupState = panel.webLookupState,
+                        privacyBlocked = core.isSensitiveField || effectiveIncognito || core.settings.offlinePrivacyMode || core.isExamSafeMode,
+                        compact = layout.landscape != null,
+                        onActivateInput = tools.onActivateWebSearchInput,
+                        onSubmitQuery = tools.onWebSearchSubmit,
+                        onClearQuery = tools.onWebSearchClear,
+                        onOpenArticle = tools.onWebOpenArticle,
+                        onBackToResults = tools.onWebBackToResults,
+                        onInsertText = tools.onWebInsertText,
+                        onOpenExternal = tools.onWebOpenExternal,
+                        onClose = { callbacks.panel.onSelectPanel(KeyboardPanelMode.NONE) }
+                    )
+                }
                 else -> {}
             }
         }
@@ -134,11 +172,28 @@ internal fun ColumnScope.LuminaKeyboardFullPanelHost(
     }
 
     val keepStripForPanel = panelModeOverride == KeyboardPanelMode.TOOLS_GRID && layout.landscape == null
-    val stableHeightDp = com.example.ime.ImeWindowGuards.computeStableFullPanelHeightDp(
+    val baseStableHeightDp = com.example.ime.ImeWindowGuards.computeStableFullPanelHeightDp(
         keepStrip = keepStripForPanel,
         stripHeightDp = layout.stripHeight,
         measuredGridHeightDp = measured.value
-    ).dp
+    )
+    // Auto-expand Emoji drawer gently in portrait when keyboard height is low (keep tall keyboards unchanged),
+    // while strictly capping landscape Emoji height <= 52% of viewport height.
+    val resolvedHeightDp = if (panelModeOverride == KeyboardPanelMode.EMOJI) {
+        val viewportH = layout.space.height.value
+        if (layout.landscape != null) {
+            val landscapeCap = if (viewportH > 200f) (viewportH * 0.52f).coerceAtLeast(168f) else baseStableHeightDp
+            baseStableHeightDp.coerceAtMost(landscapeCap)
+        } else if (!layout.isFloating) {
+            val portraitCap = if (viewportH > 400f) (viewportH * 0.54f).coerceAtLeast(320f) else 420f
+            val comfortableFloor = 372f.coerceAtMost(portraitCap)
+            maxOf(baseStableHeightDp, comfortableFloor)
+        } else {
+            baseStableHeightDp
+        }
+    } else {
+        baseStableHeightDp
+    }.dp
     Box(
         Modifier
             .fillMaxWidth()
@@ -147,7 +202,7 @@ internal fun ColumnScope.LuminaKeyboardFullPanelHost(
                     Modifier.padding(start = it.startInsetDp.dp, end = it.endInsetDp.dp)
                 } ?: Modifier
             )
-            .height(stableHeightDp)
+            .height(resolvedHeightDp)
     ) {
         CompositionLocalProvider(LocalLumina provides layout.bedTokens) {
             LuminaFullPanelContent(
@@ -223,6 +278,9 @@ private fun LuminaFullPanelContent(
             emojiSizeScale = core.featurePrefs.emojiSizeScale,
             emojiKitchenFavorites = panel.emojiKitchenFavorites,
             activeUnicodeStyle = core.activeUnicodeStyle,
+            initialTab = panel.activeExpressionTab,
+            onTabChanged = panelCb.onSelectExpressionTab,
+            onOpenInlineSearch = panelCb.onStartEmojiSearch,
             onSelectUnicodeStyle = panelCb.onSelectUnicodeStyle,
             onToggleKitchenFavorite = panelCb.onToggleEmojiKitchenFavorite,
             onSetGlobalSkinTone = panelCb.onSetGlobalSkinTone,
@@ -340,6 +398,21 @@ private fun LuminaFullPanelContent(
                 runtime.fireKeyFeedback(false, KeyKind.LETTER)
                 panelCb.onQuickShortcutInsert(it)
             },
+            onClose = closePanel
+        )
+        KeyboardPanelMode.WEB_SEARCH -> WebBrowserPanel(
+            query = panel.webSearchQuery,
+            isInputActive = panel.isWebSearchInputActive,
+            lookupState = panel.webLookupState,
+            privacyBlocked = core.isSensitiveField || effectiveIncognito || core.settings.offlinePrivacyMode || core.isExamSafeMode,
+            compact = layout.landscape != null,
+            onActivateInput = toolCb.onActivateWebSearchInput,
+            onSubmitQuery = toolCb.onWebSearchSubmit,
+            onClearQuery = toolCb.onWebSearchClear,
+            onOpenArticle = toolCb.onWebOpenArticle,
+            onBackToResults = toolCb.onWebBackToResults,
+            onInsertText = toolCb.onWebInsertText,
+            onOpenExternal = toolCb.onWebOpenExternal,
             onClose = closePanel
         )
         else -> {}

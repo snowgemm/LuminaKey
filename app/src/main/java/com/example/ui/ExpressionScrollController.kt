@@ -13,7 +13,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
-internal enum class ExpressionTab(val label: String) {
+enum class ExpressionTab(val label: String) {
     EMOJI("Emoji"),
     GIFS("GIF"),
     STICKERS("Sticker"),

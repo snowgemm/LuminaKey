@@ -28,7 +28,8 @@ internal enum class SettingsGroup(val title: String, val icon: ImageVector, val 
     WRITING("Dịch và trợ lý viết", Icons.Outlined.AutoFixHigh, "Dịch nhanh và hỗ trợ viết lại câu"),
     PRIVACY("Riêng tư và dữ liệu", Icons.Outlined.Lock, "Ẩn danh, đồng bộ và sao lưu"),
     VERSION("Phiên bản ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info, "Kiểm tra bản mới và nhật ký lỗi"),
-    LANGUAGES("Ngôn ngữ", Icons.Outlined.Translate, "Tiếng Việt, tiếng Anh và nhiều ngôn ngữ");
+    LANGUAGES("Ngôn ngữ", Icons.Outlined.Translate, "Tiếng Việt, tiếng Anh và nhiều ngôn ngữ"),
+    LEGAL("Chính sách và điều khoản", Icons.Outlined.Info, "Chính sách bảo mật và điều khoản sử dụng");
 
     companion object {
         val main = listOf(TYPING, LAYOUT, CORRECTION, TOOLBAR, CLIPBOARD, WRITING, PRIVACY)
@@ -41,7 +42,7 @@ internal enum class SettingsGroup(val title: String, val icon: ImageVector, val 
 
 /** Giá trị ngắn ở bên phải dòng trên trang chủ. */
 internal fun SettingsGroup.shortStatus(settings: KeyboardSettings, prefs: GboardFeaturePrefs, update: UpdateCheckResult): String? = when (this) {
-    SettingsGroup.LAYOUT, SettingsGroup.TYPING, SettingsGroup.LANGUAGES, SettingsGroup.TOOLBAR -> null
+    SettingsGroup.LAYOUT, SettingsGroup.TYPING, SettingsGroup.LANGUAGES, SettingsGroup.TOOLBAR, SettingsGroup.LEGAL -> null
     SettingsGroup.CORRECTION -> when {
         !settings.autoSpellCheck -> "Tắt"
         prefs.autocorrectLevel >= 3 -> "Thêm dấu"
@@ -91,6 +92,7 @@ internal object SettingsIndex {
                 SettingsGroup.PRIVACY, "Đăng nhập Google|tài khoản đồng bộ",
                 "Sao lưu và khôi phục", "Xóa dữ liệu đã học", "Quyền micro và máy ảnh"
             ) +
+            rows(SettingsGroup.LEGAL, "Chính sách bảo mật và điều khoản|pháp lý quy định miễn trừ") +
             rows(SettingsGroup.VERSION, "Cập nhật|phiên bản") +
             rows(null, "Chủ đề bàn phím|giao diện màu", "Giao diện đã lưu|của bạn xuất nhập tệp", "Giao diện ngày và đêm|tự đổi sáng tối theo giờ") +
             SearchEntry("Ảnh nền bàn phím", null, "hình ảnh riêng", EditorTab.PHOTO)

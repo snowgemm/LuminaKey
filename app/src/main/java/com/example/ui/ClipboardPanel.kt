@@ -1,12 +1,24 @@
 package com.example.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,21 +61,30 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -73,7 +95,11 @@ import com.example.ui.components.LuminaSwitch
 import com.example.ui.theme.LocalLumina
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
 private enum class ClipboardFilter(val label: String) {
     ALL("Tất cả"),
@@ -262,49 +288,6 @@ internal fun ClipboardKeyboardDrawer(
                 }
             }
 
-            // Inline Undo banner after deleting a text item
-            undoDeletedText?.let { deleted ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.secondaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Đã xóa khỏi bảng nhớ",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onSecondaryContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Surface(
-                            onClick = {
-                                onAddManualPin(deleted)
-                                undoDeletedText = null
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            color = colors.primary,
-                            modifier = Modifier.heightIn(min = 34.dp)
-                        ) {
-                            Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "Hoàn tác",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.onPrimary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             if (!clipboardEnabled) {
                 Box(
                     modifier = Modifier
@@ -372,11 +355,12 @@ internal fun ClipboardKeyboardDrawer(
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = "Nhấn giữ thẻ để sửa",
+                        text = "Kéo ngang để xóa, nhấn giữ để sửa",
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         color = tokens.ink2,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -407,15 +391,24 @@ internal fun ClipboardKeyboardDrawer(
                                 )
                             }
                             items(pinnedItems, key = { it.id }) { clip ->
-                                ClipboardMasonryCard(
-                                    item = clip,
-                                    onTap = {
-                                        if (clip.isImage) onPasteImageItem?.invoke(clip)
-                                        else onPasteItem(clip.text)
+                                SwipeToDeleteContainer(
+                                    itemKey = clip.id,
+                                    onDelete = {
+                                        if (!clip.isImage) undoDeletedText = clip.text
+                                        onDeleteItem(clip.id)
                                     },
-                                    onPasteSmartPayload = onPasteItem,
-                                    onLongPress = { focusedCardItem = clip }
-                                )
+                                    modifier = Modifier.animateItem()
+                                ) {
+                                    ClipboardMasonryCard(
+                                        item = clip,
+                                        onTap = {
+                                            if (clip.isImage) onPasteImageItem?.invoke(clip)
+                                            else onPasteItem(clip.text)
+                                        },
+                                        onPasteSmartPayload = onPasteItem,
+                                        onLongPress = { focusedCardItem = clip }
+                                    )
+                                }
                             }
                         }
 
@@ -429,15 +422,24 @@ internal fun ClipboardKeyboardDrawer(
                                 )
                             }
                             items(recentItems, key = { it.id }) { clip ->
-                                ClipboardMasonryCard(
-                                    item = clip,
-                                    onTap = {
-                                        if (clip.isImage) onPasteImageItem?.invoke(clip)
-                                        else onPasteItem(clip.text)
+                                SwipeToDeleteContainer(
+                                    itemKey = clip.id,
+                                    onDelete = {
+                                        if (!clip.isImage) undoDeletedText = clip.text
+                                        onDeleteItem(clip.id)
                                     },
-                                    onPasteSmartPayload = onPasteItem,
-                                    onLongPress = { focusedCardItem = clip }
-                                )
+                                    modifier = Modifier.animateItem()
+                                ) {
+                                    ClipboardMasonryCard(
+                                        item = clip,
+                                        onTap = {
+                                            if (clip.isImage) onPasteImageItem?.invoke(clip)
+                                            else onPasteItem(clip.text)
+                                        },
+                                        onPasteSmartPayload = onPasteItem,
+                                        onLongPress = { focusedCardItem = clip }
+                                    )
+                                }
                             }
                         }
 
@@ -462,7 +464,66 @@ internal fun ClipboardKeyboardDrawer(
             }
         }
 
-        // 4. Adaptive Split Action Overlay on Long-Press (100% in-IME, zero Dialog/Popup!)
+        // 4. Floating Gboard-style Undo Pill overlaid at bottom-center (zero layout shift!)
+        AnimatedVisibility(
+            visible = undoDeletedText != null && focusedCardItem == null,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp)
+                .zIndex(20f)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = colors.surfaceContainerHighest,
+                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, tokens.hairline),
+                modifier = Modifier.testTag("clipboard_undo_pill")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .padding(start = 18.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Đã xóa 1 mục",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurface
+                    )
+                    Surface(
+                        onClick = {
+                            val deleted = undoDeletedText
+                            if (deleted != null) {
+                                onAddManualPin(deleted)
+                                undoDeletedText = null
+                            }
+                        },
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("clipboard_undo_action")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Hủy",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Adaptive Split Action Overlay on Long-Press (100% in-IME, zero Dialog/Popup!)
         val selected = focusedCardItem?.let { target ->
             items.firstOrNull { it.id == target.id } ?: target
         }
@@ -923,3 +984,123 @@ internal fun ClipboardInlineEditBar(
 
 internal fun clipboardColumnCountForWidth(widthDp: Float): Int =
     if (widthDp >= 540f) 3 else 2
+
+/**
+ * Wraps a clipboard card or row so dragging horizontally left OR right reveals a delete backdrop
+ * and deletes the item smoothly once past the threshold or fast fling.
+ */
+@Composable
+internal fun SwipeToDeleteContainer(
+    itemKey: Any,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(16.dp),
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val offsetX = remember(itemKey) { Animatable(0f) }
+    var widthPx by remember(itemKey) { mutableFloatStateOf(1f) }
+    var dismissed by remember(itemKey) { mutableStateOf(false) }
+    var armedHapticSent by remember(itemKey) { mutableStateOf(false) }
+
+    val thresholdPx = (widthPx * 0.36f).coerceAtLeast(72f)
+    val currentOffset = offsetX.value
+    val progress = (abs(currentOffset) / thresholdPx).coerceIn(0f, 1f)
+    val isArmed = abs(currentOffset) >= thresholdPx
+    val isSwipingRight = currentOffset > 0f
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
+            .testTag("clipboard_swipe_container_$itemKey")
+    ) {
+        if (abs(currentOffset) > 2f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        if (isArmed) colors.error else colors.errorContainer.copy(alpha = 0.55f + 0.45f * progress)
+                    )
+                    .padding(horizontal = 14.dp),
+                contentAlignment = if (isSwipingRight) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .alpha((progress * 1.25f).coerceIn(0.25f, 1f))
+                        .scale(0.88f + 0.16f * progress)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Kéo để xóa",
+                        tint = if (isArmed) colors.onError else colors.onErrorContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Xóa",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isArmed) colors.onError else colors.onErrorContainer
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .draggable(
+                    enabled = !dismissed,
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        if (dismissed) return@rememberDraggableState
+                        val next = (offsetX.value + delta).coerceIn(-widthPx * 1.1f, widthPx * 1.1f)
+                        val crossedThreshold = abs(next) >= thresholdPx
+                        if (crossedThreshold && !armedHapticSent) {
+                            armedHapticSent = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (!crossedThreshold && armedHapticSent) {
+                            armedHapticSent = false
+                        }
+                        scope.launch { offsetX.snapTo(next) }
+                    },
+                    onDragStopped = { velocity ->
+                        if (dismissed) return@draggable
+                        val cur = offsetX.value
+                        val fastFling = abs(velocity) >= 900f && abs(cur) >= widthPx * 0.14f && sign(velocity) == sign(cur)
+                        val shouldDismiss = abs(cur) >= thresholdPx || fastFling
+                        if (shouldDismiss) {
+                            dismissed = true
+                            val direction = if (cur >= 0f) 1f else -1f
+                            scope.launch {
+                                offsetX.animateTo(
+                                    targetValue = direction * (widthPx * 1.15f),
+                                    animationSpec = tween(durationMillis = 150)
+                                )
+                                onDelete()
+                            }
+                        } else {
+                            armedHapticSent = false
+                            scope.launch {
+                                offsetX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                )
+                            }
+                        }
+                    }
+                )
+        ) {
+            content()
+        }
+    }
+}

@@ -155,6 +155,17 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         )
     }
 
+    /** Phiên bản Điều khoản và Chính sách người dùng đã đồng ý trên thiết bị này (không phụ thuộc tài khoản Google). */
+    fun getAcceptedLegalPolicyVersion(): String =
+        prefs.getString(KEY_ACCEPTED_LEGAL_VERSION, "").orEmpty()
+
+    fun hasAcceptedLegalPolicy(requiredVersion: String = LegalPolicyRepository.CURRENT_LEGAL_POLICY_VERSION): Boolean =
+        getAcceptedLegalPolicyVersion() == requiredVersion
+
+    fun acceptLegalPolicy(version: String = LegalPolicyRepository.CURRENT_LEGAL_POLICY_VERSION) {
+        prefs.edit().putString(KEY_ACCEPTED_LEGAL_VERSION, version).apply()
+    }
+
     /** Đã sửa khi chưa đăng nhập: lần đăng nhập sau phải đẩy lên trước khi nghe máy chủ. */
     override var hasOfflineEdits: Boolean
         get() = prefs.getBoolean(KEY_OFFLINE_EDITS, false)
@@ -335,11 +346,34 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
 
     // --- Local-Only Clipboard History with Configurable TTL ---
 
-    private fun clipboardMax(): Int = prefs.getInt(KeysPrefs.CLIPBOARD_MAX_KEY, KeysPrefs().clipboardMaxItems).coerceIn(10, 200)
+    private fun clipboardMax(): Int = prefs.getInt(KeysPrefs.CLIPBOARD_MAX_KEY, KeysPrefs().clipboardMaxItems).coerceIn(20, 200)
 
     private fun resolveClipboardTtlMs(): Long {
         val mins = prefs.getInt(KEY_CLIPBOARD_TTL_MINUTES, 60)
         return if (mins <= 0) Long.MAX_VALUE else mins.toLong() * 60L * 1000L
+    }
+
+    /**
+     * Enforces separate limits so pinned items (up to [MAX_PINNED_CLIPBOARD_ITEMS]) are NEVER
+     * evicted by incoming copies, while recent unpinned items keep the full [clipboardMax] cap.
+     * Any evicted unpinned image file that is not referenced by a remaining item is safely deleted.
+     */
+    private fun enforceClipboardLimits(items: List<ClipboardItem>): List<ClipboardItem> {
+        val pinned = items.filter { it.isPinned }
+            .sortedByDescending { it.createdAtMillis }
+            .take(MAX_PINNED_CLIPBOARD_ITEMS)
+        val recent = items.filterNot { it.isPinned }
+            .sortedByDescending { it.createdAtMillis }
+            .take(clipboardMax())
+        val kept = pinned + recent
+        val keptIds = kept.mapTo(HashSet(kept.size * 2)) { it.id }
+        val keptImagePaths = kept.mapNotNullTo(HashSet()) { it.imagePath }
+        items.forEach { item ->
+            if (item.id !in keptIds && item.imagePath != null && item.imagePath !in keptImagePaths) {
+                cleanupImageFile(item.imagePath)
+            }
+        }
+        return kept
     }
 
     fun loadClipboardItems(nowMillis: Long = System.currentTimeMillis()): List<ClipboardItem> {
@@ -371,23 +405,26 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
             emptyList()
         }
         val ttlMs = resolveClipboardTtlMs()
-        val expired = parsed.filterNot { it.isPinned || ttlMs == Long.MAX_VALUE || (nowMillis - it.createdAtMillis) < ttlMs }
-        if (expired.isNotEmpty()) {
-            expired.forEach { cleanupImageFile(it.imagePath) }
+        val keptByTtl = parsed.filter { it.isPinned || ttlMs == Long.MAX_VALUE || (nowMillis - it.createdAtMillis) < ttlMs }
+        val keptPaths = keptByTtl.mapNotNullTo(HashSet()) { it.imagePath }
+        parsed.forEach { item ->
+            if (!item.isPinned && ttlMs != Long.MAX_VALUE && (nowMillis - item.createdAtMillis) >= ttlMs) {
+                if (item.imagePath != null && item.imagePath !in keptPaths) {
+                    cleanupImageFile(item.imagePath)
+                }
+            }
         }
-        val pruned = parsed.filter { it.isPinned || ttlMs == Long.MAX_VALUE || (nowMillis - it.createdAtMillis) < ttlMs }
-        if (pruned.size != parsed.size) {
-            saveClipboardItems(pruned)
+        val bounded = enforceClipboardLimits(keptByTtl)
+        if (bounded.size != parsed.size) {
+            saveClipboardItems(bounded)
         }
-        return pruned.sortedWith(
-            compareByDescending<ClipboardItem> { it.isPinned }
-                .thenByDescending { it.createdAtMillis }
-        )
+        return bounded
     }
 
     fun saveClipboardItems(items: List<ClipboardItem>) {
+        val bounded = enforceClipboardLimits(items)
         val arr = JSONArray()
-        items.take(clipboardMax()).forEach { item ->
+        bounded.forEach { item ->
             arr.put(
                 JSONObject().apply {
                     put("id", item.id)
@@ -412,7 +449,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         val clean = text.trim()
         if (clean.isEmpty()) return loadClipboardItems(nowMillis)
         if (ClipboardSmartExtractor.isRawContentUriPollution(clean)) return loadClipboardItems(nowMillis)
-        val trimmedText = clean.take(MAX_CLIPBOARD_TEXT_LENGTH)
+        val trimmedText = safeTruncateUtf16(clean, MAX_CLIPBOARD_TEXT_LENGTH)
         val existing = loadClipboardItems(nowMillis)
         val existingMatch = existing.firstOrNull { !it.isImage && it.text == trimmedText }
         val updated = if (existingMatch != null) {
@@ -432,12 +469,9 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                 )
             ) + existing
         }
-        val sorted = updated.sortedWith(
-            compareByDescending<ClipboardItem> { it.isPinned }
-                .thenByDescending { it.createdAtMillis }
-        ).take(clipboardMax())
-        saveClipboardItems(sorted)
-        return sorted
+        val bounded = enforceClipboardLimits(updated)
+        saveClipboardItems(bounded)
+        return bounded
     }
 
     fun addClipboardImageItem(
@@ -469,12 +503,9 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
                 )
             ) + existing
         }
-        val sorted = updated.sortedWith(
-            compareByDescending<ClipboardItem> { it.isPinned }
-                .thenByDescending { it.createdAtMillis }
-        ).take(clipboardMax())
-        saveClipboardItems(sorted)
-        return sorted
+        val bounded = enforceClipboardLimits(updated)
+        saveClipboardItems(bounded)
+        return bounded
     }
 
     fun togglePinClipboardItem(id: String): List<ClipboardItem> {
@@ -501,7 +532,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
     }
 
     fun updateClipboardItem(id: String, newText: String, nowMillis: Long = System.currentTimeMillis()): List<ClipboardItem> {
-        val clean = newText.trim().take(MAX_CLIPBOARD_TEXT_LENGTH)
+        val clean = safeTruncateUtf16(newText.trim(), MAX_CLIPBOARD_TEXT_LENGTH)
         if (clean.isEmpty()) return loadClipboardItems(nowMillis)
         val updated = loadClipboardItems(nowMillis).map { item ->
             if (item.id == id && !item.isImage) item.copy(text = clean) else item
@@ -1329,8 +1360,19 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         private const val PREFS_NAME = "luminakey_local_mirror"
         internal const val SENSITIVE_PREFS_NAME = "luminakey_sensitive_local"
         internal const val KEY_DIRECT_BOOT_MIGRATED = "direct_boot_migrated_v1"
-        const val MAX_CLIPBOARD_TEXT_LENGTH = 2000
+        const val MAX_CLIPBOARD_TEXT_LENGTH = 4000
+        const val MAX_PINNED_CLIPBOARD_ITEMS = 100
         internal const val MAX_BACKUP_CHARS = 4_000_000
+
+        /** Cuts [text] at [maxChars] without splitting a UTF-16 surrogate pair (e.g. emoji/flags). */
+        fun safeTruncateUtf16(text: String, maxChars: Int): String {
+            if (text.length <= maxChars) return text
+            var end = maxChars
+            if (end > 0 && Character.isHighSurrogate(text[end - 1])) {
+                end--
+            }
+            return text.substring(0, end)
+        }
         internal const val KEY_IGNORED_UPDATE_VERSION = "ignored_update_version"
         internal const val KEY_DISMISSED_ANNOUNCEMENT_ID = "dismissed_announcement_id"
 
@@ -1486,6 +1528,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         internal const val KEY_EXAM_HIDE_SUGGESTIONS = "exam_hide_suggestions_enabled"
         internal const val KEY_EXAM_SHOW_TIMER = "exam_show_timer_enabled"
         internal const val KEY_EXAM_CUSTOM_PACKAGES = "exam_custom_packages"
+        internal const val KEY_ACCEPTED_LEGAL_VERSION = "legal_accepted_version"
 
         val DEFAULT_PINNED_TOOLS = listOf(
             GboardToolId.CLIPBOARD.name,
@@ -1518,7 +1561,7 @@ class LocalKeyboardMirror(context: Context) : OfflineEditsStore {
         private val UNUSED_BY_KEYBOARD = setOf(
             KEY_LEARNED_TIMESTAMPS, KEY_LAST_DECAY_MS, KEY_NEGATIVE_FEEDBACK, KEY_SPATIAL_OFFSETS,
             KEY_OFFLINE_EDITS, KEY_OFFLINE_EDIT_IDS, KEY_DIRECT_BOOT_MIGRATED,
-            KEY_DELETED_LEARNED_WORDS, KEY_LEARNED_SYNC_DIRTY
+            KEY_DELETED_LEARNED_WORDS, KEY_LEARNED_SYNC_DIRTY, KEY_ACCEPTED_LEGAL_VERSION
         )
         val DEFAULT_ENABLED_LANGUAGES = listOf("vi", "en")
         const val LEGACY_UPDATE_REPO = "LuminaKey/LuminaKey"

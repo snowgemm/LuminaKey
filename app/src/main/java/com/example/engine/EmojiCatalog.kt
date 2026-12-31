@@ -297,12 +297,14 @@ object EmojiCatalog {
         "🍰" to "banh ngot", "🍕" to "pizza an", "🍔" to "burger an", "🍟" to "khoai tay",
         "🍉" to "dua hau", "🍓" to "dau tay", "🥭" to "xoai", "🍌" to "chuoi",
         "🎉" to "tiec chuc mung party", "🎊" to "chuc mung tiec", "🎁" to "qua tang gift",
-        "🎈" to "bong bay tiec", "🎵" to "nhac music", "🎮" to "game choi",
+        "🎈" to "bong bay tiec", "🎵" to "nhac music", "🥁" to "trống danh trong drum nhac", "🎸" to "đàn guitar nhac",
+        "🎹" to "piano đàn nhac", "🎤" to "micro hát nhac", "🎧" to "tai nghe nhac", "🎮" to "game choi",
         "⚽" to "bong da football", "🏆" to "cup vo dich", "🚗" to "o to xe car",
         "🛵" to "xe may", "✈️" to "may bay du lich", "🚀" to "ten lua nhanh rocket",
         "📱" to "dien thoai phone", "💻" to "may tinh laptop", "📷" to "anh camera",
         "💡" to "y tuong den", "💰" to "tien giau money", "💸" to "tien bay",
-        "⏰" to "dong ho gio", "📅" to "lich ngay", "📌" to "ghim pin",
+        "⏰" to "dong ho gio", "📅" to "lich ngay", "📌" to "ghim pin", "💎" to "kim cương diamond",
+        "👑" to "vương miện crown", "🧧" to "lì xì tet", "🎆" to "pháo hoa firework",
         "✅" to "dung chuan ok check", "❌" to "sai xoa", "⚡" to "nhanh set flash",
         "⭐" to "sao star", "🇻🇳" to "viet nam vn co flag", "🇺🇸" to "my us en flag",
         "🇰🇷" to "han quoc kr flag", "🇯🇵" to "nhat ban jp flag", "🇨🇳" to "trung quoc cn flag",
@@ -543,7 +545,14 @@ object EmojiCatalog {
         StickerTemplate("cl_hpbd", "Chúc mừng", "🎂", "Sinh nhật vui vẻ", 0xFFDB2777, 0xFFF43F5E),
         StickerTemplate("cl_tet", "Chúc mừng", "🧧", "Chúc mừng năm mới", 0xFFDC2626, 0xFFF59E0B),
         StickerTemplate("cl_tot", "Chúc mừng", "💐", "Mọi điều tốt lành", 0xFF059669, 0xFF10B981),
-        StickerTemplate("cl_co", "Chúc mừng", "💪", "Cố lên bạn ơi", 0xFF2563EB, 0xFF0EA5E9)
+        StickerTemplate("cl_co", "Chúc mừng", "💪", "Cố lên bạn ơi", 0xFF2563EB, 0xFF0EA5E9),
+        // Đời thường Việt Nam
+        StickerTemplate("dt_cafe", "Đời thường", "☕", "Đi cà phê không", 0xFF78350F, 0xFFB45309),
+        StickerTemplate("dt_ok", "Đời thường", "👌", "Chốt kèo luôn", 0xFF0F766E, 0xFF14B8A6),
+        StickerTemplate("dt_cho", "Đời thường", "⏳", "Đợi mình chút nhé", 0xFF1D4ED8, 0xFF38BDF8),
+        StickerTemplate("dt_ve", "Đời thường", "🛵", "Đang trên đường về", 0xFF047857, 0xFF10B981),
+        StickerTemplate("dt_mua", "Đời thường", "🌧️", "Trời mưa to quá", 0xFF1E3A8A, 0xFF3B82F6),
+        StickerTemplate("dt_camon", "Đời thường", "🙏", "Cảm ơn nhiều nhé", 0xFF6D28D9, 0xFF8B5CF6)
     )
 
     val gifTemplates: List<GifReactionTemplate> = listOf(
@@ -635,35 +644,92 @@ object EmojiCatalog {
         )
     )
 
+    private val exactInlineTokenIndex: Map<String, String> by lazy {
+        val map = LinkedHashMap<String, String>(256)
+        KEYWORD_MAP.forEach { (symbol, kw) ->
+            kw.lowercase(Locale.ROOT).split(' ').forEach { tok ->
+                if (tok.length >= 2 && tok !in map && tok.any { it.code > 127 }) {
+                    map[tok] = symbol
+                }
+            }
+        }
+        map
+    }
+
+    /**
+     * Exact diacritic-preserved inline emoji prediction from keyword index & loaded asset store.
+     * Avoids stripping Vietnamese diacritics so words like "trong" never falsely match "trống".
+     */
+    fun predictInlineEmoji(exactLowerWord: String): String? {
+        if (exactLowerWord.length < 2) return null
+        exactInlineTokenIndex[exactLowerWord]?.let { return it }
+        val source = ExpressionAssetStore.emojiSnapshot?.allItems ?: return null
+        val hasVietnameseDiacritic = exactLowerWord.any { it.code > 127 }
+        if (!hasVietnameseDiacritic) return null
+        for (entry in source) {
+            val kw = entry.keywords.lowercase(Locale.ROOT)
+            val idx = kw.indexOf(exactLowerWord)
+            if (idx >= 0) {
+                val leftOk = idx == 0 || !kw[idx - 1].isLetter()
+                val endIdx = idx + exactLowerWord.length
+                val rightOk = endIdx == kw.length || !kw[endIdx].isLetter()
+                if (leftOk && rightOk) return entry.symbol
+            }
+        }
+        return null
+    }
+
     fun search(query: String): List<String> {
         val raw = query.trim().lowercase(Locale.ROOT)
         val clean = FastTextTables.stripDiacriticsFast(raw)
         if (clean.isEmpty()) return emptyList()
+        val hasDiacritic = raw.any { it.code > 127 }
+        val exactHits = ArrayList<String>(24)
+        val broadHits = ArrayList<String>(72)
+        val seen = HashSet<String>(96)
+
+        // Prioritize exact wordToEmoji / KEYWORD_MAP hits first
+        VietnameseDictionary.wordToEmojiMap[raw]?.let { sym ->
+            if (seen.add(sym)) exactHits.add(sym)
+        }
+        KEYWORD_MAP.forEach { (sym, kw) ->
+            val kwLower = kw.lowercase(Locale.ROOT)
+            val kwNorm = FastTextTables.stripDiacriticsFast(kwLower)
+            val isExact = kwLower.contains(raw) || sym.contains(raw)
+            val isBroad = !isExact && kwNorm.contains(clean)
+            if (isExact && seen.add(sym)) exactHits.add(sym)
+            else if (isBroad && seen.add(sym)) broadHits.add(sym)
+        }
+
         val source = ExpressionAssetStore.emojiSnapshot?.allItems
         if (source != null) {
-            val out = ArrayList<String>(72)
-            val seen = HashSet<String>(96)
             for (entry in source) {
-                val kwNorm = FastTextTables.stripDiacriticsFast(entry.keywords.lowercase(Locale.ROOT))
-                if (kwNorm.contains(clean) || entry.keywords.contains(raw, ignoreCase = true) || entry.symbol.contains(raw)) {
-                    if (seen.add(entry.symbol)) {
-                        out.add(entry.symbol)
-                        if (out.size >= 72) break
+                val kwLower = entry.keywords.lowercase(Locale.ROOT)
+                val isExact = kwLower.contains(raw) || entry.symbol.contains(raw)
+                if (isExact) {
+                    if (seen.add(entry.symbol)) exactHits.add(entry.symbol)
+                } else if (!hasDiacritic || exactHits.size < 16) {
+                    val kwNorm = FastTextTables.stripDiacriticsFast(kwLower)
+                    if (kwNorm.contains(clean) && seen.add(entry.symbol)) {
+                        broadHits.add(entry.symbol)
                     }
                 }
+                if (exactHits.size + broadHits.size >= 84) break
             }
-            return out
+        } else {
+            categories.asSequence()
+                .flatMap { it.items.asSequence() }
+                .forEach { entry ->
+                    val kwLower = entry.keywords.lowercase(Locale.ROOT)
+                    val kwNorm = FastTextTables.stripDiacriticsFast(kwLower)
+                    if ((kwLower.contains(raw) || entry.symbol.contains(raw)) && seen.add(entry.symbol)) {
+                        exactHits.add(entry.symbol)
+                    } else if (kwNorm.contains(clean) && seen.add(entry.symbol)) {
+                        broadHits.add(entry.symbol)
+                    }
+                }
         }
-        return categories
-            .asSequence()
-            .flatMap { it.items.asSequence() }
-            .filter { entry ->
-                entry.keywords.contains(clean, ignoreCase = true) || entry.symbol.contains(clean)
-            }
-            .map { it.symbol }
-            .distinct()
-            .take(72)
-            .toList()
+        return (exactHits + broadHits).take(72)
     }
 
     fun searchGifs(query: String): List<GifReactionTemplate> {

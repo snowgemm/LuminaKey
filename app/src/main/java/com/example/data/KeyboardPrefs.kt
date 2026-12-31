@@ -17,6 +17,7 @@ enum class GboardToolId(val label: String) {
     NUMPAD("Bàn số"),
     HANDWRITING("Viết tay"),
     QUICK_SHORTCUTS("Gõ tắt"),
+    WEB_SEARCH("Tìm web"),
     INCOGNITO("Ẩn danh"),
     EXAM_MODE("Chế độ thi"),
     SETTINGS("Cài đặt")
@@ -234,7 +235,7 @@ data class GboardFeaturePrefs(
     val wallpaperImagePath: String = "",
     val wallpaperDimAlpha: Float = 0.36f,
     val floatingXFraction: Float = 0.08f,
-    val floatingYFraction: Float = 0.52f,
+    val floatingYFraction: Float = 0.42f,
     val floatingWidthFraction: Float = 0.84f,
     val floatingHeightScale: Float = 1.0f,
     val pinnedToolbarTools: List<String> = LocalKeyboardMirror.DEFAULT_PINNED_TOOLS,

@@ -24,18 +24,19 @@ data class AdaptiveKeyboardMetrics(
 
 object AdaptiveKeyboardMetricsCalculator {
     const val NUMBER_ROW_RATIO = 0.8f
-    private const val STRIP = 38f
+    private const val STRIP = 34f
     private const val MIN_KEY = 25f
-    private const val MAX_KEY = 42f
-    const val MAX_LANDSCAPE_PHONE_WIDTH_DP = 720f
+    private const val MAX_KEY = 36f
+    const val MAX_LANDSCAPE_PHONE_WIDTH_DP = 610f
+    const val LANDSCAPE_CENTER_WIDTH_RATIO = 0.76f
+    const val LANDSCAPE_HEIGHT_BUDGET_RATIO = 0.44f
 
     /**
-     * Bố cục xoay ngang cân xứng hai bên:
-     * - Cả bàn phím (thanh gợi ý, các hàng phím, lề dưới) gọn trong 50% chiều cao màn hình.
+     * Bố cục xoay ngang cân xứng kiểu Gboard:
+     * - Cả bàn phím (thanh gợi ý 34 dp, các hàng phím, lề dưới) gọn trong ~44% chiều cao màn hình.
      * - Nền luôn trải kín 100% mép màn hình (kể cả vùng đục lỗ camera).
-     * - Lề trái và lề phải đối xứng nhau (maxOf(cutoutStart, cutoutEnd, margin)) để bàn phím,
-     *   thanh gợi ý và khe tách đôi luôn nằm chính giữa màn hình.
-     * - Bàn phím liền khối giới hạn tối đa 720 dp để phím chữ không bị dẹt ngang.
+     * - Cụm phím + thanh gợi ý căn giữa màn hình (~76% bề rộng, giới hạn tối đa ~610 dp trên điện thoại),
+     *   chừa lề đều hai bên trên nền tràn viền.
      */
     fun compute(
         widthDp: Float,
@@ -54,16 +55,16 @@ object AdaptiveKeyboardMetricsCalculator {
         /** Người dùng chọn luôn hiện hàng số: chấp nhận phím thấp hơn. */
         forceNumberRow: Boolean = false
     ): AdaptiveKeyboardMetrics {
-        val gap = rowGapDp.coerceIn(2.5f, 4.5f)
-        val room = viewportHeightDp * 0.50f - topBarDp - bottomPadDp
+        val gap = rowGapDp.coerceIn(2.5f, 3.5f)
+        val room = viewportHeightDp * LANDSCAPE_HEIGHT_BUDGET_RATIO - topBarDp - bottomPadDp
         fun keyFor(numberRow: Boolean): Float {
             val rows = if (numberRow) 4f + NUMBER_ROW_RATIO else 4f
             val gaps = (if (numberRow) 5 else 4) * gap
             val fit = (room - gaps) / rows
-            return (fit * heightScale.coerceIn(0.72f, 1f)).coerceIn(MIN_KEY, MAX_KEY)
+            return (fit * heightScale.coerceIn(0.75f, 1.05f)).coerceIn(MIN_KEY, MAX_KEY)
         }
         // Hàng số chỉ hiện khi phím vẫn còn đủ cao để bấm trúng; khi tự ẩn sẽ bật gợi ý số phụ 1..0 trên hàng Q-P.
-        val numberRow = wantNumberRow && (forceNumberRow || keyFor(true) >= 29f)
+        val numberRow = wantNumberRow && (forceNumberRow || keyFor(true) >= 27f)
         val key = keyFor(numberRow)
         val grid = key * 4 + gap * 4 + if (numberRow) key * NUMBER_ROW_RATIO + gap else 0f
 
@@ -74,7 +75,8 @@ object AdaptiveKeyboardMetricsCalculator {
         val contentWidth = if (useSplit) {
             rawUsable
         } else {
-            rawUsable.coerceAtMost(MAX_LANDSCAPE_PHONE_WIDTH_DP)
+            val centeredTarget = (widthDp * LANDSCAPE_CENTER_WIDTH_RATIO).coerceAtMost(MAX_LANDSCAPE_PHONE_WIDTH_DP)
+            rawUsable.coerceAtMost(centeredTarget.coerceAtLeast(minOf(rawUsable, 460f)))
         }
         val extraCenterInset = ((rawUsable - contentWidth) / 2f).coerceAtLeast(0f)
         val finalSymmetricInset = symmetricSafe + extraCenterInset
@@ -83,8 +85,8 @@ object AdaptiveKeyboardMetricsCalculator {
         } else {
             0f
         }
-        val fontFactor = (key / 42f).coerceIn(0.82f, 1.0f)
-        val maxCorner = (key * 0.28f).coerceIn(7f, 10f)
+        val fontFactor = (key / 38f).coerceIn(0.84f, 1.0f)
+        val maxCorner = (key * 0.24f).coerceIn(6f, 8f)
         return AdaptiveKeyboardMetrics(
             topStripHeightDp = STRIP,
             keyHeightDp = key,

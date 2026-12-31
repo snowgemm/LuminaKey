@@ -26,7 +26,8 @@ enum class ActiveInputTarget {
     TRANSLATE_BAR,
     AI_CUSTOM_PROMPT,
     EMOJI_SEARCH,
-    CLIPBOARD_EDITOR
+    CLIPBOARD_EDITOR,
+    WEB_SEARCH
 }
 
 /**

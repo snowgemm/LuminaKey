@@ -29,6 +29,8 @@ class ImeIpcActor(
     private val circuitBreaker: HostLagCircuitBreaker,
     private val alwaysAsync: Boolean = false
 ) {
+    val isAlwaysAsync: Boolean get() = alwaysAsync
+
     private sealed class IpcOp(val epoch: Long, val ic: InputConnection) {
         class ComposingDelta(
             epoch: Long,
@@ -77,6 +79,24 @@ class ImeIpcActor(
         ) : IpcOp(epoch, ic)
 
         class SendNewline(epoch: Long, ic: InputConnection) : IpcOp(epoch, ic)
+
+        class SendKeyEvent(
+            epoch: Long,
+            ic: InputConnection,
+            val event: KeyEvent
+        ) : IpcOp(epoch, ic)
+
+        class PerformEditorAction(
+            epoch: Long,
+            ic: InputConnection,
+            val editorAction: Int
+        ) : IpcOp(epoch, ic)
+
+        class PerformContextMenuAction(
+            epoch: Long,
+            ic: InputConnection,
+            val id: Int
+        ) : IpcOp(epoch, ic)
 
         class CustomBatch(
             epoch: Long,
@@ -190,6 +210,18 @@ class ImeIpcActor(
         enqueue(IpcOp.SendNewline(epoch.get(), ic))
     }
 
+    fun enqueueSendKeyEvent(ic: InputConnection, event: KeyEvent) {
+        enqueue(IpcOp.SendKeyEvent(epoch.get(), ic, event))
+    }
+
+    fun enqueuePerformEditorAction(ic: InputConnection, editorAction: Int) {
+        enqueue(IpcOp.PerformEditorAction(epoch.get(), ic, editorAction))
+    }
+
+    fun enqueuePerformContextMenuAction(ic: InputConnection, id: Int) {
+        enqueue(IpcOp.PerformContextMenuAction(epoch.get(), ic, id))
+    }
+
     fun enqueueBatch(ic: InputConnection, action: (InputConnection) -> Unit) {
         enqueue(IpcOp.CustomBatch(epoch.get(), ic, action))
     }
@@ -251,6 +283,25 @@ class ImeIpcActor(
             tail is IpcOp.SetSelection && incoming is IpcOp.SetSelection -> {
                 queue.removeLast()
                 queue.addLast(incoming)
+                true
+            }
+            tail is IpcOp.DeleteSurrounding &&
+                incoming is IpcOp.DeleteSurrounding &&
+                tail.inCodePoints == incoming.inCodePoints &&
+                tail.afterLength == 0 &&
+                incoming.afterLength == 0 &&
+                tail.beforeLength > 0 &&
+                incoming.beforeLength > 0 -> {
+                queue.removeLast()
+                queue.addLast(
+                    IpcOp.DeleteSurrounding(
+                        epoch = incoming.epoch,
+                        ic = incoming.ic,
+                        beforeLength = tail.beforeLength + incoming.beforeLength,
+                        afterLength = 0,
+                        inCodePoints = incoming.inCodePoints
+                    )
+                )
                 true
             }
             else -> false
@@ -327,6 +378,9 @@ class ImeIpcActor(
                     is IpcOp.SetComposingRegion -> op.ic.setComposingRegion(op.start, op.end)
                     is IpcOp.SetSelection -> op.ic.setSelection(op.start, op.end)
                     is IpcOp.SendNewline -> InputConnectionQuirks.sendRawKey(op.ic, KeyEvent.KEYCODE_ENTER)
+                    is IpcOp.SendKeyEvent -> op.ic.sendKeyEvent(op.event)
+                    is IpcOp.PerformEditorAction -> op.ic.performEditorAction(op.editorAction)
+                    is IpcOp.PerformContextMenuAction -> op.ic.performContextMenuAction(op.id)
                     is IpcOp.CustomBatch -> InputConnectionQuirks.runBatchEdit(op.ic) { op.action(op.ic) }
                 }
             }

@@ -141,6 +141,36 @@ internal data class KeyboardLook private constructor(val p: GboardFeaturePrefs, 
         )
     )
 
+    /** Xóa hẳn ảnh nền riêng và quay về giao diện mặc định. */
+    fun withDeletedPhoto(): KeyboardLook {
+        val fallbackRow = com.example.ui.theme.LuminaThemes.all.first()
+        return withRow(fallbackRow).let {
+            it.with(
+                prefs = it.p.copy(
+                    wallpaperImagePath = "",
+                    look = it.p.look.copy(photoAdjusted = false, photoTintHex = "")
+                )
+            )
+        }
+    }
+
+    /** Xóa hẳn bộ màu tự chọn ("Của bạn") và quay về giao diện mặc định. */
+    fun withDeletedOwnColors(): KeyboardLook {
+        val fallbackRow = com.example.ui.theme.LuminaThemes.all.first()
+        return withRow(fallbackRow).let {
+            it.with(
+                settings = it.s.copy(customAccentHex = KeyboardSettings().customAccentHex),
+                prefs = it.p.copy(
+                    wallpaperTintHex = "",
+                    customKeyFillHex = "",
+                    customKeyTextHex = "",
+                    customThemeDarkSurface = false,
+                    look = it.p.look.withoutColors()
+                )
+            )
+        }
+    }
+
     /** Chuẩn hóa màu thực tế khi đăng lên cộng đồng để thẻ xem trước khớp đúng bàn phím đang chọn. */
     fun withResolvedColorsForPublish(tokens: LuminaTokens): KeyboardLook {
         val flatBed = tokens.bed.copy(alpha = 1f)

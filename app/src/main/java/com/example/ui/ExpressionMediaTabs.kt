@@ -76,12 +76,12 @@ internal enum class StickerSubTab(val id: String, val label: String) {
 
 internal val GIF_CATEGORY_ITEMS: List<TopCategoryChipItem> = listOf(
     TopCategoryChipItem("all", "Tất cả"),
-    TopCategoryChipItem("trending", "Xu hướng"),
-    TopCategoryChipItem("laugh", "Cười xỉu"),
-    TopCategoryChipItem("love", "Thả thính"),
+    TopCategoryChipItem("context", "Theo ngữ cảnh"),
+    TopCategoryChipItem("laugh", "Vui nhộn"),
+    TopCategoryChipItem("love", "Yêu thương"),
     TopCategoryChipItem("animal", "Mèo và thú"),
     TopCategoryChipItem("party", "Chúc mừng"),
-    TopCategoryChipItem("greet", "Chào và cảm ơn"),
+    TopCategoryChipItem("greet", "Chào hỏi"),
     TopCategoryChipItem("mine", "Của bạn")
 )
 

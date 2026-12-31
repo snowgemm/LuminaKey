@@ -69,7 +69,9 @@ import java.io.File
 
 private val DEFAULT_RECENT_EMOJIS = listOf(
     "😂", "❤️", "👍", "🙏", "😍", "🔥", "🎉", "😭",
-    "🥰", "👌", "😊", "👏", "💯", "✨", "🥺", "😎"
+    "🥰", "👌", "😊", "👏", "💯", "✨", "🥺", "😎",
+    "🥳", "🥹", "🫶", "👀", "💀", "🫠", "🫡", "🤔",
+    "😴", "😋", "🐱", "🐶", "🌸", "☕", "🧋", "🥁"
 )
 
 @Immutable
@@ -105,6 +107,9 @@ internal fun ExpressionDrawer(
     emojiSizeScale: Float = 1.0f,
     emojiKitchenFavorites: List<String> = emptyList(),
     activeUnicodeStyle: TextTransformTools.UnicodeStyle? = null,
+    initialTab: ExpressionTab = ExpressionTab.EMOJI,
+    onTabChanged: (ExpressionTab) -> Unit = {},
+    onOpenInlineSearch: (ExpressionTab) -> Unit = {},
     onSelectUnicodeStyle: (TextTransformTools.UnicodeStyle?) -> Unit = {},
     onToggleKitchenFavorite: (String) -> Unit = {},
     onSetGlobalSkinTone: (String) -> Unit = {},
@@ -135,10 +140,8 @@ internal fun ExpressionDrawer(
         }
     }
 
-    var activeTab by remember { mutableStateOf(ExpressionTab.EMOJI) }
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
     var selectedGifCat by remember { mutableStateOf("all") }
-    var activeFilterQuery by remember { mutableStateOf("") }
-    var showQuickSearchChips by remember { mutableStateOf(false) }
     var skinToneTargetEmoji by remember { mutableStateOf<String?>(null) }
     var kitchenBaseEmoji by remember { mutableStateOf<String?>(null) }
     var sendingMediaId by remember { mutableStateOf<String?>(null) }
@@ -172,16 +175,14 @@ internal fun ExpressionDrawer(
         }
     }
 
-    val showEmojiKitchenHeader = activeFilterQuery.isBlank() &&
-        onSendMedia != null &&
+    val showEmojiKitchenHeader = onSendMedia != null &&
         !litePerformanceMode &&
         (kitchenBaseEmoji != null || lastCommittedWord.isNotBlank() || emojiKitchenFavorites.isNotEmpty())
 
-    // Build continuous sections for Emoji, Sticker, Kaomoji, and Symbols
-    val emojiSections = remember(displayedRecentEmojis, assetRev, shuffleSeed) {
+    // Build continuous sections for Emoji, Sticker, Kaomoji, and Symbols (no static "Xu hướng" section)
+    val emojiSections = remember(displayedRecentEmojis, assetRev) {
         buildList {
             add(StringGridSection("recent", "Biểu tượng cảm xúc gần đây", displayedRecentEmojis.distinct()))
-            add(StringGridSection("trending", "Xu hướng", EmojiCatalog.trendingEmojis(shuffleSeed = shuffleSeed, limit = 24).distinct()))
             EmojiCatalog.categories.forEach { cat ->
                 val list = cat.items.map { it.symbol }.distinct()
                 if (list.isNotEmpty()) {
@@ -196,13 +197,10 @@ internal fun ExpressionDrawer(
             sections = emojiSections.map { Triple(it.id, it.title, it.items.size) }
         )
     }
-    val filteredEmojis = remember(activeFilterQuery, assetRev) {
-        if (activeFilterQuery.isBlank()) emptyList() else EmojiCatalog.search(activeFilterQuery).distinct()
-    }
 
-    val stickerData = remember(activeFilterQuery, lastCommittedWord, customStickers, assetRev, shuffleSeed, onSendMedia != null) {
+    val stickerData = remember(lastCommittedWord, customStickers, assetRev, shuffleSeed, onSendMedia != null) {
         buildStickerContinuousData(
-            query = activeFilterQuery,
+            query = "",
             lastCommittedWord = lastCommittedWord,
             customStickers = customStickers.distinct(),
             shuffleSeed = shuffleSeed,
@@ -210,12 +208,11 @@ internal fun ExpressionDrawer(
         )
     }
 
-    val kaomojiSections = remember(recentKaomoji.size, assetRev, shuffleSeed) {
+    val kaomojiSections = remember(recentKaomoji.size, assetRev) {
         buildList {
             if (recentKaomoji.isNotEmpty()) {
                 add(StringGridSection("recent", "Gần đây", recentKaomoji.distinct()))
             }
-            add(StringGridSection("trending", "Xu hướng", RichKaomojiCatalog.trending(shuffleSeed, 20).distinct()))
             RichKaomojiCatalog.groups.forEach { group ->
                 val items = group.items.distinct()
                 if (items.isNotEmpty()) {
@@ -227,13 +224,9 @@ internal fun ExpressionDrawer(
     val kaomojiAnchors = remember(kaomojiSections) {
         ExpressionSectionIndex.buildAnchors(0, kaomojiSections.map { Triple(it.id, it.title, it.items.size) })
     }
-    val filteredKaomoji = remember(activeFilterQuery, assetRev) {
-        if (activeFilterQuery.isBlank()) emptyList() else RichKaomojiCatalog.search(activeFilterQuery).distinct()
-    }
 
-    val symbolSections = remember(assetRev, shuffleSeed) {
+    val symbolSections = remember(assetRev) {
         buildList {
-            add(StringGridSection("trending", "Xu hướng", RichSymbolsCatalog.trending(shuffleSeed, 24).distinct()))
             RichSymbolsCatalog.groups.forEach { group ->
                 val items = group.items.distinct()
                 if (items.isNotEmpty()) {
@@ -244,9 +237,6 @@ internal fun ExpressionDrawer(
     }
     val symbolAnchors = remember(symbolSections) {
         ExpressionSectionIndex.buildAnchors(0, symbolSections.map { Triple(it.id, it.title, it.items.size) })
-    }
-    val filteredSymbols = remember(activeFilterQuery, assetRev) {
-        if (activeFilterQuery.isBlank()) emptyList() else RichSymbolsCatalog.search(activeFilterQuery).distinct()
     }
 
     val activeGridState = when (activeTab) {
@@ -282,12 +272,12 @@ internal fun ExpressionDrawer(
     }
     val highlightedTopCategoryId = programmaticTargetCat ?: scrollSyncedCategoryId
 
-    // Always restore bottom bar on tab switch, search toggle, or filter reset
-    LaunchedEffect(activeTab, showQuickSearchChips, activeFilterQuery) {
+    // Always restore bottom bar on tab switch
+    LaunchedEffect(activeTab) {
         bottomBarScrollState.show()
         programmaticTargetCat = null
     }
-    LaunchedEffect(selectedGifCat, activeFilterQuery, shuffleSeed) {
+    LaunchedEffect(selectedGifCat, shuffleSeed) {
         if (activeTab == ExpressionTab.GIFS) gifGridState.scrollToItem(0)
     }
 
@@ -332,7 +322,6 @@ internal fun ExpressionDrawer(
             selectedGifCat = categoryId
             return
         }
-        activeFilterQuery = ""
         val anchors = when (activeTab) {
             ExpressionTab.EMOJI -> emojiAnchors
             ExpressionTab.STICKERS -> stickerData.anchors
@@ -379,23 +368,13 @@ internal fun ExpressionDrawer(
                 .padding(horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // 1. Adaptive Top Bar (always visible, changes with active bottom tab)
+            // 1. Adaptive Top Bar (wide tappable search pill + category jump strip)
             ExpressionTopBar(
                 activeTab = activeTab,
                 categories = topCategories,
                 activeCategoryId = highlightedTopCategoryId,
-                searchExpanded = showQuickSearchChips,
-                activeFilterQuery = activeFilterQuery,
                 activeUnicodeStyle = activeUnicodeStyle,
-                onToggleSearch = {
-                    showQuickSearchChips = !showQuickSearchChips
-                    if (!showQuickSearchChips) activeFilterQuery = ""
-                    bottomBarScrollState.show()
-                },
-                onSelectFilterQuery = { query ->
-                    activeFilterQuery = query
-                    bottomBarScrollState.show()
-                },
+                onOpenInlineSearch = { onOpenInlineSearch(activeTab) },
                 onSelectCategory = ::jumpToCategory,
                 onShuffle = { shuffleSeed++ },
                 onOpenUnicodeStyleMenu = { openUnicodeStyleMenu() }
@@ -423,86 +402,59 @@ internal fun ExpressionDrawer(
             ) {
                 when (activeTab) {
                     ExpressionTab.EMOJI -> {
-                        if (activeFilterQuery.isNotBlank() && filteredEmojis.isEmpty()) {
-                            EmptySearchNotice("Không tìm thấy biểu tượng cảm xúc phù hợp")
-                        } else {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(emojiCols),
-                                state = emojiGridState,
-                                contentPadding = PaddingValues(bottom = bottomGridPadding),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("expr_emoji_grid"),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (activeFilterQuery.isNotBlank()) {
-                                    itemsIndexed(filteredEmojis, key = { idx, sym -> "ef:$idx:$sym" }) { _, symbol ->
-                                        EmojiGridCell(
-                                            symbol = symbol,
-                                            globalEmojiSkinTone = globalEmojiSkinTone,
-                                            emojiSizeScale = emojiSizeScale,
-                                            onClick = { rendered ->
-                                                skinToneTargetEmoji = null
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(emojiCols),
+                            state = emojiGridState,
+                            contentPadding = PaddingValues(bottom = bottomGridPadding),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("expr_emoji_grid"),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (showEmojiKitchenHeader) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "emoji_kitchen_hdr") {
+                                    LiveEmojiKitchenStrip(
+                                        kitchenBaseEmoji = kitchenBaseEmoji,
+                                        lastCommittedWord = lastCommittedWord,
+                                        emojiKitchenFavorites = emojiKitchenFavorites,
+                                        sendingMediaId = sendingMediaId,
+                                        allowNetwork = allowNetwork,
+                                        onSetSendingMediaId = { sendingMediaId = it },
+                                        onToggleKitchenFavorite = onToggleKitchenFavorite,
+                                        onSendMedia = onSendMedia
+                                    )
+                                }
+                            }
+                            emojiSections.forEach { section ->
+                                item(
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    key = "ehdr:${section.id}"
+                                ) {
+                                    ExpressionSectionHeader(section.title)
+                                }
+                                itemsIndexed(
+                                    items = section.items,
+                                    key = { idx, sym -> "e:${section.id}:$idx:$sym" }
+                                ) { _, symbol ->
+                                    EmojiGridCell(
+                                        symbol = symbol,
+                                        globalEmojiSkinTone = globalEmojiSkinTone,
+                                        emojiSizeScale = emojiSizeScale,
+                                        onClick = { rendered ->
+                                            skinToneTargetEmoji = null
+                                            kitchenBaseEmoji = symbol
+                                            onEmojiSelected(rendered)
+                                        },
+                                        onLongClick = { rendered ->
+                                            if (EmojiCatalog.supportsSkinTone(symbol)) {
+                                                skinToneTargetEmoji = symbol
+                                            } else {
                                                 kitchenBaseEmoji = symbol
                                                 onEmojiSelected(rendered)
-                                            },
-                                            onLongClick = { rendered ->
-                                                if (EmojiCatalog.supportsSkinTone(symbol)) {
-                                                    skinToneTargetEmoji = symbol
-                                                } else {
-                                                    kitchenBaseEmoji = symbol
-                                                    onEmojiSelected(rendered)
-                                                }
                                             }
-                                        )
-                                    }
-                                } else {
-                                    if (showEmojiKitchenHeader) {
-                                        item(span = { GridItemSpan(maxLineSpan) }, key = "emoji_kitchen_hdr") {
-                                            LiveEmojiKitchenStrip(
-                                                kitchenBaseEmoji = kitchenBaseEmoji,
-                                                lastCommittedWord = lastCommittedWord,
-                                                emojiKitchenFavorites = emojiKitchenFavorites,
-                                                sendingMediaId = sendingMediaId,
-                                                allowNetwork = allowNetwork,
-                                                onSetSendingMediaId = { sendingMediaId = it },
-                                                onToggleKitchenFavorite = onToggleKitchenFavorite,
-                                                onSendMedia = onSendMedia
-                                            )
                                         }
-                                    }
-                                    emojiSections.forEach { section ->
-                                        item(
-                                            span = { GridItemSpan(maxLineSpan) },
-                                            key = "ehdr:${section.id}"
-                                        ) {
-                                            ExpressionSectionHeader(section.title)
-                                        }
-                                        itemsIndexed(
-                                            items = section.items,
-                                            key = { idx, sym -> "e:${section.id}:$idx:$sym" }
-                                        ) { _, symbol ->
-                                            EmojiGridCell(
-                                                symbol = symbol,
-                                                globalEmojiSkinTone = globalEmojiSkinTone,
-                                                emojiSizeScale = emojiSizeScale,
-                                                onClick = { rendered ->
-                                                    skinToneTargetEmoji = null
-                                                    kitchenBaseEmoji = symbol
-                                                    onEmojiSelected(rendered)
-                                                },
-                                                onLongClick = { rendered ->
-                                                    if (EmojiCatalog.supportsSkinTone(symbol)) {
-                                                        skinToneTargetEmoji = symbol
-                                                    } else {
-                                                        kitchenBaseEmoji = symbol
-                                                        onEmojiSelected(rendered)
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -510,7 +462,7 @@ internal fun ExpressionDrawer(
 
                     ExpressionTab.GIFS -> {
                         ExpressionGifTab(
-                            query = activeFilterQuery,
+                            query = if (selectedGifCat == "context") lastCommittedWord else "",
                             selectedCat = selectedGifCat,
                             lastCommittedWord = lastCommittedWord,
                             customGifs = customGifs,
@@ -542,47 +494,32 @@ internal fun ExpressionDrawer(
                     }
 
                     ExpressionTab.KAOMOJI -> {
-                        if (activeFilterQuery.isNotBlank() && filteredKaomoji.isEmpty()) {
-                            EmptySearchNotice("Không tìm thấy biểu cảm ký tự phù hợp")
-                        } else {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(kaomojiCols),
-                                state = kaomojiGridState,
-                                contentPadding = PaddingValues(bottom = bottomGridPadding),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("expr_kaomoji_grid"),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (activeFilterQuery.isNotBlank()) {
-                                    itemsIndexed(filteredKaomoji, key = { idx, kao -> "kf:$idx:$kao" }) { _, kao ->
-                                        KaomojiGridCell(kao) {
-                                            recentKaomoji.remove(kao)
-                                            recentKaomoji.add(0, kao)
-                                            if (recentKaomoji.size > 24) recentKaomoji.removeAt(recentKaomoji.lastIndex)
-                                            onTextSymbolSelected(kao)
-                                        }
-                                    }
-                                } else {
-                                    kaomojiSections.forEach { section ->
-                                        item(
-                                            span = { GridItemSpan(maxLineSpan) },
-                                            key = "khdr:${section.id}"
-                                        ) {
-                                            ExpressionSectionHeader(section.title)
-                                        }
-                                        itemsIndexed(
-                                            items = section.items,
-                                            key = { idx, kao -> "k:${section.id}:$idx:$kao" }
-                                        ) { _, kao ->
-                                            KaomojiGridCell(kao) {
-                                                recentKaomoji.remove(kao)
-                                                recentKaomoji.add(0, kao)
-                                                if (recentKaomoji.size > 24) recentKaomoji.removeAt(recentKaomoji.lastIndex)
-                                                onTextSymbolSelected(kao)
-                                            }
-                                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(kaomojiCols),
+                            state = kaomojiGridState,
+                            contentPadding = PaddingValues(bottom = bottomGridPadding),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("expr_kaomoji_grid"),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            kaomojiSections.forEach { section ->
+                                item(
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    key = "khdr:${section.id}"
+                                ) {
+                                    ExpressionSectionHeader(section.title)
+                                }
+                                itemsIndexed(
+                                    items = section.items,
+                                    key = { idx, kao -> "k:${section.id}:$idx:$kao" }
+                                ) { _, kao ->
+                                    KaomojiGridCell(kao) {
+                                        recentKaomoji.remove(kao)
+                                        recentKaomoji.add(0, kao)
+                                        if (recentKaomoji.size > 24) recentKaomoji.removeAt(recentKaomoji.lastIndex)
+                                        onTextSymbolSelected(kao)
                                     }
                                 }
                             }
@@ -590,38 +527,28 @@ internal fun ExpressionDrawer(
                     }
 
                     ExpressionTab.SYMBOLS -> {
-                        if (activeFilterQuery.isNotBlank() && filteredSymbols.isEmpty()) {
-                            EmptySearchNotice("Không tìm thấy ký hiệu phù hợp")
-                        } else {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(symbolCols),
-                                state = symbolGridState,
-                                contentPadding = PaddingValues(bottom = bottomGridPadding),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("expr_symbols_grid"),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                if (activeFilterQuery.isNotBlank()) {
-                                    itemsIndexed(filteredSymbols, key = { idx, sym -> "sf:$idx:$sym" }) { _, sym ->
-                                        SymbolGridCell(sym) { onTextSymbolSelected(sym) }
-                                    }
-                                } else {
-                                    symbolSections.forEach { section ->
-                                        item(
-                                            span = { GridItemSpan(maxLineSpan) },
-                                            key = "shdr:${section.id}"
-                                        ) {
-                                            ExpressionSectionHeader(section.title)
-                                        }
-                                        itemsIndexed(
-                                            items = section.items,
-                                            key = { idx, sym -> "s:${section.id}:$idx:$sym" }
-                                        ) { _, sym ->
-                                            SymbolGridCell(sym) { onTextSymbolSelected(sym) }
-                                        }
-                                    }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(symbolCols),
+                            state = symbolGridState,
+                            contentPadding = PaddingValues(bottom = bottomGridPadding),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("expr_symbols_grid"),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            symbolSections.forEach { section ->
+                                item(
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    key = "shdr:${section.id}"
+                                ) {
+                                    ExpressionSectionHeader(section.title)
+                                }
+                                itemsIndexed(
+                                    items = section.items,
+                                    key = { idx, sym -> "s:${section.id}:$idx:$sym" }
+                                ) { _, sym ->
+                                    SymbolGridCell(sym) { onTextSymbolSelected(sym) }
                                 }
                             }
                         }
@@ -637,6 +564,7 @@ internal fun ExpressionDrawer(
             touchResetEpoch = touchResetEpoch,
             onSelectTab = { tab ->
                 activeTab = tab
+                onTabChanged(tab)
                 skinToneTargetEmoji = null
                 bottomBarScrollState.show()
             },

@@ -10,6 +10,7 @@ import com.example.data.UpdateChecker
 import com.example.engine.CursorSyncGuard
 import com.example.engine.KeyBounceFilter
 import com.example.ui.EDGE_KEY_WEIGHT
+import com.example.ui.FloatingKeyboardGeometry
 import com.example.ui.KeyBoundsMap
 import com.example.ui.lowLayoutWantsNumberRow
 import com.example.ui.spaceBarWeight
@@ -93,5 +94,67 @@ class TypingRulesTest {
         val workflow = File("../.github/workflows/build-release-apk.yml").readText()
         assertTrue(workflow.contains("20000"))
         assertFalse("bản phát hành không được quay về 1.1", Regex("""\b1\.1\.\$""").containsMatchIn(workflow))
+    }
+
+    @Test
+    fun `floating keyboard opens lifted above bottom nav bar without drag dead zone`() {
+        val density = 3f
+        val windowH = 800f * density
+        val kbH = FloatingKeyboardGeometry.estimateHeightPx(density = density, showNumberRow = true, heightScale = 1.0f)
+        val navInset = 24f * density
+
+        // Old saved bottom-stuck positions (0.52f or 0.80f) must lift to clear the nav bar by 44dp on open
+        for (staleY in listOf(0.52f, 0.78f, 0.85f)) {
+            val liftedFrac = FloatingKeyboardGeometry.ensureOpenClearanceFraction(
+                currentYFraction = staleY,
+                windowHeightPx = windowH,
+                keyboardHeightPx = kbH,
+                safeBottomInsetPx = navInset,
+                density = density
+            )
+            val topPx = FloatingKeyboardGeometry.resolveOffsetYPx(
+                yFraction = liftedFrac,
+                windowHeightPx = windowH,
+                keyboardHeightPx = kbH,
+                safeBottomInsetPx = navInset,
+                density = density,
+                isDragging = false
+            )
+            val bottomGapDp = (windowH - (topPx + kbH) - navInset) / density
+            assertTrue("khoảng hở dưới khi mở phải >= 43dp nhưng là $bottomGapDp", bottomGapDp >= 43.5f)
+            assertFalse(
+                "khi mới mở không được nằm sẵn trong vùng gắn đáy",
+                FloatingKeyboardGeometry.isNearBottomDock(liftedFrac, windowH, kbH, navInset, density)
+            )
+        }
+
+        // User-chosen higher position is preserved on open
+        val highFrac = FloatingKeyboardGeometry.ensureOpenClearanceFraction(
+            currentYFraction = 0.18f,
+            windowHeightPx = windowH,
+            keyboardHeightPx = kbH,
+            safeBottomInsetPx = navInset,
+            density = density
+        )
+        assertEquals(0.18f, highFrac, 0.001f)
+
+        // Dragging down to bottom has zero dead-zone overscroll and triggers dock accurately
+        val clampedDragFrac = FloatingKeyboardGeometry.clampDragYFraction(
+            candidateYFraction = 0.99f,
+            windowHeightPx = windowH,
+            keyboardHeightPx = kbH,
+            safeBottomInsetPx = navInset,
+            density = density
+        )
+        val renderedDragTop = FloatingKeyboardGeometry.resolveOffsetYPx(
+            yFraction = clampedDragFrac,
+            windowHeightPx = windowH,
+            keyboardHeightPx = kbH,
+            safeBottomInsetPx = navInset,
+            density = density,
+            isDragging = true
+        )
+        assertEquals(renderedDragTop, clampedDragFrac * windowH, 0.5f)
+        assertTrue(FloatingKeyboardGeometry.isNearBottomDock(clampedDragFrac, windowH, kbH, navInset, density))
     }
 }

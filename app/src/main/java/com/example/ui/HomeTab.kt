@@ -96,7 +96,8 @@ private fun isHomeRouteForward(from: HomeRoute, to: HomeRoute): Boolean = when {
     from is HomeRoute.Search && to is HomeRoute.Group -> true
     from is HomeRoute.Group && to is HomeRoute.Search -> false
     from is HomeRoute.Group && to is HomeRoute.Group ->
-        to.group == SettingsGroup.LANGUAGES && from.group == SettingsGroup.TYPING
+        (to.group == SettingsGroup.LANGUAGES && from.group == SettingsGroup.TYPING) ||
+            (to.group == SettingsGroup.LEGAL && from.group == SettingsGroup.PRIVACY)
     else -> true
 }
 
@@ -152,7 +153,11 @@ internal fun HomeTab(
                 val activeGroup = activeRoute.group
                 val back = {
                     focus = null
-                    openGroup = if (activeGroup == SettingsGroup.LANGUAGES && !searching) SettingsGroup.TYPING else null
+                    openGroup = when {
+                        activeGroup == SettingsGroup.LANGUAGES && !searching -> SettingsGroup.TYPING
+                        activeGroup == SettingsGroup.LEGAL && !searching -> SettingsGroup.PRIVACY
+                        else -> null
+                    }
                 }
                 BackHandler(onBack = back)
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -165,7 +170,18 @@ internal fun HomeTab(
                         SettingsGroup.TOOLBAR -> ToolbarSection(viewModel, focus)
                         SettingsGroup.CLIPBOARD -> ClipboardMediaAndOcrSection(viewModel, focus)
                         SettingsGroup.WRITING -> WritingAssistantSection(viewModel)
-                        SettingsGroup.PRIVACY -> PrivacyPerformanceDetailSection(viewModel, focus, onSignedOut)
+                        SettingsGroup.PRIVACY -> PrivacyPerformanceDetailSection(
+                            viewModel = viewModel,
+                            focus = focus,
+                            onSignedOut = onSignedOut,
+                            onOpenLegal = { openGroup = SettingsGroup.LEGAL }
+                        )
+                        SettingsGroup.LEGAL -> {
+                            val acceptedVersion = remember(context) {
+                                com.example.data.LocalKeyboardMirror(context.applicationContext).getAcceptedLegalPolicyVersion()
+                            }
+                            LegalPolicyScreen(acceptedVersion = acceptedVersion)
+                        }
                         SettingsGroup.VERSION -> UpdateCenterDetailSection(viewModel)
                     }
                 }

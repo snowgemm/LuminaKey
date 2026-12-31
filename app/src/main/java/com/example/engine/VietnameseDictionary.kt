@@ -436,27 +436,58 @@ object VietnameseDictionary {
         )
     }
 
-    // Word -> Emoji suggestions (Gboard Emoji Prediction in suggestion bar)
+    // Word -> Emoji suggestions (Gboard Emoji Prediction in suggestion bar — diacritic-accurate)
     val wordToEmojiMap: Map<String, String> by lazy {
         mapOf(
             "cười" to "😂", "haha" to "😂", "hihi" to "😊", "vui" to "😄", "happy" to "😊",
-            "yêu" to "❤️", "tim" to "❤️", "love" to "❤️", "thương" to "🥰", "nhớ" to "🥺",
-            "buồn" to "😢", "khóc" to "😭", "sad" to "😢", "cry" to "😭",
-            "giận" to "😤", "bực" to "😠", "angry" to "😠",
-            "ngủ" to "😴", "sleep" to "😴", "đêm" to "🌙", "tối" to "🌙",
-            "sáng" to "☀️", "nắng" to "☀️", "mưa" to "🌧️", "lạnh" to "❄️", "nóng" to "🥵",
-            "phở" to "🍜", "bún" to "🍜", "mì" to "🍜", "cơm" to "🍚", "bánh" to "🥖",
-            "cà phê" to "☕", "cafe" to "☕", "coffee" to "☕", "trà" to "🧋", "bia" to "🍺",
+            "yêu" to "❤️", "tim" to "❤️", "trái tim" to "❤️", "love" to "❤️", "heart" to "❤️",
+            "thương" to "🥰", "nhớ" to "🥺", "ôm" to "🤗", "hôn" to "😘", "kiss" to "😘",
+            "buồn" to "😢", "khóc" to "😭", "sad" to "😢", "cry" to "😭", "tan vỡ" to "💔",
+            "giận" to "😤", "bực" to "😠", "tức" to "😡", "angry" to "😠",
+            "ngủ" to "😴", "sleep" to "😴", "đêm" to "🌙", "tối" to "🌙", "mặt trăng" to "🌙", "moon" to "🌙",
+            "sáng" to "☀️", "nắng" to "☀️", "mặt trời" to "☀️", "sun" to "☀️", "mây" to "☁️",
+            "mưa" to "🌧️", "rain" to "🌧️", "bão" to "⛈️", "sét" to "⚡", "lạnh" to "❄️", "tuyết" to "❄️",
+            "nóng" to "🥵", "cầu vồng" to "🌈", "rainbow" to "🌈", "nước" to "💧", "biển" to "🌊",
+            "phở" to "🍜", "bún" to "🍜", "mì" to "🍜", "cơm" to "🍚", "bánh" to "🥖", "bánh mì" to "🥖",
+            "bánh ngọt" to "🍰", "bánh kem" to "🎂", "sinh nhật" to "🎂", "cake" to "🎂", "kem" to "🍦",
+            "kẹo" to "🍬", "trứng" to "🥚", "thịt" to "🥩", "tôm" to "🦐", "cua" to "🦀",
+            "pizza" to "🍕", "burger" to "🍔", "táo" to "🍎", "cam" to "🍊", "chanh" to "🍋",
+            "chuối" to "🍌", "dưa hấu" to "🍉", "nho" to "🍇", "dâu" to "🍓", "xoài" to "🥭", "dứa" to "🍍",
+            "dừa" to "🥥", "đào" to "🍑", "ớt" to "🌶️", "mật ong" to "🍯", "sữa" to "🥛",
+            "cà phê" to "☕", "cafe" to "☕", "coffee" to "☕", "trà" to "🍵", "trà sữa" to "🧋", "bia" to "🍺", "rượu" to "🍷",
             "ok" to "👌", "okela" to "👍", "được" to "👍", "like" to "👍", "tốt" to "👍",
             "cảm ơn" to "🙏", "thanks" to "🙏", "chào" to "👋", "hello" to "👋", "bye" to "👋",
-            "chúc mừng" to "🎉", "tiệc" to "🥳", "party" to "🎉", "quà" to "🎁",
+            "chúc mừng" to "🎉", "tiệc" to "🥳", "party" to "🎉", "quà" to "🎁", "gift" to "🎁",
+            "pháo hoa" to "🎆", "bóng bay" to "🎈", "lì xì" to "🧧",
             "lửa" to "🔥", "cháy" to "🔥", "đỉnh" to "🔥", "fire" to "🔥", "hot" to "🔥",
-            "tiền" to "💸", "giàu" to "💰", "money" to "💰",
-            "mèo" to "🐱", "chó" to "🐶", "hoa" to "🌸", "sen" to "🪷",
-            "nhạc" to "🎵", "phim" to "🎬", "game" to "🎮", "xe" to "🛵", "máy bay" to "✈️",
-            "điện thoại" to "📱", "ảnh" to "📷", "sách" to "📚", "thời gian" to "⏰",
-            "việt nam" to "🇻🇳", "vn" to "🇻🇳", "nhanh" to "⚡", "sao" to "⭐", "ngầu" to "😎",
-            "cố lên" to "💪", "mạnh" to "💪", "vỗ tay" to "👏", "100" to "💯", "chuẩn" to "✅"
+            "tiền" to "💸", "giàu" to "💰", "money" to "💰", "kim cương" to "💎", "diamond" to "💎", "vương miện" to "👑",
+            "mèo" to "🐱", "cat" to "🐱", "chó" to "🐶", "dog" to "🐶", "cáo" to "🦊", "gấu" to "🐻",
+            "thỏ" to "🐰", "hổ" to "🐯", "sư tử" to "🦁", "khỉ" to "🐒", "heo" to "🐷", "lợn" to "🐷",
+            "bò" to "🐄", "gà" to "🐔", "vịt" to "🦆", "chim" to "🐦", "vẹt" to "🦜", "cánh cụt" to "🐧",
+            "cá" to "🐟", "bướm" to "🦋", "ong" to "🐝", "rồng" to "🐉", "rắn" to "🐍", "ếch" to "🐸",
+            "hoa" to "🌸", "hoa hồng" to "🌹", "hoa sen" to "🪷", "sen" to "🪷", "cây" to "🌳", "lá" to "🍃", "nấm" to "🍄",
+            "trống" to "🥁", "đánh trống" to "🥁", "drum" to "🥁", "nhạc" to "🎵", "music" to "🎵",
+            "đàn" to "🎸", "guitar" to "🎸", "piano" to "🎹", "micro" to "🎤", "hát" to "🎤", "tai nghe" to "🎧",
+            "phim" to "🎬", "game" to "🎮", "bóng đá" to "⚽", "bóng rổ" to "🏀", "cúp" to "🏆", "huy chương" to "🏅",
+            "xe" to "🛵", "xe máy" to "🛵", "ô tô" to "🚗", "xe đạp" to "🚲", "máy bay" to "✈️", "tàu" to "🚆", "tên lửa" to "🚀", "rocket" to "🚀",
+            "điện thoại" to "📱", "máy tính" to "💻", "ảnh" to "📷", "máy ảnh" to "📷", "sách" to "📚", "bút" to "✏️",
+            "thời gian" to "⏰", "đồng hồ" to "⏰", "lịch" to "📅", "đèn" to "💡", "pin" to "🔋", "chuông" to "🔔",
+            "khóa" to "🔒", "chìa khóa" to "🔑", "thuốc" to "💊", "nhà" to "🏠", "trường" to "🏫",
+            "việt nam" to "🇻🇳", "vn" to "🇻🇳", "nhanh" to "⚡", "sao" to "⭐", "star" to "⭐", "ngầu" to "😎",
+            "cố lên" to "💪", "mạnh" to "💪", "khỏe" to "💪", "vỗ tay" to "👏", "bắt tay" to "🤝",
+            "100" to "💯", "chuẩn" to "✅", "mắt" to "👀", "não" to "🧠", "nghĩ" to "🤔", "sốc" to "😱",
+            "mệt" to "😩", "ngáp" to "🥱", "ốm" to "🤒", "sốt" to "🤒", "ma" to "👻", "robot" to "🤖", "hề" to "🤡", "đầu lâu" to "💀"
+        )
+    }
+
+    // Unambiguous ASCII / English words allowed for accent-insensitive matching (never collides with Vietnamese homographs like trong/trống)
+    private val asciiEmojiSafeSet: Set<String> by lazy {
+        setOf(
+            "haha", "hihi", "happy", "love", "heart", "kiss", "sad", "cry", "angry", "sleep",
+            "moon", "sun", "rain", "rainbow", "cake", "pizza", "burger", "cafe", "coffee",
+            "ok", "okela", "like", "thanks", "hello", "bye", "party", "gift", "fire", "hot",
+            "money", "diamond", "cat", "dog", "drum", "music", "guitar", "piano", "micro",
+            "game", "rocket", "vn", "star", "100", "robot"
         )
     }
 
@@ -593,14 +624,27 @@ object VietnameseDictionary {
 
     fun predictEmoji(composingWord: String, lastCommittedWord: String): String? {
         val comp = composingWord.trim().lowercase(Locale.ROOT)
-        if (comp.isNotEmpty()) {
-            wordToEmojiMap[comp]?.let { return it }
-            val stripped = stripDiacritics(comp)
-            wordToEmojiMap[stripped]?.let { return it }
-        }
         val prev = lastCommittedWord.trim().lowercase(Locale.ROOT)
+        if (comp.isNotEmpty()) {
+            // 1. Check 2-word Vietnamese phrase first (e.g. "cà phê", "trà sữa", "bánh mì", "hoa sen")
+            if (prev.isNotEmpty()) {
+                val pair = "$prev $comp"
+                wordToEmojiMap[pair]?.let { return it }
+            }
+            // 2. Exact diacritic-preserved match (so "trống" -> 🥁, while "trong" does NOT false-match)
+            wordToEmojiMap[comp]?.let { return it }
+            // 3. Unambiguous ASCII/English match only
+            val stripped = stripDiacritics(comp)
+            if (stripped in asciiEmojiSafeSet) {
+                wordToEmojiMap[stripped]?.let { return it }
+            }
+            // 4. Exact diacritic-aware lookup in EmojiCatalog / ExpressionAssetStore
+            EmojiCatalog.predictInlineEmoji(comp)?.let { return it }
+            return null
+        }
         if (prev.isNotEmpty()) {
             wordToEmojiMap[prev]?.let { return it }
+            EmojiCatalog.predictInlineEmoji(prev)?.let { return it }
         }
         return null
     }
@@ -819,6 +863,7 @@ object VietnameseDictionary {
             }
 
             val lastWord = FastTextTables.lastWordTrimmed(fullText).lowercase(Locale.ROOT)
+            val prevTwoWords = extractLastTwoWordsLower(trimmedEnd)
 
             // Prioritize user's personal learned bigrams first
             if (lastWord.isNotEmpty()) {
@@ -829,6 +874,11 @@ object VietnameseDictionary {
                         .take(3)
                         .forEach { results.add(it.key) }
                 }
+            }
+
+            // 2-word context (trigram) predictions for natural daily VI/EN flow
+            if (prevTwoWords != null) {
+                nextWordTrigrams[prevTwoWords]?.forEach { results.add(it) }
             }
 
             nextWordBigrams[lastWord]?.forEach { results.add(it) }
@@ -895,6 +945,54 @@ object VietnameseDictionary {
 
     private val VI_CONTINUATION_FALLBACK = listOf("và", "của", "không", "nhé")
     private val EN_CONTINUATION_FALLBACK = listOf("and", "the", "to", "is")
+
+    private val nextWordTrigrams: Map<String, List<String>> = mapOf(
+        "cảm ơn" to listOf("bạn", "nhiều", "anh", "chị", "em", "ạ"),
+        "chúc mừng" to listOf("sinh nhật", "năm mới", "bạn", "anh"),
+        "không có" to listOf("gì", "chi", "vấn đề", "gì đâu"),
+        "không sao" to listOf("đâu", "nhé", "nha", "ạ"),
+        "tôi đang" to listOf("làm", "đi", "ở", "bận", "về"),
+        "mình đang" to listOf("làm", "đi", "ở", "bận", "về"),
+        "anh đang" to listOf("làm", "đi", "ở", "bận", "về"),
+        "em đang" to listOf("làm", "đi", "ở", "bận", "về"),
+        "hôm nay" to listOf("mình", "trời", "có", "bạn", "rất"),
+        "ngày mai" to listOf("mình", "gặp", "có", "đi", "nhé"),
+        "chào buổi" to listOf("sáng", "trưa", "chiều", "tối"),
+        "chúc ngủ" to listOf("ngon"),
+        "số tài" to listOf("khoản"),
+        "mã xác" to listOf("thực", "nhận"),
+        "chuyển khoản" to listOf("cho", "xong", "ngân hàng", "nhé"),
+        "hẹn gặp" to listOf("lại", "bạn", "nhau"),
+        "đi ăn" to listOf("cơm", "trưa", "tối", "không"),
+        "uống cà" to listOf("phê"),
+        "uống trà" to listOf("sữa", "đào", "đá"),
+        "cho mình" to listOf("hỏi", "xin", "gửi", "xem"),
+        "cho em" to listOf("hỏi", "xin", "gửi", "xem"),
+        "nhắn tin" to listOf("cho", "lại", "nhé", "nha"),
+        "how are" to listOf("you", "things", "they"),
+        "thank you" to listOf("so much", "very much", "for"),
+        "see you" to listOf("tomorrow", "soon", "later", "there"),
+        "on my" to listOf("way", "phone", "mind"),
+        "let me" to listOf("know", "check", "see", "help")
+    )
+
+    private fun extractLastTwoWordsLower(trimmed: String): String? {
+        if (trimmed.length < 3) return null
+        var end2 = trimmed.length
+        while (end2 > 0 && trimmed[end2 - 1].isWhitespace()) end2--
+        if (end2 <= 0) return null
+        var start2 = end2
+        while (start2 > 0 && !trimmed[start2 - 1].isWhitespace()) start2--
+        var end1 = start2
+        while (end1 > 0 && trimmed[end1 - 1].isWhitespace()) end1--
+        if (end1 <= 0) return null
+        var start1 = end1
+        while (start1 > 0 && !trimmed[start1 - 1].isWhitespace()) start1--
+        val w1 = trimmed.substring(start1, end1).trim(',', ';', '(', ')', '"', '\'')
+        val w2 = trimmed.substring(start2, end2).trim(',', ';', '(', ')', '"', '\'')
+        if (w1.isEmpty() || w2.isEmpty()) return null
+        return "${w1.lowercase(Locale.ROOT)} ${w2.lowercase(Locale.ROOT)}"
+    }
 
     private val ENGLISH_AMBIGUOUS_KEEP = setOf(
         "the", "can", "may", "ban", "van", "mat", "tin", "cam", "den", "con", "day", "hay", "ton", "son", "tan", "pan",

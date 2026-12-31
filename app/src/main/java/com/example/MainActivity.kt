@@ -22,11 +22,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.AppUpdateDownloader
 import com.example.data.KeyboardRepository
+import com.example.data.LocalKeyboardMirror
 import com.example.data.LuminaCrashGuard
 import com.example.data.WallpaperBitmapCache
 import com.example.data.configureAppCheck
 import com.example.data.currentFirebaseUser
 import com.example.data.firebaseAuthOrNull
+import com.example.ui.FirstLaunchLegalConsentDialog
 import com.example.ui.LuminaAppShell
 import com.example.ui.theme.LuminaAppTheme
 import com.example.viewmodel.LuminaViewModel
@@ -47,6 +49,10 @@ class MainActivity : ComponentActivity() {
             LuminaKeyRoot(
                 onSystemBars = { statusOnDark, navigationOnDark ->
                     enableEdgeToEdge(statusBarStyle = barStyle(statusOnDark), navigationBarStyle = barStyle(navigationOnDark))
+                },
+                onDeclineLegalAndExit = {
+                    runCatching { finishAndRemoveTask() }
+                    finishAffinity()
                 }
             )
         }
@@ -75,11 +81,29 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun LuminaKeyRoot(
-    onSystemBars: (statusOnDark: Boolean, navigationOnDark: Boolean) -> Unit
+    onSystemBars: (statusOnDark: Boolean, navigationOnDark: Boolean) -> Unit,
+    onDeclineLegalAndExit: () -> Unit
 ) {
     var currentUser by remember { mutableStateOf(currentFirebaseUser()) }
     val systemDark = isSystemInDarkTheme()
     val context = LocalContext.current
+    val deviceMirror = remember(context) { LocalKeyboardMirror(context.applicationContext) }
+    var legalAccepted by remember(deviceMirror) { mutableStateOf(deviceMirror.hasAcceptedLegalPolicy()) }
+
+    if (!legalAccepted) {
+        val initialSettings = remember(deviceMirror) { deviceMirror.loadSettings() }
+        val initialPrefs = remember(deviceMirror) { deviceMirror.loadGboardFeaturePrefs() }
+        LuminaAppTheme(initialSettings, initialPrefs, dark = systemDark) {
+            FirstLaunchLegalConsentDialog(
+                onAgree = {
+                    deviceMirror.acceptLegalPolicy()
+                    legalAccepted = true
+                },
+                onDeclineAndExit = onDeclineLegalAndExit
+            )
+        }
+        return
+    }
 
     DisposableEffect(Unit) {
         val auth = firebaseAuthOrNull()

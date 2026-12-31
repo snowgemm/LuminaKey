@@ -55,7 +55,12 @@ import kotlinx.coroutines.launch
 
 /** Riêng tư và dữ liệu. */
 @Composable
-internal fun PrivacyPerformanceDetailSection(viewModel: LuminaViewModel, focus: String?, onSignedOut: () -> Unit) {
+internal fun PrivacyPerformanceDetailSection(
+    viewModel: LuminaViewModel,
+    focus: String?,
+    onSignedOut: () -> Unit,
+    onOpenLegal: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentials = remember(context) { CredentialManager.create(context) }
@@ -128,6 +133,11 @@ internal fun PrivacyPerformanceDetailSection(viewModel: LuminaViewModel, focus: 
         SettingsTile {
             ValueRow("Quyền micro", "Dùng khi nói thay vì gõ", { microphone.launch(Manifest.permission.RECORD_AUDIO) })
             ValueRow("Quyền máy ảnh", "Dùng khi quét chữ", { camera.launch(Manifest.permission.CAMERA) })
+            ValueRow(
+                "Chính sách bảo mật và điều khoản",
+                "Đọc toàn bộ chính sách bảo mật và điều khoản theo ngôn ngữ của máy",
+                onOpenLegal
+            )
         }
     }
 

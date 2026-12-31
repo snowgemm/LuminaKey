@@ -1,0 +1,110 @@
+{
+  "version": "2026-04-v1",
+  "effectiveDate": "2026-04-01",
+  "languageCode": "vi",
+  "languageNativeName": "Tiếng Việt",
+  "popupTitle": "Điều khoản sử dụng và Chính sách bảo mật",
+  "popupSubtitle": "Trước khi dùng LuminaKey, bạn vui lòng đọc các điểm chính dưới đây.",
+  "popupSummaryBullets": [
+    "Mọi ký tự bạn gõ, mật khẩu, mã OTP và bảng nhớ tạm được xử lý ngay trên máy, không ghi nhật ký hay gửi ra ngoài khi bạn không yêu cầu.",
+    "Chỉ khi bạn tự bấm nút Dịch, Viết lại, Tìm web, đăng nhập Google hoặc tải chủ đề cộng đồng, phần nội dung bạn chọn mới kết nối mạng.",
+    "LuminaKey không bao giờ xin quyền đọc tin nhắn SMS, không đọc thông báo hệ thống, không đọc danh bạ hay vị trí.",
+    "Kết quả từ AI, dịch nhanh, gợi ý chính tả và nội dung trang web bên thứ ba chỉ mang tính tham khảo; bạn cần kiểm tra trước khi gửi.",
+    "Nếu không đồng ý với chính sách và điều khoản này, ứng dụng sẽ đóng lại và không lưu dữ liệu của bạn."
+  ],
+  "agreeButton": "Tôi đồng ý và tiếp tục",
+  "declineButton": "Không đồng ý và thoát",
+  "viewFullButton": "Xem toàn văn 17 điều khoản",
+  "backToSummaryButton": "Quay lại tóm tắt",
+  "privacyTabTitle": "Chính sách bảo mật",
+  "termsTabTitle": "Điều khoản sử dụng",
+  "privacySections": [
+    {
+      "id": "p1",
+      "title": "1. Phạm vi áp dụng và đơn vị chịu trách nhiệm",
+      "body": "Chính sách này giải thích cách ứng dụng bàn phím LuminaKey xử lý dữ liệu khi bạn cài đặt và sử dụng bàn phím cũng như màn hình cài đặt trên Android. LuminaKey được phát triển theo nguyên tắc giữ dữ liệu trên thiết bị của bạn làm mặc định."
+    },
+    {
+      "id": "p2",
+      "title": "2. Dữ liệu không bao giờ thu thập hay ghi nhật ký",
+      "body": "LuminaKey không thu thập, không ghi nhật ký, không bán và không chia sẻ các phím bạn nhấn, nội dung tin nhắn, mật khẩu, số thẻ ngân hàng, mã xác thực OTP hoặc lịch sử bảng nhớ tạm. Khi bạn gõ trong ô mật khẩu hoặc bật chế độ Ẩn danh, bàn phím tự động tắt học từ mới và dừng lưu bảng nhớ tạm."
+    },
+    {
+      "id": "p3",
+      "title": "3. Xử lý trực tiếp trên máy và lưu trữ khởi động sớm",
+      "body": "Bộ gõ Telex, VNI, từ điển tiếng Việt cùng 9 ngôn ngữ khác, bộ sửa lỗi chính tả, gõ lướt, từ đã học và mẫu gõ tắt đều chạy trực tiếp trên thiết bị của bạn. Cài đặt cơ bản được lưu trong vùng nhớ bảo vệ của thiết bị để bàn phím vẫn hoạt động ngay cả khi máy mới khởi động lại."
+    },
+    {
+      "id": "p4",
+      "title": "4. Các tính năng có kết nối mạng khi bạn chủ động bấm",
+      "body": "LuminaKey chỉ gửi dữ liệu qua kết nối mã hóa khi bạn tự thao tác: gửi đoạn văn bản bạn chọn để dịch hoặc viết lại qua dịch vụ AI được cấu hình; đồng bộ cài đặt, từ đã học và mẫu gõ tắt khi bạn đăng nhập tài khoản Google qua Firebase Authentication và Cloud Firestore; hoặc tải và chia sẻ chủ đề cộng đồng. Nếu bạn tự nhập khóa API OpenRouter cá nhân, khóa đó được lưu trong vùng nhớ riêng trên máy và loại trừ khỏi bản sao lưu tự động."
+    },
+    {
+      "id": "p5",
+      "title": "5. Tìm web ngay trên bàn phím",
+      "body": "Khi bạn mở công cụ Tìm web và tự gõ truy vấn hoặc liên kết, bàn phím tải kết quả văn bản nhẹ từ công cụ tìm kiếm công khai, Wikipedia hoặc trang web bạn chỉ định. LuminaKey không lưu lịch sử tìm kiếm, không lưu cookie, không chạy trình duyệt nền nặng và tự động chặn các địa chỉ mạng nội bộ để bảo vệ thiết bị. Các trang web bên thứ ba hoạt động theo chính sách riêng của họ."
+    },
+    {
+      "id": "p6",
+      "title": "6. Quyền thiết bị và cam kết không xin quyền nhạy cảm",
+      "body": "LuminaKey chỉ yêu cầu quyền khi bạn bật tính năng tương ứng: Micro để nhập bằng giọng nói; Máy ảnh để quét chữ từ tài liệu; Bộ chọn ảnh của hệ thống Android để chọn ảnh nền hoặc sticker mà không cần quyền đọc toàn bộ bộ nhớ. LuminaKey không bao giờ yêu cầu quyền đọc tin nhắn SMS, quyền lắng nghe thông báo, quyền danh bạ, nhật ký cuộc gọi hay vị trí."
+    },
+    {
+      "id": "p7",
+      "title": "7. Hỗ trợ điền nhanh mã OTP và bảng nhớ tạm nhạy cảm",
+      "body": "Gợi ý điền mã OTP dựa trên khung Tự động điền của hệ thống Android hoặc nội dung bạn vừa tự sao chép. Với mã OTP hoặc nội dung nhạy cảm, thanh gợi ý chỉ giữ tạm trong bộ nhớ RAM tối đa 120 giây, không bao giờ ghi xuống bộ nhớ trong và tự xóa ngay khi bạn chuyển ô nhập liệu hoặc đóng bàn phím."
+    },
+    {
+      "id": "p8",
+      "title": "8. Quyền riêng tư của trẻ em",
+      "body": "LuminaKey không nhắm tới trẻ em dưới 13 tuổi hoặc độ tuổi đồng thuận số tối thiểu theo pháp luật nơi bạn cư trú, và không cố ý thu thập dữ liệu cá nhân của trẻ em. Nếu bạn là phụ huynh hoặc người giám hộ và phát hiện dữ liệu đồng bộ phát sinh ngoài ý muốn, hãy xóa dữ liệu trong cài đặt hoặc liên hệ để được hỗ trợ gỡ bỏ."
+    },
+    {
+      "id": "p9",
+      "title": "9. Quyền kiểm soát dữ liệu, lưu giữ và cập nhật chính sách",
+      "body": "Bạn có toàn quyền xuất hoặc nhập tệp sao lưu trên máy, xóa toàn bộ từ đã học, xóa bảng nhớ tạm, bật chế độ Không dùng mạng, đăng xuất tài khoản Google hoặc gỡ cài đặt ứng dụng bất cứ lúc nào. Khi chính sách có thay đổi quan trọng, phiên bản mới sẽ được hiển thị rõ ràng để bạn xem lại và xác nhận trước khi tiếp tục."
+    }
+  ],
+  "termsSections": [
+    {
+      "id": "t1",
+      "title": "1. Chấp nhận điều khoản và điều kiện sử dụng",
+      "body": "Khi bấm Tôi đồng ý và tiếp tục, bạn xác nhận đã đọc, hiểu và đồng ý chịu ràng buộc bởi Điều khoản sử dụng cùng Chính sách bảo mật của LuminaKey. Nếu không đồng ý với bất kỳ nội dung nào, bạn hãy chọn Không đồng ý và thoát và không sử dụng ứng dụng."
+    },
+    {
+      "id": "t2",
+      "title": "2. Giấy phép sử dụng hợp lệ",
+      "body": "Bạn được cấp quyền sử dụng cá nhân, không độc quyền và không thể chuyển nhượng để cài đặt và sử dụng LuminaKey trên thiết bị Android của mình. Bạn không được sử dụng ứng dụng vào mục đích vi phạm pháp luật, phát tán mã độc, tấn công dịch vụ mạng hoặc gây cản trở hoạt động của người dùng khác."
+    },
+    {
+      "id": "t3",
+      "title": "3. Miễn trừ trách nhiệm với AI, dịch thuật và tự sửa lỗi",
+      "body": "Các tính năng Viết lại bằng AI, dịch nhanh, nhập liệu giọng nói, quét chữ và tự sửa lỗi chính tả có thể tạo ra nội dung thiếu chính xác, sai ngữ cảnh hoặc hiểu nhầm ý định của bạn. Kết quả từ các công cụ này không phải là tư vấn pháp lý, y tế, tài chính hay chuyên môn. Bạn tự chịu trách nhiệm rà soát mọi văn bản trước khi gửi, đăng tải hoặc ký kết."
+    },
+    {
+      "id": "t4",
+      "title": "4. Miễn trừ trách nhiệm về nội dung web bên thứ ba",
+      "body": "Công cụ Tìm web trong bàn phím chỉ hiển thị đoạn trích văn bản và liên kết từ các nguồn công khai bên thứ ba. LuminaKey không sở hữu, không kiểm duyệt trước, không bảo chứng độ chính xác, tính hợp pháp hay độ an toàn của bất kỳ trang web ngoài nào. Việc truy cập, chia sẻ hoặc tin cậy vào nội dung bên thứ ba hoàn toàn do bạn quyết định."
+    },
+    {
+      "id": "t5",
+      "title": "5. Miễn trừ trách nhiệm với điền mã OTP, bảng nhớ và Chế độ thi",
+      "body": "Tính năng gợi ý điền mã OTP, bảng nhớ tạm và Chế độ thi được cung cấp nhằm hỗ trợ thao tác thuận tiện hơn. Bạn hoàn toàn chịu trách nhiệm kiểm tra đúng mã xác thực, đúng người nhận, không chia sẻ dữ liệu nhạy cảm cho bên không đáng tin và tuân thủ đầy đủ quy chế thi cử hoặc quy định nơi làm việc của mình."
+    },
+    {
+      "id": "t6",
+      "title": "6. Quy định về chủ đề cộng đồng và nội dung do bạn tạo",
+      "body": "Khi đăng tải giao diện hoặc chủ đề lên khu vực cộng đồng, bạn cam kết có đủ quyền hợp pháp đối với màu sắc, tên gọi và cấu hình đi kèm, không chứa nội dung xâm phạm bản quyền, lừa đảo, thù hằn hoặc trái pháp luật. Nhà phát triển có quyền ẩn hoặc gỡ bỏ chủ đề vi phạm mà không cần báo trước."
+    },
+    {
+      "id": "t7",
+      "title": "7. Cung cấp nguyên trạng và giới hạn trách nhiệm pháp lý",
+      "body": "LuminaKey được cung cấp theo trạng thái hiện có và tùy vào khả năng sẵn sàng, không kèm theo bất kỳ bảo đảm ngầm định nào về tính liên tục, không gián đoạn hoặc phù hợp cho một mục đích cụ thể. Trong phạm vi tối đa pháp luật cho phép, nhà phát triển không chịu trách nhiệm đối với mọi thiệt hại gián tiếp, ngẫu nhiên, đặc biệt, mất dữ liệu, gián đoạn liên lạc hoặc tổn thất tài chính phát sinh từ việc sử dụng hoặc không thể sử dụng ứng dụng."
+    },
+    {
+      "id": "t8",
+      "title": "8. Hiệu lực từng phần, thay đổi điều khoản và rút lại đồng ý",
+      "body": "Nếu bất kỳ điều khoản nào bị cơ quan có thẩm quyền tuyên vô hiệu, các điều khoản còn lại vẫn giữ nguyên hiệu lực thi hành. Bạn có thể xem lại toàn bộ điều khoản bất cứ lúc nào trong mục Riêng tư và dữ liệu, và có thể rút lại sự đồng ý bằng cách ngừng sử dụng và gỡ cài đặt ứng dụng khỏi thiết bị."
+    }
+  ]
+}

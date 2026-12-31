@@ -30,8 +30,16 @@ fun ensureAppCheckConfigured(context: Context) {
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         val appContext = context.applicationContext
+        val userManager = appContext.getSystemService(android.os.UserManager::class.java)
+        if (userManager != null && !userManager.isUserUnlocked) {
+            return
+        }
         if (FirebaseApp.getApps(appContext).isEmpty()) {
-            FirebaseApp.initializeApp(appContext)
+            val initialized = FirebaseApp.initializeApp(appContext)
+            if (initialized == null) {
+                appCheckProviderInstalled.set(false)
+                return
+            }
         }
 
         if (BuildConfig.DEBUG) {

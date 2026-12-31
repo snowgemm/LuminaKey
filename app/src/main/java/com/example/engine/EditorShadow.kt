@@ -473,7 +473,8 @@ class EditorShadow(
 class TrackedConnection(
     val raw: InputConnection,
     private val shadow: EditorShadow,
-    private val actor: ImeIpcActor? = null
+    private val actor: ImeIpcActor? = null,
+    private val nonBlockingReads: Boolean = actor?.isAlwaysAsync == true
 ) : InputConnectionWrapper(raw, false) {
 
     private val breaker: HostLagCircuitBreaker get() = shadow.circuitBreaker
@@ -551,13 +552,17 @@ class TrackedConnection(
 
     /**
      * Coalescable Minimal-Delta write for active composing word updates.
-     * Updates [shadow] immediately on the calling thread; when the host app is lagging,
+     * Updates [shadow] immediately on the calling thread; when async offloading is active,
      * enqueues a coalescable delta op onto [actor] so rapid keystrokes merge into 1 Binder write.
      */
     fun applyComposingDelta(previousWord: String, nextWord: String, verifyTail: Boolean): Boolean {
         val delta = MinimalDeltaCommit.computeDelta(previousWord, nextWord)
         if (verifyTail && previousWord.isNotEmpty() && delta.deleteBeforeCursor > 0) {
-            val before = getTextBeforeCursor(previousWord.length, 0)?.toString()
+            val before = if (nonBlockingReads || shouldAsync()) {
+                shadow.peekBeforeCursor(previousWord.length)
+            } else {
+                getTextBeforeCursor(previousWord.length, 0)?.toString()
+            }
             if (before != null && !before.endsWith(previousWord)) {
                 return false
             }
@@ -582,9 +587,21 @@ class TrackedConnection(
         }
     }
 
+    fun enqueueBatch(action: (InputConnection) -> Unit) {
+        val ipc = actor
+        if (ipc != null && shouldAsync()) {
+            ipc.enqueueBatch(raw, action)
+            return
+        }
+        measured { InputConnectionQuirks.runBatchEdit(raw) { action(raw) } }
+    }
+
     override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
         if (n <= 0) return ""
-        // Non-blocking fast path when host app is stalled or async writes are still draining!
+        // Zero-IPC fast path whenever alwaysAsync non-blocking reads are enabled or host is lagging/draining.
+        if (nonBlockingReads) {
+            return shadow.peekBeforeCursor(n)
+        }
         if ((breaker.isHostLagging || actor?.hasPendingWrites() == true) && shadow.hasKnownTail()) {
             return shadow.peekBeforeCursor(n)
         }
@@ -594,6 +611,10 @@ class TrackedConnection(
 
     @RequiresApi(31)
     override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? {
+        if (afterLength == 0 && nonBlockingReads) {
+            val local = shadow.peekBeforeCursor(beforeLength) ?: return null
+            return SurroundingText(local, local.length, local.length, -1)
+        }
         if (afterLength == 0 &&
             (breaker.isHostLagging || actor?.hasPendingWrites() == true) &&
             shadow.hasKnownTail()
@@ -613,7 +634,7 @@ class TrackedConnection(
     }
 
     override fun getSelectedText(flags: Int): CharSequence? {
-        if ((breaker.isHostLagging || actor?.hasPendingWrites() == true) && !shadow.hasSelection) {
+        if ((nonBlockingReads || breaker.isHostLagging || actor?.hasPendingWrites() == true) && !shadow.hasSelection) {
             return null
         }
         return measured { super.getSelectedText(flags) }
@@ -655,9 +676,37 @@ class TrackedConnection(
         return measured { super.setSelection(start, end) }
     }
 
-    override fun sendKeyEvent(event: KeyEvent?): Boolean = untracked { super.sendKeyEvent(event) }
-    override fun performContextMenuAction(id: Int): Boolean = untracked { super.performContextMenuAction(id) }
-    override fun performEditorAction(editorAction: Int): Boolean = untracked { super.performEditorAction(editorAction) }
+    override fun sendKeyEvent(event: KeyEvent?): Boolean {
+        shadow.forget()
+        if (event == null) return false
+        val ipc = actor
+        if (ipc != null && shouldAsync()) {
+            ipc.enqueueSendKeyEvent(raw, event)
+            return true
+        }
+        return measured { super.sendKeyEvent(event) }
+    }
+
+    override fun performContextMenuAction(id: Int): Boolean {
+        shadow.forget()
+        val ipc = actor
+        if (ipc != null && shouldAsync()) {
+            ipc.enqueuePerformContextMenuAction(raw, id)
+            return true
+        }
+        return measured { super.performContextMenuAction(id) }
+    }
+
+    override fun performEditorAction(editorAction: Int): Boolean {
+        shadow.forget()
+        val ipc = actor
+        if (ipc != null && shouldAsync()) {
+            ipc.enqueuePerformEditorAction(raw, editorAction)
+            return true
+        }
+        return measured { super.performEditorAction(editorAction) }
+    }
+
     override fun commitCompletion(text: CompletionInfo?): Boolean = untracked { super.commitCompletion(text) }
     override fun commitCorrection(correctionInfo: CorrectionInfo?): Boolean = untracked { super.commitCorrection(correctionInfo) }
 

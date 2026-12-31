@@ -364,6 +364,7 @@ internal fun isToolActive(
     GboardToolId.NUMPAD -> panelMode == KeyboardPanelMode.NUMPAD
     GboardToolId.HANDWRITING -> panelMode == KeyboardPanelMode.HANDWRITING
     GboardToolId.QUICK_SHORTCUTS -> panelMode == KeyboardPanelMode.QUICK_SHORTCUTS
+    GboardToolId.WEB_SEARCH -> panelMode == KeyboardPanelMode.WEB_SEARCH
     GboardToolId.ONE_HANDED -> oneHandedMode != OneHandedMode.NONE
     GboardToolId.FLOATING -> featurePrefs.floatingKeyboardMode
     GboardToolId.SPLIT -> featurePrefs.splitKeyboardMode

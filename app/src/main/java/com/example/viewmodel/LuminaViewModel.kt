@@ -63,6 +63,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -88,6 +90,7 @@ enum class KeyboardPanelMode {
     QUICK_SHORTCUTS,
     RESIZE,
     OCR_CAMERA,
+    WEB_SEARCH,
 }
 
 
@@ -463,30 +466,56 @@ class LuminaViewModel(
             repository.seedDefaultShortcutsIfEmpty()
         }
         // Automatically sync shared app-wide OpenRouter Free config from Firebase (/appConfig/openrouter)
+        // immediately on app launch AND the moment a new user completes Google Sign-In (no restart required).
         viewModelScope.launch {
-            repository.observeSharedOpenRouterConfig()
-                .catch { e -> Log.w(VM_TAG, "Shared OpenRouter config observer skipped: ${e.message}") }
-                .collect { remoteCfg ->
-                    if (remoteCfg != null) {
-                        val effectiveKey = if (remoteCfg.enabled) remoteCfg.openRouterApiKey.trim() else ""
-                        val current = _gboardFeaturePrefs.value
-                        val updated = current.withSharedOpenRouterKey(effectiveKey).copy(
-                            openRouterModel = current.openRouterModel.ifBlank {
-                                remoteCfg.defaultModel.ifBlank { LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL }
-                            }
-                        )
-                        if (updated != current) {
-                            _gboardFeaturePrefs.value = updated
-                            repository.saveGboardFeaturePrefs(updated)
-                        }
-                        _cloudAiConfigStatus.value = if (effectiveKey.isNotBlank()) {
-                            "Đã đồng bộ khóa OpenRouter từ Firebase"
+            repository.observeAuthUserId()
+                .distinctUntilChanged()
+                .collectLatest { uid ->
+                    if (uid == null) {
+                        val existingKey = _gboardFeaturePrefs.value.activeOpenRouterKey
+                        _cloudAiConfigStatus.value = if (existingKey.isNotBlank()) {
+                            "Đang dùng khóa AI đã lưu trên máy"
                         } else {
-                            "Firebase đã kết nối (chưa có khóa OpenRouter)"
+                            "Đăng nhập Google để đồng bộ khóa AI dự phòng"
                         }
-                    } else {
-                        _cloudAiConfigStatus.value = "Chưa có khóa OpenRouter trên Firebase"
+                        return@collectLatest
                     }
+                    var synced = false
+                    for (attempt in 0..2) {
+                        var gotNonNull = false
+                        repository.observeSharedOpenRouterConfig(forceRefresh = attempt > 0)
+                            .catch { e -> Log.w(VM_TAG, "Shared OpenRouter config sync attempt $attempt failed: ${e.message}") }
+                            .collect { remoteCfg ->
+                                if (remoteCfg != null) {
+                                    gotNonNull = true
+                                    val effectiveKey = if (remoteCfg.enabled) remoteCfg.openRouterApiKey.trim() else ""
+                                    val current = _gboardFeaturePrefs.value
+                                    val updated = current.withSharedOpenRouterKey(effectiveKey).copy(
+                                        openRouterModel = current.openRouterModel.ifBlank {
+                                            remoteCfg.defaultModel.ifBlank { LocalKeyboardMirror.DEFAULT_OPENROUTER_MODEL }
+                                        }
+                                    )
+                                    if (updated != current) {
+                                        _gboardFeaturePrefs.value = updated
+                                        repository.saveGboardFeaturePrefs(updated)
+                                    }
+                                    _cloudAiConfigStatus.value = if (effectiveKey.isNotBlank()) {
+                                        "Đã đồng bộ khóa OpenRouter từ Firebase"
+                                    } else {
+                                        "Firebase đã kết nối (chưa có khóa OpenRouter)"
+                                    }
+                                }
+                            }
+                        if (gotNonNull) {
+                            synced = true
+                            break
+                        }
+                        if (attempt < 2) delay(1_500L * (attempt + 1))
+                    }
+                    if (!synced) {
+                        _cloudAiConfigStatus.value = "Chưa tải được khóa OpenRouter (kiểm tra mạng)"
+                    }
+                    refreshRemoteAdminState()
                 }
         }
         refreshRemoteAdminState()

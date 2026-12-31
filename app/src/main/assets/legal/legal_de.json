@@ -1,0 +1,110 @@
+{
+  "version": "2026-04-v1",
+  "effectiveDate": "2026-04-01",
+  "languageCode": "de",
+  "languageNativeName": "Deutsch",
+  "popupTitle": "Nutzungsbedingungen und Datenschutz",
+  "popupSubtitle": "Bitte lesen Sie diese Kernpunkte, bevor Sie LuminaKey verwenden.",
+  "popupSummaryBullets": [
+    "Eingaben, Passwörter, OTP-Codes und Zwischenablage bleiben auf Ihrem Gerät. Tastenanschläge werden weder protokolliert noch verkauft.",
+    "Eine Netzverbindung entsteht nur, wenn Sie aktiv Übersetzen, KI-Textbearbeitung, Websuche, Google-Anmeldung oder Community-Themes nutzen.",
+    "LuminaKey fordert niemals SMS-Leserechte, Benachrichtigungszugriff, Kontakte, Anruflisten oder Standortdaten an.",
+    "KI-Texte, Übersetzungen, Autokorrektur und Web-Auszüge dienen nur zur Orientierung. Prüfen Sie Texte stets vor dem Senden.",
+    "Wenn Sie nicht zustimmen, wird die App geschlossen und speichert keine Daten."
+  ],
+  "agreeButton": "Zustimmen und weiter",
+  "declineButton": "Ablehnen und beenden",
+  "viewFullButton": "Alle 17 Abschnitte lesen",
+  "backToSummaryButton": "Zurück zur Übersicht",
+  "privacyTabTitle": "Datenschutz",
+  "termsTabTitle": "Nutzungsbedingungen",
+  "privacySections": [
+    {
+      "id": "p1",
+      "title": "1. Geltungsbereich und Lokal-Prinzip",
+      "body": "Diese Datenschutzerklärung erläutert, wie die Android-Tastatur LuminaKey und die Begleit-App Daten verarbeiten. Standardmäßig bleibt die tägliche Eingabe lokal auf Ihrem Gerät."
+    },
+    {
+      "id": "p2",
+      "title": "2. Niemals erfasste Daten",
+      "body": "LuminaKey protokolliert, sammelt, verkauft oder teilt keine Tastenanschläge, privaten Nachrichten, Passwörter, Zahlungsdaten, OTP-Codes oder Zwischenablage-Einträge. In Passwortfeldern und im Inkognito-Modus werden Wortlernen und Zwischenablage automatisch pausiert."
+    },
+    {
+      "id": "p3",
+      "title": "3. Lokale Verarbeitung und Direct Boot",
+      "body": "Telex, VNI, Wörterbücher für 10 Sprachen, Rechtschreibprüfung, Wischeingabe, gelernte Wörter und Textkürzel laufen lokal. Basiseinstellungen liegen im gerätegeschützten Speicher, damit die Tastatur sofort nach dem Neustart bereit ist."
+    },
+    {
+      "id": "p4",
+      "title": "4. Aktiv ausgelöste Online-Funktionen",
+      "body": "Daten werden nur verschlüsselt übertragen, wenn Sie eine Online-Funktion ausdrücklich starten: KI-Bearbeitung, Übersetzung, optionale Google-Synchronisation über Firebase Authentication und Cloud Firestore oder Community-Themes. Eigene OpenRouter-API-Schlüssel bleiben lokal gespeichert und sind von automatischen Backups ausgeschlossen."
+    },
+    {
+      "id": "p5",
+      "title": "5. Websuche in der Tastatur",
+      "body": "Bei einer Suche oder URL-Eingabe lädt LuminaKey lediglich kompakte Textauszüge aus öffentlichen Suchquellen, Wikipedia oder der angegebenen Webseite. Verlauf, Cookies und Web-Cache werden nicht gespeichert; lokale private IP-Adressen sind blockiert. Für externe Seiten gelten deren eigene Richtlinien."
+    },
+    {
+      "id": "p6",
+      "title": "6. Geräteberechtigungen",
+      "body": "Berechtigungen werden nur bei Bedarf angefragt: Mikrofon für Spracheingabe, Kamera für Texterkennung sowie der Android-System-Fotoauswahldialog ohne breiten Speicherzugriff. Zugriff auf SMS, Benachrichtigungen, Kontakte, Anruflisten oder Standort wird niemals angefordert."
+    },
+    {
+      "id": "p7",
+      "title": "7. OTP-Vorschläge und sensible Zwischenablage",
+      "body": "OTP-Vorschläge nutzen ausschließlich Android Autofill oder von Ihnen kopierten Text. Erkannte OTP-Codes und als sensibel markierte Einträge bleiben höchstens 120 Sekunden nur im Arbeitsspeicher, werden nie dauerhaft gespeichert und beim Feldwechsel gelöscht."
+    },
+    {
+      "id": "p8",
+      "title": "8. Datenschutz für Kinder",
+      "body": "LuminaKey richtet sich nicht an Kinder unter 13 Jahren oder unter dem lokal geltenden Mindestalter für digitale Einwilligungen und erhebt wissentlich keine Kinderdaten."
+    },
+    {
+      "id": "p9",
+      "title": "9. Kontrolle, Löschung und Aktualisierungen",
+      "body": "Sie können jederzeit lokale Backups exportieren, gelernte Wörter und Zwischenablage löschen, den Offline-Modus aktivieren, sich bei Google abmelden oder die App deinstallieren. Bei wesentlichen Änderungen wird eine erneute Zustimmung eingeholt."
+    }
+  ],
+  "termsSections": [
+    {
+      "id": "t1",
+      "title": "1. Zustimmung zu den Bedingungen",
+      "body": "Mit Zustimmen und weiter erklären Sie sich mit diesen Nutzungsbedingungen und der Datenschutzerklärung einverstanden. Bei Ablehnung wählen Sie Ablehnen und beenden."
+    },
+    {
+      "id": "t2",
+      "title": "2. Lizenz und zulässige Nutzung",
+      "body": "Sie erhalten eine persönliche, nicht übertragbare, widerrufliche Lizenz zur Nutzung von LuminaKey auf Ihrem Android-Gerät. Rechtswidrige Nutzung, Schadsoftware oder missbräuchliche Automatisierung sind untersagt."
+    },
+    {
+      "id": "t3",
+      "title": "3. Haftungsausschluss für KI und Übersetzung",
+      "body": "KI-Funktionen, Übersetzungen, Spracherkennung, Texterkennung und Autokorrektur können Fehler enthalten und ersetzen keine Rechts-, Medizin- oder Finanzberatung. Prüfen Sie Texte eigenverantwortlich vor dem Senden."
+    },
+    {
+      "id": "t4",
+      "title": "4. Externe Webinhalte",
+      "body": "Die Websuche zeigt Auszüge und Links externer öffentlicher Seiten. LuminaKey kontrolliert oder garantiert weder Richtigkeit noch Rechtmäßigkeit oder Sicherheit externer Inhalte. Die Nutzung erfolgt auf eigenes Risiko."
+    },
+    {
+      "id": "t5",
+      "title": "5. OTP, Zwischenablage und Prüfungsmodus",
+      "body": "OTP-Hilfen, Zwischenablage und Prüfungsmodus sind reine Komfortfunktionen. Sie bleiben allein verantwortlich für die Prüfung von Codes, Empfängern sowie Prüfungs- und Unternehmensregeln."
+    },
+    {
+      "id": "t6",
+      "title": "6. Community-Themes",
+      "body": "Beim Veröffentlichen eines Themes sichern Sie zu, alle erforderlichen Rechte zu besitzen und keine rechtswidrigen, irreführenden oder anstößigen Inhalte einzureichen. Verstöße können ohne Vorankündigung entfernt werden."
+    },
+    {
+      "id": "t7",
+      "title": "7. Bereitstellung ohne Gewähr und Haftungsbeschränkung",
+      "body": "LuminaKey wird wie besehen und nach Verfügbarkeit bereitgestellt, ohne Gewähr für fehlerfreien oder unterbrechungsfreien Betrieb. Soweit gesetzlich zulässig, haften die Entwickler nicht für mittelbare Schäden, Datenverlust oder finanzielle Einbußen."
+    },
+    {
+      "id": "t8",
+      "title": "8. Salvatorische Klausel und Widerruf",
+      "body": "Sollte eine Bestimmung unwirksam sein, bleiben die übrigen wirksam. Die Bedingungen sind jederzeit in den Datenschutzeinstellungen einsehbar; die Einwilligung kann durch Deinstallation widerrufen werden."
+    }
+  ]
+}

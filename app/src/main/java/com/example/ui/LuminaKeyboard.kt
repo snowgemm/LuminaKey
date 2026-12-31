@@ -205,6 +205,8 @@ private fun rememberKeyboardLayoutSpec(
     val cutoutEndDp = cutout.calculateRightPadding(LayoutDirection.Ltr).value
     val isAiPromptActive = state.panel.isAiPromptActive
     val isClipboardEditActive = state.panel.isClipboardEditActive
+    val isEmojiSearchActive = state.panel.isEmojiSearchActive
+    val isWebSearchInputActive = state.panel.isWebSearchInputActive
     val keyFontFamily = remember(core.featurePrefs.keyFontStyle, core.featurePrefs.customFontPath) {
         resolveKeyFontFamily(core.featurePrefs.keyFontStyle, core.featurePrefs.customFontPath)
     }
@@ -225,6 +227,8 @@ private fun rememberKeyboardLayoutSpec(
         core.safeBottomInsetDp,
         isAiPromptActive,
         isClipboardEditActive,
+        isEmojiSearchActive,
+        isWebSearchInputActive,
         space,
         cutoutStartDp,
         cutoutEndDp,
@@ -244,8 +248,10 @@ private fun rememberKeyboardLayoutSpec(
             core.settings.keyboardHeightScale.toFloat().coerceIn(0.8f, 1.3f)
         }
         val compactBar = core.panelMode == KeyboardPanelMode.TRANSLATE ||
+            (core.panelMode == KeyboardPanelMode.EMOJI && isEmojiSearchActive) ||
             (core.panelMode == KeyboardPanelMode.AI && isAiPromptActive) ||
-            (core.panelMode == KeyboardPanelMode.CLIPBOARD && isClipboardEditActive)
+            (core.panelMode == KeyboardPanelMode.CLIPBOARD && isClipboardEditActive) ||
+            (core.panelMode == KeyboardPanelMode.WEB_SEARCH && isWebSearchInputActive)
 
         val landscape = if (!isFloating && usesLowLayout(space)) {
             AdaptiveKeyboardMetricsCalculator.compute(
@@ -260,7 +266,7 @@ private fun rememberKeyboardLayoutSpec(
                 bottomPadDp = core.safeBottomInsetDp.value + 4f,
                 mode = LandscapeLayoutMode.fromRaw(core.featurePrefs.landscapeLayout),
                 splitGapDp = core.featurePrefs.splitGapDp.toFloat(),
-                topBarDp = if (compactBar) 56f else 38f,
+                topBarDp = if (compactBar) 52f else 34f,
                 forceNumberRow = landscapeNumbers == LandscapeNumberRow.ON
             )
         } else {
@@ -289,7 +295,7 @@ private fun rememberKeyboardLayoutSpec(
             .getOrDefault(LatinKeyboardLayout.QWERTY)
         val containerShape = when {
             isFloating -> RoundedCornerShape(26.dp)
-            landscape != null -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+            landscape != null -> RoundedCornerShape(0.dp)
             else -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
         }
         val bottomLift = if (isFloating) 4.dp else {
@@ -307,8 +313,10 @@ private fun rememberKeyboardLayoutSpec(
         val fullPanel = when (core.panelMode) {
             KeyboardPanelMode.NONE, KeyboardPanelMode.TRANSLATE -> false
             KeyboardPanelMode.RESIZE -> landscape != null
+            KeyboardPanelMode.EMOJI -> !isEmojiSearchActive
             KeyboardPanelMode.AI -> !isAiPromptActive
             KeyboardPanelMode.CLIPBOARD -> !isClipboardEditActive
+            KeyboardPanelMode.WEB_SEARCH -> !isWebSearchInputActive
             else -> true
         }
 
@@ -537,7 +545,11 @@ private fun LuminaKeyboardScaffold(
                             )
                         }
                     } else {
+                        val inlineAboveStrip = core.panelMode == KeyboardPanelMode.EMOJI && state.panel.isEmojiSearchActive
                         Column(Modifier.fillMaxWidth()) {
+                            if (inlineAboveStrip) {
+                                LuminaKeyboardInlineBar(state = state, callbacks = callbacks, layout = layout)
+                            }
                             if (!replaceTopStripWithTranslate && !(layout.compactBar && layout.landscape != null)) {
                                 LuminaKeyboardTopStripHost(
                                     state = state,
@@ -548,7 +560,9 @@ private fun LuminaKeyboardScaffold(
                                     modifier = stripModifier
                                 )
                             }
-                            LuminaKeyboardInlineBar(state = state, callbacks = callbacks, layout = layout)
+                            if (!inlineAboveStrip) {
+                                LuminaKeyboardInlineBar(state = state, callbacks = callbacks, layout = layout)
+                            }
                             Column(
                                 Modifier
                                     .fillMaxWidth()
@@ -826,15 +840,33 @@ private fun rememberMergedSuggestions(
     }
     val slots = suggestionCount.coerceIn(3, 5)
     val top = list.take(slots).toMutableList()
-    if (!s.emojiPrediction.isNullOrBlank() && top.none { it.text == s.emojiPrediction }) {
-        if (top.size >= slots) top[slots - 1] = SuggestionSlot(s.emojiPrediction)
-        else top.add(SuggestionSlot(s.emojiPrediction))
-    }
-    // Phím gốc luôn là gợi ý cuối
-    if (!s.rawKeysChoice.isNullOrBlank()) {
-        top.removeAll { it.text == s.rawKeysChoice }
-        while (top.size > slots - 1) top.removeAt(top.lastIndex)
-        top.add(SuggestionSlot(s.rawKeysChoice, isRaw = true))
+    val hasRaw = !s.rawKeysChoice.isNullOrBlank()
+    val hasEmoji = !s.emojiPrediction.isNullOrBlank() && top.none { it.text == s.emojiPrediction }
+    if (hasRaw && hasEmoji && slots >= 3) {
+        // Keep primary word at index 0 (center), emoji at index 1 (left), and raw keys at last index (right).
+        val rawText = s.rawKeysChoice!!
+        val emojiText = s.emojiPrediction!!
+        top.removeAll { it.text == rawText || it.text == emojiText }
+        while (top.size > slots - 2) top.removeAt(top.lastIndex)
+        if (top.isNotEmpty()) {
+            top.add(1, SuggestionSlot(emojiText))
+        } else {
+            top.add(SuggestionSlot(emojiText))
+        }
+        top.add(SuggestionSlot(rawText, isRaw = true))
+    } else {
+        if (hasEmoji) {
+            val emojiText = s.emojiPrediction!!
+            if (top.size >= slots) top[slots - 1] = SuggestionSlot(emojiText)
+            else top.add(SuggestionSlot(emojiText))
+        }
+        // Phím gốc luôn là gợi ý cuối
+        if (hasRaw) {
+            val rawText = s.rawKeysChoice!!
+            top.removeAll { it.text == rawText }
+            while (top.size > slots - 1) top.removeAt(top.lastIndex)
+            top.add(SuggestionSlot(rawText, isRaw = true))
+        }
     }
     top
 }

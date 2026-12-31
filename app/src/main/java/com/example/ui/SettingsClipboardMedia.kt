@@ -10,9 +10,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
@@ -83,12 +86,20 @@ internal fun ClipboardMediaAndOcrSection(viewModel: LuminaViewModel, focus: Stri
                 val thumb by produceState<Bitmap?>(null, clip.imagePath) {
                     value = withContext(Dispatchers.IO) { clip.imagePath?.let { ClipboardImageStore.decodeThumbnail(it, 200) } }
                 }
-                SettingRow(if (clip.isImage) "Ảnh" else clip.text.take(60), null) {
-                    thumb?.takeIf { !it.isRecycled }?.let {
-                        Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
-                    }
-                    IconButton(onClick = { viewModel.deleteClipboardItem(clip.id) }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Xóa mục ghim", tint = LocalLumina.current.ink2)
+                SwipeToDeleteContainer(
+                    itemKey = clip.id,
+                    onDelete = { viewModel.deleteClipboardItem(clip.id) },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth().background(LocalLumina.current.key)) {
+                        SettingRow(if (clip.isImage) "Ảnh" else clip.text.take(60), null) {
+                            thumb?.takeIf { !it.isRecycled }?.let {
+                                Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
+                            }
+                            IconButton(onClick = { viewModel.deleteClipboardItem(clip.id) }) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Xóa mục ghim", tint = LocalLumina.current.ink2)
+                            }
+                        }
                     }
                 }
             }

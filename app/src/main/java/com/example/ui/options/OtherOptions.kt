@@ -47,7 +47,7 @@ internal val clipboardOptions: List<Option> = listOf(
     Pick("clipboard_ttl", "Tự xóa sau", "Mục đã ghim thì giữ lại", clip,
         listOf("15" to "15 phút", "30" to "30 phút", "60" to "1 giờ", "180" to "3 giờ", "1440" to "1 ngày", "0" to "Không tự xóa"), "thời hạn giữ mãi",
         get = { it.p.clipboardTtlMinutes.coerceAtLeast(0).toString() }, set = { p { copy(clipboardTtlMinutes = it.toInt()) } }),
-    Slide("clipboard_max", "Số mục giữ lại", "Mục cũ nhất bị bỏ khi đầy", clipMore, 10f..200f, "bảng nhớ",
+    Slide("clipboard_max", "Số mục gần đây giữ lại", "Mục đã ghim giữ riêng tối đa 100 mục, không bị đẩy mất khi đầy", clipMore, 20f..200f, "bảng nhớ",
         get = { it.p.keys.clipboardMaxItems.toFloat() }, set = { keys { copy(clipboardMaxItems = it.toInt()) } }),
     Special("screenshots", "Ảnh chụp màn hình gần đây", "Ảnh vừa chụp tự hiện trong bảng nhớ", clipMore) {
         p { copy(recentScreenshotsInClipboard = false) }

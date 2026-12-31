@@ -171,3 +171,150 @@ internal class KeyBoundsMap(initialCapacity: Int = 48) {
         return null
     }
 }
+
+/**
+ * Hình học định vị cho bàn phím nổi:
+ * - Luôn giữ khoảng hở rõ ràng phía trên thanh điều hướng khi mở hoặc khi đang nghỉ,
+ *   tránh tình trạng bàn phím nổi bị dính sát cạnh dưới màn hình.
+ * - Khi người dùng chủ động kéo xuống sát mép dưới thì cho phép đi vào vùng gắn lại
+ *   ([isNearBottomDock]), không tạo vùng chết overscroll và không ghi đè tọa độ nghỉ.
+ */
+internal object FloatingKeyboardGeometry {
+    const val DEFAULT_X_FRACTION = 0.08f
+    const val DEFAULT_Y_FRACTION = 0.42f
+    const val TOP_MARGIN_DP = 20f
+    const val DRAG_BOTTOM_MARGIN_DP = 4f
+    const val REST_EXTRA_BOTTOM_GAP_DP = 20f
+    const val OPEN_EXTRA_BOTTOM_GAP_DP = 44f
+    const val DOCK_TRIGGER_EXTRA_GAP_DP = 20f
+
+    fun estimateHeightPx(
+        density: Float,
+        showNumberRow: Boolean,
+        heightScale: Float
+    ): Float {
+        val d = density.coerceAtLeast(1f)
+        val scale = heightScale.coerceIn(0.72f, 1.28f)
+        val rows = if (showNumberRow) 5 else 4
+        val topAndFloatingChromeDp = 42f + 48f + 16f
+        val keysDp = rows * (47f * scale + 6f)
+        return (topAndFloatingChromeDp + keysDp) * d
+    }
+
+    fun maxTopPx(
+        windowHeightPx: Float,
+        keyboardHeightPx: Float,
+        safeBottomInsetPx: Float,
+        density: Float,
+        extraBottomGapDp: Float
+    ): Float {
+        val d = density.coerceAtLeast(1f)
+        val topMin = TOP_MARGIN_DP * d
+        val clearance = safeBottomInsetPx.coerceAtLeast(0f) + extraBottomGapDp * d
+        return (windowHeightPx - keyboardHeightPx - clearance).coerceAtLeast(topMin)
+    }
+
+    fun resolveOffsetYPx(
+        yFraction: Float,
+        windowHeightPx: Float,
+        keyboardHeightPx: Float,
+        safeBottomInsetPx: Float,
+        density: Float,
+        isDragging: Boolean
+    ): Float {
+        val d = density.coerceAtLeast(1f)
+        val topMin = TOP_MARGIN_DP * d
+        val maxY = maxTopPx(
+            windowHeightPx = windowHeightPx,
+            keyboardHeightPx = keyboardHeightPx,
+            safeBottomInsetPx = safeBottomInsetPx,
+            density = d,
+            extraBottomGapDp = if (isDragging) DRAG_BOTTOM_MARGIN_DP else REST_EXTRA_BOTTOM_GAP_DP
+        )
+        return (yFraction * windowHeightPx).coerceIn(topMin, maxY)
+    }
+
+    /**
+     * Khi mở chế độ bàn phím nổi (hoặc đặt lại vị trí), nếu vị trí đang lưu quá sát mép dưới
+     * thì nâng lên để chừa khoảng hở thoáng phía trên thanh điều hướng.
+     * Nếu người dùng đã đặt sẵn bàn phím nổi ở nửa trên thì giữ nguyên vị trí đó.
+     */
+    fun ensureOpenClearanceFraction(
+        currentYFraction: Float,
+        windowHeightPx: Float,
+        keyboardHeightPx: Float,
+        safeBottomInsetPx: Float,
+        density: Float
+    ): Float {
+        val safeH = windowHeightPx.coerceAtLeast(640f)
+        val d = density.coerceAtLeast(1f)
+        val topMinFrac = (TOP_MARGIN_DP * d / safeH).coerceIn(0.02f, 0.25f)
+        val maxOpenTopPx = maxTopPx(
+            windowHeightPx = safeH,
+            keyboardHeightPx = keyboardHeightPx,
+            safeBottomInsetPx = safeBottomInsetPx,
+            density = d,
+            extraBottomGapDp = OPEN_EXTRA_BOTTOM_GAP_DP
+        )
+        val maxOpenFrac = (maxOpenTopPx / safeH).coerceAtLeast(topMinFrac)
+        return currentYFraction.coerceIn(topMinFrac, maxOpenFrac)
+    }
+
+    fun clampDragYFraction(
+        candidateYFraction: Float,
+        windowHeightPx: Float,
+        keyboardHeightPx: Float,
+        safeBottomInsetPx: Float,
+        density: Float
+    ): Float {
+        val safeH = windowHeightPx.coerceAtLeast(640f)
+        val d = density.coerceAtLeast(1f)
+        val topMin = TOP_MARGIN_DP * d
+        val maxDragY = maxTopPx(
+            windowHeightPx = safeH,
+            keyboardHeightPx = keyboardHeightPx,
+            safeBottomInsetPx = safeBottomInsetPx,
+            density = d,
+            extraBottomGapDp = DRAG_BOTTOM_MARGIN_DP
+        )
+        return ((candidateYFraction * safeH).coerceIn(topMin, maxDragY) / safeH)
+    }
+
+    fun isNearBottomDock(
+        yFraction: Float,
+        windowHeightPx: Float,
+        keyboardHeightPx: Float,
+        safeBottomInsetPx: Float,
+        density: Float
+    ): Boolean {
+        val safeH = windowHeightPx.coerceAtLeast(640f)
+        val d = density.coerceAtLeast(1f)
+        val offsetY = resolveOffsetYPx(
+            yFraction = yFraction,
+            windowHeightPx = safeH,
+            keyboardHeightPx = keyboardHeightPx,
+            safeBottomInsetPx = safeBottomInsetPx,
+            density = d,
+            isDragging = true
+        )
+        val dockTriggerTop = maxTopPx(
+            windowHeightPx = safeH,
+            keyboardHeightPx = keyboardHeightPx,
+            safeBottomInsetPx = safeBottomInsetPx,
+            density = d,
+            extraBottomGapDp = DOCK_TRIGGER_EXTRA_GAP_DP
+        )
+        val topMin = TOP_MARGIN_DP * d
+        if (dockTriggerTop <= topMin + 4f * d) {
+            val maxDragY = maxTopPx(
+                windowHeightPx = safeH,
+                keyboardHeightPx = keyboardHeightPx,
+                safeBottomInsetPx = safeBottomInsetPx,
+                density = d,
+                extraBottomGapDp = DRAG_BOTTOM_MARGIN_DP
+            )
+            return offsetY >= maxDragY - 6f * d && maxDragY > topMin + 6f * d
+        }
+        return offsetY >= dockTriggerTop
+    }
+}

@@ -175,7 +175,7 @@ internal fun readFeaturePrefs(
         wallpaperImagePath = prefs.getString(KEY_WALLPAPER_PATH, "") ?: "",
         wallpaperDimAlpha = prefs.getFloat(KEY_WALLPAPER_DIM, 0.36f).coerceIn(0.05f, 0.85f),
         floatingXFraction = prefs.getFloat(KEY_FLOATING_X, 0.08f).coerceIn(0f, 0.65f),
-        floatingYFraction = prefs.getFloat(KEY_FLOATING_Y, 0.52f).coerceIn(0.05f, 0.85f),
+        floatingYFraction = prefs.getFloat(KEY_FLOATING_Y, 0.42f).coerceIn(0.05f, 0.85f),
         floatingWidthFraction = prefs.getFloat(KEY_FLOATING_W, 0.84f).coerceIn(0.52f, 0.96f),
         floatingHeightScale = prefs.getFloat(KEY_FLOATING_H, 1.0f).coerceIn(0.72f, 1.28f),
         pinnedToolbarTools = pinnedTools,

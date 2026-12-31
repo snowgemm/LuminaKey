@@ -1,0 +1,110 @@
+{
+  "version": "2026-04-v1",
+  "effectiveDate": "2026-04-01",
+  "languageCode": "es",
+  "languageNativeName": "Español",
+  "popupTitle": "Términos de uso y Política de privacidad",
+  "popupSubtitle": "Revisa estos puntos clave antes de empezar a usar LuminaKey.",
+  "popupSummaryBullets": [
+    "Lo que escribes, tus contraseñas, códigos OTP y el portapapeles se procesan en tu dispositivo. Nunca registramos ni vendemos pulsaciones.",
+    "Solo hay conexión a internet cuando pulsas Traducir, Reescritura IA, Búsqueda web, Iniciar sesión con Google o Temas de la comunidad.",
+    "LuminaKey nunca solicita permisos de lectura de SMS, acceso a notificaciones, contactos, registro de llamadas ni ubicación.",
+    "Los resultados de IA, traducciones, autocorrección y fragmentos web externos son orientativos. Revísalos antes de enviar.",
+    "Si no aceptas estos términos y política, la aplicación se cerrará sin guardar tus datos."
+  ],
+  "agreeButton": "Aceptar y continuar",
+  "declineButton": "Rechazar y salir",
+  "viewFullButton": "Leer las 17 cláusulas",
+  "backToSummaryButton": "Volver al resumen",
+  "privacyTabTitle": "Privacidad",
+  "termsTabTitle": "Términos de uso",
+  "privacySections": [
+    {
+      "id": "p1",
+      "title": "1. Alcance y principio local",
+      "body": "Esta política explica cómo el teclado Android LuminaKey y su aplicación de ajustes gestionan los datos. Por defecto, la escritura diaria permanece en tu dispositivo."
+    },
+    {
+      "id": "p2",
+      "title": "2. Datos que nunca recopilamos ni registramos",
+      "body": "LuminaKey no recopila, registra, vende ni comparte pulsaciones, mensajes privados, contraseñas, tarjetas bancarias, códigos OTP ni historial del portapapeles. En campos de contraseña o modo incógnito, el aprendizaje y el portapapeles se detienen automáticamente."
+    },
+    {
+      "id": "p3",
+      "title": "3. Procesamiento local y almacenamiento Direct Boot",
+      "body": "La escritura Telex y VNI, los diccionarios de 10 idiomas, la corrección, el deslizamiento, las palabras aprendidas y los atajos funcionan localmente. Los ajustes básicos se guardan en almacenamiento protegido del dispositivo para operar tras reiniciar."
+    },
+    {
+      "id": "p4",
+      "title": "4. Funciones conectadas bajo tu acción",
+      "body": "Solo se transmiten datos cifrados cuando activas una función conectada: texto enviado a IA o traducción, sincronización con Google mediante Firebase Authentication y Cloud Firestore, o temas de la comunidad. Las claves personales de OpenRouter permanecen en el dispositivo y fuera de copias automáticas."
+    },
+    {
+      "id": "p5",
+      "title": "5. Búsqueda web en el teclado",
+      "body": "Al introducir una consulta o URL, el teclado obtiene un resumen ligero en texto desde fuentes públicas, Wikipedia o la página indicada. No guarda historial, cookies ni caché web y bloquea direcciones de red privada por seguridad. Los sitios externos aplican sus propias políticas."
+    },
+    {
+      "id": "p6",
+      "title": "6. Permisos del dispositivo",
+      "body": "Solo pedimos permisos cuando usas su función: micrófono para dictado por voz, cámara para escanear texto y selector de fotos del sistema Android sin acceso amplio al almacenamiento. Nunca pedimos lectura de SMS, notificaciones, contactos, llamadas ni ubicación."
+    },
+    {
+      "id": "p7",
+      "title": "7. Autocompletado OTP y portapapeles sensible",
+      "body": "Las sugerencias OTP dependen únicamente del autocompletado del sistema Android o del texto que copies. Los códigos OTP y elementos sensibles se mantienen solo en memoria RAM hasta 120 segundos, nunca en disco, y se borran al cambiar de campo."
+    },
+    {
+      "id": "p8",
+      "title": "8. Privacidad infantil",
+      "body": "LuminaKey no está dirigido a menores de 13 años ni por debajo de la edad legal de consentimiento digital aplicable y no recopila deliberadamente datos personales de menores."
+    },
+    {
+      "id": "p9",
+      "title": "9. Control del usuario, conservación y cambios",
+      "body": "Puedes exportar o importar copias locales, borrar palabras aprendidas y el portapapeles, activar el modo sin conexión, cerrar sesión de Google o desinstalar la app en cualquier momento. Los cambios importantes requerirán nueva confirmación."
+    }
+  ],
+  "termsSections": [
+    {
+      "id": "t1",
+      "title": "1. Aceptación y elegibilidad",
+      "body": "Al pulsar Aceptar y continuar confirmas que has leído y aceptas estos Términos de uso y la Política de privacidad. Si no estás de acuerdo, selecciona Rechazar y salir."
+    },
+    {
+      "id": "t2",
+      "title": "2. Licencia y uso permitido",
+      "body": "Se concede una licencia personal, no exclusiva y revocable para instalar y usar LuminaKey en tu dispositivo Android. Queda prohibido el uso ilícito, malware o abuso automatizado."
+    },
+    {
+      "id": "t3",
+      "title": "3. Descargo sobre IA, traducción y corrección",
+      "body": "Las funciones de IA, traducción, voz, escaneo y autocorrección pueden cometer errores y no constituyen asesoramiento legal, médico ni financiero. Debes revisar cada texto antes de enviarlo."
+    },
+    {
+      "id": "t4",
+      "title": "4. Descargo sobre contenido web de terceros",
+      "body": "La búsqueda web muestra extractos y enlaces de sitios públicos externos. LuminaKey no controla ni garantiza su exactitud, legalidad o seguridad. El acceso y uso corre por tu cuenta y riesgo."
+    },
+    {
+      "id": "t5",
+      "title": "5. OTP, portapapeles y modo examen",
+      "body": "Las sugerencias OTP, el portapapeles y el modo examen son utilidades de apoyo. Eres el único responsable de verificar códigos, destinatarios y normas de examen o trabajo."
+    },
+    {
+      "id": "t6",
+      "title": "6. Temas de la comunidad",
+      "body": "Al publicar un tema garantizas tener los derechos necesarios y no incluir contenido infractor, engañoso u ofensivo. Podemos ocultar o retirar temas incumplidores sin aviso previo."
+    },
+    {
+      "id": "t7",
+      "title": "7. Servicio tal cual y limitación de responsabilidad",
+      "body": "LuminaKey se ofrece tal cual y según disponibilidad, sin garantías de funcionamiento ininterrumpido. En la máxima medida permitida por la ley, los desarrolladores no responden por daños indirectos, pérdida de datos o perjuicios económicos."
+    },
+    {
+      "id": "t8",
+      "title": "8. Divisibilidad, actualizaciones y retirada del consentimiento",
+      "body": "Si alguna cláusula resulta inválida, el resto sigue vigente. Puedes revisar estos términos en cualquier momento en los ajustes de privacidad y retirar tu consentimiento desinstalando la aplicación."
+    }
+  ]
+}

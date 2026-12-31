@@ -914,7 +914,26 @@ class KeyboardRepository(
 
     // --- Shared App-Wide OpenRouter Free Config (/appConfig/openrouter) ---
 
-    fun observeSharedOpenRouterConfig(): Flow<SharedOpenRouterConfig?> = flow {
+    /**
+     * Emits the active Firebase Auth UID whenever sign-in or sign-out occurs (safe when auth == null).
+     * Drives immediate sync of `/appConfig/openrouter` right after a new user signs in.
+     */
+    fun observeAuthUserId(): Flow<String?> = callbackFlow {
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
+        val listener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { a ->
+            trySend(a.currentUser?.uid)
+        }
+        firebaseAuth.addAuthStateListener(listener)
+        trySend(firebaseAuth.currentUser?.uid)
+        awaitClose { firebaseAuth.removeAuthStateListener(listener) }
+    }
+
+    fun observeSharedOpenRouterConfig(forceRefresh: Boolean = false): Flow<SharedOpenRouterConfig?> = flow {
         val uid = cloudUid ?: run {
             emit(null)
             return@flow
@@ -954,7 +973,7 @@ class KeyboardRepository(
 
         val nowMs = System.currentTimeMillis()
         val lastFetchMs = metaPrefs?.getLong(KEY_OPENROUTER_FETCH_MS, 0L) ?: 0L
-        if (cachedCfg != null && nowMs - lastFetchMs < OPENROUTER_TTL_MS) {
+        if (!forceRefresh && cachedCfg != null && nowMs - lastFetchMs < OPENROUTER_TTL_MS) {
             return@flow
         }
 

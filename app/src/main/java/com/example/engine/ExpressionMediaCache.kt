@@ -139,7 +139,34 @@ object ExpressionMediaCache {
         AnimatedNotoGif("ghost", "1f47b", "👻", "Hù nè", "ma hù vui ghost boo"),
         AnimatedNotoGif("cat_joy", "1f639", "😹", "Mèo cười", "meo mèo cười vui cat"),
         AnimatedNotoGif("cat_heart", "1f63b", "😻", "Mèo yêu", "meo mèo yêu tim cat love"),
-        AnimatedNotoGif("hundred", "1f4af", "💯", "Chuẩn 100", "chuan chuẩn điểm 100 perfect")
+        AnimatedNotoGif("hundred", "1f4af", "💯", "Chuẩn 100", "chuan chuẩn điểm 100 perfect"),
+        AnimatedNotoGif("wink", "1f609", "😉", "Nháy mắt", "nhay nháy mắt vui wink"),
+        AnimatedNotoGif("blush", "1f60a", "😊", "Hihi", "vui hihi hien happy smile"),
+        AnimatedNotoGif("yum", "1f60b", "😋", "Ngon quá", "ngon ăn uống yum food"),
+        AnimatedNotoGif("drool", "1f924", "🤤", "Thèm quá", "them thèm ngon ăn drool"),
+        AnimatedNotoGif("rolling_eyes", "1f644", "🙄", "Bó tay", "chan chán bó tay eyeroll"),
+        AnimatedNotoGif("grimace", "1f62c", "😬", "Ngại quá", "ngai ngại ngùng awkward"),
+        AnimatedNotoGif("scream", "1f631", "😱", "Hết hồn", "soc sốc sợ hãi scream"),
+        AnimatedNotoGif("clown", "1f921", "🤡", "Tẻn tẻn", "he hề hài hước clown"),
+        AnimatedNotoGif("shush", "1f92b", "🤫", "Suỵt", "im im lặng bí mật shush"),
+        AnimatedNotoGif("peeking", "1fae3", "🫣", "Lén nhìn", "ngai ngại lén nhìn peek"),
+        AnimatedNotoGif("holding_tears", "1f979", "🥹", "Cảm động", "cam cảm động thương cute"),
+        AnimatedNotoGif("heart_hands", "1faf6", "🫶", "Bắn tim", "tim yêu thương love heart"),
+        AnimatedNotoGif("muscle", "1f4aa", "💪", "Cố lên", "co cố lên mạnh mẽ strong"),
+        AnimatedNotoGif("ok_hand", "1f44c", "👌", "Chuẩn rồi", "ok chuẩn được good"),
+        AnimatedNotoGif("victory", "270c_fe0f", "✌️", "Hi nè", "chao chào vui peace"),
+        AnimatedNotoGif("rocket", "1f680", "🚀", "Lên luôn", "nhanh tên lửa đi rocket"),
+        AnimatedNotoGif("rainbow", "1f308", "🌈", "Cầu vồng", "dep đẹp cầu vồng rainbow"),
+        AnimatedNotoGif("sun", "2600_fe0f", "☀️", "Ngày mới", "nang nắng sáng vui sun"),
+        AnimatedNotoGif("coffee", "2615", "☕", "Cà phê", "ca cà phê sáng coffee"),
+        AnimatedNotoGif("cake", "1f382", "🎂", "Sinh nhật", "sinh sinh nhật chúc mừng cake"),
+        AnimatedNotoGif("gift", "1f381", "🎁", "Quà tặng", "qua quà chúc mừng gift"),
+        AnimatedNotoGif("dog", "1f436", "🐶", "Cún con", "cho chó cún thú cưng dog"),
+        AnimatedNotoGif("butterfly", "1f98b", "🦋", "Lung linh", "buom bướm đẹp thiên nhiên butterfly"),
+        AnimatedNotoGif("flower", "1f338", "🌸", "Hoa nở", "hoa đẹp mùa xuân flower"),
+        AnimatedNotoGif("trophy", "1f3c6", "🏆", "Chiến thắng", "thang thắng giỏi cúp trophy"),
+        AnimatedNotoGif("drum", "1f941", "🥁", "Đánh trống", "trong trống nhạc chúc mừng drum"),
+        AnimatedNotoGif("music", "1f3b5", "🎵", "Chill nhạc", "nhac nhạc vui music")
     )
 
     private val moodKeywordToPairs: Map<String, List<KitchenMashupPair>> = mapOf(
@@ -155,7 +182,9 @@ object ExpressionMediaCache {
         "tiền" to listOf(KitchenMashupPair("🤑", "💰"), KitchenMashupPair("🤩", "🔥")),
         "chúc" to listOf(KitchenMashupPair("🥳", "🎉"), KitchenMashupPair("😍", "✨")),
         "sinh" to listOf(KitchenMashupPair("🥳", "🎉"), KitchenMashupPair("😍", "✨")),
-        "giận" to listOf(KitchenMashupPair("😡", "🔥"), KitchenMashupPair("😱", "👻"))
+        "giận" to listOf(KitchenMashupPair("😡", "🔥"), KitchenMashupPair("😱", "👻")),
+        "cà phê" to listOf(KitchenMashupPair("☕", "😴"), KitchenMashupPair("😊", "🌸")),
+        "trống" to listOf(KitchenMashupPair("🥳", "🎉"), KitchenMashupPair("🤩", "🔥"))
     )
 
     fun moodPairsForWord(lastWord: String?, shuffleSeed: Int = 0): List<KitchenMashupPair> {
@@ -188,12 +217,12 @@ object ExpressionMediaCache {
             val hay = FastTextTables.stripDiacriticsFast("${item.label} ${item.keywords}".lowercase(Locale.ROOT))
             val matchQ = rawQ.isEmpty() || hay.contains(rawQ) || item.emoji.contains(query.trim())
             val matchCat = catQ.isEmpty() || catQ == "all" || when (catQ) {
-                "trending" -> true
-                "laugh" -> hay.contains("cuoi") || hay.contains("laugh") || hay.contains("joy") || hay.contains("rofl") || hay.contains("grin")
-                "love" -> hay.contains("yeu") || hay.contains("tim") || hay.contains("love") || hay.contains("heart") || hay.contains("kiss")
-                "animal" -> hay.contains("meo") || hay.contains("cat") || hay.contains("dog") || hay.contains("animal") || hay.contains("bear") || hay.contains("rabbit")
-                "party" -> hay.contains("tiec") || hay.contains("chuc") || hay.contains("party") || hay.contains("fire") || hay.contains("sparkle") || hay.contains("star")
-                "greet" -> hay.contains("chao") || hay.contains("cam") || hay.contains("wave") || hay.contains("clap") || hay.contains("thumb") || hay.contains("pray")
+                "context", "smart" -> true
+                "laugh" -> hay.contains("cuoi") || hay.contains("laugh") || hay.contains("joy") || hay.contains("rofl") || hay.contains("grin") || hay.contains("clown")
+                "love" -> hay.contains("yeu") || hay.contains("tim") || hay.contains("love") || hay.contains("heart") || hay.contains("kiss") || hay.contains("hug")
+                "animal" -> hay.contains("meo") || hay.contains("cho") || hay.contains("cat") || hay.contains("dog") || hay.contains("animal") || hay.contains("bear") || hay.contains("rabbit") || hay.contains("butterfly")
+                "party" -> hay.contains("tiec") || hay.contains("chuc") || hay.contains("party") || hay.contains("fire") || hay.contains("sparkle") || hay.contains("star") || hay.contains("cake") || hay.contains("gift")
+                "greet" -> hay.contains("chao") || hay.contains("cam") || hay.contains("wave") || hay.contains("clap") || hay.contains("thumb") || hay.contains("pray") || hay.contains("ok")
                 else -> hay.contains(catQ)
             }
             matchQ && matchCat

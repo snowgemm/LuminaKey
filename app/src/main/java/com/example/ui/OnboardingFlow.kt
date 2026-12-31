@@ -2,11 +2,7 @@ package com.example.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -35,13 +31,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -62,20 +60,27 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.InputMethodMode
+import com.example.data.ThemeMode
+import com.example.ime.KeyFeedback
 import com.example.ui.components.ChoiceChip
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SecondaryButton
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.LuminaMotion
+import com.example.ui.theme.LuminaThemes
 import com.example.viewmodel.LuminaViewModel
 import kotlinx.coroutines.delay
 
+private const val ONBOARDING_TOTAL_STEPS = 5
+
 /**
- * Luồng thiết lập lần đầu 3 bước toàn màn hình trước khi vào ứng dụng chính:
- * 1. Xin các quyền cần thiết (Micro, Máy ảnh OCR, Cài cập nhật trực tiếp).
- * 2. Hỏi nhanh 4 thói quen gõ (Telex/VNI + kiểu dấu, hàng số + cỡ phím, sửa lỗi, rung/âm).
- * 3. Bật & chọn LuminaKey làm bàn phím mặc định.
+ * Luồng thiết lập lần đầu 5 bước nhẹ nhàng, cho người dùng chạm thử bàn phím ngay trước khi lưu:
+ * 1. Bật và chọn LuminaKey trong cài đặt hệ thống.
+ * 2. Chọn kiểu gõ Telex hoặc VNI, kiểu dấu và xem bàn phím mẫu trực tiếp.
+ * 3. Chọn giao diện, cỡ phím và bấm thử độ rung trên tay.
+ * 4. Tùy chọn riêng tư và tiện ích (bảng nhớ, ẩn danh, chế độ thi, viết lại và quyền tùy chọn).
+ * 5. Gõ thử một câu ngắn rồi vào thẳng màn hình chính.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,9 +98,8 @@ internal fun OnboardingFlow(
     var step by rememberSaveable { mutableIntStateOf(0) }
     var micGranted by remember { mutableStateOf(hasPermission(context, Manifest.permission.RECORD_AUDIO)) }
     var cameraGranted by remember { mutableStateOf(hasPermission(context, Manifest.permission.CAMERA)) }
-    var installGranted by remember { mutableStateOf(canInstallPackagesCompat(context)) }
 
-    // Trạng thái câu hỏi Bước 2
+    // Trạng thái bản nháp cho các bước chọn nhanh
     var chosenMethod by rememberSaveable {
         mutableStateOf(
             if (settings.inputMethod.equals(InputMethodMode.VNI.name, ignoreCase = true)) InputMethodMode.VNI.name
@@ -105,9 +109,50 @@ internal fun OnboardingFlow(
     var chosenModernTone by rememberSaveable { mutableStateOf(prefs.modernTonePlacement) }
     var chosenNumberRow by rememberSaveable { mutableStateOf(settings.showNumberRow) }
     var chosenHeightScale by rememberSaveable { mutableDoubleStateOf(settings.keyboardHeightScale) }
-    var chosenAutoCorrect by rememberSaveable { mutableIntStateOf(prefs.autocorrectLevel) }
+    var chosenPresetId by rememberSaveable { mutableStateOf(settings.selectedPresetId) }
     var chosenHaptic by rememberSaveable { mutableStateOf(settings.hapticFeedback) }
     var chosenSound by rememberSaveable { mutableStateOf(prefs.keypressSoundEnabled) }
+    var chosenAutoCorrect by rememberSaveable { mutableIntStateOf(prefs.autocorrectLevel) }
+    var chosenClipboardHistory by rememberSaveable { mutableStateOf(prefs.clipboardHistoryEnabled) }
+    var chosenAutoIncognito by rememberSaveable { mutableStateOf(prefs.autoIncognitoPrivateBrowser) }
+    var chosenExamAutoDetect by rememberSaveable { mutableStateOf(prefs.examAutoDetectEnabled) }
+    var chosenWritingAssist by rememberSaveable { mutableStateOf(prefs.writingAssistEnabled) }
+    var sampleTrialText by rememberSaveable { mutableStateOf("") }
+
+    val previewFeedback = remember(context) { KeyFeedback(context.applicationContext) }
+    DisposableEffect(previewFeedback) {
+        previewFeedback.start()
+        onDispose { previewFeedback.stop() }
+    }
+
+    val previewSettings = remember(
+        settings, chosenMethod, chosenNumberRow, chosenHeightScale, chosenPresetId, chosenHaptic
+    ) {
+        settings.copy(
+            inputMethod = chosenMethod,
+            themeMode = ThemeMode.PRESET.name,
+            selectedPresetId = chosenPresetId,
+            showNumberRow = chosenNumberRow,
+            keyboardHeightScale = chosenHeightScale,
+            hapticFeedback = chosenHaptic
+        )
+    }
+    val previewPrefs = remember(
+        prefs, chosenModernTone, chosenAutoCorrect, chosenSound,
+        chosenClipboardHistory, chosenAutoIncognito, chosenExamAutoDetect, chosenWritingAssist
+    ) {
+        prefs.copy(
+            modernTonePlacement = chosenModernTone,
+            autocorrectLevel = chosenAutoCorrect,
+            keypressSoundEnabled = chosenSound,
+            clipboardHistoryEnabled = chosenClipboardHistory,
+            autoIncognitoPrivateBrowser = chosenAutoIncognito,
+            examAutoDetectEnabled = chosenExamAutoDetect,
+            writingAssistEnabled = chosenWritingAssist
+        )
+    }
+
+    val presetChoices = remember { LuminaThemes.all.take(6) }
 
     val multiPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -121,7 +166,6 @@ internal fun OnboardingFlow(
         if (focused) {
             micGranted = hasPermission(context, Manifest.permission.RECORD_AUDIO)
             cameraGranted = hasPermission(context, Manifest.permission.CAMERA)
-            installGranted = canInstallPackagesCompat(context)
             viewModel.refreshImeStatus(context)
             delay(450L)
             viewModel.refreshImeStatus(context)
@@ -131,10 +175,10 @@ internal fun OnboardingFlow(
     val imeReady = imeStatus.isEnabledInSystem && imeStatus.isSelectedDefault
     var autoPickerShown by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(step) {
-        if (step != 2) autoPickerShown = false
+        if (step != 0) autoPickerShown = false
     }
     LaunchedEffect(step, focused, imeStatus.isEnabledInSystem, imeStatus.isSelectedDefault) {
-        if (step == 2 && focused && imeStatus.isEnabledInSystem && !imeStatus.isSelectedDefault && !autoPickerShown) {
+        if (step == 0 && focused && imeStatus.isEnabledInSystem && !imeStatus.isSelectedDefault && !autoPickerShown) {
             autoPickerShown = true
             delay(220L)
             runCatching {
@@ -143,12 +187,36 @@ internal fun OnboardingFlow(
             }
         }
     }
-    LaunchedEffect(step, imeReady) {
-        if (step == 2 && imeReady) {
-            SetupState.markDone(context)
-            SetupState.markOnboardingDone(context)
-            onCompleted()
+
+    fun applyChoices() {
+        viewModel.updateSettings {
+            it.copy(
+                inputMethod = chosenMethod,
+                themeMode = ThemeMode.PRESET.name,
+                selectedPresetId = chosenPresetId,
+                showNumberRow = chosenNumberRow,
+                keyboardHeightScale = chosenHeightScale,
+                hapticFeedback = chosenHaptic
+            )
         }
+        viewModel.updateGboardFeaturePrefs {
+            it.copy(
+                modernTonePlacement = chosenModernTone,
+                autocorrectLevel = chosenAutoCorrect,
+                keypressSoundEnabled = chosenSound,
+                clipboardHistoryEnabled = chosenClipboardHistory,
+                autoIncognitoPrivateBrowser = chosenAutoIncognito,
+                examAutoDetectEnabled = chosenExamAutoDetect,
+                writingAssistEnabled = chosenWritingAssist
+            )
+        }
+    }
+
+    fun finishOnboarding(saveUserChoices: Boolean) {
+        if (saveUserChoices) applyChoices()
+        if (imeReady) SetupState.markDone(context)
+        SetupState.markOnboardingDone(context)
+        onCompleted()
     }
 
     Box(
@@ -164,16 +232,16 @@ internal fun OnboardingFlow(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Thanh tiến trình 3 bước
+            // Thanh tiến trình 5 bước
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(3) { idx ->
+                repeat(ONBOARDING_TOTAL_STEPS) { idx ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -184,12 +252,24 @@ internal fun OnboardingFlow(
                 }
             }
 
-            Text(
-                text = "Bước ${step + 1} / 3",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Bước ${step + 1} / $ONBOARDING_TOTAL_STEPS",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(
+                    onClick = { finishOnboarding(saveUserChoices = false) },
+                    modifier = Modifier.testTag("onboarding_skip_to_app")
+                ) {
+                    Text("Bỏ qua", color = tokens.ink2)
+                }
+            }
 
             AnimatedContent(
                 targetState = step,
@@ -208,50 +288,212 @@ internal fun OnboardingFlow(
                     when (currentStep) {
                         0 -> {
                             Text(
-                                text = "Chào mừng đến với LuminaKey",
+                                text = "Bật bàn phím LuminaKey",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.ink
                             )
                             Text(
-                                text = "Cấp nhanh các quyền cần thiết để dùng giọng nói, quét chữ máy ảnh và cập nhật bản mới ngay trong ứng dụng.",
+                                text = "Bật LuminaKey trong cài đặt máy rồi chọn làm bàn phím mặc định để dùng ở mọi ứng dụng nhắn tin.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = tokens.ink2
                             )
+                            SetupSteps(status = imeStatus, modifier = Modifier.padding(horizontal = 0.dp))
+                            if (imeReady) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.CheckCircle,
+                                            contentDescription = "Đã sẵn sàng",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "LuminaKey đã sẵn sàng. Bấm Tiếp tục để chỉnh kiểu gõ quen tay.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = tokens.ink
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            Text(
+                                text = "Chọn kiểu gõ quen tay",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.ink
+                            )
+                            Text(
+                                text = "Bấm thử trực tiếp trên bàn phím mẫu bên dưới để xem bố cục và hàng phím số.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = tokens.ink2
+                            )
+                            QuestionCard("Kiểu gõ tiếng Việt và cách đặt dấu") {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("Telex", chosenMethod == InputMethodMode.TELEX.name, { chosenMethod = InputMethodMode.TELEX.name })
+                                    ChoiceChip("VNI", chosenMethod == InputMethodMode.VNI.name, { chosenMethod = InputMethodMode.VNI.name })
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("Dấu mới (hoà)", chosenModernTone, { chosenModernTone = true })
+                                    ChoiceChip("Dấu cũ (hòa)", !chosenModernTone, { chosenModernTone = false })
+                                }
+                            }
+                            QuestionCard("Hàng số và tự sửa lỗi") {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("Hiện hàng số 1–0", chosenNumberRow, { chosenNumberRow = true })
+                                    ChoiceChip("Ẩn hàng số", !chosenNumberRow, { chosenNumberRow = false })
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("Không tự sửa", chosenAutoCorrect == 0, { chosenAutoCorrect = 0 })
+                                    ChoiceChip("Chỉ gợi ý", chosenAutoCorrect == 1, { chosenAutoCorrect = 1 })
+                                    ChoiceChip("Sửa lỗi rõ", chosenAutoCorrect >= 2, { chosenAutoCorrect = 2 })
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, tokens.hairline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .testTag("onboarding_live_keyboard_preview")
+                            ) {
+                                KeyboardPreview(
+                                    settings = previewSettings,
+                                    prefs = previewPrefs,
+                                    bottomInset = 4.dp,
+                                    live = true
+                                )
+                            }
+                        }
+
+                        2 -> {
+                            Text(
+                                text = "Giao diện và cảm giác bấm",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.ink
+                            )
+                            Text(
+                                text = "Chọn màu nền, chiều cao phím và bấm thử độ rung trên tay bạn.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = tokens.ink2
+                            )
+                            QuestionCard("Màu bàn phím") {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    presetChoices.forEach { preset ->
+                                        ChoiceChip(
+                                            text = preset.name,
+                                            selected = chosenPresetId == preset.id,
+                                            onClick = { chosenPresetId = preset.id }
+                                        )
+                                    }
+                                }
+                            }
+                            QuestionCard("Chiều cao phím và phản hồi chạm") {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("Gọn", chosenHeightScale <= 0.92, { chosenHeightScale = 0.88 })
+                                    ChoiceChip("Vừa", chosenHeightScale in 0.93..1.07, { chosenHeightScale = 1.0 })
+                                    ChoiceChip("Lớn", chosenHeightScale >= 1.08, { chosenHeightScale = 1.14 })
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("Rung khi gõ", chosenHaptic, { chosenHaptic = !chosenHaptic })
+                                    ChoiceChip("Tiếng phím", chosenSound, { chosenSound = !chosenSound })
+                                }
+                                SecondaryButton(
+                                    text = "Chạm thử độ rung và âm thanh",
+                                    onClick = {
+                                        previewFeedback.vibrate(chosenHaptic, previewPrefs, isLightTick = false)
+                                        if (chosenSound) previewFeedback.playSound(previewPrefs)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("onboarding_test_haptic")
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, tokens.hairline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                            ) {
+                                KeyboardPreview(
+                                    settings = previewSettings,
+                                    prefs = previewPrefs,
+                                    bottomInset = 4.dp,
+                                    live = true
+                                )
+                            }
+                        }
+
+                        3 -> {
+                            Text(
+                                text = "Riêng tư và tiện ích đi kèm",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.ink
+                            )
+                            Text(
+                                text = "Bật những mục bạn cần. Quyền micro và máy ảnh chỉ dùng khi bạn tự bấm nút nói hoặc quét chữ.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = tokens.ink2
+                            )
+                            QuestionCard("Tùy chọn riêng tư và hỗ trợ") {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("Lưu bảng nhớ tạm", chosenClipboardHistory, { chosenClipboardHistory = !chosenClipboardHistory })
+                                    ChoiceChip("Tự ẩn danh ở ô riêng tư", chosenAutoIncognito, { chosenAutoIncognito = !chosenAutoIncognito })
+                                    ChoiceChip("Tự bật chế độ thi", chosenExamAutoDetect, { chosenExamAutoDetect = !chosenExamAutoDetect })
+                                    ChoiceChip("Dịch và viết lại", chosenWritingAssist, { chosenWritingAssist = !chosenWritingAssist })
+                                }
+                            }
                             PermissionStatusCard(
                                 icon = Icons.Outlined.Mic,
-                                title = "Micro (Nhập liệu giọng nói)",
+                                title = "Micro cho nhập giọng nói",
                                 subtitle = "Nói tiếng Việt hoặc tiếng Anh trực tiếp trên bàn phím",
                                 granted = micGranted
                             )
                             PermissionStatusCard(
                                 icon = Icons.Outlined.CameraAlt,
-                                title = "Máy ảnh (Quét chữ OCR)",
-                                subtitle = "Chụp văn bản, số tài khoản hoặc mã để chèn nhanh",
+                                title = "Máy ảnh cho quét chữ",
+                                subtitle = "Chụp văn bản hoặc số tài khoản để chèn nhanh",
                                 granted = cameraGranted
-                            )
-                            PermissionStatusCard(
-                                icon = Icons.Outlined.SystemUpdate,
-                                title = "Cài bản cập nhật trực tiếp",
-                                subtitle = "Cài ngay bản LuminaKey mới khi có cập nhật (tùy chọn)",
-                                granted = installGranted,
-                                actionLabel = if (installGranted) null else "Mở quyền",
-                                onAction = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(
-                                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                                    Uri.parse("package:${context.packageName}")
-                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
-                                        }
-                                    }
-                                }
                             )
                             if (!micGranted || !cameraGranted) {
                                 SecondaryButton(
-                                    text = "Cấp quyền Micro và Máy ảnh",
+                                    text = "Cấp quyền micro và máy ảnh",
                                     onClick = {
                                         multiPermissionLauncher.launch(
                                             arrayOf(
@@ -267,69 +509,47 @@ internal fun OnboardingFlow(
                             }
                         }
 
-                        1 -> {
+                        else -> {
                             Text(
-                                text = "Thiết lập thói quen gõ của bạn",
+                                text = "Gõ thử một câu ngắn",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.ink
                             )
                             Text(
-                                text = "Chọn nhanh vài tùy chọn quen thuộc. Bạn luôn có thể đổi lại sau trong Cài đặt.",
+                                text = "Chạm vào ô bên dưới để mở bàn phím LuminaKey và gõ thử. Khi thấy vừa tay, bấm Bắt đầu dùng.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = tokens.ink2
                             )
-
-                            QuestionCard("1. Kiểu gõ tiếng Việt và vị trí dấu") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ChoiceChip("Telex", chosenMethod == InputMethodMode.TELEX.name, { chosenMethod = InputMethodMode.TELEX.name })
-                                    ChoiceChip("VNI", chosenMethod == InputMethodMode.VNI.name, { chosenMethod = InputMethodMode.VNI.name })
-                                }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ChoiceChip("Dấu mới (hoà)", chosenModernTone, { chosenModernTone = true })
-                                    ChoiceChip("Dấu cũ (hòa)", !chosenModernTone, { chosenModernTone = false })
-                                }
-                            }
-
-                            QuestionCard("2. Hàng phím số và chiều cao bàn phím") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ChoiceChip("Hiện hàng số 1–0", chosenNumberRow, { chosenNumberRow = true })
-                                    ChoiceChip("Ẩn hàng số", !chosenNumberRow, { chosenNumberRow = false })
-                                }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ChoiceChip("Gọn", chosenHeightScale <= 0.92, { chosenHeightScale = 0.88 })
-                                    ChoiceChip("Vừa", chosenHeightScale in 0.93..1.07, { chosenHeightScale = 1.0 })
-                                    ChoiceChip("Lớn", chosenHeightScale >= 1.08, { chosenHeightScale = 1.14 })
-                                }
-                            }
-
-                            QuestionCard("3. Mức sửa lỗi chính tả tự động") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ChoiceChip("Tắt", chosenAutoCorrect == 0, { chosenAutoCorrect = 0 })
-                                    ChoiceChip("Vừa", chosenAutoCorrect == 1, { chosenAutoCorrect = 1 })
-                                    ChoiceChip("Mạnh", chosenAutoCorrect >= 2, { chosenAutoCorrect = 2 })
-                                }
-                            }
-
-                            QuestionCard("4. Rung và âm thanh khi chạm phím") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ChoiceChip("Rung nhẹ", chosenHaptic, { chosenHaptic = !chosenHaptic })
-                                    ChoiceChip("Âm thanh gõ", chosenSound, { chosenSound = !chosenSound })
-                                }
-                            }
-                        }
-
-                        else -> {
-                            Text(
-                                text = "Bật và chọn LuminaKey",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = tokens.ink
+                            OutlinedTextField(
+                                value = sampleTrialText,
+                                onValueChange = { sampleTrialText = it },
+                                label = { Text("Gõ thử tại đây") },
+                                placeholder = { Text("Ví dụ: Hôm nay trời đẹp quá") },
+                                minLines = 2,
+                                maxLines = 4,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("onboarding_trial_input")
                             )
-                            SetupSteps(status = imeStatus, modifier = Modifier.padding(horizontal = 0.dp))
+                            QuestionCard("Tóm tắt lựa chọn của bạn") {
+                                Text(
+                                    text = "Kiểu gõ: $chosenMethod, ${if (chosenModernTone) "dấu mới" else "dấu cũ"}, ${if (chosenNumberRow) "có hàng số" else "ẩn hàng số"}.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = tokens.ink
+                                )
+                                Text(
+                                    text = "Phản hồi: ${if (chosenHaptic) "bật rung khi gõ" else "tắt rung"}, ${if (chosenSound) "bật tiếng phím" else "tắt tiếng phím"}.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.ink2
+                                )
+                            }
+                            if (!imeReady) {
+                                SetupSteps(status = imeStatus, modifier = Modifier.padding(horizontal = 0.dp))
+                            }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
             }
 
@@ -343,68 +563,50 @@ internal fun OnboardingFlow(
                     SecondaryButton(
                         text = "Quay lại",
                         onClick = { step -= 1 },
-                        modifier = Modifier.weight(0.9f)
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .testTag("onboarding_back_button")
                     )
                 }
                 when (step) {
                     0 -> PrimaryButton(
-                        text = "Tiếp tục",
+                        text = if (imeReady) "Tiếp tục" else "Tiếp tục chỉnh kiểu gõ",
                         onClick = { step = 1 },
                         modifier = Modifier
                             .weight(1.4f)
                             .testTag("onboarding_next_step_1")
                     )
                     1 -> PrimaryButton(
-                        text = "Lưu và chọn bàn phím",
-                        onClick = {
-                            viewModel.updateSettings {
-                                it.copy(
-                                    inputMethod = chosenMethod,
-                                    showNumberRow = chosenNumberRow,
-                                    keyboardHeightScale = chosenHeightScale,
-                                    hapticFeedback = chosenHaptic
-                                )
-                            }
-                            viewModel.updateGboardFeaturePrefs {
-                                it.copy(
-                                    modernTonePlacement = chosenModernTone,
-                                    autocorrectLevel = chosenAutoCorrect,
-                                    keypressSoundEnabled = chosenSound
-                                )
-                            }
-                            step = 2
-                        },
+                        text = "Tiếp tục",
+                        onClick = { step = 2 },
                         modifier = Modifier
                             .weight(1.4f)
                             .testTag("onboarding_next_step_2")
                     )
-                    else -> {
-                        if (imeReady) {
-                            PrimaryButton(
-                                text = "Vào LuminaKey",
-                                onClick = {
-                                    SetupState.markDone(context)
-                                    SetupState.markOnboardingDone(context)
-                                    onCompleted()
-                                },
-                                modifier = Modifier
-                                    .weight(1.4f)
-                                    .testTag("onboarding_finish_button")
-                            )
-                        } else {
-                            TextButton(
-                                onClick = {
-                                    SetupState.markOnboardingDone(context)
-                                    onCompleted()
-                                },
-                                modifier = Modifier
-                                    .weight(1.4f)
-                                    .testTag("onboarding_skip_to_app")
-                            ) {
-                                Text("Để sau, vào ứng dụng", color = tokens.ink2)
-                            }
-                        }
-                    }
+                    2 -> PrimaryButton(
+                        text = "Tiếp tục",
+                        onClick = { step = 3 },
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .testTag("onboarding_next_step_3")
+                    )
+                    3 -> PrimaryButton(
+                        text = "Lưu và gõ thử",
+                        onClick = {
+                            applyChoices()
+                            step = 4
+                        },
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .testTag("onboarding_next_step_4")
+                    )
+                    else -> PrimaryButton(
+                        text = "Bắt đầu dùng",
+                        onClick = { finishOnboarding(saveUserChoices = true) },
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .testTag("onboarding_finish_button")
+                    )
                 }
             }
         }
@@ -416,9 +618,7 @@ private fun PermissionStatusCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    granted: Boolean,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    granted: Boolean
 ) {
     val tokens = LocalLumina.current
     Surface(
@@ -451,10 +651,6 @@ private fun PermissionStatusCard(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
-            } else if (actionLabel != null && onAction != null) {
-                TextButton(onClick = onAction) {
-                    Text(actionLabel)
-                }
             }
         }
     }
@@ -484,10 +680,3 @@ private fun QuestionCard(
 
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-private fun canInstallPackagesCompat(context: Context): Boolean =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
-    } else {
-        true
-    }

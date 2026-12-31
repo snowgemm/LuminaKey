@@ -146,8 +146,14 @@ internal fun AiKeyboardDrawer(
                 }
                 is AiAssistUiState.Streaming -> SecondaryButton("Dừng", onDismiss, Modifier.weight(1f))
                 is AiAssistUiState.Error -> {
-                    SecondaryButton("Đóng", onDismiss, Modifier.weight(1f))
-                    if (onOpenAiSettings != null) PrimaryButton("Mở cài đặt", onOpenAiSettings, Modifier.weight(1f))
+                    if (onRegenerate != null) {
+                        SecondaryButton("Thử lại", onRegenerate, Modifier.weight(1f).testTag("ai_retry_button"))
+                    } else {
+                        SecondaryButton("Đóng", onDismiss, Modifier.weight(1f))
+                    }
+                    if (onOpenAiSettings != null) {
+                        PrimaryButton("Mở cài đặt AI", onOpenAiSettings, Modifier.weight(1f).testTag("ai_open_settings_button"))
+                    }
                 }
                 else -> {}
             }

@@ -139,7 +139,13 @@ data class KeyboardPanelState(
     val cameraStatusMessage: String? = null,
     val clipboardEditItemId: String? = null,
     val clipboardEditText: String = "",
-    val isClipboardEditActive: Boolean = false
+    val isClipboardEditActive: Boolean = false,
+    val emojiSearchQuery: String = "",
+    val isEmojiSearchActive: Boolean = false,
+    val activeExpressionTab: ExpressionTab = ExpressionTab.EMOJI,
+    val webSearchQuery: String = "",
+    val isWebSearchInputActive: Boolean = false,
+    val webLookupState: com.example.engine.WebLookupUiState = com.example.engine.WebLookupUiState.Idle
 )
 
 /** Top-level immutable state container passed into [LuminaKeyboard]. */
@@ -211,7 +217,11 @@ class KeyboardPanelCallbacks(
     val onTextSymbolClick: (String) -> Unit = onEmojiClick,
     val onToggleExamSafeMode: () -> Unit = {},
     val onSendMedia: ((File, String, String) -> Unit)? = null,
-    val onQuickShortcutInsert: (String) -> Unit = {}
+    val onQuickShortcutInsert: (String) -> Unit = {},
+    val onStartEmojiSearch: (ExpressionTab) -> Unit = {},
+    val onCloseEmojiSearch: () -> Unit = {},
+    val onClearEmojiSearch: () -> Unit = {},
+    val onSelectExpressionTab: (ExpressionTab) -> Unit = {}
 )
 
 /** Clipboard panel and fresh clipboard bar actions. */
@@ -259,7 +269,14 @@ class KeyboardToolCallbacks(
     val onQuickAiFix: () -> Unit = {},
     val onApplyAiResult: () -> Unit = {},
     val onCopyAiResult: (String) -> Unit = {},
-    val onDismissAi: () -> Unit = {}
+    val onDismissAi: () -> Unit = {},
+    val onActivateWebSearchInput: () -> Unit = {},
+    val onWebSearchSubmit: () -> Unit = {},
+    val onWebSearchClear: () -> Unit = {},
+    val onWebOpenArticle: (String) -> Unit = {},
+    val onWebBackToResults: () -> Unit = {},
+    val onWebInsertText: (String) -> Unit = {},
+    val onWebOpenExternal: (String) -> Unit = {}
 )
 
 /** Top-level callback container passed into [LuminaKeyboard]. */

@@ -10,12 +10,17 @@ import kotlin.math.hypot
  * Ships with an Int8-quantized lightweight neural-inspired bigram/trigram scorer (< 1 ms latency).
  */
 interface OnDeviceLmScorer {
-    fun scoreCandidate(previousWord: String?, candidate: String, languageMode: LanguageMode): Float
+    fun scoreCandidate(
+        previousWord: String?,
+        candidate: String,
+        languageMode: LanguageMode,
+        previousPrevWord: String? = null
+    ): Float
 }
 
 /**
  * Int8 weight-quantized lightweight on-device scorer (< 1 ms) combining unigram log-prior,
- * quantized contextual bigram transitions, and Vietnamese/English multilingual script affinity.
+ * quantized contextual bigram + 2-word trigram transitions, and Vietnamese/English script affinity.
  */
 object QuantizedInt8LmScorer : OnDeviceLmScorer {
 
@@ -42,15 +47,55 @@ object QuantizedInt8LmScorer : OnDeviceLmScorer {
         "let's" to mapOf("go" to 118, "do" to 102, "meet" to 98)
     )
 
-    private const val SCALE = 0.05f
+    // Compact 2-word context (trigram) transitions for high-precision daily VI/EN messaging
+    private val quantizedTrigrams: Map<String, Map<String, Byte>> = mapOf(
+        "cảm ơn" to mapOf("bạn" to 125, "nhiều" to 122, "anh" to 116, "chị" to 114, "em" to 110, "ạ" to 108),
+        "chúc mừng" to mapOf("sinh" to 124, "năm" to 122, "bạn" to 114, "anh" to 108),
+        "không có" to mapOf("gì" to 124, "chi" to 112, "vấn" to 106, "tiền" to 96),
+        "không sao" to mapOf("đâu" to 125, "nhé" to 114, "nha" to 110, "ạ" to 106),
+        "tôi đang" to mapOf("làm" to 120, "đi" to 118, "ở" to 116, "bận" to 112, "về" to 108),
+        "mình đang" to mapOf("làm" to 120, "đi" to 118, "ở" to 116, "bận" to 112, "về" to 108),
+        "em đang" to mapOf("làm" to 120, "đi" to 118, "ở" to 116, "bận" to 112, "về" to 108),
+        "anh đang" to mapOf("làm" to 120, "đi" to 118, "ở" to 116, "bận" to 112, "về" to 108),
+        "hôm nay" to mapOf("mình" to 114, "trời" to 112, "có" to 110, "bạn" to 108, "anh" to 104),
+        "ngày mai" to mapOf("mình" to 116, "gặp" to 114, "có" to 110, "đi" to 108),
+        "chào buổi" to mapOf("sáng" to 126, "trưa" to 114, "chiều" to 112, "tối" to 118),
+        "chúc ngủ" to mapOf("ngon" to 127),
+        "số tài" to mapOf("khoản" to 127),
+        "mã xác" to mapOf("thực" to 126, "nhận" to 122),
+        "chuyển khoản" to mapOf("cho" to 120, "ngân" to 114, "xong" to 112, "nhé" to 106),
+        "hẹn gặp" to mapOf("lại" to 126, "bạn" to 114, "nhau" to 110),
+        "đi ăn" to mapOf("cơm" to 120, "trưa" to 116, "tối" to 114, "không" to 112),
+        "uống cà" to mapOf("phê" to 127),
+        "uống trà" to mapOf("sữa" to 125, "đào" to 116, "đá" to 112),
+        "how are" to mapOf("you" to 127),
+        "thank you" to mapOf("so" to 124, "very" to 118, "for" to 114),
+        "see you" to mapOf("tomorrow" to 124, "soon" to 120, "later" to 116, "there" to 110),
+        "on my" to mapOf("way" to 127),
+        "let me" to mapOf("know" to 126, "check" to 120, "see" to 114)
+    )
 
-    override fun scoreCandidate(previousWord: String?, candidate: String, languageMode: LanguageMode): Float {
+    private const val SCALE = 0.05f
+    private const val TRIGRAM_SCALE = 0.06f
+
+    override fun scoreCandidate(
+        previousWord: String?,
+        candidate: String,
+        languageMode: LanguageMode,
+        previousPrevWord: String?
+    ): Float {
         val prev = previousWord?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val prev2 = previousPrevWord?.trim()?.lowercase(Locale.ROOT).orEmpty()
         val cand = candidate.trim().lowercase(Locale.ROOT)
         var score = 0.4f
         if (prev.isNotEmpty()) {
             quantizedBigrams[prev]?.get(cand)?.let { qWeight ->
                 score += qWeight.toInt() * SCALE
+            }
+            if (prev2.isNotEmpty()) {
+                quantizedTrigrams["$prev2 $prev"]?.get(cand)?.let { qTri ->
+                    score += qTri.toInt() * TRIGRAM_SCALE
+                }
             }
         }
         val hasViAccent = cand.any { it.code > 127 }

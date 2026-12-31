@@ -54,6 +54,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Stop
@@ -78,8 +79,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -151,6 +157,7 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
     GboardToolId.NUMPAD -> Icons.Outlined.Dialpad
     GboardToolId.HANDWRITING -> Icons.Outlined.Draw
     GboardToolId.QUICK_SHORTCUTS -> Icons.AutoMirrored.Outlined.Shortcut
+    GboardToolId.WEB_SEARCH -> Icons.Outlined.Public
     GboardToolId.INCOGNITO -> Icons.Outlined.Shield
     GboardToolId.EXAM_MODE -> Icons.Outlined.VerifiedUser
     GboardToolId.SETTINGS -> Icons.Outlined.Settings
@@ -290,23 +297,48 @@ internal fun TopStrip(
             )
         }
 
-        // Center area — chỉ crossfade khi đổi chế độ (4 công cụ <-> gợi ý <-> bảng nhớ), không nhấp nháy khi đổi từ.
+        // Center area — chỉ crossfade khi đổi chế độ; giữ ổn định SUGGESTIONS ~280ms khi gõ/xóa nhanh để không chớp.
         val isVoiceActive = voiceState is VoiceInputState.Listening || voiceState is VoiceInputState.Error
-        val centerMode = when {
+        val isMainOrNumpad = panelMode == KeyboardPanelMode.NONE || panelMode == KeyboardPanelMode.NUMPAD
+        val hasEphemeralOtp = freshClipboardSmartChips.any { it.isEphemeralSensitive }
+        val showFreshClipboard = !isExamSafeMode &&
+            (hasEphemeralOtp || featurePrefs.clipboardHistoryEnabled) &&
+            (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty())
+        val showInlineAutofill = inlineSuggestionViews.isNotEmpty() && isMainOrNumpad && !isExamSafeMode
+        val rawCenterMode = when {
             panelMode == KeyboardPanelMode.TOOLS_GRID -> TopStripCenterMode.PINNED_TOOLS
             isVoiceActive && panelMode == KeyboardPanelMode.NONE -> TopStripCenterMode.VOICE_STATUS
             swipeDeleteCount > 0 -> TopStripCenterMode.SWIPE_DELETE
             pendingBlockSuggestion != null -> TopStripCenterMode.BLOCK_CONFIRM
             !examNoticeMessage.isNullOrBlank() -> TopStripCenterMode.EXAM_NOTICE
-            !isExamSafeMode && (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty()) &&
-                featurePrefs.clipboardHistoryEnabled -> TopStripCenterMode.FRESH_CLIPBOARD
-            inlineSuggestionViews.isNotEmpty() && panelMode == KeyboardPanelMode.NONE -> TopStripCenterMode.INLINE_AUTOFILL
+            isSensitiveField && showInlineAutofill -> TopStripCenterMode.INLINE_AUTOFILL
+            showFreshClipboard && (isMainOrNumpad || !hasEphemeralOtp) -> TopStripCenterMode.FRESH_CLIPBOARD
+            showInlineAutofill -> TopStripCenterMode.INLINE_AUTOFILL
             activeUnicodeStyle != null && panelMode == KeyboardPanelMode.NONE &&
                 (showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank())) -> TopStripCenterMode.UNICODE_STYLE
             isExamSafeMode && panelMode == KeyboardPanelMode.NONE &&
                 (showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank())) -> TopStripCenterMode.EXAM_BADGE
             showToolbarTools || (suggestions.isEmpty() && smartComposeChip.isNullOrBlank()) -> TopStripCenterMode.PINNED_TOOLS
             else -> TopStripCenterMode.SUGGESTIONS
+        }
+        var stableCenterMode by remember { mutableStateOf(rawCenterMode) }
+        LaunchedEffect(rawCenterMode, showToolbarTools) {
+            if (stableCenterMode == TopStripCenterMode.SUGGESTIONS &&
+                rawCenterMode == TopStripCenterMode.PINNED_TOOLS &&
+                !showToolbarTools
+            ) {
+                delay(280L)
+            }
+            stableCenterMode = rawCenterMode
+        }
+        val centerMode = if (
+            stableCenterMode == TopStripCenterMode.SUGGESTIONS &&
+            rawCenterMode == TopStripCenterMode.PINNED_TOOLS &&
+            !showToolbarTools
+        ) {
+            TopStripCenterMode.SUGGESTIONS
+        } else {
+            rawCenterMode
         }
         AnimatedContent(
             targetState = centerMode,
@@ -320,6 +352,7 @@ internal fun TopStrip(
             when (mode) {
                 TopStripCenterMode.VOICE_STATUS -> {
                     val isError = voiceState is VoiceInputState.Error
+                    val rmsDb = (voiceState as? VoiceInputState.Listening)?.rmsDb ?: 0f
                     val voiceText = when (voiceState) {
                         is VoiceInputState.Listening -> voiceState.partialText.ifBlank {
                             if (voiceLanguageLabel.isNotBlank()) "Đang nghe $voiceLanguageLabel..."
@@ -328,30 +361,77 @@ internal fun TopStrip(
                         is VoiceInputState.Error -> voiceState.message
                         VoiceInputState.Idle -> ""
                     }
+                    val tailScroll = rememberScrollState()
+                    LaunchedEffect(voiceText, tailScroll.maxValue) {
+                        if (!isError && tailScroll.maxValue > 0) {
+                            tailScroll.scrollTo(tailScroll.maxValue)
+                        }
+                    }
+                    val levelNorm = ((rmsDb + 2f) / 12f).coerceIn(0.15f, 1f)
+                    val contentTint = if (isError) colors.onErrorContainer else colors.onPrimaryContainer
                     Surface(
                         onClick = onVoiceToggle,
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isError) colors.errorContainer else colors.primaryContainer.copy(alpha = 0.85f),
+                        color = if (isError) colors.errorContainer else colors.primaryContainer.copy(alpha = 0.88f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (heightDp < 44f) 30.dp else 34.dp)
                             .padding(horizontal = 4.dp)
                             .testTag("gboard_voice_status_pill")
                     ) {
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.CenterStart
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = voiceText,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = if (isError) colors.onErrorContainer else colors.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (!isError) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.testTag("voice_live_waveform")
+                                ) {
+                                    val bar1 = (5f + 7f * (levelNorm * 0.75f)).dp
+                                    val bar2 = (6f + 10f * levelNorm).dp
+                                    val bar3 = (5f + 8f * (levelNorm * 0.85f)).dp
+                                    Box(Modifier.width(2.5.dp).height(bar1).clip(CircleShape).background(contentTint))
+                                    Box(Modifier.width(2.5.dp).height(bar2).clip(CircleShape).background(contentTint))
+                                    Box(Modifier.width(2.5.dp).height(bar3).clip(CircleShape).background(contentTint))
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        if (tailScroll.value > 2) {
+                                            drawRect(
+                                                brush = Brush.horizontalGradient(
+                                                    0f to Color.Transparent,
+                                                    0.14f to Color.Black,
+                                                    1f to Color.Black
+                                                ),
+                                                blendMode = BlendMode.DstIn
+                                            )
+                                        }
+                                    },
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Text(
+                                    text = voiceText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = contentTint,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .horizontalScroll(tailScroll)
+                                        .testTag("voice_live_tail_text")
+                                )
+                            }
                         }
                     }
                 }

@@ -196,8 +196,7 @@ internal fun TextEditingPanel(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Vùng Trackpad + D-pad 4 chiều: có chữ thì hiện đều cả 8 nút điều hướng, rỗng thì ẩn hết chỉ giữ nút ABC
-                val showLeftNav = capabilities.showLeftNavigationControls
+                // Vùng Trackpad + D-pad 4 chiều: luôn hiện đủ 9 nút cố định, mờ riêng từng nút chưa khả dụng.
                 Box(
                     modifier = Modifier
                         .weight(1.35f)
@@ -216,29 +215,29 @@ internal fun TextEditingPanel(
                                     accX += dragAmount.x
                                     accY += dragAmount.y
                                     if (abs(dragAmount.x) >= fastWordPx) {
-                                        if (dragAmount.x > 0f) {
+                                        if (dragAmount.x > 0f && caps.canMoveRight) {
                                             currentAction(TextEditAction.WORD_RIGHT)
-                                        } else if (dragAmount.x < 0f) {
+                                        } else if (dragAmount.x < 0f && caps.canMoveLeft) {
                                             currentAction(TextEditAction.WORD_LEFT)
                                         }
                                         accX = 0f
                                     } else {
                                         while (abs(accX) >= stepPx) {
                                             if (accX > 0f) {
-                                                currentAction(TextEditAction.RIGHT)
+                                                if (caps.canMoveRight) currentAction(TextEditAction.RIGHT)
                                                 accX -= stepPx
                                             } else {
-                                                currentAction(TextEditAction.LEFT)
+                                                if (caps.canMoveLeft) currentAction(TextEditAction.LEFT)
                                                 accX += stepPx
                                             }
                                         }
                                     }
                                     while (abs(accY) >= stepPx * 1.4f) {
                                         if (accY > 0f) {
-                                            currentAction(TextEditAction.DOWN)
+                                            if (caps.canMoveDown) currentAction(TextEditAction.DOWN)
                                             accY -= stepPx * 1.4f
                                         } else {
-                                            currentAction(TextEditAction.UP)
+                                            if (caps.canMoveUp) currentAction(TextEditAction.UP)
                                             accY += stepPx * 1.4f
                                         }
                                     }
@@ -254,97 +253,85 @@ internal fun TextEditingPanel(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (showLeftNav) {
-                                EditPanelKey(
-                                    icon = Icons.Outlined.FirstPage,
-                                    label = "Đầu",
-                                    height = rowH,
-                                    shape = tileShape,
-                                    enabled = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("text_edit_home"),
-                                    onClick = { onAction(TextEditAction.HOME) }
-                                )
-                                EditPanelKey(
-                                    icon = Icons.Outlined.KeyboardArrowUp,
-                                    label = null,
-                                    height = rowH,
-                                    shape = tileShape,
-                                    elevated = true,
-                                    enabled = true,
-                                    holdToRepeat = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("text_edit_up"),
-                                    onClick = { onAction(TextEditAction.UP) }
-                                )
-                                EditPanelKey(
-                                    icon = Icons.AutoMirrored.Outlined.LastPage,
-                                    label = "Cuối",
-                                    height = rowH,
-                                    shape = tileShape,
-                                    enabled = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("text_edit_end"),
-                                    onClick = { onAction(TextEditAction.END) }
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f).height(rowH))
-                                Spacer(modifier = Modifier.weight(1f).height(rowH))
-                                Spacer(modifier = Modifier.weight(1f).height(rowH))
-                            }
+                            EditPanelKey(
+                                icon = Icons.Outlined.FirstPage,
+                                label = "Đầu",
+                                height = rowH,
+                                shape = tileShape,
+                                enabled = capabilities.canHome,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_home"),
+                                onClick = { onAction(TextEditAction.HOME) }
+                            )
+                            EditPanelKey(
+                                icon = Icons.Outlined.KeyboardArrowUp,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                elevated = true,
+                                enabled = capabilities.canMoveUp,
+                                holdToRepeat = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_up"),
+                                onClick = { onAction(TextEditAction.UP) }
+                            )
+                            EditPanelKey(
+                                icon = Icons.AutoMirrored.Outlined.LastPage,
+                                label = "Cuối",
+                                height = rowH,
+                                shape = tileShape,
+                                enabled = capabilities.canEnd,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_end"),
+                                onClick = { onAction(TextEditAction.END) }
+                            )
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (showLeftNav) {
-                                EditPanelKey(
-                                    icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                                    label = null,
-                                    height = rowH,
-                                    shape = tileShape,
-                                    elevated = true,
-                                    enabled = true,
-                                    holdToRepeat = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("text_edit_left"),
-                                    onClick = { onAction(TextEditAction.LEFT) }
-                                )
-                                EditPanelKey(
-                                    icon = null,
-                                    label = if (isSelectionActive) "Đang chọn" else "Chọn",
-                                    height = rowH,
-                                    shape = tileShape,
-                                    highlighted = isSelectionActive,
-                                    enabled = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("text_edit_select_toggle"),
-                                    onClick = { onAction(TextEditAction.TOGGLE_SELECT) }
-                                )
-                                EditPanelKey(
-                                    icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    label = null,
-                                    height = rowH,
-                                    shape = tileShape,
-                                    elevated = true,
-                                    enabled = true,
-                                    holdToRepeat = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("text_edit_right"),
-                                    onClick = { onAction(TextEditAction.RIGHT) }
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f).height(rowH))
-                                Spacer(modifier = Modifier.weight(1f).height(rowH))
-                                Spacer(modifier = Modifier.weight(1f).height(rowH))
-                            }
+                            EditPanelKey(
+                                icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                elevated = true,
+                                enabled = capabilities.canMoveLeft,
+                                holdToRepeat = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_left"),
+                                onClick = { onAction(TextEditAction.LEFT) }
+                            )
+                            EditPanelKey(
+                                icon = null,
+                                label = if (isSelectionActive) "Đang chọn" else "Chọn",
+                                height = rowH,
+                                shape = tileShape,
+                                highlighted = isSelectionActive,
+                                enabled = capabilities.canToggleSelect,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_select_toggle"),
+                                onClick = { onAction(TextEditAction.TOGGLE_SELECT) }
+                            )
+                            EditPanelKey(
+                                icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                elevated = true,
+                                enabled = capabilities.canMoveRight,
+                                holdToRepeat = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_right"),
+                                onClick = { onAction(TextEditAction.RIGHT) }
+                            )
                         }
 
                         Row(
@@ -362,36 +349,31 @@ internal fun TextEditingPanel(
                                     .testTag("text_edit_abc"),
                                 onClick = onClose
                             )
-                            if (showLeftNav) {
-                                EditPanelKey(
-                                    icon = Icons.Outlined.KeyboardArrowDown,
-                                    label = null,
-                                    height = rowH,
-                                    shape = tileShape,
-                                    elevated = true,
-                                    enabled = true,
-                                    holdToRepeat = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("text_edit_down"),
-                                    onClick = { onAction(TextEditAction.DOWN) }
-                                )
-                                EditPanelKey(
-                                    icon = Icons.AutoMirrored.Outlined.Backspace,
-                                    label = null,
-                                    height = rowH,
-                                    shape = tileShape,
-                                    enabled = true,
-                                    holdToRepeat = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("text_edit_backspace"),
-                                    onClick = onBackspace
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f).height(rowH))
-                                Spacer(modifier = Modifier.weight(1f).height(rowH))
-                            }
+                            EditPanelKey(
+                                icon = Icons.Outlined.KeyboardArrowDown,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                elevated = true,
+                                enabled = capabilities.canMoveDown,
+                                holdToRepeat = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_down"),
+                                onClick = { onAction(TextEditAction.DOWN) }
+                            )
+                            EditPanelKey(
+                                icon = Icons.AutoMirrored.Outlined.Backspace,
+                                label = null,
+                                height = rowH,
+                                shape = tileShape,
+                                enabled = capabilities.canBackspace,
+                                holdToRepeat = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("text_edit_backspace"),
+                                onClick = onBackspace
+                            )
                         }
                     }
                 }

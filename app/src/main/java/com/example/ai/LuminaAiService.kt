@@ -166,6 +166,45 @@ object AiOutputSanitizer {
 
 class LuminaAiService {
 
+    private val resultCache = object : LinkedHashMap<String, Pair<Long, String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, String>>?): Boolean =
+            size > 64
+    }
+
+    private fun getCachedResult(key: String): String? = synchronized(resultCache) {
+        val entry = resultCache[key] ?: return null
+        if (System.currentTimeMillis() - entry.first > 5L * 60L * 1000L) {
+            resultCache.remove(key)
+            return null
+        }
+        entry.second
+    }
+
+    private fun putCachedResult(key: String, value: String) {
+        if (value.isBlank()) return
+        synchronized(resultCache) {
+            resultCache[key] = System.currentTimeMillis() to value
+        }
+    }
+
+    internal fun shouldUseFastModel(action: AiAssistAction, inputLength: Int): Boolean {
+        if (inputLength > 280) return false
+        return when (action) {
+            AiAssistAction.SPELL_GRAMMAR_CHECK,
+            AiAssistAction.EMOJIFY,
+            AiAssistAction.REWRITE_CONCISE,
+            AiAssistAction.REWRITE_FRIENDLY,
+            AiAssistAction.REWRITE_POLITE,
+            AiAssistAction.VOICE_POLISH,
+            AiAssistAction.TRANSLATE_BILINGUAL -> true
+            AiAssistAction.REWRITE_HUMANIZE,
+            AiAssistAction.REWRITE_PROFESSIONAL,
+            AiAssistAction.ELABORATE,
+            AiAssistAction.SMART_CONTINUE,
+            AiAssistAction.CUSTOM_EDIT -> false
+        }
+    }
+
     private val suggestionSchema = Schema.obj(
         properties = mapOf(
             "suggestions" to Schema.array(
@@ -371,25 +410,12 @@ class LuminaAiService {
         )
     }
 
-    /**
-     * Standardized Gboard-style inline keyboard translation with AUTO source detection,
-     * tone control, flagship Gemini + Flash-Lite failover, OpenRouter Free failover,
-     * and clean punctuation/preamble sanitization.
-     */
-    suspend fun translateInlineText(
-        sourceText: String,
+    private fun buildInlineTranslatePrompt(
+        clean: String,
         sourceLang: TranslateLanguage,
-        targetLang: TranslateLanguage,
-        tone: TranslateTone = TranslateTone.NATURAL,
-        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
-        openRouterApiKey: String = "",
-        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+        effectiveTarget: TranslateLanguage,
+        tone: TranslateTone
     ): String {
-        val clean = sourceText.trim()
-        if (clean.isEmpty()) return ""
-        val effectiveTarget = if (targetLang == TranslateLanguage.AUTO) TranslateLanguage.VI else targetLang
-        if (sourceLang == effectiveTarget) return clean
-
         val sourceInstruction = if (sourceLang == TranslateLanguage.AUTO) {
             "Tự động nhận diện ngôn ngữ gốc của văn bản rồi dịch sang ${effectiveTarget.displayLabel}. Nếu văn bản gốc đã hoàn toàn là ${effectiveTarget.displayLabel}, hãy sửa chuẩn chính tả và ngữ pháp tự nhiên."
         } else {
@@ -400,7 +426,7 @@ class LuminaAiService {
         } else {
             "Translate idiomatically into native, grammatically accurate ${effectiveTarget.displayLabel} with natural collocations and proper verb tense."
         }
-        val prompt = """
+        return """
             $sourceInstruction
             Phong cách: ${tone.promptGuidance}
             $domainRule
@@ -408,87 +434,81 @@ class LuminaAiService {
             Văn bản:
             $clean
         """.trimIndent()
+    }
 
-        val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
-        var triedOpenRouter = false
-        var openRouterError: Throwable? = null
-        if (providerMode == AiProviderMode.OPENROUTER_FIRST && hasOpenRouter) {
-            triedOpenRouter = true
-            val orRes = OpenRouterClient.completeText(
-                systemPrompt = writingSystemText,
-                userPrompt = prompt,
-                apiKey = openRouterApiKey,
-                preferredModel = openRouterModel,
-                maxTokens = 1024
-            )
-            if (orRes.isSuccess) return AiOutputSanitizer.clean(orRes.getOrThrow())
-            openRouterError = orRes.exceptionOrNull()
+    /**
+     * Live token-by-token streaming translation routed to fast `gemini-3.5-flash-lite` (ThinkingLevel.MINIMAL)
+     * with in-memory LRU caching and automatic OpenRouter failover for sub-second keyboard responsiveness.
+     */
+    fun streamTranslateInlineText(
+        sourceText: String,
+        sourceLang: TranslateLanguage,
+        targetLang: TranslateLanguage,
+        tone: TranslateTone = TranslateTone.NATURAL,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+    ): Flow<AiStreamEvent> = flow {
+        val clean = sourceText.trim()
+        if (clean.isEmpty()) {
+            emit(AiStreamEvent.Completed(""))
+            return@flow
         }
-
-        var firebaseError: Throwable? = null
-        val fbText = try {
-            try {
-                withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
-                    val buffer = StringBuilder()
-                    deepThinkingModel.generateContentStream(prompt).collect { chunk ->
-                        buffer.append(chunk.text.orEmpty())
-                    }
-                    AiOutputSanitizer.clean(buffer.toString())
-                }
-            } catch (e: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                Log.w(AI_TAG, "Primary translate model timed out; falling back to flash-lite", e)
-                withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
-                    val buffer = StringBuilder()
-                    deepFallbackModel.generateContentStream(prompt).collect { chunk ->
-                        buffer.append(chunk.text.orEmpty())
-                    }
-                    AiOutputSanitizer.clean(buffer.toString())
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (isTransientAiFailure(e)) {
-                    Log.w(AI_TAG, "Primary translate model hit transient error; falling back to flash-lite", e)
-                    withTimeout(FAST_SUGGESTION_TIMEOUT_MS) {
-                        val buffer = StringBuilder()
-                        deepFallbackModel.generateContentStream(prompt).collect { chunk ->
-                            buffer.append(chunk.text.orEmpty())
-                        }
-                        AiOutputSanitizer.clean(buffer.toString())
-                    }
-                } else {
-                    throw e
-                }
+        val effectiveTarget = if (targetLang == TranslateLanguage.AUTO) TranslateLanguage.VI else targetLang
+        if (sourceLang == effectiveTarget) {
+            emit(AiStreamEvent.Completed(clean))
+            return@flow
+        }
+        val cacheKey = "tr|${sourceLang.code}|${effectiveTarget.code}|${tone.name}|$clean"
+        getCachedResult(cacheKey)?.let { cached ->
+            emit(AiStreamEvent.Completed(cached))
+            return@flow
+        }
+        val prompt = buildInlineTranslatePrompt(clean, sourceLang, effectiveTarget, tone)
+        streamWithDualEngine(
+            prompt = prompt,
+            providerMode = providerMode,
+            openRouterApiKey = openRouterApiKey,
+            openRouterModel = openRouterModel,
+            preferFastModel = true
+        ).collect { event ->
+            if (event is AiStreamEvent.Completed) {
+                putCachedResult(cacheKey, event.finalText)
             }
-        } catch (e: CancellationException) {
-            if (e !is TimeoutCancellationException) throw e
-            firebaseError = e
-            ""
-        } catch (e: Throwable) {
-            firebaseError = e
-            ""
+            emit(event)
         }
-        if (fbText.isNotEmpty()) {
-            return fbText
-        }
+    }
 
-        if (providerMode != AiProviderMode.FIREBASE_ONLY && hasOpenRouter && !triedOpenRouter) {
-            val orFallback = OpenRouterClient.completeText(
-                systemPrompt = writingSystemText,
-                userPrompt = prompt,
-                apiKey = openRouterApiKey,
-                preferredModel = openRouterModel,
-                maxTokens = 1024
-            )
-            if (orFallback.isSuccess) return AiOutputSanitizer.clean(orFallback.getOrThrow())
-            openRouterError = orFallback.exceptionOrNull()
+    /**
+     * Standardized Gboard-style inline keyboard translation backed by fast `gemini-3.5-flash-lite`,
+     * LRU cache, and OpenRouter Free failover.
+     */
+    suspend fun translateInlineText(
+        sourceText: String,
+        sourceLang: TranslateLanguage,
+        targetLang: TranslateLanguage,
+        tone: TranslateTone = TranslateTone.NATURAL,
+        providerMode: AiProviderMode = AiProviderMode.AUTO_HYBRID,
+        openRouterApiKey: String = "",
+        openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
+    ): String {
+        var finalResult = ""
+        streamTranslateInlineText(
+            sourceText = sourceText,
+            sourceLang = sourceLang,
+            targetLang = targetLang,
+            tone = tone,
+            providerMode = providerMode,
+            openRouterApiKey = openRouterApiKey,
+            openRouterModel = openRouterModel
+        ).collect { event ->
+            when (event) {
+                is AiStreamEvent.Completed -> finalResult = event.finalText
+                is AiStreamEvent.Chunk -> finalResult = AiOutputSanitizer.clean(event.accumulatedText)
+                AiStreamEvent.Thinking -> Unit
+            }
         }
-
-        throw IllegalStateException(
-            formatDualEngineError(firebaseError, openRouterError, hasOpenRouter, providerMode),
-            openRouterError ?: firebaseError
-        )
+        return finalResult
     }
 
     /**
@@ -683,20 +703,38 @@ class LuminaAiService {
         openRouterApiKey: String = "",
         openRouterModel: String = OpenRouterClient.DEFAULT_FREE_MODEL
     ): Flow<AiStreamEvent> {
-        val prompt = buildAssistPrompt(inputText.trim(), action, languageMode)
-        return streamWithDualEngine(
-            prompt = prompt,
-            providerMode = providerMode,
-            openRouterApiKey = openRouterApiKey,
-            openRouterModel = openRouterModel
-        )
+        val trimmed = inputText.trim()
+        val fast = shouldUseFastModel(action, trimmed.length)
+        val cacheKey = "assist|${action.name}|${languageMode.name}|$trimmed"
+        val prompt = buildAssistPrompt(trimmed, action, languageMode)
+        return flow {
+            if (fast) {
+                getCachedResult(cacheKey)?.let { cached ->
+                    emit(AiStreamEvent.Completed(cached))
+                    return@flow
+                }
+            }
+            streamWithDualEngine(
+                prompt = prompt,
+                providerMode = providerMode,
+                openRouterApiKey = openRouterApiKey,
+                openRouterModel = openRouterModel,
+                preferFastModel = fast
+            ).collect { ev ->
+                if (fast && ev is AiStreamEvent.Completed) {
+                    putCachedResult(cacheKey, ev.finalText)
+                }
+                emit(ev)
+            }
+        }
     }
 
     private fun streamWithDualEngine(
         prompt: String,
         providerMode: AiProviderMode,
         openRouterApiKey: String,
-        openRouterModel: String
+        openRouterModel: String,
+        preferFastModel: Boolean = false
     ): Flow<AiStreamEvent> = flow {
         emit(AiStreamEvent.Thinking)
         val hasOpenRouter = OpenRouterClient.hasConfiguredKey(openRouterApiKey)
@@ -733,21 +771,25 @@ class LuminaAiService {
             emit(AiStreamEvent.Thinking)
         }
 
-        // Path B: Firebase AI Logic (Primary + Flash-Lite failover)
+        // Path B: Firebase AI Logic (Fast Flash-Lite first for interactive tasks, Hydrogen for deep tasks)
+        val primaryModel = if (preferFastModel) deepFallbackModel else deepThinkingModel
+        val secondaryModel = if (preferFastModel) deepThinkingModel else deepFallbackModel
+        val primaryTimeout = if (preferFastModel) FAST_SUGGESTION_TIMEOUT_MS else DEEP_PRIMARY_TIMEOUT_MS
+
         var firebaseError: Throwable? = null
         val firebaseText = try {
             try {
-                withTimeout(DEEP_PRIMARY_TIMEOUT_MS) {
-                    collectStream(deepThinkingModel, prompt) { partial ->
+                withTimeout(primaryTimeout) {
+                    collectStream(primaryModel, prompt) { partial ->
                         emit(AiStreamEvent.Chunk(partial))
                     }
                 }
             } catch (e: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
-                Log.w(AI_TAG, "Deep thinking model timed out; falling back to flash-lite", e)
+                Log.w(AI_TAG, "Primary AI model timed out; falling back to secondary model", e)
                 emit(AiStreamEvent.Thinking)
                 withTimeout(FALLBACK_TIMEOUT_MS) {
-                    collectStream(deepFallbackModel, prompt) { partial ->
+                    collectStream(secondaryModel, prompt) { partial ->
                         emit(AiStreamEvent.Chunk(partial))
                     }
                 }
@@ -755,10 +797,10 @@ class LuminaAiService {
                 throw e
             } catch (e: Exception) {
                 if (isTransientAiFailure(e)) {
-                    Log.w(AI_TAG, "Deep thinking model hit transient error; falling back", e)
+                    Log.w(AI_TAG, "Primary AI model hit transient error; falling back to secondary model", e)
                     emit(AiStreamEvent.Thinking)
                     withTimeout(FALLBACK_TIMEOUT_MS) {
-                        collectStream(deepFallbackModel, prompt) { partial ->
+                        collectStream(secondaryModel, prompt) { partial ->
                             emit(AiStreamEvent.Chunk(partial))
                         }
                     }
@@ -827,12 +869,21 @@ class LuminaAiService {
         providerMode: AiProviderMode
     ): String {
         val orMsg = openRouterError?.message?.trim().orEmpty()
+        val orLower = orMsg.lowercase()
+        val fbMsg = firebaseError?.message?.trim().orEmpty()
+        val fbLower = fbMsg.lowercase()
+        val combinedLower = "$fbLower $orLower"
+
+        if ("<!doctype" in combinedLower || "<html" in combinedLower || "captive" in combinedLower) {
+            return "Mạng Wi-Fi hiện tại yêu cầu đăng nhập trình duyệt. Hãy xác nhận Wi-Fi hoặc chuyển sang 4G rồi thử lại."
+        }
+        if ("429" in combinedLower || "quota" in combinedLower || "rate limit" in combinedLower || "too many requests" in combinedLower) {
+            return "Máy chủ AI đang quá tải tạm thời. Hãy đợi vài giây rồi nhấn Thử lại."
+        }
         if (orMsg.isNotEmpty() && (providerMode == AiProviderMode.OPENROUTER_FIRST || hasOpenRouter)) {
             return orMsg
         }
 
-        val fbMsg = firebaseError?.message?.trim().orEmpty()
-        val fbLower = fbMsg.lowercase()
         val isAppCheckOrInitIssue = "app check" in fbLower ||
             "attestation" in fbLower ||
             "403" in fbLower ||
@@ -844,26 +895,25 @@ class LuminaAiService {
 
         if (isAppCheckOrInitIssue) {
             return if (!hasOpenRouter) {
-                "Trợ lý AI trên bản cài đặt này tạm thời không xác thực được và máy chủ dự phòng chưa sẵn sàng. Vui lòng thử lại sau."
+                "Chưa đồng bộ xong khóa AI cho tài khoản mới. Mở ứng dụng LuminaKey, đăng nhập Google rồi thử lại."
             } else {
-                "Firebase AI từ chối xác thực trên bản cài đặt này. Hãy vào Cài đặt, mục Gõ và gợi ý để chuyển sang chế độ Ưu tiên OpenRouter Free."
+                "Xác thực Firebase AI bị từ chối trên bản cài đặt này. Mở Cài đặt AI để chuyển sang ưu tiên OpenRouter Free."
             }
         }
 
         if (firebaseError is TimeoutCancellationException || "timeout" in fbLower) {
-            return "Máy chủ AI phản hồi chậm (hết thời gian chờ). Vui lòng thử lại."
+            return "Máy chủ AI phản hồi chậm quá thời gian chờ. Hãy thử lại."
         }
 
         if ("unable to resolve host" in fbLower || "failed to connect" in fbLower || "network" in fbLower) {
-            return "Không có kết nối mạng tới máy chủ AI. Kiểm tra Wi-Fi/4G và thử lại."
+            return "Không có kết nối mạng tới máy chủ AI. Kiểm tra Wi-Fi hoặc 4G rồi thử lại."
         }
 
         if (!hasOpenRouter && providerMode != AiProviderMode.FIREBASE_ONLY) {
-            val detail = fbMsg.take(90).ifBlank { "lỗi kết nối" }
-            return "Không kết nối được máy chủ AI ($detail). Vui lòng kiểm tra mạng và thử lại sau."
+            return "Chưa kết nối được máy chủ AI. Mở Cài đặt để đăng nhập Google hoặc cấu hình nguồn AI dự phòng."
         }
 
-        return fbMsg.take(180).ifBlank { "Trợ lý AI không phản hồi. Vui lòng thử lại sau." }
+        return fbMsg.take(180).ifBlank { "Trợ lý AI không phản hồi. Hãy thử lại sau." }
     }
 
     private suspend inline fun collectStream(

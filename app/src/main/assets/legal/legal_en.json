@@ -1,0 +1,110 @@
+{
+  "version": "2026-04-v1",
+  "effectiveDate": "2026-04-01",
+  "languageCode": "en",
+  "languageNativeName": "English",
+  "popupTitle": "Terms of Use and Privacy Policy",
+  "popupSubtitle": "Please review these key points before using LuminaKey.",
+  "popupSummaryBullets": [
+    "What you type, including passwords, OTP codes, and clipboard items, stays on your device. We never log or sell keystrokes.",
+    "Network access happens only when you actively tap Translate, AI Rewrite, Web Search, Google Sign-In, or Community Themes.",
+    "LuminaKey never requests SMS reading permissions, notification listener access, contacts, call logs, or location.",
+    "AI outputs, translations, autocorrect, and third-party web snippets are for reference only. Always verify before sending.",
+    "If you do not agree to these terms and policy, the app will close without storing your data."
+  ],
+  "agreeButton": "I Agree and Continue",
+  "declineButton": "Decline and Exit",
+  "viewFullButton": "Read All 17 Clauses",
+  "backToSummaryButton": "Back to Summary",
+  "privacyTabTitle": "Privacy Policy",
+  "termsTabTitle": "Terms of Use",
+  "privacySections": [
+    {
+      "id": "p1",
+      "title": "1. Scope and Data Responsibility",
+      "body": "This Privacy Policy explains how the LuminaKey Android keyboard and companion settings app handle data. LuminaKey is built local-first so everyday typing stays on your device by default."
+    },
+    {
+      "id": "p2",
+      "title": "2. Data Never Collected or Logged",
+      "body": "LuminaKey does not log, collect, sell, or share your keystrokes, private messages, passwords, payment card numbers, OTP verification codes, or clipboard history. In password fields or Incognito mode, word learning and clipboard capture pause automatically."
+    },
+    {
+      "id": "p3",
+      "title": "3. On-Device Processing and Direct Boot Storage",
+      "body": "Telex and VNI input, dictionaries for Vietnamese and nine other languages, spell checking, swipe typing, personal learned words, and text shortcuts run locally on your device. Core preferences are stored in Android device-protected storage so the keyboard works immediately after reboot."
+    },
+    {
+      "id": "p4",
+      "title": "4. Explicit Cloud Features You Trigger",
+      "body": "Data is transmitted over encrypted connections only when you explicitly invoke a connected feature: sending selected text to configured AI or translation services; syncing settings, shortcuts, and learned words if you sign in with Google via Firebase Authentication and Cloud Firestore; or browsing and publishing Community Themes. Optional user-supplied OpenRouter API keys remain stored locally and excluded from automated backups."
+    },
+    {
+      "id": "p5",
+      "title": "5. In-Keyboard Web Lookup",
+      "body": "When you open Web Search and enter a query or URL, LuminaKey fetches lightweight text results from public search endpoints, Wikipedia, or the public webpage you request. No browsing history, cookies, or persistent web cache are stored, and private local network addresses are blocked for security. External websites follow their own privacy policies."
+    },
+    {
+      "id": "p6",
+      "title": "6. Device Permissions and Prohibited Access",
+      "body": "Optional permissions are requested only when you use their features: Microphone for voice input, Camera for text scanning, and the zero-permission Android Photo Picker for wallpapers and stickers. LuminaKey never requests READ_SMS, RECEIVE_SMS, Notification Listener access, Contacts, Call Logs, or Location."
+    },
+    {
+      "id": "p7",
+      "title": "7. Smart OTP Auto-Fill and Sensitive Clips",
+      "body": "OTP suggestions rely strictly on Android's system Autofill framework or text you copy yourself. Detected OTP codes and system-marked sensitive clips stay in volatile RAM only for up to 120 seconds, are never written to disk, and are cleared when switching fields or closing the keyboard."
+    },
+    {
+      "id": "p8",
+      "title": "8. Children's Privacy",
+      "body": "LuminaKey is not directed to children under 13 or the applicable age of digital consent in your jurisdiction, and we do not knowingly collect personal data from children. Parents or guardians may delete local or synced data at any time through settings or by uninstalling the app."
+    },
+    {
+      "id": "p9",
+      "title": "9. Your Controls, Retention, and Policy Updates",
+      "body": "You may export or import local backups, clear learned words, wipe clipboard history, enable Offline Mode, sign out of Google, or uninstall the app at any time. When material changes are made to this policy, the updated version will require renewed review and consent."
+    }
+  ],
+  "termsSections": [
+    {
+      "id": "t1",
+      "title": "1. Acceptance and Eligibility",
+      "body": "By tapping I Agree and Continue, you confirm that you have read and agree to these Terms of Use and the Privacy Policy. If you do not agree, tap Decline and Exit and do not use the application."
+    },
+    {
+      "id": "t2",
+      "title": "2. License and Permitted Use",
+      "body": "We grant you a personal, non-exclusive, revocable license to install and use LuminaKey on your Android device. You agree not to misuse the app for unlawful activity, malware distribution, automated abuse, or interference with third-party services."
+    },
+    {
+      "id": "t3",
+      "title": "3. AI, Translation, and Correction Disclaimer",
+      "body": "AI writing tools, translations, voice recognition, text scanning, and autocorrect are probabilistic and may produce errors or unintended wording. Outputs are not legal, medical, financial, or professional advice. You are solely responsible for reviewing text before sending or publishing."
+    },
+    {
+      "id": "t4",
+      "title": "4. Third-Party Web Content Disclaimer",
+      "body": "In-keyboard Web Search displays excerpts and links from third-party public sites. LuminaKey does not control, endorse, or guarantee the accuracy, legality, availability, or safety of external web content. Accessing or sharing third-party content is entirely at your own risk."
+    },
+    {
+      "id": "t5",
+      "title": "5. OTP Auto-Fill, Clipboard, and Exam Safe Mode Disclaimer",
+      "body": "OTP suggestions, clipboard tools, and Exam Safe Mode are convenience helpers provided on a best-effort basis. You remain solely responsible for verifying verification codes, recipients, confidential data handling, and compliance with exam or workplace rules."
+    },
+    {
+      "id": "t6",
+      "title": "6. Community Themes and User Content",
+      "body": "If you publish a theme to the community directory, you represent that you hold all necessary rights to its names and styling and that it contains no infringing, unlawful, deceptive, or offensive material. We may hide or remove non-compliant submissions without prior notice."
+    },
+    {
+      "id": "t7",
+      "title": "7. As-Is Service and Limitation of Liability",
+      "body": "LuminaKey is provided AS IS and AS AVAILABLE without warranties of any kind, express or implied, including merchantability, fitness for a particular purpose, or uninterrupted operation. To the fullest extent permitted by law, the developers are not liable for any indirect, incidental, special, consequential, or punitive damages, data loss, or financial loss arising from use or inability to use the app."
+    },
+    {
+      "id": "t8",
+      "title": "8. Severability, Updates, and Withdrawal of Consent",
+      "body": "If any provision is held unenforceable, the remaining provisions remain in full effect. You may review these terms anytime under Privacy and Data settings and withdraw consent by ceasing use and uninstalling LuminaKey."
+    }
+  ]
+}

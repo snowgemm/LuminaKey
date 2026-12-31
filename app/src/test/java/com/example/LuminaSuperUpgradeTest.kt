@@ -213,7 +213,10 @@ class LuminaSuperUpgradeTest {
         assertTrue(OfflineLexiconStore.loadFromDirectoryForTest(dictDir))
         val viCount = OfflineLexiconStore.loadedViCount()
         val enCount = OfflineLexiconStore.loadedEnCount()
-        assertTrue("VI lexicon expected > 100,000, got $viCount", viCount >= 100_000)
+        assertTrue("VI lexicon expected >= 80,000 clean entries, got $viCount", viCount >= 80_000)
+        assertFalse("Foreign junk 'klosterberg' must be removed", OfflineLexiconStore.isKnownVietnameseWord("klosterberg"))
+        assertFalse("Foreign junk 'mccloskey' must be removed", OfflineLexiconStore.isKnownVietnameseWord("mccloskey"))
+        assertFalse("Foreign junk 'schlagsahne' must be removed", OfflineLexiconStore.isKnownVietnameseWord("schlagsahne"))
         assertTrue("EN lexicon expected > 120,000, got $enCount", enCount >= 120_000)
         assertTrue("VI+EN bigram head keys expected >= 500, got ${OfflineLexiconStore.loadedBigramCount()}", OfflineLexiconStore.loadedBigramCount() >= 500)
 
@@ -253,7 +256,7 @@ class LuminaSuperUpgradeTest {
             totalEntries += c
         }
 
-        assertTrue("Total 10-language vocabulary must exceed 1,000,000, got $totalEntries", totalEntries >= 1_000_000)
+        assertTrue("Total 10-language vocabulary must exceed 950,000 clean entries, got $totalEntries", totalEntries >= 950_000)
 
         // LRU cap tối đa 2 ngôn ngữ wordLru + 2 kvLru (và trimMemory dọn sạch về 0)
         MultiLangLexiconStore.trimMemory()

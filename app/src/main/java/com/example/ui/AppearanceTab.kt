@@ -31,6 +31,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -124,6 +125,7 @@ internal fun AppearanceTab(
     var page by rememberSaveable { mutableStateOf(AppearancePage.MAIN) }
     var sheet by remember { mutableStateOf<AppearanceSheet?>(null) }
     var publishTarget by remember { mutableStateOf<Pair<KeyboardLook, String>?>(null) }
+    var pendingDeleteCard by remember { mutableStateOf<LookCard?>(null) }
     var editorTab by rememberSaveable { mutableStateOf(EditorTab.COLOR) }
     var editorFocus by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
@@ -187,7 +189,7 @@ internal fun AppearanceTab(
     ) { activePage ->
         when (activePage) {
             AppearancePage.MAIN -> {
-                val cards = remember(look, dark, dynamic) { lookCards(look, dark, dynamic) }
+                val cards = remember(look, looks, dark, dynamic) { lookCards(look, looks, dark, dynamic) }
                 val selected = cards.indexOfFirst { it.look == look }.let { if (it in cards.indices) it else 0 }
                 val pager = rememberPagerState(selected) { cards.size }
                 val shownCards by rememberUpdatedState(cards)
@@ -258,10 +260,39 @@ internal fun AppearanceTab(
                         }
                     }
                     LookPager(cards, pager, settings, prefs)
-                    Text(
-                        cards.getOrNull(selected)?.name.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = LocalLumina.current.ink,
-                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)
-                    )
+                    val currentCard = cards.getOrNull(selected)
+                    val isDeletableCard = currentCard != null && (
+                        currentCard.key == "photo" ||
+                            currentCard.key == "own" ||
+                            currentCard.key.startsWith("saved:")
+                        )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .widthIn(max = 640.dp)
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            currentCard?.name.orEmpty(),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = LocalLumina.current.ink,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isDeletableCard && currentCard != null) {
+                            RoundButton(
+                                icon = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Xóa giao diện ${currentCard.name}",
+                                onClick = { pendingDeleteCard = currentCard },
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .testTag("appearance_delete_look")
+                            )
+                        }
+                    }
                     LookThumbs(cards, selected, { idx -> cards.getOrNull(idx)?.let { change(it.look) } }, pickPhoto, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp))
                     applyButton(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 14.dp))
                 }
@@ -360,6 +391,50 @@ internal fun AppearanceTab(
         }
         null -> Unit
     }
+
+    pendingDeleteCard?.let { card ->
+        val message = when {
+            card.key == "photo" -> "Ảnh nền riêng sẽ bị gỡ khỏi danh sách và chuyển bàn phím về giao diện mặc định."
+            card.key == "own" -> "Bộ màu tự chọn sẽ bị xóa và chuyển bàn phím về giao diện mặc định."
+            else -> "Giao diện đã lưu này sẽ bị xóa khỏi máy."
+        }
+        ConfirmDialog(
+            title = "Xóa \"${card.name}\"?",
+            text = message,
+            confirm = "Xóa",
+            onConfirm = {
+                when {
+                    card.key == "photo" -> {
+                        val oldPath = look.p.wallpaperImagePath
+                        val next = look.withDeletedPhoto()
+                        change(next)
+                        use(next)
+                        if (oldPath.isNotBlank() && looks.none { it.prefs.wallpaperImagePath == oldPath }) {
+                            runCatching { java.io.File(oldPath).takeIf { it.exists() }?.delete() }
+                        }
+                        viewModel.showSnackbar("Đã xóa ảnh nền riêng.")
+                    }
+                    card.key == "own" -> {
+                        val next = look.withDeletedOwnColors()
+                        change(next)
+                        use(next)
+                        viewModel.showSnackbar("Đã xóa màu tự chọn.")
+                    }
+                    card.key.startsWith("saved:") -> {
+                        val savedId = card.key.removePrefix("saved:")
+                        viewModel.savedLooks.delete(savedId)
+                        if (look == card.look) {
+                            val fallback = look.withRow(LuminaThemes.all.first())
+                            change(fallback)
+                            if (active == card.look) use(fallback)
+                        }
+                        viewModel.showSnackbar("Đã xóa giao diện \"${card.name}\".")
+                    }
+                }
+            },
+            onDismiss = { pendingDeleteCard = null }
+        )
+    }
 }
 
 /** Trang con: nội dung cuộn ở trên, nút lưu và bàn phím thật đứng yên ở đáy. */
@@ -387,8 +462,13 @@ internal fun DockedPage(
     }
 }
 
-/** Các ảnh có sẵn, màu theo máy, rồi ảnh riêng và màu tự chọn nếu đã có. */
-private fun lookCards(look: KeyboardLook, dark: Boolean, dynamic: LuminaTokens?): List<LookCard> = buildList {
+/** Các ảnh có sẵn, màu theo máy, ảnh riêng, màu tự chọn và giao diện đã lưu trên máy. */
+private fun lookCards(
+    look: KeyboardLook,
+    savedLooks: List<com.example.data.SavedLook>,
+    dark: Boolean,
+    dynamic: LuminaTokens?
+): List<LookCard> = buildList {
     fun put(key: String, name: String, next: KeyboardLook, spoken: String = name) =
         add(LookCard(key, name, spoken, next, next.tokens(dark, dynamic)))
     val choice = look.choice
@@ -402,4 +482,8 @@ private fun lookCards(look: KeyboardLook, dark: Boolean, dynamic: LuminaTokens?)
     if (dynamic != null) put("system", "Theo máy", if (choice == ThemeChoice.System) look else look.withSystem())
     if (look.p.wallpaperImagePath.isNotBlank()) put("photo", "Ảnh riêng", if (choice == ThemeChoice.Photo) look else look.withPhoto())
     if (choice == ThemeChoice.Custom || look.hasOwnColors) put("own", "Của bạn", if (choice == ThemeChoice.Custom) look else look.withOwnColors())
+    savedLooks.forEach { saved ->
+        val next = look.withSaved(saved)
+        put("saved:${saved.id}", saved.name, next)
+    }
 }
