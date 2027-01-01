@@ -24,18 +24,18 @@ data class AdaptiveKeyboardMetrics(
 
 object AdaptiveKeyboardMetricsCalculator {
     const val NUMBER_ROW_RATIO = 0.8f
-    private const val STRIP = 34f
-    private const val MIN_KEY = 25f
-    private const val MAX_KEY = 36f
-    const val MAX_LANDSCAPE_PHONE_WIDTH_DP = 610f
-    const val LANDSCAPE_CENTER_WIDTH_RATIO = 0.76f
-    const val LANDSCAPE_HEIGHT_BUDGET_RATIO = 0.44f
+    private const val STRIP = 38f
+    private const val MIN_KEY = 26f
+    private const val MAX_KEY = 42f
+    const val MAX_LANDSCAPE_PHONE_WIDTH_DP = 700f
+    const val LANDSCAPE_CENTER_WIDTH_RATIO = 0.80f
+    const val LANDSCAPE_HEIGHT_BUDGET_RATIO = 0.495f
 
     /**
-     * Bố cục xoay ngang cân xứng kiểu Gboard:
-     * - Cả bàn phím (thanh gợi ý 34 dp, các hàng phím, lề dưới) gọn trong ~44% chiều cao màn hình.
+     * Bố cục xoay ngang cân xứng, phím lớn dễ bấm:
+     * - Cả bàn phím (thanh công cụ/gợi ý 38 dp, các hàng phím, lề dưới) gọn trong tối đa 50% chiều cao màn hình.
      * - Nền luôn trải kín 100% mép màn hình (kể cả vùng đục lỗ camera).
-     * - Cụm phím + thanh gợi ý căn giữa màn hình (~76% bề rộng, giới hạn tối đa ~610 dp trên điện thoại),
+     * - Cụm phím + thanh công cụ căn giữa màn hình (~80% bề rộng, tối đa 700 dp),
      *   chừa lề đều hai bên trên nền tràn viền.
      */
     fun compute(
@@ -60,8 +60,10 @@ object AdaptiveKeyboardMetricsCalculator {
         fun keyFor(numberRow: Boolean): Float {
             val rows = if (numberRow) 4f + NUMBER_ROW_RATIO else 4f
             val gaps = (if (numberRow) 5 else 4) * gap
-            val fit = (room - gaps) / rows
-            return (fit * heightScale.coerceIn(0.75f, 1.05f)).coerceIn(MIN_KEY, MAX_KEY)
+            val maxFit = ((room - gaps) / rows).coerceAtLeast(MIN_KEY)
+            val upper = minOf(MAX_KEY, maxFit)
+            val desired = maxFit * heightScale.coerceIn(0.80f, 1.15f)
+            return desired.coerceIn(minOf(MIN_KEY, upper), upper)
         }
         // Hàng số chỉ hiện khi phím vẫn còn đủ cao để bấm trúng; khi tự ẩn sẽ bật gợi ý số phụ 1..0 trên hàng Q-P.
         val numberRow = wantNumberRow && (forceNumberRow || keyFor(true) >= 27f)
@@ -76,7 +78,7 @@ object AdaptiveKeyboardMetricsCalculator {
             rawUsable
         } else {
             val centeredTarget = (widthDp * LANDSCAPE_CENTER_WIDTH_RATIO).coerceAtMost(MAX_LANDSCAPE_PHONE_WIDTH_DP)
-            rawUsable.coerceAtMost(centeredTarget.coerceAtLeast(minOf(rawUsable, 460f)))
+            rawUsable.coerceAtMost(centeredTarget.coerceAtLeast(minOf(rawUsable, 480f)))
         }
         val extraCenterInset = ((rawUsable - contentWidth) / 2f).coerceAtLeast(0f)
         val finalSymmetricInset = symmetricSafe + extraCenterInset
@@ -85,8 +87,8 @@ object AdaptiveKeyboardMetricsCalculator {
         } else {
             0f
         }
-        val fontFactor = (key / 38f).coerceIn(0.84f, 1.0f)
-        val maxCorner = (key * 0.24f).coerceIn(6f, 8f)
+        val fontFactor = (key / 34f).coerceIn(0.92f, 1.0f)
+        val maxCorner = (key * 0.26f).coerceIn(7f, 10f)
         return AdaptiveKeyboardMetrics(
             topStripHeightDp = STRIP,
             keyHeightDp = key,

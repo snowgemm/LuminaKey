@@ -41,6 +41,8 @@ object OfflineLexiconStore {
         val viWordLowerSet: Set<String>,
         val viAsciiSet: Set<String>,
         val enWordLowerSet: Set<String>,
+        val enCommonWordSet: Set<String>,
+        val enCommonRankMap: Map<String, Int>,
         val autoDiacriticMap: Map<String, String>,
         val bigrams: Map<String, List<String>>,
         val viLenOffsets: IntArray,
@@ -195,6 +197,8 @@ object OfflineLexiconStore {
         val enB2Counts = IntArray(BUCKET_2)
         val enLenCounts = IntArray(MAX_LEN_BUCKET + 1)
         val enLowerSet = HashSet<String>((enN * 1.4f).toInt().coerceAtLeast(64))
+        val enCommonSet = HashSet<String>(65_536)
+        val enCommonRank = HashMap<String, Int>(24_576)
 
         for (i in 0 until enN) {
             val w = enWords[i]
@@ -202,6 +206,13 @@ object OfflineLexiconStore {
             enLower[i] = if (lower == w) w else lower
             if (lower.isEmpty()) continue
             enLowerSet.add(enLower[i])
+            val len = lower.length
+            if ((len == 3 && i < 6_000) || (len in 4..5 && i < 15_000) || (len >= 6 && i < 60_000)) {
+                enCommonSet.add(enLower[i])
+                if (i < 20_000 && !enCommonRank.containsKey(enLower[i])) {
+                    enCommonRank[enLower[i]] = i
+                }
+            }
             val b1 = FastTextTables.bucketIndex(lower[0])
             enB1Counts[b1]++
             if (lower.length >= 2) {
@@ -254,6 +265,8 @@ object OfflineLexiconStore {
             viWordLowerSet = viLowerSet,
             viAsciiSet = viAsciiSet,
             enWordLowerSet = enLowerSet,
+            enCommonWordSet = enCommonSet,
+            enCommonRankMap = enCommonRank,
             autoDiacriticMap = diacriticMap,
             bigrams = bigrams,
             viLenOffsets = viLenOffsets,
@@ -339,9 +352,26 @@ object OfflineLexiconStore {
         return lowerWord in snap.viWordLowerSet || lowerWord in snap.viAsciiSet
     }
 
+    fun isExactVietnameseWord(lowerWord: String): Boolean {
+        val snap = snapshot ?: return false
+        return lowerWord in snap.viWordLowerSet
+    }
+
     fun isKnownEnglishWord(lowerWord: String): Boolean {
         val snap = snapshot ?: return false
         return lowerWord in snap.enWordLowerSet
+    }
+
+    /** High-confidence English check with length-tiered rank caps (avoids obscure 3-letter words like 'kos'). */
+    fun isCommonEnglishWord(lowerWord: String): Boolean {
+        val snap = snapshot ?: return false
+        return lowerWord in snap.enCommonWordSet
+    }
+
+    /** Frequency rank (0 = most frequent) for top 20K English words, or Int.MAX_VALUE if absent. */
+    fun englishCommonRank(lowerWord: String): Int {
+        val snap = snapshot ?: return Int.MAX_VALUE
+        return snap.enCommonRankMap[lowerWord] ?: Int.MAX_VALUE
     }
 
     fun lookupAutoDiacritic(asciiLower: String): String? =

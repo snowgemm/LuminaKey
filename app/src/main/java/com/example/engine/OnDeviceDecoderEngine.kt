@@ -474,27 +474,39 @@ object OnDeviceDecoderEngine {
             }
         }
 
-        // 3. Learned user history prefix & exact matches (boosted by frequency)
+        // 3. Learned user history prefix & exact matches (zero-alloc top-4 selection, no full-map sort)
         if (learnedWords.isNotEmpty()) {
-            learnedWords.entries
-                .asSequence()
-                .filter { (w, _) -> blockedSuggestions.isEmpty() || w.lowercase(Locale.ROOT) !in blockedSuggestions }
-                .filter { (w, _) ->
-                    val wl = w.lowercase(Locale.ROOT)
-                    wl.startsWith(lower) || FastTextTables.stripDiacriticsFast(wl).startsWith(asciiLower)
+            val topWords = arrayOfNulls<String>(4)
+            val topFreqs = IntArray(4) { Int.MIN_VALUE }
+            for ((w, freq) in learnedWords) {
+                if (freq <= 0) continue
+                val wl = w.lowercase(Locale.ROOT)
+                if (blockedSuggestions.isNotEmpty() && wl in blockedSuggestions) continue
+                if (wl.startsWith(lower) || FastTextTables.stripDiacriticsFast(wl).startsWith(asciiLower)) {
+                    if (freq > topFreqs[3]) {
+                        var pos = 3
+                        while (pos > 0 && freq > topFreqs[pos - 1]) {
+                            topFreqs[pos] = topFreqs[pos - 1]
+                            topWords[pos] = topWords[pos - 1]
+                            pos--
+                        }
+                        topFreqs[pos] = freq
+                        topWords[pos] = w
+                    }
                 }
-                .sortedByDescending { it.value }
-                .take(4)
-                .forEach { (w, freq) ->
-                    val out = ShiftStateMachine.preserveCase(clean, w)
-                    candidates.add(
-                        DecodedCandidate(
-                            word = out,
-                            score = 7.0f + (freq.coerceAtMost(25) * 0.12f) + lmScorer.scoreCandidate(previousWord, out, languageMode),
-                            isAutocorrect = false
-                        )
+            }
+            for (idx in 0 until 4) {
+                val w = topWords[idx] ?: break
+                val freq = topFreqs[idx]
+                val out = ShiftStateMachine.preserveCase(clean, w)
+                candidates.add(
+                    DecodedCandidate(
+                        word = out,
+                        score = 7.0f + (freq.coerceAtMost(25) * 0.12f) + lmScorer.scoreCandidate(previousWord, out, languageMode),
+                        isAutocorrect = false
                     )
-                }
+                )
+            }
         }
 
         // 4. Spatial 4-error correction (Substitution + Deletion + Insertion + Transposition)

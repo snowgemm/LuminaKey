@@ -206,7 +206,6 @@ private fun rememberKeyboardLayoutSpec(
     val isAiPromptActive = state.panel.isAiPromptActive
     val isClipboardEditActive = state.panel.isClipboardEditActive
     val isEmojiSearchActive = state.panel.isEmojiSearchActive
-    val isWebSearchInputActive = state.panel.isWebSearchInputActive
     val keyFontFamily = remember(core.featurePrefs.keyFontStyle, core.featurePrefs.customFontPath) {
         resolveKeyFontFamily(core.featurePrefs.keyFontStyle, core.featurePrefs.customFontPath)
     }
@@ -228,7 +227,6 @@ private fun rememberKeyboardLayoutSpec(
         isAiPromptActive,
         isClipboardEditActive,
         isEmojiSearchActive,
-        isWebSearchInputActive,
         space,
         cutoutStartDp,
         cutoutEndDp,
@@ -250,8 +248,7 @@ private fun rememberKeyboardLayoutSpec(
         val compactBar = core.panelMode == KeyboardPanelMode.TRANSLATE ||
             (core.panelMode == KeyboardPanelMode.EMOJI && isEmojiSearchActive) ||
             (core.panelMode == KeyboardPanelMode.AI && isAiPromptActive) ||
-            (core.panelMode == KeyboardPanelMode.CLIPBOARD && isClipboardEditActive) ||
-            (core.panelMode == KeyboardPanelMode.WEB_SEARCH && isWebSearchInputActive)
+            (core.panelMode == KeyboardPanelMode.CLIPBOARD && isClipboardEditActive)
 
         val landscape = if (!isFloating && usesLowLayout(space)) {
             AdaptiveKeyboardMetricsCalculator.compute(
@@ -266,7 +263,7 @@ private fun rememberKeyboardLayoutSpec(
                 bottomPadDp = core.safeBottomInsetDp.value + 4f,
                 mode = LandscapeLayoutMode.fromRaw(core.featurePrefs.landscapeLayout),
                 splitGapDp = core.featurePrefs.splitGapDp.toFloat(),
-                topBarDp = if (compactBar) 52f else 34f,
+                topBarDp = if (compactBar) 52f else 38f,
                 forceNumberRow = landscapeNumbers == LandscapeNumberRow.ON
             )
         } else {
@@ -316,7 +313,6 @@ private fun rememberKeyboardLayoutSpec(
             KeyboardPanelMode.EMOJI -> !isEmojiSearchActive
             KeyboardPanelMode.AI -> !isAiPromptActive
             KeyboardPanelMode.CLIPBOARD -> !isClipboardEditActive
-            KeyboardPanelMode.WEB_SEARCH -> !isWebSearchInputActive
             else -> true
         }
 
@@ -760,6 +756,7 @@ private fun LuminaKeyboardTopStripHost(
             canUndo = core.canUndo,
             canRedo = core.canRedo,
             showQuickUndoRedo = core.showQuickUndoRedo,
+            quickUndoBanner = core.quickUndoBanner,
             undoHistoryEntries = core.undoHistoryEntries,
             lastDeletedWordUndo = sug.lastDeletedWordUndo,
             smartComposeChip = sug.smartComposeChip,
@@ -779,6 +776,7 @@ private fun LuminaKeyboardTopStripHost(
             },
             onInvokeTool = callbacks.panel.onInvokeTool,
             onSuggestionClick = callbacks.panel.onSuggestionClick,
+            onEmojiPredictionLongPress = callbacks.panel.onEmojiPredictionLongPress,
             onBlockSuggestion = callbacks.panel.onBlockSuggestion,
             onPasteFreshClipboard = callbacks.clipboard.onPasteFreshClipboard,
             onPasteSmartClipboardPayload = callbacks.clipboard.onPasteSmartClipboardPayload,
@@ -849,16 +847,16 @@ private fun rememberMergedSuggestions(
         top.removeAll { it.text == rawText || it.text == emojiText }
         while (top.size > slots - 2) top.removeAt(top.lastIndex)
         if (top.isNotEmpty()) {
-            top.add(1, SuggestionSlot(emojiText))
+            top.add(1, SuggestionSlot(emojiText, isEmoji = true))
         } else {
-            top.add(SuggestionSlot(emojiText))
+            top.add(SuggestionSlot(emojiText, isEmoji = true))
         }
         top.add(SuggestionSlot(rawText, isRaw = true))
     } else {
         if (hasEmoji) {
             val emojiText = s.emojiPrediction
-            if (top.size >= slots) top[slots - 1] = SuggestionSlot(emojiText)
-            else top.add(SuggestionSlot(emojiText))
+            if (top.size >= slots) top[slots - 1] = SuggestionSlot(emojiText, isEmoji = true)
+            else top.add(SuggestionSlot(emojiText, isEmoji = true))
         }
         // Phím gốc luôn là gợi ý cuối
         if (hasRaw) {

@@ -1,11 +1,11 @@
 # Hướng dẫn đóng góp (Contributing)
 
-Cảm ơn bạn quan tâm đóng góp cho **LuminaKey**. Trước khi gửi Pull Request, hãy đọc nhanh [`AGENTS.md`](AGENTS.md) để nắm cấu trúc thư mục và quy tắc chung của kho.
+Cảm ơn bạn quan tâm đóng góp cho **LuminaKey**. Trước khi gửi Pull Request, hãy đọc nhanh [`AGENTS.md`](AGENTS.md) và cẩm nang kỹ thuật [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md) để nắm cấu trúc thư mục, tư duy thiết kế bàn phím và quy tắc chung của kho.
 
 ## Chuẩn bị môi trường
 
-- **JDK 21** và **Android SDK** (API 24–37)
-- **Node.js 22** (cho kiểm thử `scripts/release-notes.test.mjs` và `firestore.test.js`)
+- **JDK 21** (build Android), **JDK 25** (chạy Firestore Emulator) và **Android SDK** (API 24–37)
+- **Node.js 22 / 24** (cho kiểm thử `scripts/release-notes.test.mjs` và `firestore.test.js`)
 
 ## Chạy kiểm thử cục bộ
 

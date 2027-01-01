@@ -77,7 +77,7 @@ Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo
   <tr>
     <td width="50%" valign="top">
       <h3>Bộ gõ tiếng Việt &amp; Từ điển 10 ngôn ngữ tích hợp sẵn</h3>
-      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong>, dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>) và cũ (<code>hòa</code>, <code>thủy</code>), không nhảy dấu trên tiếng Anh/URL/email. Tích hợp sẵn <strong>hơn 1,1 triệu từ điển cho 10 ngôn ngữ</strong> (~5,8 MB dùng ngoại tuyến ngay, không cần tải thêm gói), <strong>350+ từ viết tắt đa ngữ cảnh</strong>, tính nhanh tiền Việt (<code>125k*3= → 375.000đ</code>) và chèn ngày giờ (<code>homnay</code>, <code>baygio</code>).</p>
+      <p>Hỗ trợ <strong>Telex</strong> và <strong>VNI</strong> với bỏ dấu tự do mọi vị trí, dấu kiểu mới (<code>hoà</code>, <code>thuỷ</code>) và cũ (<code>hòa</code>, <code>thủy</code>), không nhảy dấu trên tiếng Anh/URL/email. Nâng cấp trọn bộ <strong>10 ngôn ngữ</strong> (Việt, Anh, Pinyin Trung, Romaji Nhật, Hangul Hàn, Pháp, Đức, Tây Ban Nha, Nga, Thái) với <strong>hơn 1,1 triệu từ điển ngoại tuyến</strong> (~5,8 MB dùng ngay), <strong>350+ từ viết tắt đa ngữ cảnh</strong>, tính nhanh tiền Việt (<code>125k*3= → 375.000đ</code>) và chèn ngày giờ (<code>homnay</code>, <code>baygio</code>).</p>
     </td>
     <td width="50%" valign="top">
       <h3>Tùy biến ảnh nền thật &amp; Cộng đồng 1:1</h3>
@@ -86,18 +86,18 @@ Gõ Telex và VNI chuẩn từng vần khó, ảnh nền sắc nét, không theo
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Bảng nhớ Masonry, gõ tắt &amp; từ đã học bền vững</h3>
-      <p>Bảng nhớ dạng lưới <strong>Masonry</strong> tự co giãn cho cả chữ lẫn ảnh chụp màn hình, nhấn giữ để Ghim/Chỉnh sửa/Xóa ngay trong phím và dán nhanh mã <strong>OTP</strong>. Từ gõ tắt và từ đã học được sao lưu nguyên tử ngay trên máy để không mất khi cập nhật, đồng thời hỗ trợ đồng bộ qua Firebase hoặc sao lưu/khôi phục tệp <code>.json</code> khi đổi máy.</p>
+      <h3>Bảng nhớ Masonry gọn nhẹ, vuốt để xóa &amp; OTP ngân hàng</h3>
+      <p>Bảng nhớ dạng lưới <strong>Masonry</strong> gọn gàng (ưu tiên <strong>Gần đây</strong> phía trên <strong>Đã ghim</strong>) cho cả chữ lẫn ảnh chụp màn hình, lưu tới <strong>200 mục gần đây + 100 mục ghim tách biệt</strong>, <strong>vuốt trái/phải để xóa nhanh</strong> và dán nhanh mã <strong>OTP</strong>. Từ gõ tắt và từ đã học được sao lưu nguyên tử trên máy, hỗ trợ đồng bộ Firebase hoặc sao lưu tệp <code>.json</code>.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>Mọi tư thế gõ &amp; Chế độ thi an toàn</h3>
-      <p>Hỗ trợ một tay, <strong>tách đôi cân bằng 5-5</strong>, xoay ngang đối xứng tự né lỗ camera và <strong>phím nổi kéo 4 góc</strong>. Bàn rê <strong>Trackpad con trỏ</strong> đổi HOA/thường (<code>Aa</code>), bọc dấu ngoặc, Hoàn tác/Làm lại khi xóa đoạn dài. Tích hợp <strong>Chế độ thi an toàn</strong> tự nhận diện 15+ app thi &amp; học trực tuyến (OLM, Azota, Shub, VioEdu, K12Online, Classroom, Teams…) cùng danh sách tự thêm, khóa AI/dịch/bảng nhớ/giọng nói/gợi ý và đếm thời gian thi.</p>
+      <h3>Xóa 4 cấp độ, Hoàn tác giữa thanh &amp; Chế độ thi an toàn</h3>
+      <p>Hỗ trợ một tay, <strong>tách đôi cân bằng 5-5</strong>, xoay ngang phím lớn tự né lỗ camera và <strong>phím nổi kéo 4 góc</strong>. Xóa thông minh 4 cấp độ (từng ký tự → từng từ khi giữ lâu → vuốt xóa cả đoạn) kèm nút <strong>Hoàn tác / Làm lại đơn giữa thanh kiểu Gboard</strong> và bàn rê <strong>Trackpad con trỏ</strong> đổi HOA/thường (<code>Aa</code>). <strong>Chế độ thi an toàn</strong> tự nhận diện 15+ app thi (OLM, Azota, Shub, VioEdu, K12Online, Classroom, Teams…), khóa AI/dịch/bảng nhớ/giọng nói/gợi ý và đếm thời gian thi.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Kho Biểu cảm 5 tab phong phú &amp; Đủ công cụ</h3>
-      <p>Hỗ trợ trọn bộ <strong>Unicode 16.0 Emoji</strong>, hơn <strong>113.000 cặp Google Emoji Kitchen</strong>, <strong>500+ GIF động Noto</strong>, <strong>1.037 Kaomoji</strong>, <strong>1.712 Ký hiệu</strong>, sticker trong suốt, chữ kiểu Unicode, bảng phím số, hàng lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh và nhập giọng nói có nút Dừng đỏ dễ thao tác.</p>
+      <h3>Kho Biểu cảm 5 tab &amp; Dự đoán Emoji theo cụm từ</h3>
+      <p>Trọn bộ <strong>Unicode 17.0 Emoji</strong> (tông da đơn &amp; đôi chuẩn ZWJ), hơn <strong>113.000 cặp Google Emoji Kitchen</strong> kèm thanh trộn trực tiếp, <strong>115+ GIF động Noto gắn nhãn tiếng Việt</strong>, <strong>70+ meme sticker</strong>, <strong>1.037 Kaomoji</strong>, <strong>1.712 Ký hiệu</strong> với <strong>tìm kiếm nội tuyến bằng phím chữ</strong> ở cả 5 tab và thay nhanh cụm 1–3 từ bằng emoji. Kèm bảng phím số, hàng lập trình, viết tay tiếng Việt, quét chữ bằng máy ảnh và nhập giọng nói có nút Dừng đỏ.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Dịch và viết lại câu (tùy chọn)</h3>
@@ -130,7 +130,8 @@ Mọi dòng dưới đây phản ánh trực tiếp hành vi trong mã nguồn �
 | :--- | :--- |
 | **Ô mật khẩu** | Không học từ, không lưu bảng nhớ, không hiện gợi ý |
 | **Chế độ ẩn danh và Không dùng mạng** | Tự bật ẩn danh ở tab riêng tư; khi bật Không dùng mạng, khóa mọi cuộc gọi mạng cho dịch và viết lại |
-| **Dữ liệu gửi ra ngoài** | Chỉ gửi đoạn chữ bạn chọn khi bạn chủ động bấm **Dịch**, **Viết lại**, **Quét chữ** hoặc nhập giọng nói của hệ thống |
+| **Dữ liệu gửi ra ngoài** | Chỉ gửi khi bạn chủ động bấm **Dịch**, **Viết lại**, **Quét chữ** hoặc nhập giọng nói của hệ thống; tự khóa khi bật **Không dùng mạng** hoặc **Chế độ thi** |
+| **Điều khoản & Chính sách** | Tích hợp sẵn ngoại tuyến **10 ngôn ngữ** trong app, tự hiển thị đúng ngôn ngữ máy và yêu cầu xác nhận trước khi sử dụng lần đầu |
 | **Tài khoản & Đồng bộ** | Dùng đầy đủ không cần đăng nhập; đăng nhập Google chỉ là tùy chọn để đồng bộ cài đặt, từ gõ tắt, từ đã học (có nút bật/tắt riêng) hoặc chia sẻ giao diện cộng đồng |
 | **Khóa AI và bảng nhớ** | Khóa AI và bảng nhớ (kèm `clipboard_images/`) luôn nằm gọn trên máy trong `luminakey_sensitive_local.xml`, loại hoàn toàn khỏi Google Auto Backup và không bao giờ đồng bộ đám mây |
 | **Chế độ thi an toàn** | Chỉ đọc tên gói ứng dụng đang mở từ `EditorInfo.packageName` chuẩn của Android (0 quyền nhạy cảm, không dùng Accessibility hay `QUERY_ALL_PACKAGES`) |
@@ -142,8 +143,8 @@ Mọi dòng dưới đây phản ánh trực tiếp hành vi trong mã nguồn �
 Yêu cầu **Android 7.0 (API 24) trở lên**, đã kiểm tra tương thích tới **Android 16**.
 
 1. **Tải tệp APK** mới nhất từ [GitHub Releases](https://github.com/snowgemm/LuminaKey/releases/latest) hoặc [trang chủ LuminaKey](https://snowgemm.github.io/LuminaKey/) và cài vào máy.
-2. **Mở LuminaKey**: Quy trình thiết lập 3 bước sẽ giúp bạn cấp quyền cần thiết (Micro, Máy ảnh, Thông báo) và chọn nhanh thói quen gõ (Telex/VNI, dấu mới/cũ, hàng số, ngôn ngữ).
-3. **Bật và chọn LuminaKey** làm bàn phím mặc định để vào ứng dụng và bắt đầu gõ ngay.
+2. **Mở LuminaKey & đồng ý điều khoản**: Xác nhận Điều khoản và Chính sách bảo mật (hiển thị theo ngôn ngữ máy), rồi đi qua **quy trình thiết lập 5 bước** để bật bàn phím, chọn Telex/VNI, xem trước giao diện và chạm thử độ rung ngay trên tay.
+3. **Chọn LuminaKey làm bàn phím mặc định** và bắt đầu gõ tiếng Việt ngay ở mọi ứng dụng.
 
 > [!NOTE]
 > Khi bật bàn phím mới, Android luôn hiển thị cảnh báo chung rằng bàn phím có thể đọc chữ bạn gõ. Hệ thống hiện thông báo này với mọi bàn phím cài thêm.
@@ -182,11 +183,12 @@ scripts/check.sh
 <details>
 <summary><strong>GitHub Actions (Release APK, Kiểm thử Firestore và GitHub Pages)</strong></summary>
 
-Kho mã nguồn có ba quy trình tự động trong `.github/workflows/`:
+Kho mã nguồn có bốn quy trình tự động trong `.github/workflows/`:
 
-1. **`build-release-apk.yml`**: Tự tính số phiên bản (theo tag `v*`, ô `release_tag` khi chạy tay, hoặc tự tăng trên nhánh chính), chạy toàn bộ unit test, tạo nhật ký thay đổi phân nhóm (`Added`, `Updated`, `Removed`, `Other Changes`) kèm mã SHA-256 của APK, ký và đăng GitHub Release.
-2. **`test-firestore-rules.yml`**: Chạy tự động bộ kiểm thử `firestore.test.js` trên Firestore Emulator mỗi khi sửa luật bảo mật hoặc tệp kiểm thử.
-3. **`deploy-pages.yml`**: Tự động triển khai website giới thiệu và trang quản trị trong thư mục `site/` lên GitHub Pages mỗi khi cập nhật `site/` trên nhánh chính.
+1. **`ci.yml`**: Chạy kiểm thử unit test, Android Lint, kiểm tra cú pháp JS và build Debug APK trên mỗi Pull Request.
+2. **`build-release-apk.yml`**: Tự tính số phiên bản (theo tag `v*`, ô `release_tag` khi chạy tay, hoặc tự tăng trên nhánh chính), chạy toàn bộ unit test, tạo nhật ký thay đổi phân nhóm (`Added`, `Updated`, `Removed`, `Other Changes`) kèm mã SHA-256 của APK, ký và đăng GitHub Release.
+3. **`test-firestore-rules.yml`**: Chạy tự động bộ kiểm thử `firestore.test.js` trên Firestore Emulator mỗi khi sửa luật bảo mật hoặc tệp kiểm thử.
+4. **`deploy-pages.yml`**: Kiểm tra cú pháp JS và tự động triển khai website giới thiệu cùng trang quản trị trong thư mục `site/` lên GitHub Pages mỗi khi cập nhật `site/` trên nhánh chính.
 
 | Secret | Cần khi | Nội dung |
 | :--- | :--- | :--- |

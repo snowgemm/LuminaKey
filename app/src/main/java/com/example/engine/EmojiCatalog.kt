@@ -77,7 +77,29 @@ object EmojiCatalog {
         "🙅", "🙆", "💁", "🙋", "🧏", "🙇", "🤦", "🤷", "👮", "🕵️", "💂", "🥷", "👷", "🤴",
         "👸", "👳", "👲", "🧕", "🤵", "👰", "🤰", "🤱", "👼", "🎅", "🤶", "🦸", "🦹", "🧙",
         "🧚", "🧛", "🧜", "🧝", "💆", "💇", "🚶", "🧍", "🧎", "🏃", "💃", "🕺", "🧗", "🏇",
-        "🏂", "🏌️", "🏄", "🚣", "🏊", "⛹️", "🏋️", "🚴", "🚵", "🤸", "🤽", "🤾", "🤹", "🧘"
+        "🏂", "🏌️", "🏄", "🚣", "🏊", "⛹️", "🏋️", "🚴", "🚵", "🤸", "🤽", "🤾", "🤹", "🧘",
+        "🤝", "🧑‍🤝‍🧑", "👭", "👫", "👬", "💑", "💏", "🫷", "🫸", "🫃", "🫄", "🫅"
+    )
+
+    private val dualSkinToneEmojis: Set<String> = setOf(
+        "🤝", "🧑‍🤝‍🧑", "👭", "👫", "👬", "💑", "💏"
+    )
+
+    /** Unicode 16.0 / 17.0 additions (filtered on-device via Paint.hasGlyph so zero tofu boxes ever show). */
+    val unicode17Entries: List<Pair<String, EmojiEntry>> = listOf(
+        "smileys" to EmojiEntry("🫩", "mệt quầng mắt thiếu ngủ tired exhausted bags"),
+        "smileys" to EmojiEntry("🫪", "méo mặt sốc bất ngờ distorted face"),
+        "smileys" to EmojiEntry("🫯", "đánh nhau khói bụi cãi nhau fight cloud"),
+        "animals" to EmojiEntry("🫍", "cá voi sát thủ biển orca whale"),
+        "animals" to EmojiEntry("🫈", "quái thú lông lá hairy creature bigfoot"),
+        "animals" to EmojiEntry("🪾", "cây khô mùa đông leafless tree"),
+        "food" to EmojiEntry("🫜", "củ cải rau củ root vegetable"),
+        "activities" to EmojiEntry("🪊", "kèn đồng nhạc trombone music"),
+        "activities" to EmojiEntry("🪉", "đàn hạc âm nhạc harp music"),
+        "objects" to EmojiEntry("🪎", "rương kho báu vàng treasure chest"),
+        "objects" to EmojiEntry("🪏", "xẻng đào đất shovel"),
+        "objects" to EmojiEntry("🫆", "vân tay bảo mật fingerprint"),
+        "symbols" to EmojiEntry("🫟", "vết sơn bắn màu splatter paint")
     )
 
     const val RECENT_EMOJI_COLUMNS = 8
@@ -171,18 +193,108 @@ object EmojiCatalog {
         .take(maxCount.coerceAtLeast(0))
         .toList()
 
+    private fun firstCodePointString(emoji: String): String {
+        if (emoji.isEmpty()) return ""
+        val cp = emoji.codePointAt(0)
+        return String(Character.toChars(cp))
+    }
+
     fun supportsSkinTone(emoji: String): Boolean {
         val assetSet = ExpressionAssetStore.emojiSnapshot?.skinToneSet
         if (assetSet != null && emoji in assetSet) return true
         val base = emoji.replace("\uFE0F", "")
-        return emoji in skinToneEligibleSet || base in skinToneEligibleSet
+        if (emoji in skinToneEligibleSet || base in skinToneEligibleSet) return true
+        // ZWJ human sequences (e.g. 🏃‍♂️, 👩‍💻, 🤷‍♀️, 👮‍♂️) inherit skin-tone support from first base codepoint
+        if (emoji.indexOf('\u200D') > 0) {
+            val first = firstCodePointString(emoji)
+            if (first in skinToneEligibleSet) return true
+        }
+        return false
+    }
+
+    fun supportsDualSkinTone(emoji: String): Boolean {
+        val base = stripEmojiModifiers(emoji)
+        return emoji in dualSkinToneEmojis || base in dualSkinToneEmojis
+    }
+
+    /**
+     * Correctly inserts a Fitzpatrick skin-tone modifier into both simple emojis (👍, ✌️)
+     * and ZWJ human sequences (🏃‍♂️ -> 🏃🏽‍♂️, 👩‍💻 -> 👩🏽‍💻), stripping VS16 only on the
+     * modified base codepoint while keeping ZWJ suffixes intact.
+     */
+    fun applySkinTone(emoji: String, toneModifier: String): String {
+        if (toneModifier.isEmpty() || !supportsSkinTone(emoji)) return emoji
+        val firstCp = emoji.codePointAt(0)
+        val firstLen = Character.charCount(firstCp)
+        var restStart = firstLen
+        if (restStart < emoji.length && emoji[restStart] == '\uFE0F') {
+            restStart++
+        }
+        // Replace any existing Fitzpatrick modifier right after the base
+        if (restStart < emoji.length) {
+            val nextCp = emoji.codePointAt(restStart)
+            if (nextCp in 0x1F3FB..0x1F3FF) {
+                restStart += Character.charCount(nextCp)
+            }
+        }
+        return buildString(emoji.length + toneModifier.length) {
+            append(emoji, 0, firstLen)
+            append(toneModifier)
+            if (restStart < emoji.length) {
+                append(emoji, restStart, emoji.length)
+            }
+        }
     }
 
     fun skinToneVariants(emoji: String): List<String> {
         if (!supportsSkinTone(emoji)) return listOf(emoji)
-        val cleanBase = emoji.replace("\uFE0F", "")
         return skinToneModifiers.map { mod ->
-            if (mod.isEmpty()) emoji else cleanBase + mod
+            if (mod.isEmpty()) emoji else applySkinTone(emoji, mod)
+        }
+    }
+
+    /** Curated dual skin-tone variants for multi-person emojis like 🤝, 👭, 👫, 👬, 💑, 💏. */
+    fun dualSkinToneVariants(emoji: String): List<String> {
+        if (!supportsDualSkinTone(emoji)) return emptyList()
+        val tones = listOf("\uD83C\uDFFB", "\uD83C\uDFFC", "\uD83C\uDFFD", "\uD83C\uDFFE", "\uD83C\uDFFF")
+        return when (stripEmojiModifiers(emoji)) {
+            "🤝" -> listOf(
+                "\uD83E\uDEF1${tones[0]}\u200D\uD83E\uDEF2${tones[2]}",
+                "\uD83E\uDEF1${tones[1]}\u200D\uD83E\uDEF2${tones[3]}",
+                "\uD83E\uDEF1${tones[0]}\u200D\uD83E\uDEF2${tones[4]}",
+                "\uD83E\uDEF1${tones[2]}\u200D\uD83E\uDEF2${tones[4]}"
+            )
+            "👭" -> listOf(
+                "👩${tones[0]}\u200D🤝\u200D👩${tones[2]}",
+                "👩${tones[1]}\u200D🤝\u200D👩${tones[3]}",
+                "👩${tones[0]}\u200D🤝\u200D👩${tones[4]}"
+            )
+            "👫" -> listOf(
+                "👩${tones[0]}\u200D🤝\u200D👨${tones[2]}",
+                "👩${tones[1]}\u200D🤝\u200D👨${tones[3]}",
+                "👩${tones[2]}\u200D🤝\u200D👨${tones[0]}"
+            )
+            "👬" -> listOf(
+                "👨${tones[0]}\u200D🤝\u200D👨${tones[2]}",
+                "👨${tones[1]}\u200D🤝\u200D👨${tones[3]}",
+                "👨${tones[0]}\u200D🤝\u200D👨${tones[4]}"
+            )
+            "🧑‍🤝‍🧑" -> listOf(
+                "🧑${tones[0]}\u200D🤝\u200D🧑${tones[2]}",
+                "🧑${tones[1]}\u200D🤝\u200D🧑${tones[3]}",
+                "🧑${tones[0]}\u200D🤝\u200D🧑${tones[4]}"
+            )
+            "💑" -> listOf(
+                "🧑${tones[0]}\u200D❤️\u200D🧑${tones[2]}",
+                "🧑${tones[1]}\u200D❤️\u200D🧑${tones[3]}",
+                "👩${tones[0]}\u200D❤️\u200D👨${tones[2]}"
+            )
+            "💏" -> listOf(
+                "🧑${tones[0]}\u200D❤️\u200D💋\u200D🧑${tones[2]}",
+                "🧑${tones[1]}\u200D❤️\u200D💋\u200D🧑${tones[3]}",
+                "👩${tones[0]}\u200D❤️\u200D💋\u200D👨${tones[2]}"
+            )
+            else -> emptyList()
         }
     }
 
@@ -552,7 +664,24 @@ object EmojiCatalog {
         StickerTemplate("dt_cho", "Đời thường", "⏳", "Đợi mình chút nhé", 0xFF1D4ED8, 0xFF38BDF8),
         StickerTemplate("dt_ve", "Đời thường", "🛵", "Đang trên đường về", 0xFF047857, 0xFF10B981),
         StickerTemplate("dt_mua", "Đời thường", "🌧️", "Trời mưa to quá", 0xFF1E3A8A, 0xFF3B82F6),
-        StickerTemplate("dt_camon", "Đời thường", "🙏", "Cảm ơn nhiều nhé", 0xFF6D28D9, 0xFF8B5CF6)
+        StickerTemplate("dt_camon", "Đời thường", "🙏", "Cảm ơn nhiều nhé", 0xFF6D28D9, 0xFF8B5CF6),
+        StickerTemplate("dt_nang", "Đời thường", "☀️", "Nắng cháy da rồi", 0xFFD97706, 0xFFF59E0B),
+        StickerTemplate("dt_ketxe", "Đời thường", "🚦", "Đang kẹt xe nha", 0xFFDC2626, 0xFFF97316),
+        StickerTemplate("dt_nhanh", "Đời thường", "🚀", "Tới liền đây", 0xFF2563EB, 0xFF38BDF8),
+        StickerTemplate("dt_xinvai", "Đời thường", "🙇", "Xin lỗi nhiều nha", 0xFF4F46E5, 0xFF818CF8),
+        StickerTemplate("dt_ngungon", "Đời thường", "🌙", "Chúc ngủ ngon", 0xFF1E293B, 0xFF6366F1),
+        StickerTemplate("gz_dinhnoc", "Gen Z", "🔥", "Đỉnh nóc kịch trần", 0xFFEA580C, 0xFFF97316),
+        StickerTemplate("gz_cringe", "Gen Z", "😬", "Ngượng giùm luôn", 0xFF475569, 0xFF64748B),
+        StickerTemplate("gz_slay", "Gen Z", "💅", "Quá keo lì luôn", 0xFFDB2777, 0xFFF472B6),
+        StickerTemplate("gz_duoc", "Gen Z", "🫶", "Duyệt luôn nha", 0xFF059669, 0xFF34D399),
+        StickerTemplate("gz_chill", "Gen Z", "🎧", "Bật mood chill", 0xFF0891B2, 0xFF38BDF8),
+        StickerTemplate("gz_tamlinh", "Gen Z", "🔮", "Tâm linh không đùa", 0xFF7C3AED, 0xFFA855F7),
+        StickerTemplate("dl_tangca", "Đi làm", "🌙", "Lại tăng ca rồi", 0xFF1E1B4B, 0xFF4338CA),
+        StickerTemplate("dl_nghiphep", "Đi làm", "🏖️", "Xin nghỉ phép nha", 0xFF0284C7, 0xFF38BDF8),
+        StickerTemplate("dl_gui", "Đi làm", "📩", "Đã gửi file rồi", 0xFF0F766E, 0xFF14B8A6),
+        StickerTemplate("au_bunbo", "Ăn uống", "🍜", "Làm tô bún bò đi", 0xFFB91C1C, 0xFFEF4444),
+        StickerTemplate("au_banhmi", "Ăn uống", "🥖", "Ổ bánh mì đầy đủ", 0xFFB45309, 0xFFF59E0B),
+        StickerTemplate("au_lau", "Ăn uống", "🍲", "Tối nay đi ăn lẩu", 0xFFDC2626, 0xFFF97316)
     )
 
     val gifTemplates: List<GifReactionTemplate> = listOf(
@@ -575,7 +704,23 @@ object EmojiCatalog {
         GifReactionTemplate("gif_salute", "🫡", "⭐", "Rõ thưa sếp", "sep deadline ok", 0xFFDCFCE7, 0xFF15803D, GifAnimStyle.BOUNCE),
         GifReactionTemplate("gif_luong", "🤑", "💸", "Lương về rồi", "tien luong deadline", 0xFFECFCCB, 0xFF16A34A, GifAnimStyle.SPARKLE),
         GifReactionTemplate("gif_clown", "🤡", "✨", "Tẻn tẻn rồi", "he ca khia cuoi", 0xFFFDF2F8, 0xFFDB2777, GifAnimStyle.WAVE),
-        GifReactionTemplate("gif_hug", "🤗", "💕", "Ôm cái nào", "om tha thinh yeu", 0xFFFFF1F2, 0xFFF43F5E, GifAnimStyle.PULSE)
+        GifReactionTemplate("gif_hug", "🤗", "💕", "Ôm cái nào", "om tha thinh yeu", 0xFFFFF1F2, 0xFFF43F5E, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_tet", "🧧", "🎆", "Chúc mừng năm mới", "tet nam moi li xi chuc mung", 0xFFFEE2E2, 0xFFDC2626, GifAnimStyle.SPARKLE),
+        GifReactionTemplate("gif_cafe", "☕", "✨", "Đi cà phê nha", "ca phe sang chieu an uong", 0xFFFEF3C7, 0xFF78350F, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_pho", "🍜", "🔥", "Làm tô phở", "pho an uong doi bung", 0xFFFFEDD5, 0xFFC2410C, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_hetcuu", "💀", "💨", "Ca này hết cứu", "het cuu hai huoc ca khia", 0xFFE2E8F0, 0xFF334155, GifAnimStyle.WAVE),
+        GifReactionTemplate("gif_chotdon", "🛒", "✅", "Chốt đơn ngay", "chot don mua sam ok", 0xFFDCFCE7, 0xFF15803D, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_bantim", "🫶", "💖", "Bắn tim nè", "tim yeu thuong love", 0xFFFCE7F3, 0xFFEC4899, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_colen", "💪", "🔥", "Cố lên bạn ơi", "co len dong vien thi cu", 0xFFDBEAFE, 0xFF1D4ED8, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_thitot", "🍀", "💯", "Chúc thi tốt", "thi hoc tap chuc mung diem 10", 0xFFDCFCE7, 0xFF059669, GifAnimStyle.SPARKLE),
+        GifReactionTemplate("gif_mua", "🌧️", "☔", "Mưa to quá trời", "mua thoi tiet buon", 0xFFE0F2FE, 0xFF0369A1, GifAnimStyle.WAVE),
+        GifReactionTemplate("gif_nang", "☀️", "🥵", "Nắng chảy mỡ", "nang nong thoi tiet", 0xFFFEF9C3, 0xFFD97706, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_sorry", "🥺", "🙏", "Xin lỗi nha", "xin loi buon nan ni", 0xFFEDE9FE, 0xFF6D28D9, GifAnimStyle.WAVE),
+        GifReactionTemplate("gif_dog", "🐶", "💕", "Gâu gâu thương", "cho cun thu cung dog", 0xFFE0F2FE, 0xFF0284C7, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_chill", "🎧", "🎵", "Bật mood chill", "nhac chill thu gian", 0xFFE0E7FF, 0xFF4338CA, GifAnimStyle.WAVE),
+        GifReactionTemplate("gif_drum", "🥁", "🎉", "Trống hội lên", "trong chuc mung nhac", 0xFFFEF3C7, 0xFFEA580C, GifAnimStyle.BOUNCE),
+        GifReactionTemplate("gif_wait", "⏳", "✨", "Đợi chút nha", "doi cho chut chao", 0xFFF1F5F9, 0xFF475569, GifAnimStyle.PULSE),
+        GifReactionTemplate("gif_bye", "👋", "🌙", "Tạm biệt nhé", "tam biet bye chao ngu", 0xFFDBEAFE, 0xFF2563EB, GifAnimStyle.WAVE)
     )
 
     val emojiKitchenPartners: List<String> = listOf(

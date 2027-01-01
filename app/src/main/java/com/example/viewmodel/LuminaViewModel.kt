@@ -90,7 +90,6 @@ enum class KeyboardPanelMode {
     QUICK_SHORTCUTS,
     RESIZE,
     OCR_CAMERA,
-    WEB_SEARCH,
 }
 
 
@@ -722,6 +721,32 @@ class LuminaViewModel(
         repository.saveGboardFeaturePrefs(updated)
     }
 
+    /**
+     * Lưu đồng thời KeyboardSettings + GboardFeaturePrefs xuống local mirror ngay lập tức (0ms lag với IME)
+     * rồi đồng bộ cloud ở nền để tránh lệch giao diện 700ms giữa app và bàn phím.
+     */
+    fun applyKeyboardLook(
+        settingsTransform: (KeyboardSettings) -> KeyboardSettings,
+        prefsTransform: (GboardFeaturePrefs) -> GboardFeaturePrefs
+    ) {
+        val updatedSettings = settingsTransform(_localSettings.value)
+        val updatedPrefs = prefsTransform(_gboardFeaturePrefs.value)
+        _localSettings.value = updatedSettings
+        _gboardFeaturePrefs.value = updatedPrefs
+        hasUnsavedSettings = true
+        repository.saveSettingsLocal(updatedSettings)
+        repository.saveGboardFeaturePrefs(updatedPrefs)
+        refreshLocalSuggestions()
+        settingsSaveJob?.cancel()
+        settingsSaveJob = viewModelScope.launch {
+            hasUnsavedSettings = false
+            val result = repository.saveSettings(updatedSettings)
+            result.onFailure { err ->
+                _snackbarMessage.value = err.localizedMessage ?: "Chưa đồng bộ được cài đặt. Thử lại sau nhé."
+            }
+        }
+    }
+
     fun toggleFloatingMode() {
         updateGboardFeaturePrefs { it.copy(floatingKeyboardMode = !it.floatingKeyboardMode) }
     }
@@ -730,12 +755,13 @@ class LuminaViewModel(
         updateSettings { it.copy(keyboardHeightScale = scale.toDouble().coerceIn(0.8, 1.3)) }
     }
 
-    // --- Settings Updates (optimistic local + debounced Firestore sync) ---
+    // --- Settings Updates (optimistic local + immediate mirror + debounced Firestore sync) ---
 
     fun updateSettings(transform: (KeyboardSettings) -> KeyboardSettings) {
         val updated = transform(_localSettings.value)
         _localSettings.value = updated
         hasUnsavedSettings = true
+        repository.saveSettingsLocal(updated)
         if (updated.incognitoMode || updated.offlinePrivacyMode) {
             suggestionJob?.cancel()
             inlineTranslateJob?.cancel()

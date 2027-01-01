@@ -222,15 +222,16 @@ object ExpressionAssetStore {
         return rotated
     }
 
-    /** Returns a fresh, verified set of trending/shuffled Emoji Kitchen pairs from the 113,687-pair index. */
-    fun trendingKitchenPairs(shuffleSeed: Int = 0, limit: Int = 48): List<KitchenMashupPair> {
+    /** Returns a fresh, verified set of trending/shuffled Emoji Kitchen pairs from all 543 base emojis (113,687 pairs). */
+    fun trendingKitchenPairs(shuffleSeed: Int = 0, limit: Int = 80): List<KitchenMashupPair> {
         val snap = kitchenSnapshot ?: return emptyList()
         if (snap.leftCodes.isEmpty()) return emptyList()
         val seed = daySeed() + shuffleSeed * 97
         val out = ArrayList<KitchenMashupPair>(limit)
         val seen = HashSet<String>(limit * 2)
-        val poolSize = snap.leftCodes.size.coerceAtMost(140)
+        val poolSize = snap.leftCodes.size
         var cursor = (seed and 0x7FFFFFFF) % poolSize
+        val stride = if (poolSize > 17) 17 else 1
         var attempts = 0
         while (out.size < limit && attempts < limit * 3) {
             attempts++
@@ -242,7 +243,32 @@ object ExpressionAssetStore {
                     if (out.size >= limit) break
                 }
             }
-            cursor = (cursor + 7) % poolSize
+            cursor = (cursor + stride) % poolSize
+        }
+        return out
+    }
+
+    /** Returns available Kitchen base emojis for the interactive 2-emoji mixer. */
+    fun kitchenBaseEmojis(limit: Int = 64): List<String> {
+        val snap = kitchenSnapshot ?: return EmojiCatalog.emojiKitchenPartners
+        if (snap.leftCodes.isEmpty()) return EmojiCatalog.emojiKitchenPartners
+        val priority = listOf(
+            "😂", "🥰", "😭", "🥺", "🔥", "❤️", "😎", "🤩", "😡", "😴",
+            "🐱", "🐶", "👻", "💀", "🤡", "✨", "🥳", "🎉", "☕", "🧋",
+            "🌸", "🌙", "⭐", "🤔", "😱", "🤗", "🤑", "🤯", "🫠", "🫶"
+        )
+        val out = ArrayList<String>(limit)
+        val seen = HashSet<String>(limit * 2)
+        for (p in priority) {
+            val (full, strip) = emojiToKitchenCodeVariants(p)
+            if ((full in snap.codeToIndex || strip in snap.codeToIndex) && seen.add(p)) {
+                out.add(p)
+            }
+        }
+        for (code in snap.leftCodes) {
+            if (out.size >= limit) break
+            val e = codeToEmoji(code)
+            if (e.isNotEmpty() && seen.add(e)) out.add(e)
         }
         return out
     }
@@ -313,6 +339,16 @@ object ExpressionAssetStore {
                 buckets.getOrPut(groupId) { ArrayList() }.add(item)
                 allItems.add(item)
                 if (skinFlag) skinSet.add(symbol)
+            }
+        }
+
+        // Append Unicode 16.0 / 17.0 additions if not already in the compressed catalog
+        val existingSymbols = HashSet<String>(allItems.size * 2)
+        for (it in allItems) existingSymbols.add(it.symbol)
+        for ((gid, entry) in EmojiCatalog.unicode17Entries) {
+            if (existingSymbols.add(entry.symbol)) {
+                buckets.getOrPut(gid) { ArrayList() }.add(entry)
+                allItems.add(entry)
             }
         }
 

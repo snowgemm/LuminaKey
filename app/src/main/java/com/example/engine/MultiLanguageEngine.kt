@@ -340,6 +340,74 @@ object Hangul2BeolsikEngine {
             }
         }
     }
+
+    /**
+     * Decomposes Hangul text into flat compatibility Jamo (splitting compound vowels & finals)
+     * so prefix prediction matches mid-syllable input (e.g. "안녕ㅎ" matches "안녕하세요").
+     */
+    fun decomposeToJamo(text: String): String {
+        if (text.isEmpty()) return ""
+        val sb = StringBuilder(text.length * 3)
+        for (i in 0 until text.length) {
+            val c = text[i]
+            if (isSyllable(c)) {
+                val code = c.code - 0xAC00
+                val t = code % 28
+                val v = (code / 28) % 21
+                val l = code / (28 * 21)
+                sb.append(CHOSEONG[l])
+                val vowel = JUNGSEONG[v]
+                val splitV = SPLIT_VOWEL[vowel]
+                if (splitV != null) {
+                    sb.append(splitV.first).append(splitV.second)
+                } else {
+                    sb.append(vowel)
+                }
+                if (t != 0) {
+                    val fin = JONGSEONG[t]
+                    val splitF = SPLIT_FINAL[fin]
+                    if (splitF != null) {
+                        sb.append(splitF.first).append(splitF.second)
+                    } else {
+                        sb.append(fin)
+                    }
+                }
+            } else {
+                val splitV = SPLIT_VOWEL[c]
+                if (splitV != null) {
+                    sb.append(splitV.first).append(splitV.second)
+                } else {
+                    sb.append(c)
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Extracts leading Choseong consonant sequence for shorthand prediction
+     * (e.g. "감사합니다" -> "ㄱㅅㅎㄴㄷ", enabling "ㄱㅅ" -> "감사합니다").
+     */
+    fun extractChoseong(text: String): String {
+        if (text.isEmpty()) return ""
+        val sb = StringBuilder(text.length)
+        for (i in 0 until text.length) {
+            val c = text[i]
+            when {
+                isSyllable(c) -> sb.append(CHOSEONG[(c.code - 0xAC00) / (28 * 21)])
+                isConsonant(c) -> sb.append(c)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun isAllChoseong(text: String): Boolean {
+        if (text.length < 2) return false
+        for (i in 0 until text.length) {
+            if (!isConsonant(text[i])) return false
+        }
+        return true
+    }
 }
 
 /**
@@ -351,13 +419,19 @@ object JapaneseRomajiEngine {
 
     private val romajiTable: Map<String, String> = mapOf(
         // 4-char & 3-char combinations
-        "ltsu" to "っ", "xtu" to "っ", "xtsu" to "っ",
+        "ltsu" to "っ", "xtu" to "っ", "xtsu" to "っ", "ltu" to "っ",
         "sha" to "しゃ", "shi" to "し", "shu" to "しゅ", "she" to "しぇ", "sho" to "しょ",
         "sya" to "しゃ", "syu" to "しゅ", "sye" to "しぇ", "syo" to "しょ",
         "cha" to "ちゃ", "chi" to "ち", "chu" to "ちゅ", "che" to "ちぇ", "cho" to "ちょ",
         "tya" to "ちゃ", "tyu" to "ちゅ", "tye" to "ちぇ", "tyo" to "ちょ",
-        "cya" to "ちゃ", "cyu" to "ちゅ", "cyo" to "ちょ",
-        "tsu" to "つ",
+        "cya" to "ちゃ", "cyu" to "ちゅ", "cye" to "ちぇ", "cyo" to "ちょ",
+        "tsu" to "つ", "tsa" to "つぁ", "tsi" to "つぃ", "tse" to "つぇ", "tso" to "つぉ",
+        "thi" to "てぃ", "thu" to "てゅ", "twu" to "とぅ",
+        "dhi" to "でぃ", "dhu" to "でゅ", "dwu" to "どぅ",
+        "dyi" to "ぢぃ", "dya" to "ぢゃ", "dyu" to "ぢゅ", "dyo" to "ぢょ",
+        "wha" to "うぁ", "whi" to "うぃ", "whe" to "うぇ", "who" to "うぉ",
+        "kwa" to "くぁ", "gwa" to "ぐぁ",
+        "fya" to "ふゃ", "fyu" to "ふゅ", "fyo" to "ふょ",
         "kya" to "きゃ", "kyu" to "きゅ", "kyo" to "きょ",
         "gya" to "ぎゃ", "gyu" to "ぎゅ", "gyo" to "ぎょ",
         "nya" to "にゃ", "nyu" to "にゅ", "nyo" to "にょ",
@@ -366,22 +440,22 @@ object JapaneseRomajiEngine {
         "pya" to "ぴゃ", "pyu" to "ぴゅ", "pyo" to "ぴょ",
         "mya" to "みゃ", "myu" to "みゅ", "myo" to "みょ",
         "rya" to "りゃ", "ryu" to "りゅ", "ryo" to "りょ",
-        "jya" to "じゃ", "jyu" to "じゅ", "jyo" to "じょ",
-        "zya" to "じゃ", "zyu" to "じゅ", "zyo" to "じょ",
+        "jya" to "じゃ", "jyu" to "じゅ", "jye" to "じぇ", "jyo" to "じょ",
+        "zya" to "じゃ", "zyu" to "じゅ", "zye" to "じぇ", "zyo" to "じょ",
         "xya" to "ゃ", "xyu" to "ゅ", "xyo" to "ょ",
         "lya" to "ゃ", "lyu" to "ゅ", "lyo" to "ょ",
         "xwa" to "ゎ", "lwa" to "ゎ",
-        // 2-char combinations
-        "nn" to "ん", "n'" to "ん",
+        // 2-char combinations (modern Hepburn / Mozc / Gboard standard)
+        "nn" to "ん", "n'" to "ん", "xn" to "ん",
         "ka" to "か", "ki" to "き", "ku" to "く", "ke" to "け", "ko" to "こ",
         "sa" to "さ", "si" to "し", "su" to "す", "se" to "せ", "so" to "そ",
         "ta" to "た", "ti" to "ち", "tu" to "つ", "te" to "て", "to" to "と",
         "na" to "な", "ni" to "に", "nu" to "ぬ", "ne" to "ね", "no" to "の",
         "ha" to "は", "hi" to "ひ", "hu" to "ふ", "fu" to "ふ", "he" to "へ", "ho" to "ほ",
         "ma" to "ま", "mi" to "み", "mu" to "む", "me" to "め", "mo" to "も",
-        "ya" to "や", "yu" to "ゆ", "yo" to "よ",
+        "ya" to "や", "yu" to "ゆ", "ye" to "いぇ", "yo" to "よ",
         "ra" to "ら", "ri" to "り", "ru" to "る", "re" to "れ", "ro" to "ろ",
-        "wa" to "わ", "wi" to "ゐ", "we" to "ゑ", "wo" to "を",
+        "wa" to "わ", "wi" to "うぃ", "we" to "うぇ", "wo" to "を",
         "ga" to "が", "gi" to "ぎ", "gu" to "ぐ", "ge" to "げ", "go" to "ご",
         "za" to "ざ", "zi" to "じ", "ji" to "じ", "zu" to "ず", "ze" to "ぜ", "zo" to "ぞ",
         "ja" to "じゃ", "ju" to "じゅ", "je" to "じぇ", "jo" to "じょ",
@@ -398,6 +472,7 @@ object JapaneseRomajiEngine {
     )
 
     private val sokuonConsonants = setOf('k', 's', 't', 'p', 'c', 'g', 'z', 'd', 'b', 'h', 'f', 'm', 'r', 'w', 'j')
+    private val commonParticles = setOf("は", "が", "を", "に", "で", "と", "へ", "の", "も", "や", "か", "ね", "よ", "わ", "から", "まで", "です", "ます", "した")
 
     fun toKatakana(hiragana: String): String {
         val sb = StringBuilder(hiragana.length)
@@ -413,7 +488,7 @@ object JapaneseRomajiEngine {
 
     fun processChar(currentWord: String, typedChar: Char, katakanaMode: Boolean = false): String {
         val lower = typedChar.lowercaseChar()
-        var buf = currentWord + lower
+        val buf = currentWord + lower
 
         // Find trailing ASCII Latin tail inside buf
         var tailStart = buf.length
@@ -436,7 +511,23 @@ object JapaneseRomajiEngine {
                 continue
             }
 
-            // 2. Check double consonant sokuon (kk, tt, pp, ss, cc...) -> っ + consonant
+            // 1b. Traditional Hepburn m before b/p -> ん (e.g. tempura -> てんぷら, shimbun -> しんぶん)
+            if (tail.length >= 2 && tail[0] == 'm' && (tail[1] == 'b' || tail[1] == 'p')) {
+                out.append(if (katakanaMode) "ン" else "ん")
+                tail = tail.substring(1)
+                progressed = true
+                continue
+            }
+
+            // 2. Check Hepburn tch -> っち (e.g. matcha -> まっちゃ, ketchap -> けっちゃぷ)
+            if (tail.length >= 3 && tail[0] == 't' && tail[1] == 'c' && tail[2] == 'h') {
+                out.append(if (katakanaMode) "ッ" else "っ")
+                tail = tail.substring(1)
+                progressed = true
+                continue
+            }
+
+            // 2b. Check double consonant sokuon (kk, tt, pp, ss, cc...) -> っ + consonant
             if (tail.length >= 2 && tail[0] == tail[1] && tail[0] in sokuonConsonants) {
                 out.append(if (katakanaMode) "ッ" else "っ")
                 tail = tail.substring(1)
@@ -470,7 +561,8 @@ object JapaneseRomajiEngine {
 
     /**
      * Converts current composing Hiragana/Katakana/Romaji into Kanji/Katakana candidates
-     * using the 113k+ Google Mozc OSS CSR dictionary loaded on-demand by MultiLangLexiconStore.
+     * using the 85k+ Google Mozc OSS CSR dictionary + bunsetsu longest-prefix splitting
+     * (e.g. きょうは -> 今日は, にほんごを -> 日本語を).
      */
     fun getKanjiCandidates(composing: String, katakanaMode: Boolean = false, limit: Int = 5): List<String> {
         if (composing.isEmpty()) return emptyList()
@@ -482,13 +574,66 @@ object JapaneseRomajiEngine {
             }
         }
         val results = linkedSetOf<String>()
+        val exactMatch = MultiLangLexiconStore.exactJapaneseTop(hiragana)
         MultiLangLexiconStore.lookupJapaneseKana(hiragana, limit = limit).forEach { results.add(it) }
+
+        // Bunsetsu longest-prefix split when full reading has no exact dictionary entry
+        if (exactMatch == null && hiragana.length >= 3) {
+            segmentBunsetsu(hiragana)?.let { segmented ->
+                if (segmented != hiragana) {
+                    // Prioritize full bunsetsu conversion at the front if no exact whole-word match existed
+                    val reordered = linkedSetOf<String>()
+                    reordered.add(segmented)
+                    reordered.addAll(results)
+                    results.clear()
+                    results.addAll(reordered)
+                }
+            }
+        }
+
         if (hiragana.isNotEmpty()) {
             results.add(if (katakanaMode) toKatakana(hiragana) else hiragana)
             val altKana = if (katakanaMode) hiragana else toKatakana(hiragana)
             if (altKana != hiragana) results.add(altKana)
         }
         return results.take(limit)
+    }
+
+    private fun segmentBunsetsu(hiragana: String): String? {
+        val sb = StringBuilder(hiragana.length)
+        var pos = 0
+        var convertedPieces = 0
+        val n = hiragana.length
+        while (pos < n) {
+            // Try longest exact Mozc reading first (preferring multi-char content words over 1-char particles)
+            var matchedLen = 0
+            var matchedSurface: String? = null
+            val maxLen = minOf(10, n - pos)
+            for (len in maxLen downTo 2) {
+                val sub = hiragana.substring(pos, pos + len)
+                if (pos > 0 && sub in commonParticles && pos + len == n) {
+                    matchedLen = len
+                    matchedSurface = sub
+                    break
+                }
+                val top = MultiLangLexiconStore.exactJapaneseTop(sub)
+                if (top != null) {
+                    matchedLen = len
+                    matchedSurface = top
+                    convertedPieces++
+                    break
+                }
+            }
+            if (matchedLen > 0 && matchedSurface != null) {
+                sb.append(matchedSurface)
+                pos += matchedLen
+            } else {
+                // Keep particle or unmatched kana as-is
+                sb.append(hiragana[pos])
+                pos++
+            }
+        }
+        return if (convertedPieces > 0) sb.toString() else null
     }
 }
 
@@ -821,72 +966,313 @@ object ChinesePinyinEngine {
         "zuo" to listOf("做", "作", "坐", "左", "昨", "座")
     )
 
+    // Jianpin (简拼 / initial-letter shorthand) for rapid Chinese chat input
+    private val jianpinMap: Map<String, List<String>> = mapOf(
+        "nh" to listOf("你好", "您好"),
+        "nhm" to listOf("你好吗"),
+        "zg" to listOf("中国", "这个"),
+        "zw" to listOf("中文", "中午"),
+        "xx" to listOf("谢谢", "学习", "消息"),
+        "xxn" to listOf("谢谢你"),
+        "wsm" to listOf("为什么"),
+        "bzd" to listOf("不知道"),
+        "mgx" to listOf("没关系"),
+        "dbq" to listOf("对不起"),
+        "zj" to listOf("再见", "最近", "自己"),
+        "yn" to listOf("越南"),
+        "jt" to listOf("今天"),
+        "mt" to listOf("明天"),
+        "zt" to listOf("昨天"),
+        "xz" to listOf("现在", "选择"),
+        "ky" to listOf("可以"),
+        "my" to listOf("没有"),
+        "xh" to listOf("喜欢"),
+        "sm" to listOf("什么"),
+        "zm" to listOf("怎么"),
+        "zml" to listOf("怎么了"),
+        "ds" to listOf("多少", "但是"),
+        "hd" to listOf("好的", "很多"),
+        "mwt" to listOf("没问题"),
+        "jy" to listOf("加油"),
+        "py" to listOf("朋友", "拼音"),
+        "gz" to listOf("工作"),
+        "srkl" to listOf("生日快乐"),
+        "xnkl" to listOf("新年快乐"),
+        "zsh" to listOf("早上好"),
+        "wsh" to listOf("晚上好"),
+        "hh" to listOf("很好", "哈哈"),
+        "kx" to listOf("开心"),
+        "bkq" to listOf("不客气"),
+        "bhys" to listOf("不好意思"),
+        "gx" to listOf("恭喜", "感谢"),
+        "dh" to listOf("电话"),
+        "sj" to listOf("手机", "时间", "睡觉"),
+        "jp" to listOf("键盘"),
+        "cf" to listOf("吃饭"),
+        "wan" to listOf("晚安", "晚", "玩", "完")
+    )
+
+    private val apostrophePhrases: Map<String, List<String>> = mapOf(
+        "xi'an" to listOf("西安", "喜安"),
+        "fan'gan" to listOf("反感"),
+        "tian'anmen" to listOf("天安门"),
+        "chang'an" to listOf("长安"),
+        "hai'an" to listOf("海岸"),
+        "ping'an" to listOf("平安"),
+        "wan'an" to listOf("晚安"),
+        "jin'an" to listOf("金安"),
+        "ji'nan" to listOf("济南"),
+        "dang'an" to listOf("档案"),
+        "fang'an" to listOf("方案"),
+        "ming'e" to listOf("名额"),
+        "chao'e" to listOf("超额"),
+        "qi'e" to listOf("企鹅"),
+        "pi'ao" to listOf("皮袄")
+    )
+
     /**
-     * Returns Hanzi candidates for single-syllable or concatenated multi-syllable Pinyin input.
+     * Returns Hanzi candidates for single-syllable, apostrophe-separated (xi'an -> 西安),
+     * Jianpin initial shorthand (nh -> 你好, wsm -> 为什么), and DP multi-syllable Pinyin input
+     * (woxihuanni -> 我喜欢你).
      */
     fun getCandidates(pinyinRaw: String): List<String> {
-        val clean = pinyinRaw.trim().lowercase(Locale.ROOT).filter { it in 'a'..'z' }
-        if (clean.isEmpty()) return emptyList()
+        val trimmed = pinyinRaw.trim().lowercase(Locale.ROOT)
+        if (trimmed.isEmpty()) return emptyList()
+        val hasApostrophe = trimmed.indexOf('\'') >= 0
         val results = linkedSetOf<String>()
+
+        if (hasApostrophe) {
+            val normalizedSep = buildString(trimmed.length) {
+                for (c in trimmed) {
+                    if (c in 'a'..'z' || c == '\'') append(c)
+                }
+            }.trim('\'')
+            if (normalizedSep.isEmpty()) return emptyList()
+            apostrophePhrases[normalizedSep]?.forEach { results.add(it) }
+            val parts = normalizedSep.split('\'').filter { it.isNotEmpty() }
+            if (parts.size >= 2) {
+                val combined = StringBuilder()
+                var ok = true
+                for (part in parts) {
+                    val piece = phraseMap[part]?.firstOrNull()
+                        ?: MultiLangLexiconStore.exactChineseTop(part)
+                        ?: syllableMap[part]?.firstOrNull()
+                        ?: segmentToHanziDp(part)
+                    if (piece != null) {
+                        combined.append(piece)
+                    } else {
+                        ok = false
+                        break
+                    }
+                }
+                if (ok && combined.isNotEmpty()) {
+                    results.add(combined.toString())
+                }
+            }
+            val joined = parts.joinToString("")
+            if (results.size < 6 && joined.isNotEmpty()) {
+                MultiLangLexiconStore.lookupChinesePinyin(joined, limit = 6 - results.size).forEach { results.add(it) }
+            }
+            return results.take(6)
+        }
+
+        val clean = buildString(trimmed.length) {
+            for (c in trimmed) if (c in 'a'..'z') append(c)
+        }
+        if (clean.isEmpty()) return emptyList()
 
         // 1. High-priority curated everyday phrases (0ms instant)
         phraseMap[clean]?.forEach { results.add(it) }
 
-        // 2. 108,000+ CC-CEDICT CSR index (exact + prefix matches, ranked by zh_cn corpus frequency)
-        MultiLangLexiconStore.lookupChinesePinyin(clean, limit = 6).forEach { results.add(it) }
+        // 1b. Jianpin initial shorthand (nh -> 你好, zg -> 中国, wsm -> 为什么, bzd -> 不知道)
+        jianpinMap[clean]?.forEach { results.add(it) }
 
-        // 3. Curated prefix phrase matches
-        if (results.size < 5) {
-            phraseMap.entries.asSequence()
-                .filter { it.key.startsWith(clean) && it.key != clean }
-                .take(3)
-                .forEach { entry -> entry.value.firstOrNull()?.let { results.add(it) } }
+        // 2. 80k+ CC-CEDICT CSR index exact match first
+        val exactCedict = MultiLangLexiconStore.exactChineseAll(clean, limit = 6)
+        exactCedict.forEach { results.add(it) }
+
+        // 3. DP multi-syllable segmentation for full sentences/clauses (woxihuanni -> 我喜欢你)
+        // Always attempt when no exact full-length match exists and length >= 4
+        if (exactCedict.isEmpty() && phraseMap[clean] == null && clean.length >= 4) {
+            segmentToHanziDp(clean)?.let { segmented ->
+                results.add(segmented)
+            }
         }
 
-        // 4. Exact single syllable match (e.g. "nv" -> "女")
+        // 4. CC-CEDICT prefix matches
+        if (results.size < 6) {
+            MultiLangLexiconStore.lookupChinesePinyin(clean, limit = 6).forEach { results.add(it) }
+        }
+
+        // 5. Curated prefix phrase matches
+        if (results.size < 5) {
+            var added = 0
+            for ((k, v) in phraseMap) {
+                if (k.startsWith(clean) && k != clean) {
+                    v.firstOrNull()?.let { results.add(it) }
+                    if (++added >= 3) break
+                }
+            }
+        }
+
+        // 6. Exact single syllable match (e.g. "nv" -> "女")
         if (results.size < 6) {
             syllableMap[clean]?.forEach { results.add(it) }
         }
 
-        // 5. Greedy multi-syllable segmentation (longest CC-CEDICT phrase or syllable first)
+        // 7. DP segmentation fallback for 3-char combos when still sparse
         if (results.size < 2 && clean.length >= 3) {
-            val segmented = segmentToHanzi(clean)
-            if (segmented != null) results.add(segmented)
+            segmentToHanziDp(clean)?.let { results.add(it) }
         }
 
-        // 6. Prefix single-syllable fallback
+        // 8. Prefix single-syllable fallback
         if (results.size < 4) {
-            syllableMap.entries.asSequence()
-                .filter { it.key.startsWith(clean) }
-                .take(4)
-                .forEach { entry -> entry.value.firstOrNull()?.let { results.add(it) } }
+            var added = 0
+            for ((k, v) in syllableMap) {
+                if (k.startsWith(clean)) {
+                    v.firstOrNull()?.let { results.add(it) }
+                    if (++added >= 4) break
+                }
+            }
         }
 
         return results.take(6)
     }
 
-    private fun segmentToHanzi(input: String): String? {
-        val sb = StringBuilder()
-        var pos = 0
-        var matchedCount = 0
-        while (pos < input.length) {
-            var matched = false
-            // Try longer multi-syllable phrases in CC-CEDICT first (up to 12 chars), then single syllables
-            for (len in minOf(12, input.length - pos) downTo 1) {
-                val sub = input.substring(pos, pos + len)
-                val hanzi = phraseMap[sub]?.firstOrNull()
-                    ?: MultiLangLexiconStore.exactChineseTop(sub)
-                    ?: if (len <= 6) syllableMap[sub]?.firstOrNull() else null
+    /**
+     * Dynamic-programming multi-syllable Pinyin -> Hanzi decoder.
+     * Minimizes piece count and strongly rewards multi-syllable dictionary phrases
+     * (so "woxihuanni" prefers "我"+"喜欢"+"你" over bad greedy splits).
+     */
+    private fun segmentToHanziDp(input: String): String? {
+        val n = input.length
+        if (n < 2 || n > 48) return null
+        val bestScore = IntArray(n + 1) { Int.MIN_VALUE / 4 }
+        val prevIdx = IntArray(n + 1) { -1 }
+        val pieceText = arrayOfNulls<String>(n + 1)
+        bestScore[0] = 0
+
+        for (i in 0 until n) {
+            val base = bestScore[i]
+            if (base <= Int.MIN_VALUE / 8) continue
+            val maxLen = minOf(12, n - i)
+            for (len in 1..maxLen) {
+                val sub = input.substring(i, i + len)
+                var hanzi: String? = null
+                var bonus = 0
+                val phr = phraseMap[sub]?.firstOrNull()
+                if (phr != null) {
+                    hanzi = phr
+                    bonus = len * 20 + 30
+                } else {
+                    val cedict = MultiLangLexiconStore.exactChineseTop(sub)
+                    if (cedict != null) {
+                        hanzi = cedict
+                        // Multi-char Hanzi words score strongly above concatenating 1-char syllables
+                        bonus = len * 15 + if (cedict.length >= 2) 25 else 5
+                    } else if (len <= 6) {
+                        val syl = syllableMap[sub]?.firstOrNull()
+                        if (syl != null) {
+                            hanzi = syl
+                            bonus = len * 10
+                        }
+                    }
+                }
                 if (hanzi != null) {
-                    sb.append(hanzi)
-                    pos += len
-                    matchedCount++
-                    matched = true
-                    break
+                    // Penalize each segment slightly so fewer, longer words win
+                    val candidateScore = base + bonus - 8
+                    val next = i + len
+                    if (candidateScore > bestScore[next]) {
+                        bestScore[next] = candidateScore
+                        prevIdx[next] = i
+                        pieceText[next] = hanzi
+                    }
                 }
             }
-            if (!matched) return null
         }
-        return if (matchedCount >= 2) sb.toString() else null
+
+        if (prevIdx[n] < 0) return null
+        val pieces = ArrayList<String>(8)
+        var cur = n
+        while (cur > 0) {
+            val p = pieceText[cur] ?: return null
+            pieces.add(p)
+            cur = prevIdx[cur]
+        }
+        if (pieces.size < 2) return null
+        val sb = StringBuilder(n)
+        for (idx in pieces.lastIndex downTo 0) {
+            sb.append(pieces[idx])
+        }
+        return sb.toString()
     }
 }
+
+/**
+ * Thai WTT 2.0 combining-mark stacking guard and unspaced suffix helper.
+ * Prevents invalid floating tone marks or double above/below vowel collisions
+ * (replaces same-class combining mark in place, matching Gboard Thai behavior).
+ */
+object ThaiInputEngine {
+
+    private enum class ThaiClass { BASE, ABOVE_VOWEL, BELOW_VOWEL, TONE, OTHER }
+
+    private fun classify(c: Char): ThaiClass = when (c.code) {
+        in 0x0E01..0x0E2E -> ThaiClass.BASE
+        0x0E31, 0x0E34, 0x0E35, 0x0E36, 0x0E37, 0x0E47, 0x0E4C, 0x0E4D, 0x0E4E -> ThaiClass.ABOVE_VOWEL
+        0x0E38, 0x0E39, 0x0E3A -> ThaiClass.BELOW_VOWEL
+        0x0E48, 0x0E49, 0x0E4A, 0x0E4B -> ThaiClass.TONE
+        else -> ThaiClass.OTHER
+    }
+
+    /**
+     * Applies a Thai character to [currentWord] with WTT 2.0 tone & combining-vowel guard:
+     * - Tone or combining vowel without a preceding base consonant is rejected.
+     * - Typing a second tone mark replaces the previous tone mark cleanly instead of stacking.
+     * - Typing a second above/below vowel replaces the previous same-plane vowel instead of stacking.
+     */
+    fun processChar(currentWord: String, ch: Char): String {
+        val incoming = classify(ch)
+        if (incoming == ThaiClass.BASE || incoming == ThaiClass.OTHER) {
+            return currentWord + ch
+        }
+        if (currentWord.isEmpty()) return currentWord
+
+        val last = currentWord.last()
+        val lastClass = classify(last)
+
+        // Same combining plane back-to-back -> replace previous mark cleanly
+        if (incoming == lastClass) {
+            return currentWord.dropLast(1) + ch
+        }
+
+        // Prevent tone mark directly after non-Thai/space/standalone vowel (must follow a consonant cluster)
+        var hasConsonantInCluster = false
+        var i = currentWord.lastIndex
+        while (i >= 0) {
+            when (classify(currentWord[i])) {
+                ThaiClass.BASE -> {
+                    hasConsonantInCluster = true
+                    break
+                }
+                ThaiClass.ABOVE_VOWEL, ThaiClass.BELOW_VOWEL, ThaiClass.TONE -> i--
+                ThaiClass.OTHER -> break
+            }
+        }
+        if (!hasConsonantInCluster) return currentWord
+
+        // Do not place an above/below vowel after a tone mark; reorder before tone cleanly if safe
+        if ((incoming == ThaiClass.ABOVE_VOWEL || incoming == ThaiClass.BELOW_VOWEL) && lastClass == ThaiClass.TONE) {
+            val beforeTone = currentWord.dropLast(1)
+            val beforeToneLast = beforeTone.lastOrNull()
+            return if (beforeToneLast != null && classify(beforeToneLast) == incoming) {
+                beforeTone.dropLast(1) + ch + last
+            } else {
+                beforeTone + ch + last
+            }
+        }
+
+        return currentWord + ch
+    }
+}
+

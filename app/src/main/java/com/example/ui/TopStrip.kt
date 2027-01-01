@@ -105,6 +105,7 @@ import com.example.data.GboardFeaturePrefs
 import com.example.data.GboardToolId
 import com.example.data.OneHandedMode
 import com.example.data.orderedTools
+import com.example.engine.QuickUndoBanner
 import com.example.engine.TextTransformTools
 import com.example.ui.theme.LocalLumina
 import com.example.ui.theme.LocalReduceMotion
@@ -121,6 +122,7 @@ private enum class TopStripCenterMode {
     SWIPE_DELETE,
     BLOCK_CONFIRM,
     EXAM_NOTICE,
+    QUICK_UNDO_REDO,
     FRESH_CLIPBOARD,
     INLINE_AUTOFILL,
     UNICODE_STYLE,
@@ -139,7 +141,8 @@ internal data class SuggestionSlot(
     val isShortcut: Boolean = false,
     val isSpellFix: Boolean = false,
     val isAi: Boolean = false,
-    val isRaw: Boolean = false
+    val isRaw: Boolean = false,
+    val isEmoji: Boolean = false
 )
 
 internal fun GboardToolId.icon(): ImageVector = when (this) {
@@ -157,7 +160,6 @@ internal fun GboardToolId.icon(): ImageVector = when (this) {
     GboardToolId.NUMPAD -> Icons.Outlined.Dialpad
     GboardToolId.HANDWRITING -> Icons.Outlined.Draw
     GboardToolId.QUICK_SHORTCUTS -> Icons.AutoMirrored.Outlined.Shortcut
-    GboardToolId.WEB_SEARCH -> Icons.Outlined.Public
     GboardToolId.INCOGNITO -> Icons.Outlined.Shield
     GboardToolId.EXAM_MODE -> Icons.Outlined.VerifiedUser
     GboardToolId.SETTINGS -> Icons.Outlined.Settings
@@ -185,6 +187,7 @@ internal fun TopStrip(
     canUndo: Boolean,
     canRedo: Boolean = false,
     showQuickUndoRedo: Boolean = false,
+    quickUndoBanner: QuickUndoBanner = QuickUndoBanner.HIDDEN,
     undoHistoryEntries: List<Pair<String, String>> = emptyList(),
     lastDeletedWordUndo: String?,
     smartComposeChip: String? = null,
@@ -199,6 +202,7 @@ internal fun TopStrip(
     onToggleToolsGrid: () -> Unit,
     onInvokeTool: (GboardToolId) -> Unit,
     onSuggestionClick: (String) -> Unit,
+    onEmojiPredictionLongPress: (String) -> Unit = {},
     onBlockSuggestion: (String) -> Unit,
     onPasteFreshClipboard: () -> Unit,
     onPasteSmartClipboardPayload: ((String) -> Unit)? = null,
@@ -305,12 +309,19 @@ internal fun TopStrip(
             (hasEphemeralOtp || featurePrefs.clipboardHistoryEnabled) &&
             (!freshClipboardChip.isNullOrBlank() || freshClipboardSmartChips.isNotEmpty())
         val showInlineAutofill = inlineSuggestionViews.isNotEmpty() && isMainOrNumpad && !isExamSafeMode
+        val effectiveQuickBanner = when {
+            quickUndoBanner != QuickUndoBanner.HIDDEN -> quickUndoBanner
+            showQuickUndoRedo && (canUndo || !lastDeletedWordUndo.isNullOrBlank()) -> QuickUndoBanner.UNDO
+            showQuickUndoRedo && canRedo -> QuickUndoBanner.REDO
+            else -> QuickUndoBanner.HIDDEN
+        }
         val rawCenterMode = when {
             panelMode == KeyboardPanelMode.TOOLS_GRID -> TopStripCenterMode.PINNED_TOOLS
             isVoiceActive && panelMode == KeyboardPanelMode.NONE -> TopStripCenterMode.VOICE_STATUS
             swipeDeleteCount > 0 -> TopStripCenterMode.SWIPE_DELETE
             pendingBlockSuggestion != null -> TopStripCenterMode.BLOCK_CONFIRM
             !examNoticeMessage.isNullOrBlank() -> TopStripCenterMode.EXAM_NOTICE
+            effectiveQuickBanner != QuickUndoBanner.HIDDEN && panelMode == KeyboardPanelMode.NONE -> TopStripCenterMode.QUICK_UNDO_REDO
             isSensitiveField && showInlineAutofill -> TopStripCenterMode.INLINE_AUTOFILL
             showFreshClipboard && (isMainOrNumpad || !hasEphemeralOtp) -> TopStripCenterMode.FRESH_CLIPBOARD
             showInlineAutofill -> TopStripCenterMode.INLINE_AUTOFILL
@@ -537,6 +548,66 @@ internal fun TopStrip(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+                }
+
+                TopStripCenterMode.QUICK_UNDO_REDO -> {
+                    // Gboard-style centered single pill: ONLY Undo first; tapping Undo switches in-place to ONLY Redo.
+                    val isRedoMode = effectiveQuickBanner == QuickUndoBanner.REDO
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TouchTarget(
+                            onClick = { if (isRedoMode) onRedo() else onUndo() },
+                            onLongClick = if (!isRedoMode && undoHistoryEntries.isNotEmpty()) {
+                                {
+                                    menu?.show(
+                                        ImeOverlayMenuRequest(
+                                            "Hoàn tác về",
+                                            undoHistoryEntries.take(8).map { (label, snapshot) ->
+                                                ImeOverlayMenuItem(
+                                                    label,
+                                                    subtitle = snapshot.take(40),
+                                                    icon = Icons.Outlined.History
+                                                ) { onRestoreUndoEntry(snapshot) }
+                                            }
+                                        )
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.testTag(
+                                if (isRedoMode) "gboard_redo_quick_button" else "gboard_undo_quick_button"
+                            ),
+                            visual = Modifier
+                                .height(36.dp)
+                                .background(colors.secondaryContainer, CircleShape)
+                                .border(1.dp, colors.outlineVariant.copy(alpha = 0.55f), CircleShape)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isRedoMode) Icons.AutoMirrored.Outlined.Redo else Icons.AutoMirrored.Outlined.Undo,
+                                    contentDescription = if (isRedoMode) "Làm lại" else "Hoàn tác",
+                                    tint = colors.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (isRedoMode) "Làm lại" else "Hoàn tác",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSecondaryContainer,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -1048,7 +1119,13 @@ internal fun TopStrip(
                                         if (slot != null) {
                                             Modifier.combinedClickable(
                                                 onClick = { onSuggestionClick(slot.text) },
-                                                onLongClick = { pendingBlockSuggestion = slot.text }
+                                                onLongClick = {
+                                                    if (slot.isEmoji) {
+                                                        onEmojiPredictionLongPress(slot.text)
+                                                    } else {
+                                                        pendingBlockSuggestion = slot.text
+                                                    }
+                                                }
                                             )
                                         } else {
                                             Modifier
@@ -1108,9 +1185,8 @@ internal fun TopStrip(
         }
 
         // Right: Red Stop button ALWAYS takes top priority when voice is listening;
-        // otherwise show Undo/Redo ONLY after a long delete; otherwise Voice Mic or 48dp balancer.
+        // otherwise Voice Mic stays cleanly on the right (Undo/Redo is centered like Gboard!).
         val isVoiceListening = voiceState is VoiceInputState.Listening
-        val canShowUndoRedo = showQuickUndoRedo && (canUndo || canRedo || !lastDeletedWordUndo.isNullOrBlank())
         if (isVoiceListening) {
             Box(
                 modifier = Modifier
@@ -1128,49 +1204,6 @@ internal fun TopStrip(
                     fill = colors.errorContainer,
                     tint = colors.onErrorContainer
                 )
-            }
-        } else if (canShowUndoRedo) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (canUndo || !lastDeletedWordUndo.isNullOrBlank()) {
-                    TouchTarget(
-                        onClick = onUndo,
-                        onLongClick = {
-                            if (undoHistoryEntries.isNotEmpty()) {
-                                menu?.show(
-                                    ImeOverlayMenuRequest(
-                                        "Hoàn tác về",
-                                        undoHistoryEntries.take(8).map { (label, snapshot) ->
-                                            ImeOverlayMenuItem(label, subtitle = snapshot.take(40), icon = Icons.Outlined.History) { onRestoreUndoEntry(snapshot) }
-                                        }
-                                    )
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("gboard_undo_quick_button"),
-                        visual = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Undo,
-                            contentDescription = "Hoàn tác (nhấn giữ để xem lịch sử)",
-                            tint = tokens.ink,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-                if (canRedo) {
-                    TouchTarget(
-                        onClick = onRedo,
-                        modifier = Modifier.testTag("gboard_redo_quick_button"),
-                        visual = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Redo,
-                            contentDescription = "Làm lại",
-                            tint = tokens.ink2,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
             }
         } else if (featurePrefs.voiceButtonEnabled && !(isExamSafeMode && featurePrefs.examBlockVoiceEnabled)) {
             Box(
@@ -1243,14 +1276,20 @@ internal fun EmojiFastAccessBar(
     recentEmojis: List<String>,
     onEmojiClick: (String) -> Unit
 ) {
-    val emojis = remember(recentEmojis) { recentEmojis.take(10) }
+    val emojis = remember(recentEmojis) {
+        val fallback = listOf(
+            "😂", "❤️", "😭", "🥰", "👍", "🔥", "✨", "🥹", "🫶", "🙏", "😎", "🥳",
+            "😍", "🤣", "🥺", "💀", "🫠", "🫡", "👏", "🎉", "☕", "🧋", "🌸", "💯"
+        )
+        (recentEmojis + fallback).distinct().take(24)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         emojis.forEach { emoji ->

@@ -77,7 +77,7 @@ Actual screens showing the companion settings app, tools panel, light/dark keybo
   <tr>
     <td width="50%" valign="top">
       <h3>Verified Vietnamese Engine &amp; Built-In 10-Language Dictionary</h3>
-      <p>Supports <strong>Telex</strong> and <strong>VNI</strong>, modern (<code>hoà</code>, <code>thuỷ</code>) and classic (<code>hòa</code>, <code>thủy</code>) tones, and raw English/URL/email passthrough. Ships with <strong>1.1M+ built-in offline words across 10 languages</strong> (~5.8 MB ready immediately with zero extra pack downloads), <strong>350+ context-aware abbreviations</strong>, instant VND math (<code>125k*3= → 375.000đ</code>), and date/time tokens (<code>homnay</code>, <code>baygio</code>).</p>
+      <p>Supports <strong>Telex</strong> and <strong>VNI</strong> with always-on free-form diacritics, modern (<code>hoà</code>, <code>thuỷ</code>) and classic (<code>hòa</code>, <code>thủy</code>) tones, and raw English/URL/email passthrough. Upgraded across all <strong>10 languages</strong> (Vietnamese, English, Chinese Pinyin, Japanese Romaji-to-Kana/Kanji, Korean 2-Bul Hangul, French, German, Spanish, Russian, Thai) with <strong>1.1M+ built-in offline words</strong> (~5.8 MB ready immediately), <strong>350+ context-aware abbreviations</strong>, instant VND math (<code>125k*3= → 375.000đ</code>), and date/time tokens (<code>homnay</code>, <code>baygio</code>).</p>
     </td>
     <td width="50%" valign="top">
       <h3>Photo-First Theme Studio &amp; 1:1 Community Previews</h3>
@@ -86,18 +86,18 @@ Actual screens showing the companion settings app, tools panel, light/dark keybo
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Masonry Clipboard, Durable Shortcuts &amp; Learned-Word Sync</h3>
-      <p>Responsive <strong>Masonry</strong> grid for text and recent screenshots with in-keyboard long-press Pin/Edit/Delete actions and one-tap <strong>OTP</strong> paste. Text shortcuts and learned words use atomic local mirrors so they survive every app update, with optional Firebase sync and <code>.json</code> file backup when switching devices.</p>
+      <h3>Compact Masonry Clipboard, Swipe-to-Delete &amp; Bank OTP Paste</h3>
+      <p>Compact <strong>Masonry</strong> grid prioritizing <strong>Recent</strong> clips above <strong>Pinned</strong> items for both text and screenshots, holding up to <strong>200 recent + 100 separate pinned items</strong> with <strong>swipe left/right to delete</strong> and one-tap <strong>OTP</strong> paste. Shortcuts and learned words survive updates locally with optional Firebase sync or <code>.json</code> backup.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>Every Posture &amp; Complete Exam Safe Mode</h3>
-      <p>One-handed mode, <strong>balanced 5-5 split layout</strong>, symmetric cutout-aware landscape, and a <strong>4-corner resizable floating keyboard</strong>. Velocity <strong>Trackpad cursor</strong> with Vietnamese case cycling (<code>Aa</code>), bracket wrap, and long-delete Undo/Redo. Built-in <strong>Exam Safe Mode</strong> auto-detects 15+ Vietnamese &amp; international exam/LMS apps (OLM, Azota, Shub, VioEdu, K12Online, Classroom, Teams…) plus custom package IDs, locking AI/translate/clipboard/voice/suggestions with an elapsed exam timer.</p>
+      <h3>4-Stage Smart Delete, Centered Undo Pill &amp; Exam Safe Mode</h3>
+      <p>One-handed mode, <strong>balanced 5-5 split layout</strong>, full-size cutout-aware landscape, and a <strong>4-corner resizable floating keyboard</strong>. 4-stage Backspace escalation (char → word → swipe delete) paired with a Gboard-style <strong>centered single-pill Undo / Redo</strong> and a grapheme-safe <strong>Trackpad cursor</strong> with Vietnamese case cycling (<code>Aa</code>). Built-in <strong>Exam Safe Mode</strong> auto-detects 15+ exam/LMS apps (OLM, Azota, Shub, VioEdu, K12Online, Classroom, Teams…), locking AI/translate/clipboard/voice/suggestions with an elapsed exam timer.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Expanded 5-Tab Expression Hub &amp; Built-In Tools</h3>
-      <p>Full <strong>Unicode 16.0 Emoji</strong>, <strong>113,000+ Google Emoji Kitchen</strong> mashups, <strong>500+ Noto animated GIFs</strong>, <strong>1,037 Kaomoji</strong>, <strong>1,712 Symbols</strong>, transparent stickers, Unicode text styling, numpad, programmer row, Vietnamese handwriting, camera text scan, and voice typing with a clear red Stop button.</p>
+      <h3>5-Tab Expression Hub &amp; Phrase Emoji Replacement</h3>
+      <p>Full <strong>Unicode 17.0 Emoji</strong> (ZWJ single &amp; dual skin tones), <strong>113,000+ Google Emoji Kitchen</strong> mashups with an interactive base mixer, <strong>115+ Vietnamese-tagged Noto animated GIFs</strong>, <strong>70+ meme stickers</strong>, <strong>1,037 Kaomoji</strong>, and <strong>1,712 Symbols</strong> with <strong>inline QWERTY search</strong> across all 5 tabs and 1–3 word emoji phrase replacement. Also includes numpad, programmer row, Vietnamese handwriting, camera text scan, and voice typing with a clear red Stop button.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Optional AI Translate &amp; Rewrite</h3>
@@ -130,7 +130,8 @@ Every line below maps directly to code in this repository:
 | :--- | :--- |
 | **Password fields** | Never learns words, never saves to clipboard, never shows suggestions |
 | **Incognito & Offline Mode** | Auto-enables incognito in private browser tabs; Offline Mode blocks all network calls for translate and rewrite |
-| **Outbound text** | Text leaves the device only when you tap **Translate**, **Rewrite**, **Text Scan**, or system voice input |
+| **Outbound text** | Sent only when you tap **Translate**, **Rewrite**, **Text Scan**, or system voice input; blocked automatically in **Offline Mode** and **Exam Safe Mode** |
+| **Terms & Privacy Policy** | Bundled offline in **10 languages**, automatically matching your device language with an explicit first-launch consent prompt |
 | **Account & Sync** | Full keyboard works with zero sign-in; Google Sign-In is optional for syncing settings, shortcuts, learned words (with its own toggle), or community themes |
 | **AI keys & clipboard** | AI keys and clipboard history (including `clipboard_images/`) stay strictly local in `luminakey_sensitive_local.xml`, excluded from Google Auto Backup and never synced to cloud |
 | **Exam Safe Mode** | Detects active exam apps exclusively via Android's standard `EditorInfo.packageName` (zero sensitive permissions, no Accessibility Service or `QUERY_ALL_PACKAGES`) |
@@ -142,8 +143,8 @@ Every line below maps directly to code in this repository:
 Requires **Android 7.0 (API 24) or higher**, verified through **Android 16**.
 
 1. **Download the latest APK** from [GitHub Releases](https://github.com/snowgemm/LuminaKey/releases/latest) or the [LuminaKey Website](https://snowgemm.github.io/LuminaKey/) and install it.
-2. **Open LuminaKey**: The 3-step onboarding flow walks you through needed permissions (Microphone, Camera, Notifications) and a quick typing-habit setup (Telex/VNI, tone style, number row, languages).
-3. **Enable and select LuminaKey** as your default keyboard to enter the app and start typing immediately.
+2. **Open LuminaKey & confirm terms**: Review and accept the Terms & Privacy Policy (shown in your phone's language), then step through the **5-step interactive setup** to enable the keyboard, pick Telex/VNI, preview themes, and test haptic feedback live.
+3. **Select LuminaKey** as your default keyboard and start typing right away in any app.
 
 > [!NOTE]
 > Android displays a standard system warning whenever you enable any third-party keyboard stating it may collect typed text. This prompt is shown by Android for every custom IME.
@@ -182,11 +183,12 @@ scripts/check.sh
 <details>
 <summary><strong>GitHub Actions (Release APK, Firestore Rules CI &amp; GitHub Pages)</strong></summary>
 
-Three workflows automate builds, rules testing, and web publishing inside `.github/workflows/`:
+Four workflows automate CI checks, releases, rules testing, and web publishing inside `.github/workflows/`:
 
-1. **`build-release-apk.yml`**: Computes version numbers (`v*` tags, manual `release_tag`, or auto-increment on main), runs all unit tests, generates categorized release notes (`Added`, `Updated`, `Removed`, `Other Changes`) with APK SHA-256, signs the APK, and publishes a GitHub Release.
-2. **`test-firestore-rules.yml`**: Runs `firestore.test.js` against the Firestore Emulator on pushes and pull requests touching security rules.
-3. **`deploy-pages.yml`**: Automatically deploys the static showcase website and admin console from `site/` to GitHub Pages whenever `site/` changes on the default branch.
+1. **`ci.yml`**: Runs unit tests, Android Lint, JS syntax validation, and a Debug APK build on every pull request.
+2. **`build-release-apk.yml`**: Computes version numbers (`v*` tags, manual `release_tag`, or auto-increment on main), runs all unit tests, generates categorized release notes (`Added`, `Updated`, `Removed`, `Other Changes`) with APK SHA-256, signs the APK, and publishes a GitHub Release.
+3. **`test-firestore-rules.yml`**: Runs `firestore.test.js` against the Firestore Emulator on pushes and pull requests touching security rules.
+4. **`deploy-pages.yml`**: Validates website JS syntax and automatically deploys the static showcase website and admin console from `site/` to GitHub Pages whenever `site/` changes on the default branch.
 
 | Secret | Required For | Value |
 | :--- | :--- | :--- |

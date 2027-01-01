@@ -115,7 +115,6 @@ object ExamSafeGuard {
         GboardToolId.CLIPBOARD,
         GboardToolId.FLOATING,
         GboardToolId.QUICK_SHORTCUTS,
-        GboardToolId.WEB_SEARCH,
         GboardToolId.SETTINGS -> true
         else -> false
     }

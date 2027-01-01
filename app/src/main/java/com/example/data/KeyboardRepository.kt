@@ -193,6 +193,14 @@ class KeyboardRepository(
 
     fun saveGboardFeaturePrefs(prefs: GboardFeaturePrefs) = localMirror.saveGboardFeaturePrefs(prefs)
 
+    fun saveSettingsLocal(settings: KeyboardSettings) {
+        val normalized = normalizeSettings(cloudUid.orEmpty(), settings)
+        localMirror.saveSettings(normalized)
+        if (cloudUid == null) {
+            localMirror.markOfflineEdits(setOf(OFFLINE_SETTINGS))
+        }
+    }
+
     fun loadSavedLooks(): List<SavedLook> = localMirror.loadSavedLooks()
 
     fun saveLooks(looks: List<SavedLook>) = localMirror.saveLooks(looks)

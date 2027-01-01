@@ -126,12 +126,16 @@ internal fun ExpressionDrawer(
     val reduce = LocalReduceMotion.current
     val overlayMenu = LocalImeOverlayMenuController.current
 
-    var assetRev by remember { mutableIntStateOf(ExpressionAssetStore.revision + ExpressionMediaCache.catalogRevision) }
+    val storeRev = ExpressionAssetStore.revision
+    var assetRev by remember { mutableIntStateOf(storeRev + ExpressionMediaCache.catalogRevision) }
     var shuffleSeed by remember { mutableIntStateOf(0) }
+    var stickerMixerBase by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(allowNetwork) {
-        withContext(Dispatchers.IO) {
-            ExpressionAssetStore.ensureLoaded(context)
+    LaunchedEffect(allowNetwork, storeRev) {
+        if (!ExpressionAssetStore.isLoaded) {
+            withContext(Dispatchers.IO) {
+                ExpressionAssetStore.ensureLoaded(context)
+            }
         }
         assetRev = ExpressionAssetStore.revision + ExpressionMediaCache.catalogRevision
         if (allowNetwork) {
@@ -179,12 +183,24 @@ internal fun ExpressionDrawer(
         !litePerformanceMode &&
         (kitchenBaseEmoji != null || lastCommittedWord.isNotBlank() || emojiKitchenFavorites.isNotEmpty())
 
+    // Cache device glyph support for Unicode 16/17 additions so older Android versions never show tofu boxes
+    val unsupportedNewEmojis = remember {
+        val paint = android.graphics.Paint()
+        EmojiCatalog.unicode17Entries.mapNotNull { (_, entry) ->
+            val ok = runCatching { paint.hasGlyph(entry.symbol) }.getOrDefault(true)
+            if (ok) null else entry.symbol
+        }.toSet()
+    }
+
     // Build continuous sections for Emoji, Sticker, Kaomoji, and Symbols (no static "Xu hướng" section)
-    val emojiSections = remember(displayedRecentEmojis, assetRev) {
+    val emojiSections = remember(displayedRecentEmojis, assetRev, unsupportedNewEmojis) {
         buildList {
             add(StringGridSection("recent", "Biểu tượng cảm xúc gần đây", displayedRecentEmojis.distinct()))
             EmojiCatalog.categories.forEach { cat ->
-                val list = cat.items.map { it.symbol }.distinct()
+                val list = cat.items
+                    .map { it.symbol }
+                    .filter { it !in unsupportedNewEmojis }
+                    .distinct()
                 if (list.isNotEmpty()) {
                     add(StringGridSection(cat.id, friendlyEmojiSectionTitle(cat.id, cat.title), list))
                 }
@@ -198,13 +214,14 @@ internal fun ExpressionDrawer(
         )
     }
 
-    val stickerData = remember(lastCommittedWord, customStickers, assetRev, shuffleSeed, onSendMedia != null) {
+    val stickerData = remember(lastCommittedWord, customStickers, assetRev, shuffleSeed, stickerMixerBase, onSendMedia != null) {
         buildStickerContinuousData(
             query = "",
             lastCommittedWord = lastCommittedWord,
             customStickers = customStickers.distinct(),
             shuffleSeed = shuffleSeed,
-            canSendMedia = onSendMedia != null
+            canSendMedia = onSendMedia != null,
+            mixerBaseEmoji = stickerMixerBase
         )
     }
 
@@ -462,7 +479,7 @@ internal fun ExpressionDrawer(
 
                     ExpressionTab.GIFS -> {
                         ExpressionGifTab(
-                            query = if (selectedGifCat == "context") lastCommittedWord else "",
+                            query = "",
                             selectedCat = selectedGifCat,
                             lastCommittedWord = lastCommittedWord,
                             customGifs = customGifs,
@@ -487,6 +504,10 @@ internal fun ExpressionDrawer(
                             gridState = stickerGridState,
                             sendingMediaId = sendingMediaId,
                             allowNetwork = allowNetwork,
+                            mixerBaseEmoji = stickerMixerBase,
+                            onSelectMixerBase = { chosen ->
+                                stickerMixerBase = if (stickerMixerBase == chosen) null else chosen
+                            },
                             onSetSendingMediaId = { sendingMediaId = it },
                             onSendMedia = onSendMedia,
                             onFallbackEmoji = onEmojiSelected
@@ -595,13 +616,15 @@ private fun EmojiGridCell(
     onClick: (String) -> Unit,
     onLongClick: (String) -> Unit
 ) {
-    val rendered = remember(symbol, globalEmojiSkinTone) {
-        if (globalEmojiSkinTone.isNotEmpty() && EmojiCatalog.supportsSkinTone(symbol)) {
-            symbol + globalEmojiSkinTone
+    val hasSkinTone = remember(symbol) { EmojiCatalog.supportsSkinTone(symbol) }
+    val rendered = remember(symbol, globalEmojiSkinTone, hasSkinTone) {
+        if (globalEmojiSkinTone.isNotEmpty() && hasSkinTone) {
+            EmojiCatalog.applySkinTone(symbol, globalEmojiSkinTone)
         } else {
             symbol
         }
     }
+    val indicatorColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
     Box(
         modifier = Modifier
             .height(42.dp)
@@ -614,6 +637,22 @@ private fun EmojiGridCell(
     ) {
         val scaledSp = (23f * emojiSizeScale.coerceIn(0.85f, 1.35f)).sp
         Text(text = rendered, fontSize = scaledSp)
+        if (hasSkinTone) {
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 5.dp, bottom = 5.dp)
+                    .size(5.dp)
+            ) {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(size.width, 0f)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(path = path, color = indicatorColor)
+            }
+        }
     }
 }
 
@@ -660,41 +699,66 @@ private fun SkinToneSelectorBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val variants = remember(baseEmoji) { EmojiCatalog.skinToneVariants(baseEmoji) }
+    val dualVariants = remember(baseEmoji) { EmojiCatalog.dualSkinToneVariants(baseEmoji) }
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainerHigh,
         border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f)),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            variants.forEachIndexed { idx, variant ->
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            val modifierStr = if (idx == 0) "" else variant.removePrefix(baseEmoji)
-                            onSelectVariant(variant, modifierStr)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = variant, fontSize = 23.sp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                variants.forEachIndexed { idx, variant ->
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                val modifierStr = EmojiCatalog.skinToneModifiers.getOrElse(idx) { "" }
+                                onSelectVariant(variant, modifierStr)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = variant, fontSize = 23.sp)
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Đóng chọn màu da",
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "Đóng chọn màu da",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(16.dp)
-                )
+            if (dualVariants.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dualVariants.forEach { dual ->
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable { onSelectVariant(dual, "") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = dual, fontSize = 22.sp)
+                        }
+                    }
+                }
             }
         }
     }

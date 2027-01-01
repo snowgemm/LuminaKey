@@ -166,10 +166,33 @@ object VietnameseDictionary {
             "cuu" to "cứu", "sua" to "sữa", "cua" to "của", "nua" to "nữa",
             "trua" to "trưa", "mua" to "mưa", "lua" to "lửa", "nghi" to "nghĩ",
             "hieu" to "hiểu", "giao" to "giao", "phim" to "phím", "chuyen" to "chuyện",
+            // Common Vietnamese Telex mistypes / transposed keys
+            "khoong" to "không", "duowcj" to "được", "dduowcj" to "được", "nguoiw" to "người",
+            "tuyetej" to "tuyệt", "tiengs" to "tiếng", "vieetj" to "Việt", "nhieeuf" to "nhiều",
+            "chuwa" to "chưa", "duowngf" to "đường", "truowngf" to "trường", "nuowcs" to "nước",
+            "cuowif" to "cười", "muowif" to "mười", "bieets" to "biết", "thichs" to "thích",
+            "buoonf" to "buồn", "nhuwng" to "nhưng", "phair" to "phải", "ddang" to "đang",
+            "ddungs" to "đúng", "dduwngf" to "đừng", "ddungf" to "đừng",
+            // English common typos
             "teh" to "the", "recieve" to "receive", "definately" to "definitely",
-            "thansk" to "thanks", "helo" to "hello", "becuase" to "because"
+            "thansk" to "thanks", "helo" to "hello", "becuase" to "because",
+            "tommorow" to "tomorrow", "seperate" to "separate", "occured" to "occurred",
+            "untill" to "until", "wierd" to "weird", "freind" to "friend", "beleive" to "believe",
+            "goverment" to "government", "enviroment" to "environment", "accomodate" to "accommodate"
         )
     }
+
+    private val englishContractions: Map<String, String> = mapOf(
+        "dont" to "don't", "cant" to "can't", "wont" to "won't", "im" to "I'm",
+        "ive" to "I've", "ill" to "I'll", "youre" to "you're", "youve" to "you've",
+        "youll" to "you'll", "youd" to "you'd", "theyre" to "they're", "theyve" to "they've",
+        "theyll" to "they'll", "weve" to "we've", "isnt" to "isn't", "arent" to "aren't",
+        "wasnt" to "wasn't", "werent" to "weren't", "doesnt" to "doesn't", "didnt" to "didn't",
+        "hasnt" to "hasn't", "havent" to "haven't", "hadnt" to "hadnt".let { "hadn't" },
+        "couldnt" to "couldn't", "wouldnt" to "wouldn't", "shouldnt" to "shouldn't",
+        "thats" to "that's", "whats" to "what's", "heres" to "here's", "theres" to "there's",
+        "whos" to "who's", "lets" to "let's", "aint" to "ain't"
+    )
 
     // Natural Vietnamese & English next-word bigrams (350+ everyday chat, work & tech phrases)
     val nextWordBigrams: Map<String, List<String>> by lazy {
@@ -430,15 +453,53 @@ object VietnameseDictionary {
             "going" to listOf("to", "well", "on"),
             "working" to listOf("on", "well", "now"),
             "looking" to listOf("for", "good", "forward"),
-            "check" to listOf("it out", "this", "the"),
-            "fix" to listOf("the", "this", "it"),
-            "update" to listOf("the", "this", "now")
+            "check" to listOf("it out", "this", "the", "mail", "lại", "giúp"),
+            "fix" to listOf("the", "this", "it", "bug", "lỗi"),
+            "update" to listOf("the", "this", "now", "lại"),
+            "chốt" to listOf("deal", "đơn", "lịch", "nhé"),
+            "lên" to listOf("plan", "lịch", "kèo", "xe"),
+            "deadline" to listOf("gấp", "hôm nay", "ngày mai", "rồi"),
+            "gửi" to listOf("link", "file", "bạn", "rồi nhé")
         )
     }
 
-    // Word -> Emoji suggestions (Gboard Emoji Prediction in suggestion bar — diacritic-accurate)
+    /** Result of 1-3 word O(1) emoji phrase prediction, carrying exact replacement length. */
+    data class EmojiPredictionMatch(
+        val emoji: String,
+        val matchedPhrase: String,
+        val wordCount: Int,
+        val replaceChars: Int,
+        val isFromComposing: Boolean
+    )
+
+    // Word & 2-3 word phrase -> Emoji suggestions (Gboard Emoji Prediction — diacritic-accurate)
     val wordToEmojiMap: Map<String, String> by lazy {
         mapOf(
+            // 3-word phrases (checked first for highest accuracy)
+            "chúc mừng năm mới" to "🎆",
+            "mừng năm mới" to "🎆",
+            "chúc mừng sinh nhật" to "🎂",
+            "mừng sinh nhật" to "🎂",
+            "trà sữa trân châu" to "🧋",
+            "bánh mì thịt" to "🥖",
+            "chúc ngủ ngon" to "😴",
+            "chào buổi sáng" to "☀️",
+            "đi uống cà phê" to "☕",
+            "uống cà phê" to "☕",
+            "uống trà sữa" to "🧋",
+            "happy new year" to "🎆",
+            "thank you so much" to "🙏",
+            "i love you" to "❤️",
+            "chúc bạn may mắn" to "🍀",
+            "may mắn nhé" to "🍀",
+            "đi chơi thôi" to "🎉",
+            // 2-word & 1-word phrases
+            "happy birthday" to "🎂",
+            "good morning" to "☀️",
+            "good night" to "🌙",
+            "thank you" to "🙏",
+            "love you" to "❤️",
+            "miss you" to "🥺",
             "cười" to "😂", "haha" to "😂", "hihi" to "😊", "vui" to "😄", "happy" to "😊",
             "yêu" to "❤️", "tim" to "❤️", "trái tim" to "❤️", "love" to "❤️", "heart" to "❤️",
             "thương" to "🥰", "nhớ" to "🥺", "ôm" to "🤗", "hôn" to "😘", "kiss" to "😘",
@@ -458,7 +519,7 @@ object VietnameseDictionary {
             "ok" to "👌", "okela" to "👍", "được" to "👍", "like" to "👍", "tốt" to "👍",
             "cảm ơn" to "🙏", "thanks" to "🙏", "chào" to "👋", "hello" to "👋", "bye" to "👋",
             "chúc mừng" to "🎉", "tiệc" to "🥳", "party" to "🎉", "quà" to "🎁", "gift" to "🎁",
-            "pháo hoa" to "🎆", "bóng bay" to "🎈", "lì xì" to "🧧",
+            "pháo hoa" to "🎆", "bóng bay" to "🎈", "lì xì" to "🧧", "năm mới" to "🎆",
             "lửa" to "🔥", "cháy" to "🔥", "đỉnh" to "🔥", "fire" to "🔥", "hot" to "🔥",
             "tiền" to "💸", "giàu" to "💰", "money" to "💰", "kim cương" to "💎", "diamond" to "💎", "vương miện" to "👑",
             "mèo" to "🐱", "cat" to "🐱", "chó" to "🐶", "dog" to "🐶", "cáo" to "🦊", "gấu" to "🐻",
@@ -622,31 +683,106 @@ object VietnameseDictionary {
 
     fun stripDiacritics(input: String): String = FastTextTables.stripDiacriticsFast(input)
 
-    fun predictEmoji(composingWord: String, lastCommittedWord: String): String? {
-        val comp = composingWord.trim().lowercase(Locale.ROOT)
-        val prev = lastCommittedWord.trim().lowercase(Locale.ROOT)
-        if (comp.isNotEmpty()) {
-            // 1. Check 2-word Vietnamese phrase first (e.g. "cà phê", "trà sữa", "bánh mì", "hoa sen")
-            if (prev.isNotEmpty()) {
-                val pair = "$prev $comp"
-                wordToEmojiMap[pair]?.let { return it }
-            }
-            // 2. Exact diacritic-preserved match (so "trống" -> 🥁, while "trong" does NOT false-match)
-            wordToEmojiMap[comp]?.let { return it }
-            // 3. Unambiguous ASCII/English match only
-            val stripped = stripDiacritics(comp)
-            if (stripped in asciiEmojiSafeSet) {
-                wordToEmojiMap[stripped]?.let { return it }
-            }
-            // 4. Exact diacritic-aware lookup in EmojiCatalog / ExpressionAssetStore
-            EmojiCatalog.predictInlineEmoji(comp)?.let { return it }
-            return null
+    /**
+     * O(1) 1-3 word emoji phrase matcher returning exact trailing character count to replace on tap.
+     * Supports 4-word/3-word/2-word/1-word phrases (e.g. "chúc mừng năm mới" -> 🎆, "trà sữa" -> 🧋, "trống" -> 🥁)
+     * while staying strictly diacritic-accurate ("trong" never false-matches "trống").
+     */
+    fun predictEmojiMatch(textBeforeCursor: String, composingWord: String): EmojiPredictionMatch? {
+        val comp = composingWord.trim()
+        val combined = if (comp.isNotEmpty() && !textBeforeCursor.endsWith(comp)) {
+            textBeforeCursor + comp
+        } else {
+            textBeforeCursor
         }
-        if (prev.isNotEmpty()) {
-            wordToEmojiMap[prev]?.let { return it }
-            EmojiCatalog.predictInlineEmoji(prev)?.let { return it }
+        if (combined.isBlank()) return null
+
+        // Measure trailing spaces (e.g. after user pressed Space following "trà sữa ")
+        var end = combined.length
+        while (end > 0 && combined[end - 1].isWhitespace()) end--
+        if (end == 0) return null
+        val trailingSpaces = combined.length - end
+
+        // Walk back up to 4 words to capture exact span offsets in O(1)
+        val wordStarts = IntArray(4)
+        val wordTexts = arrayOfNulls<String>(4)
+        var count = 0
+        var cursor = end
+        while (cursor > 0 && count < 4) {
+            val wEnd = cursor
+            while (cursor > 0 && !combined[cursor - 1].isWhitespace() &&
+                combined[cursor - 1] !in charArrayOf(',', '.', '!', '?', ';', ':', '(', ')', '"')
+            ) {
+                cursor--
+            }
+            if (cursor == wEnd) break
+            wordStarts[count] = cursor
+            wordTexts[count] = combined.substring(cursor, wEnd)
+            count++
+            // Skip spaces between words; break if sentence punctuation sits between words
+            var spacePos = cursor
+            while (spacePos > 0 && combined[spacePos - 1] == ' ') spacePos--
+            if (spacePos == cursor) break
+            cursor = spacePos
+        }
+        if (count == 0) return null
+
+        // Check longest phrase first: 4 words -> 3 words -> 2 words -> 1 word
+        for (n in minOf(count, 4) downTo 1) {
+            val phrase = buildString {
+                for (idx in (n - 1) downTo 0) {
+                    if (isNotEmpty()) append(' ')
+                    append(wordTexts[idx]!!.lowercase(Locale.ROOT))
+                }
+            }
+            val replaceChars = (end - wordStarts[n - 1]) + trailingSpaces
+            val exact = wordToEmojiMap[phrase]
+            if (exact != null) {
+                return EmojiPredictionMatch(
+                    emoji = exact,
+                    matchedPhrase = phrase,
+                    wordCount = n,
+                    replaceChars = replaceChars,
+                    isFromComposing = comp.isNotEmpty()
+                )
+            }
+            if (n == 1) {
+                val stripped = stripDiacritics(phrase)
+                if (stripped in asciiEmojiSafeSet) {
+                    wordToEmojiMap[stripped]?.let { emoji ->
+                        return EmojiPredictionMatch(
+                            emoji = emoji,
+                            matchedPhrase = phrase,
+                            wordCount = 1,
+                            replaceChars = replaceChars,
+                            isFromComposing = comp.isNotEmpty()
+                        )
+                    }
+                }
+                EmojiCatalog.predictInlineEmoji(phrase)?.let { emoji ->
+                    return EmojiPredictionMatch(
+                        emoji = emoji,
+                        matchedPhrase = phrase,
+                        wordCount = 1,
+                        replaceChars = replaceChars,
+                        isFromComposing = comp.isNotEmpty()
+                    )
+                }
+            }
         }
         return null
+    }
+
+    fun predictEmoji(composingWord: String, lastCommittedWord: String): String? {
+        val comp = composingWord.trim()
+        val prev = lastCommittedWord.trim()
+        val text = when {
+            prev.isNotEmpty() && comp.isNotEmpty() -> "$prev $comp"
+            comp.isNotEmpty() -> comp
+            prev.isNotEmpty() -> prev
+            else -> return null
+        }
+        return predictEmojiMatch(text, comp)?.emoji
     }
 
     /**
@@ -923,8 +1059,25 @@ object VietnameseDictionary {
     }
 
     fun suggestAutoCorrection(word: String, languageMode: LanguageMode): String? {
-        if (word.length < 2) return null
+        if (word.isEmpty()) return null
         val lower = word.lowercase(Locale.ROOT)
+        // Standalone English pronoun "i" -> "I" in EN mode
+        if (lower == "i" && languageMode == LanguageMode.EN && word == "i") {
+            return "I"
+        }
+        if (word.length < 2) return null
+        // English contractions (dont -> don't, im -> I'm, cant -> can't, youre -> you're)
+        if (languageMode != LanguageMode.VI) {
+            englishContractions[lower]?.let { contracted ->
+                if (!contracted.equals(word, ignoreCase = false)) {
+                    return if (word.first().isUpperCase() && !contracted.first().isUpperCase()) {
+                        contracted.replaceFirstChar { it.uppercaseChar() }
+                    } else {
+                        contracted
+                    }
+                }
+            }
+        }
         // Never overwrite valid English words when typing in VI_EN or EN mode
         if (languageMode == LanguageMode.VI_EN && (lower in ENGLISH_AMBIGUOUS_KEEP ||
                 (lower !in diacriticFreeMap && isEnglishWord(lower)))

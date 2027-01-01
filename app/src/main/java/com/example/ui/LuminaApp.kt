@@ -62,13 +62,20 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.UpdateCheckResult
@@ -282,11 +289,17 @@ fun LuminaAppShell(
     }
 }
 
-/** Thanh nổi: tab đang mở hiện biểu tượng và tên, hai tab kia chỉ hiện biểu tượng. */
+/** Thanh nổi: tab đang mở hiện biểu tượng và tên, hai tab kia chỉ hiện biểu tượng. Hỗ trợ cả chạm lẫn kéo ngang để trượt qua các tab. */
 @Composable
 private fun FloatingTabBar(selected: LuminaTab, onSelect: (LuminaTab) -> Unit, modifier: Modifier = Modifier) {
     val tokens = LocalLumina.current
     val reduce = LocalReduceMotion.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val flickThresholdPx = with(density) { 28.dp.toPx() }
+    val tabs = LuminaTab.entries
     Box(
         modifier
             .fillMaxWidth()
@@ -296,7 +309,48 @@ private fun FloatingTabBar(selected: LuminaTab, onSelect: (LuminaTab) -> Unit, m
         contentAlignment = Alignment.Center
     ) {
         Row(
-            Modifier.shadow(10.dp, CircleShape).background(tokens.fnKey, CircleShape).height(60.dp).padding(6.dp).selectableGroup(),
+            Modifier
+                .shadow(10.dp, CircleShape)
+                .background(tokens.fnKey, CircleShape)
+                .height(60.dp)
+                .padding(6.dp)
+                .pointerInput(tabs.size, flickThresholdPx) {
+                    var startIndex = 0
+                    var lastIndex = 0
+                    var accumDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            startIndex = currentSelected.ordinal
+                            lastIndex = startIndex
+                            accumDrag = 0f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            accumDrag += dragAmount
+                            val width = size.width.toFloat()
+                            if (width > 0f) {
+                                val x = change.position.x.coerceIn(0f, width - 1f)
+                                val hit = ((x / width) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
+                                if (hit != lastIndex) {
+                                    lastIndex = hit
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentOnSelect(tabs[hit])
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            if (lastIndex == startIndex && abs(accumDrag) >= flickThresholdPx) {
+                                val step = if (accumDrag > 0f) 1 else -1
+                                val next = (startIndex + step).coerceIn(0, tabs.lastIndex)
+                                if (next != startIndex) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentOnSelect(tabs[next])
+                                }
+                            }
+                        }
+                    )
+                }
+                .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LuminaTab.entries.forEach { item ->

@@ -103,7 +103,7 @@ import kotlin.math.sign
 
 private enum class ClipboardFilter(val label: String) {
     ALL("Tất cả"),
-    PINNED("Đã ghim"),
+    PINNED("Ghim"),
     IMAGES("Ảnh")
 }
 
@@ -168,12 +168,12 @@ internal fun ClipboardKeyboardDrawer(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // 1. Compact Header (48dp)
+            // 1. Single Compact 48dp Header (Back + Filter Pills inline when items exist + Add + Clear + Switch)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -187,15 +187,66 @@ internal fun ClipboardKeyboardDrawer(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Text(
-                    text = if (items.isNotEmpty()) "Bảng nhớ (${items.size})" else "Bảng nhớ",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = tokens.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                if (clipboardEnabled && items.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val filters = buildList {
+                            add(ClipboardFilter.ALL)
+                            add(ClipboardFilter.PINNED)
+                            if (imageCount > 0) add(ClipboardFilter.IMAGES)
+                        }
+                        filters.forEach { filter ->
+                            val selected = activeFilter == filter
+                            val pillLabel = if (filter == ClipboardFilter.ALL) "${filter.label} (${items.size})" else filter.label
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clickable { activeFilter = filter }
+                                    .testTag("clipboard_filter_${filter.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (selected) colors.primaryContainer else tokens.key,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) colors.primary.copy(alpha = 0.35f) else tokens.hairline
+                                    )
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 32.dp)
+                                            .padding(horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = pillLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (selected) colors.onPrimaryContainer else tokens.ink,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (items.isNotEmpty()) "Bảng nhớ (${items.size})" else "Bảng nhớ",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tokens.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 if (clipboardEnabled) {
                     IconButton(
                         onClick = { onStartEditItem(null) },
@@ -237,7 +288,7 @@ internal fun ClipboardKeyboardDrawer(
                     color = colors.errorContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp)
+                        .padding(horizontal = 8.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -310,61 +361,27 @@ internal fun ClipboardKeyboardDrawer(
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Chưa có gì. Chữ và ảnh bạn chép sẽ hiện ở đây.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.ink2,
-                        textAlign = TextAlign.Center,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(horizontal = 28.dp)
-                    )
+                    ) {
+                        Text(
+                            text = "Chưa có gì. Chữ và ảnh bạn chép sẽ hiện ở đây.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = tokens.ink2,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Kéo ngang để xóa, nhấn giữ thẻ để ghim hoặc sửa.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.ink2.copy(alpha = 0.75f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             } else {
-                // 2. Filter Pills + hint
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val filters = buildList {
-                        add(ClipboardFilter.ALL)
-                        add(ClipboardFilter.PINNED)
-                        if (imageCount > 0) add(ClipboardFilter.IMAGES)
-                    }
-                    filters.forEach { filter ->
-                        val selected = activeFilter == filter
-                        Surface(
-                            onClick = { activeFilter = filter },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (selected) colors.primaryContainer else tokens.key,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) colors.primary.copy(alpha = 0.35f) else tokens.hairline
-                            ),
-                            modifier = Modifier.testTag("clipboard_filter_${filter.name.lowercase()}")
-                        ) {
-                            Text(
-                                text = filter.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) colors.onPrimaryContainer else tokens.ink,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "Kéo ngang để xóa, nhấn giữ để sửa",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        color = tokens.ink2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // 3. Masonry Staggered Grid (2 columns compact / 3 columns wide)
+                // 2. Compact Masonry Staggered Grid: Gần đây ABOVE Đã ghim for 1-tap access to fresh copies!
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -376,21 +393,21 @@ internal fun ClipboardKeyboardDrawer(
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("clipboard_list"),
-                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalItemSpacing = 8.dp
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 0.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalItemSpacing = 6.dp
                     ) {
-                        if (pinnedItems.isNotEmpty()) {
-                            item(key = "hdr_pinned", span = StaggeredGridItemSpan.FullLine) {
+                        if (recentItems.isNotEmpty()) {
+                            item(key = "hdr_recent", span = StaggeredGridItemSpan.FullLine) {
                                 Text(
-                                    text = "Đã ghim (${pinnedItems.size})",
+                                    text = "Gần đây (${recentItems.size})",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.primary,
+                                    fontWeight = FontWeight.Medium,
+                                    color = tokens.ink2,
                                     modifier = Modifier.padding(start = 2.dp, top = 2.dp)
                                 )
                             }
-                            items(pinnedItems, key = { it.id }) { clip ->
+                            items(recentItems, key = { it.id }) { clip ->
                                 SwipeToDeleteContainer(
                                     itemKey = clip.id,
                                     onDelete = {
@@ -412,16 +429,17 @@ internal fun ClipboardKeyboardDrawer(
                             }
                         }
 
-                        if (recentItems.isNotEmpty()) {
-                            item(key = "hdr_recent", span = StaggeredGridItemSpan.FullLine) {
+                        if (pinnedItems.isNotEmpty()) {
+                            item(key = "hdr_pinned", span = StaggeredGridItemSpan.FullLine) {
                                 Text(
-                                    text = "Gần đây (${recentItems.size})",
+                                    text = "Đã ghim (${pinnedItems.size})",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.ink2,
-                                    modifier = Modifier.padding(start = 2.dp, top = 2.dp)
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primary,
+                                    modifier = Modifier.padding(start = 2.dp, top = if (recentItems.isNotEmpty()) 4.dp else 2.dp)
                                 )
                             }
-                            items(recentItems, key = { it.id }) { clip ->
+                            items(pinnedItems, key = { it.id }) { clip ->
                                 SwipeToDeleteContainer(
                                     itemKey = clip.id,
                                     onDelete = {
@@ -640,8 +658,8 @@ private fun ClipboardMasonryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

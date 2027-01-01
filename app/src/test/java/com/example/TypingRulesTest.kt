@@ -157,4 +157,105 @@ class TypingRulesTest {
         assertEquals(renderedDragTop, clampedDragFrac * windowH, 0.5f)
         assertTrue(FloatingKeyboardGeometry.isNearBottomDock(clampedDragFrac, windowH, kbH, navInset, density))
     }
+
+    @Test
+    fun `floating keyboard never jumps to top from collapsed docked height or landscape rotation`() {
+        val density = 3f
+        val portraitDisplayH = 2400f
+        val collapsedDockedDecorH = 960f
+        val kbH = FloatingKeyboardGeometry.estimateHeightPx(density = density, showNumberRow = false, heightScale = 1.0f)
+        val navInset = 24f * density
+        val statusBarInset = 42f * density
+
+        // When toggling from docked WRAP_CONTENT or reopening after onWindowHidden, decorView height (~960px)
+        // must be ignored in favor of full display height (~2400px)
+        assertEquals(
+            portraitDisplayH,
+            FloatingKeyboardGeometry.resolveViewportHeightPx(
+                displayHeightPx = portraitDisplayH,
+                measuredHeightPx = collapsedDockedDecorH,
+                isWindowExpandedToMatchParent = false
+            ),
+            0.5f
+        )
+        assertEquals(
+            portraitDisplayH,
+            FloatingKeyboardGeometry.resolveViewportHeightPx(
+                displayHeightPx = portraitDisplayH,
+                measuredHeightPx = collapsedDockedDecorH,
+                isWindowExpandedToMatchParent = true
+            ),
+            0.5f
+        )
+        // Once genuinely expanded to MATCH_PARENT (e.g. 2320px), measured height is used
+        assertEquals(
+            2320f,
+            FloatingKeyboardGeometry.resolveViewportHeightPx(
+                displayHeightPx = portraitDisplayH,
+                measuredHeightPx = 2320f,
+                isWindowExpandedToMatchParent = true
+            ),
+            0.5f
+        )
+
+        // Landscape viewport (~1080px) has no room to lift -> must NOT overwrite portrait floatingYFraction
+        val landscapeH = 1080f
+        assertFalse(
+            FloatingKeyboardGeometry.hasVerticalRoomToLift(
+                windowHeightPx = landscapeH,
+                keyboardHeightPx = kbH,
+                safeBottomInsetPx = 6f * density,
+                safeTopInsetPx = 0f,
+                density = density
+            )
+        )
+        assertEquals(
+            0.44f,
+            FloatingKeyboardGeometry.ensureOpenClearanceFraction(
+                currentYFraction = 0.44f,
+                windowHeightPx = landscapeH,
+                keyboardHeightPx = kbH,
+                safeBottomInsetPx = 6f * density,
+                density = density,
+                rescueTopStuck = true
+            ),
+            0.001f
+        )
+
+        // Status bar safeTopInset keeps floating keyboard strictly below status bar
+        val clampedTop = FloatingKeyboardGeometry.resolveOffsetYPx(
+            yFraction = 0.01f,
+            windowHeightPx = portraitDisplayH,
+            keyboardHeightPx = kbH,
+            safeBottomInsetPx = navInset,
+            density = density,
+            isDragging = false,
+            safeTopInsetPx = statusBarInset
+        )
+        assertTrue("không được đè lên thanh trạng thái", clampedTop >= statusBarInset + 8f * density - 0.5f)
+
+        // Re-toggling floating mode rescues old bug-corrupted top-stuck pref (~0.0625f) back to default
+        val rescued = FloatingKeyboardGeometry.ensureOpenClearanceFraction(
+            currentYFraction = 0.0625f,
+            windowHeightPx = portraitDisplayH,
+            keyboardHeightPx = kbH,
+            safeBottomInsetPx = navInset,
+            density = density,
+            safeTopInsetPx = statusBarInset,
+            rescueTopStuck = true
+        )
+        assertEquals(FloatingKeyboardGeometry.DEFAULT_Y_FRACTION, rescued, 0.001f)
+
+        // Intentionally placed higher position (0.22f) is preserved even on re-toggle
+        val preserved = FloatingKeyboardGeometry.ensureOpenClearanceFraction(
+            currentYFraction = 0.22f,
+            windowHeightPx = portraitDisplayH,
+            keyboardHeightPx = kbH,
+            safeBottomInsetPx = navInset,
+            density = density,
+            safeTopInsetPx = statusBarInset,
+            rescueTopStuck = true
+        )
+        assertEquals(0.22f, preserved, 0.001f)
+    }
 }

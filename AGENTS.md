@@ -22,7 +22,7 @@ Bàn phím tiếng Việt cho Android (Kotlin, Jetpack Compose) kèm app cài đ
 - Never use `DropdownMenu`, `Dialog` or `Popup` in UI shown inside the keyboard: Android moves focus and closes the keyboard. Use `ImeOverlayMenu.kt`.
 - Preference keys, Firestore field names and `firestore.rules` stay as they are; unknown stored values fall back to a default instead of crashing.
 - Typed text, clipboard and OTPs are never logged or sent, except when the user presses an AI or translate button.
-- Interface text follows `docs/spec/copy.md`. Look follows `docs/DESIGN.md`. Scope follows `docs/spec/product.md`.
+- Interface text follows `docs/spec/copy.md`. Look follows `docs/DESIGN.md`. Scope follows `docs/spec/product.md`. Engineering standards, IME discipline, copy rules and compliance checklist live in `docs/PLAYBOOK.md`.
 - Files stay under about 400 lines; new screens go in new files.
 
 <!-- kit:begin -->

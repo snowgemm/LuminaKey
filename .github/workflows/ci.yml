@@ -39,10 +39,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Test release notes script
-        run: node --test scripts/release-notes.test.mjs
+      - name: Verify scripts and website JS syntax
+        run: |
+          node --test scripts/release-notes.test.mjs
+          node --check site/app.js
 
-      - name: Prepare Gradle wrapper and SDK licenses
+      - name: Prepare Gradle wrapper, SDK licenses & Debug Keystore
         run: |
           if [ -f gradlew ]; then
             chmod +x gradlew
@@ -52,6 +54,14 @@ jobs:
             set +o pipefail
             (yes 2>/dev/null || true) | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+            echo "Decoded debug.keystore from debug.keystore.base64"
+          fi
 
       - name: Run unit tests, Android Lint, and Debug APK build
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon
+
+      - name: Clean up temporary debug keystore
+        if: always()
+        run: rm -f debug.keystore

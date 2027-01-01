@@ -17,7 +17,6 @@ enum class GboardToolId(val label: String) {
     NUMPAD("Bàn số"),
     HANDWRITING("Viết tay"),
     QUICK_SHORTCUTS("Gõ tắt"),
-    WEB_SEARCH("Tìm web"),
     INCOGNITO("Ẩn danh"),
     EXAM_MODE("Chế độ thi"),
     SETTINGS("Cài đặt")

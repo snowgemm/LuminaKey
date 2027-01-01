@@ -34,6 +34,7 @@ import com.example.data.TextShortcut
 import com.example.engine.KeyBounceFilter
 import com.example.engine.KeyboardLanguage
 import com.example.engine.TextTransformTools
+import com.example.engine.QuickUndoBanner
 import com.example.ui.theme.AdaptiveKeyboardMetrics
 import com.example.ui.theme.KeyCorners
 import com.example.ui.theme.LuminaTokens
@@ -77,6 +78,7 @@ data class KeyboardCoreState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val showQuickUndoRedo: Boolean = false,
+    val quickUndoBanner: QuickUndoBanner = QuickUndoBanner.HIDDEN,
     val undoHistoryEntries: List<Pair<String, String>> = emptyList(),
     val showAiControls: Boolean = true,
     val isNearBottomDock: Boolean = false,
@@ -142,10 +144,7 @@ data class KeyboardPanelState(
     val isClipboardEditActive: Boolean = false,
     val emojiSearchQuery: String = "",
     val isEmojiSearchActive: Boolean = false,
-    val activeExpressionTab: ExpressionTab = ExpressionTab.EMOJI,
-    val webSearchQuery: String = "",
-    val isWebSearchInputActive: Boolean = false,
-    val webLookupState: com.example.engine.WebLookupUiState = com.example.engine.WebLookupUiState.Idle
+    val activeExpressionTab: ExpressionTab = ExpressionTab.EMOJI
 )
 
 /** Top-level immutable state container passed into [LuminaKeyboard]. */
@@ -212,6 +211,7 @@ class KeyboardPanelCallbacks(
     val onSelectUnicodeStyle: (TextTransformTools.UnicodeStyle?) -> Unit = {},
     val onVoiceToggle: () -> Unit = {},
     val onSuggestionClick: (String) -> Unit = {},
+    val onEmojiPredictionLongPress: (String) -> Unit = {},
     val onBlockSuggestion: (String) -> Unit = {},
     val onEmojiClick: (String) -> Unit = {},
     val onTextSymbolClick: (String) -> Unit = onEmojiClick,
@@ -269,14 +269,7 @@ class KeyboardToolCallbacks(
     val onQuickAiFix: () -> Unit = {},
     val onApplyAiResult: () -> Unit = {},
     val onCopyAiResult: (String) -> Unit = {},
-    val onDismissAi: () -> Unit = {},
-    val onActivateWebSearchInput: () -> Unit = {},
-    val onWebSearchSubmit: () -> Unit = {},
-    val onWebSearchClear: () -> Unit = {},
-    val onWebOpenArticle: (String) -> Unit = {},
-    val onWebBackToResults: () -> Unit = {},
-    val onWebInsertText: (String) -> Unit = {},
-    val onWebOpenExternal: (String) -> Unit = {}
+    val onDismissAi: () -> Unit = {}
 )
 
 /** Top-level callback container passed into [LuminaKeyboard]. */

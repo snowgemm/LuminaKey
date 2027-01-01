@@ -104,13 +104,20 @@ internal fun buildStickerContinuousData(
     lastCommittedWord: String,
     customStickers: List<String>,
     shuffleSeed: Int,
-    canSendMedia: Boolean
+    canSendMedia: Boolean,
+    mixerBaseEmoji: String? = null
 ): StickerContinuousData {
-    val kitchenPairs = ExpressionMediaCache.moodPairsForWord(lastCommittedWord, shuffleSeed = shuffleSeed)
-        .distinctBy { it.pairKey }
+    val kitchenPairs = if (!mixerBaseEmoji.isNullOrEmpty()) {
+        ExpressionAssetStore.verifiedPairsForBaseEmoji(mixerBaseEmoji, limit = 80, shuffleSeed = shuffleSeed)
+            .ifEmpty { ExpressionMediaCache.moodPairsForWord(lastCommittedWord, shuffleSeed = shuffleSeed, limit = 80) }
+            .distinctBy { it.pairKey }
+    } else {
+        ExpressionMediaCache.moodPairsForWord(lastCommittedWord, shuffleSeed = shuffleSeed, limit = 80)
+            .distinctBy { it.pairKey }
+    }
     val animatedStickers = ExpressionMediaCache.searchAnimatedGifs(query, shuffleSeed = shuffleSeed)
         .distinctBy { it.id }
-        .take(40)
+        .take(160)
     val memeTemplates = EmojiCatalog.searchStickers(query).distinctBy { it.id }
     val uniqueCustomStickers = customStickers.distinct()
     val customCaption = query.trim().ifEmpty { lastCommittedWord.trim() }.take(20)
@@ -119,7 +126,7 @@ internal fun buildStickerContinuousData(
     val myPhotosCount = uniqueCustomStickers.size.coerceAtLeast(1) // 1 empty-state card when empty
 
     val sections = listOf(
-        Triple(StickerSubTab.KITCHEN.id, StickerSubTab.KITCHEN.label, kitchenPairs.size),
+        Triple(StickerSubTab.KITCHEN.id, StickerSubTab.KITCHEN.label, kitchenPairs.size + 1),
         Triple(StickerSubTab.ANIMATED.id, StickerSubTab.ANIMATED.label, animatedStickers.size),
         Triple(StickerSubTab.MEME.id, StickerSubTab.MEME.label, memeCount),
         Triple(StickerSubTab.MY_PHOTOS.id, StickerSubTab.MY_PHOTOS.label, myPhotosCount)
@@ -182,7 +189,7 @@ internal fun LiveEmojiKitchenStrip(
             }
         }
         if (kitchenBaseEmoji != null) {
-            val verifiedForBase = ExpressionAssetStore.verifiedPairsForBaseEmoji(kitchenBaseEmoji, limit = 14)
+            val verifiedForBase = ExpressionAssetStore.verifiedPairsForBaseEmoji(kitchenBaseEmoji, limit = 28)
             if (verifiedForBase.isNotEmpty()) {
                 verifiedForBase.forEach { p ->
                     val key = "${p.left}|${p.right}"
@@ -191,7 +198,7 @@ internal fun LiveEmojiKitchenStrip(
             } else {
                 EmojiCatalog.emojiKitchenPartners
                     .filter { it != kitchenBaseEmoji }
-                    .take(12)
+                    .take(24)
                     .forEach { partner ->
                         val key = "$kitchenBaseEmoji|$partner"
                         if (key !in emojiKitchenFavorites) {
@@ -200,8 +207,8 @@ internal fun LiveEmojiKitchenStrip(
                     }
             }
         } else {
-            ExpressionMediaCache.moodPairsForWord(lastCommittedWord)
-                .take(12)
+            ExpressionMediaCache.moodPairsForWord(lastCommittedWord, limit = 28)
+                .take(28)
                 .forEach { pair ->
                     val key = "${pair.left}|${pair.right}"
                     if (key !in emojiKitchenFavorites) {
@@ -209,7 +216,7 @@ internal fun LiveEmojiKitchenStrip(
                     }
                 }
         }
-        list.distinctBy { "${it.first.left}|${it.first.right}" }.take(14)
+        list.distinctBy { "${it.first.left}|${it.first.right}" }.take(28)
     }
 
     if (pairs.isEmpty()) return
@@ -342,13 +349,24 @@ internal fun ExpressionGifTab(
     val tokens = LocalLumina.current
 
     val isMineOnly = selectedCat == "mine"
-    val items = remember(query, selectedCat, catalogRev, shuffleSeed) {
+    val items = remember(query, selectedCat, lastCommittedWord, catalogRev, shuffleSeed) {
         if (isMineOnly) emptyList()
-        else ExpressionMediaCache.searchAnimatedGifs(query, categoryFilter = selectedCat, shuffleSeed = shuffleSeed)
-            .distinctBy { it.id }
+        else ExpressionMediaCache.searchAnimatedGifs(
+            query = query,
+            categoryFilter = selectedCat,
+            shuffleSeed = shuffleSeed,
+            contextWord = lastCommittedWord
+        ).distinctBy { it.id }
     }
-    val vnReactionGifs = remember(query, isMineOnly) {
-        if (isMineOnly) emptyList() else EmojiCatalog.searchGifs(query).distinctBy { it.id }
+    val vnReactionGifs = remember(query, selectedCat, lastCommittedWord, isMineOnly) {
+        if (isMineOnly) {
+            emptyList()
+        } else if (selectedCat == "context" && query.isBlank() && lastCommittedWord.isNotBlank()) {
+            val matched = EmojiCatalog.searchGifs(lastCommittedWord)
+            (matched + EmojiCatalog.gifTemplates).distinctBy { it.id }
+        } else {
+            EmojiCatalog.searchGifs(query).distinctBy { it.id }
+        }
     }
     val uniqueCustomGifs = remember(customGifs) { customGifs.distinct() }
     val customPromptText = remember(query, lastCommittedWord) {
@@ -447,7 +465,7 @@ internal fun ExpressionGifTab(
             }
         }
 
-        items(vnReactionGifs.take(8), key = { "vnr:${it.id}" }) { tpl: GifReactionTemplate ->
+        items(vnReactionGifs, key = { "vnr:${it.id}" }) { tpl: GifReactionTemplate ->
             val sendId = "vnr:${tpl.id}"
             Surface(
                 onClick = {
@@ -597,6 +615,8 @@ internal fun ExpressionStickerTab(
     gridState: LazyGridState,
     sendingMediaId: String?,
     allowNetwork: Boolean = true,
+    mixerBaseEmoji: String? = null,
+    onSelectMixerBase: (String) -> Unit = {},
     onSetSendingMediaId: (String?) -> Unit,
     onSendMedia: ((File, String, String) -> Unit)?,
     onFallbackEmoji: (String) -> Unit
@@ -604,6 +624,7 @@ internal fun ExpressionStickerTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
+    val mixerBases = remember(ExpressionAssetStore.revision) { ExpressionAssetStore.kitchenBaseEmojis(limit = 32) }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -618,6 +639,34 @@ internal fun ExpressionStickerTab(
         if (data.kitchenPairs.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "hdr_sticker_kitchen") {
                 ExpressionSectionHeader(StickerSubTab.KITCHEN.label)
+            }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "kitchen_mixer_bases") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                        .testTag("kitchen_mixer_strip"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    mixerBases.forEach { base ->
+                        val selected = mixerBaseEmoji == base
+                        Surface(
+                            onClick = { onSelectMixerBase(base) },
+                            shape = CircleShape,
+                            color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh.copy(alpha = 0.72f),
+                            border = if (selected) BorderStroke(1.dp, colors.primary) else null
+                        ) {
+                            Box(
+                                modifier = Modifier.size(38.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = base, fontSize = 18.sp)
+                            }
+                        }
+                    }
+                }
             }
             items(data.kitchenPairs, key = { "sk:${it.pairKey}" }) { pair ->
                 val sendId = "sk:${pair.pairKey}"

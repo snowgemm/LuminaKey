@@ -14,7 +14,9 @@ import com.example.engine.HostLagCircuitBreaker
 import com.example.engine.ImeIpcActor
 import com.example.engine.QuantizedInt8LmScorer
 import com.example.engine.VietnameseDictionary
-import com.example.engine.WebSearchEngine
+import com.example.data.GboardFeaturePrefs
+import com.example.data.KeysPrefs
+import com.example.data.orderedTools
 import com.example.ui.theme.AdaptiveKeyboardMetricsCalculator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,8 +87,11 @@ class LuminaComprehensiveUpgradeTest {
             mode = LandscapeLayoutMode.FULL_WIDTH,
             splitGapDp = 0f
         )
-        assertTrue("Content width ${metrics.contentWidthDp} should be <= 610dp on phone", metrics.contentWidthDp <= 610.5f)
-        assertTrue("Key height ${metrics.keyHeightDp} should stay within comfortable bounds", metrics.keyHeightDp in 25f..36f)
+        assertTrue(
+            "Content width ${metrics.contentWidthDp} should be <= ${AdaptiveKeyboardMetricsCalculator.MAX_LANDSCAPE_PHONE_WIDTH_DP}dp on phone",
+            metrics.contentWidthDp <= AdaptiveKeyboardMetricsCalculator.MAX_LANDSCAPE_PHONE_WIDTH_DP + 0.5f
+        )
+        assertTrue("Key height ${metrics.keyHeightDp} should stay within comfortable bounds", metrics.keyHeightDp in 26f..42f)
         assertEquals("Symmetric centering insets expected", metrics.startInsetDp, metrics.endInsetDp, 0.5f)
     }
 
@@ -184,29 +189,20 @@ class LuminaComprehensiveUpgradeTest {
         assertEquals(ClipboardSmartChipType.OTP, otpFirst.firstOrNull()?.type)
     }
 
-    // ── Step 6: WebSearchEngine SSRF guard & UTF-16 safe truncation ───────────
+    // ── Step 6: Legacy WEB_SEARCH preference safety & UTF-16 safe truncation ─
 
     @Test
-    fun `WebSearchEngine blocks non-http schemes and private network addresses`() {
-        val blockedUrls = listOf(
-            "file:///etc/passwd",
-            "javascript:alert(1)",
-            "content://sms/inbox",
-            "http://127.0.0.1/admin",
-            "http://localhost:8080/test",
-            "http://192.168.1.1/",
-            "http://10.0.0.1/internal",
-            "http://169.254.169.254/latest/meta-data/",
-            "http://[::1]/secret",
-            "http://router.local/"
+    fun `legacy WEB_SEARCH stored in toolOrder or hiddenTools is skipped safely`() {
+        val prefs = GboardFeaturePrefs(
+            pinnedToolbarTools = listOf("CLIPBOARD", "WEB_SEARCH", "TRANSLATE"),
+            keys = KeysPrefs(
+                toolOrder = "WEB_SEARCH,CLIPBOARD,TRANSLATE",
+                hiddenTools = "WEB_SEARCH"
+            )
         )
-        blockedUrls.forEach { url ->
-            val result = WebSearchEngine.validateSafePublicUrl(url, resolveDns = false)
-            assertTrue("Expected SSRF/scheme guard to block: $url", result.isFailure)
-        }
-
-        val allowed = WebSearchEngine.validateSafePublicUrl("https://vi.wikipedia.org/wiki/Hà_Nội", resolveDns = false)
-        assertTrue("Expected public HTTPS URL to pass validation", allowed.isSuccess)
+        val ordered = prefs.orderedTools()
+        assertTrue(ordered.isNotEmpty())
+        assertTrue(ordered.none { it.name == "WEB_SEARCH" })
     }
 
     @Test

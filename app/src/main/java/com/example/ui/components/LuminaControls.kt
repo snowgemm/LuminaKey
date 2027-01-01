@@ -3,6 +3,13 @@ package com.example.ui.components
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.abs
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,11 +119,53 @@ fun SegmentedControl(
 ) {
     val tokens = LocalLumina.current
     val reduce = LocalReduceMotion.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val currentIndex by rememberUpdatedState(selectedIndex)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val flickThresholdPx = with(density) { 24.dp.toPx() }
     Row(
         modifier
             .fillMaxWidth()
             .clip(CircleShape)
             .background(if (tokens.photo == null) tokens.bed else tokens.fnKey)
+            .pointerInput(options.size, flickThresholdPx) {
+                if (options.size <= 1) return@pointerInput
+                var startIndex = 0
+                var lastIndex = 0
+                var accumDrag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        startIndex = currentIndex.coerceIn(0, options.lastIndex)
+                        lastIndex = startIndex
+                        accumDrag = 0f
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        accumDrag += dragAmount
+                        val width = size.width.toFloat()
+                        if (width > 0f) {
+                            val x = change.position.x.coerceIn(0f, width - 1f)
+                            val hit = ((x / width) * options.size).toInt().coerceIn(0, options.lastIndex)
+                            if (hit != lastIndex) {
+                                lastIndex = hit
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnSelect(hit)
+                            }
+                        }
+                    },
+                    onDragEnd = {
+                        if (lastIndex == startIndex && abs(accumDrag) >= flickThresholdPx) {
+                            val step = if (accumDrag > 0f) 1 else -1
+                            val next = (startIndex + step).coerceIn(0, options.lastIndex)
+                            if (next != startIndex) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnSelect(next)
+                            }
+                        }
+                    }
+                )
+            }
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically
     ) {

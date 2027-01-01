@@ -154,9 +154,12 @@ internal fun AppearanceTab(
     val change = { next: KeyboardLook ->
         setHistory(history.push("pick", next, 0L))
     }
+    var suppressPagerSync by remember { mutableStateOf(false) }
     val use = { next: KeyboardLook ->
-        viewModel.updateSettings { next.applyTo(it) }
-        viewModel.updateGboardFeaturePrefs { next.applyTo(it).let { next -> next.copy(keys = next.keys.copy(dayNightMode = DayNightMode.OFF.name)) } }
+        viewModel.applyKeyboardLook(
+            settingsTransform = { next.applyTo(it) },
+            prefsTransform = { next.applyTo(it).let { updated -> updated.copy(keys = updated.keys.copy(dayNightMode = DayNightMode.OFF.name)) } }
+        )
         if (DayNightMode.fromRaw(prefs.keys.dayNightMode) != DayNightMode.OFF) viewModel.showSnackbar("Đã tắt tự đổi ngày đêm để giữ giao diện bạn vừa chọn.")
         saved = next
     }
@@ -189,18 +192,28 @@ internal fun AppearanceTab(
     ) { activePage ->
         when (activePage) {
             AppearancePage.MAIN -> {
-                val cards = remember(look, looks, dark, dynamic) { lookCards(look, looks, dark, dynamic) }
-                val selected = cards.indexOfFirst { it.look == look }.let { if (it in cards.indices) it else 0 }
+                val cards = remember(look, looks, dark, dynamic) { buildLookCards(look, looks, dark, dynamic) }
+                val selected = remember(cards, look) { findSelectedLookCardIndex(cards, look) }
                 val pager = rememberPagerState(selected) { cards.size }
                 val shownCards by rememberUpdatedState(cards)
                 val shownAt by rememberUpdatedState(selected)
+                val isSyncSuppressed by rememberUpdatedState(suppressPagerSync)
                 LaunchedEffect(pager) {
                     snapshotFlow { pager.settledPage }.drop(1).collect { at ->
-                        if (at != shownAt) shownCards.getOrNull(at)?.let { change(it.look) }
+                        if (!isSyncSuppressed && at != shownAt) shownCards.getOrNull(at)?.let { change(it.look) }
                     }
                 }
-                LaunchedEffect(selected, cards.size) {
-                    if (selected in cards.indices && pager.targetPage != selected) pager.animateScrollToPage(selected)
+                LaunchedEffect(selected, cards.size, suppressPagerSync) {
+                    if (selected in cards.indices) {
+                        if (suppressPagerSync) {
+                            pager.scrollToPage(selected)
+                            suppressPagerSync = false
+                        } else if (pager.targetPage != selected) {
+                            pager.animateScrollToPage(selected)
+                        }
+                    } else if (suppressPagerSync) {
+                        suppressPagerSync = false
+                    }
                 }
 
                 ScrollScreen(Modifier.fillMaxSize().statusBarsPadding(), bottomSpace = 100.dp, wide = true) {
@@ -393,44 +406,47 @@ internal fun AppearanceTab(
     }
 
     pendingDeleteCard?.let { card ->
+        val isDeletingActive = when {
+            card.key == "photo" -> active.choice == ThemeChoice.Photo
+            card.key == "own" -> active.choice == ThemeChoice.Custom
+            else -> active == card.look
+        }
         val message = when {
-            card.key == "photo" -> "Ảnh nền riêng sẽ bị gỡ khỏi danh sách và chuyển bàn phím về giao diện mặc định."
-            card.key == "own" -> "Bộ màu tự chọn sẽ bị xóa và chuyển bàn phím về giao diện mặc định."
-            else -> "Giao diện đã lưu này sẽ bị xóa khỏi máy."
+            card.key == "photo" && isDeletingActive -> "Ảnh nền riêng sẽ bị xóa và chuyển bàn phím về giao diện mặc định."
+            card.key == "photo" -> "Ảnh nền riêng sẽ bị xóa khỏi danh sách. Giao diện bạn đang dùng sẽ được giữ nguyên."
+            card.key == "own" && isDeletingActive -> "Bộ màu tự chọn sẽ bị xóa và chuyển bàn phím về giao diện mặc định."
+            card.key == "own" -> "Bộ màu tự chọn sẽ bị xóa khỏi danh sách. Giao diện bạn đang dùng sẽ được giữ nguyên."
+            isDeletingActive -> "Giao diện đã lưu này đang dùng sẽ bị xóa và chuyển bàn phím về giao diện mặc định."
+            else -> "Giao diện đã lưu này sẽ bị xóa khỏi máy. Giao diện bạn đang dùng sẽ được giữ nguyên."
         }
         ConfirmDialog(
             title = "Xóa \"${card.name}\"?",
             text = message,
             confirm = "Xóa",
             onConfirm = {
-                when {
-                    card.key == "photo" -> {
-                        val oldPath = look.p.wallpaperImagePath
-                        val next = look.withDeletedPhoto()
-                        change(next)
-                        use(next)
-                        if (oldPath.isNotBlank() && looks.none { it.prefs.wallpaperImagePath == oldPath }) {
-                            runCatching { java.io.File(oldPath).takeIf { it.exists() }?.delete() }
-                        }
-                        viewModel.showSnackbar("Đã xóa ảnh nền riêng.")
-                    }
-                    card.key == "own" -> {
-                        val next = look.withDeletedOwnColors()
-                        change(next)
-                        use(next)
-                        viewModel.showSnackbar("Đã xóa màu tự chọn.")
-                    }
-                    card.key.startsWith("saved:") -> {
-                        val savedId = card.key.removePrefix("saved:")
-                        viewModel.savedLooks.delete(savedId)
-                        if (look == card.look) {
-                            val fallback = look.withRow(LuminaThemes.all.first())
-                            change(fallback)
-                            if (active == card.look) use(fallback)
-                        }
-                        viewModel.showSnackbar("Đã xóa giao diện \"${card.name}\".")
-                    }
+                suppressPagerSync = true
+                val outcome = resolveDeleteLookCard(
+                    cardKey = card.key,
+                    cardLook = card.look,
+                    preview = look,
+                    active = active,
+                    savedLooks = looks
+                )
+                if (card.key.startsWith("saved:")) {
+                    viewModel.savedLooks.delete(card.key.removePrefix("saved:"))
                 }
+                outcome.nextActive?.let { use(it) }
+                setHistory(LookHistory(outcome.nextPreview))
+                outcome.filePathToDelete?.let { path ->
+                    runCatching { java.io.File(path).takeIf { it.exists() }?.delete() }
+                }
+                val snack = when {
+                    card.key == "photo" -> "Đã xóa ảnh nền riêng."
+                    card.key == "own" -> "Đã xóa màu tự chọn."
+                    else -> "Đã xóa giao diện \"${card.name}\"."
+                }
+                viewModel.showSnackbar(snack)
+                pendingDeleteCard = null
             },
             onDismiss = { pendingDeleteCard = null }
         )
@@ -459,31 +475,5 @@ internal fun DockedPage(
         else PullToRefreshBox(refreshing, onRefresh, Modifier.weight(1f)) { scroll(Modifier.fillMaxSize()) }
         applyButton(Modifier.widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 10.dp))
         keyboard(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
-    }
-}
-
-/** Các ảnh có sẵn, màu theo máy, ảnh riêng, màu tự chọn và giao diện đã lưu trên máy. */
-private fun lookCards(
-    look: KeyboardLook,
-    savedLooks: List<com.example.data.SavedLook>,
-    dark: Boolean,
-    dynamic: LuminaTokens?
-): List<LookCard> = buildList {
-    fun put(key: String, name: String, next: KeyboardLook, spoken: String = name) =
-        add(LookCard(key, name, spoken, next, next.tokens(dark, dynamic)))
-    val choice = look.choice
-    LuminaThemes.all.forEach { row ->
-        val same = LuminaThemes.all.filter { it.name == row.name }
-        val at = same.indexOf(row)
-        // Mã cũ trong máy vẫn được giữ nguyên cho tới khi người dùng chọn lại.
-        val next = if (choice == ThemeChoice.Row(row)) look else look.withRow(row)
-        put(row.id, row.name, next, if (at == 0) row.name else "${row.name} ${at + 1}")
-    }
-    if (dynamic != null) put("system", "Theo máy", if (choice == ThemeChoice.System) look else look.withSystem())
-    if (look.p.wallpaperImagePath.isNotBlank()) put("photo", "Ảnh riêng", if (choice == ThemeChoice.Photo) look else look.withPhoto())
-    if (choice == ThemeChoice.Custom || look.hasOwnColors) put("own", "Của bạn", if (choice == ThemeChoice.Custom) look else look.withOwnColors())
-    savedLooks.forEach { saved ->
-        val next = look.withSaved(saved)
-        put("saved:${saved.id}", saved.name, next)
     }
 }

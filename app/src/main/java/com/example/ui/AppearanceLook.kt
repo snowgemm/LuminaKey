@@ -141,34 +141,38 @@ internal data class KeyboardLook private constructor(val p: GboardFeaturePrefs, 
         )
     )
 
-    /** Xóa hẳn ảnh nền riêng và quay về giao diện mặc định. */
+    /**
+     * Xóa ảnh nền riêng:
+     * - Nếu đang dùng ảnh nền này làm giao diện chính thì quay về giao diện mặc định ([LuminaThemes.default] = a_luc).
+     * - Nếu đang dùng giao diện khác (không phải ảnh) thì giữ nguyên giao diện đó, chỉ dọn đường dẫn ảnh cũ.
+     */
     fun withDeletedPhoto(): KeyboardLook {
-        val fallbackRow = com.example.ui.theme.LuminaThemes.all.first()
-        return withRow(fallbackRow).let {
-            it.with(
-                prefs = it.p.copy(
-                    wallpaperImagePath = "",
-                    look = it.p.look.copy(photoAdjusted = false, photoTintHex = "")
-                )
+        val base = if (choice == ThemeChoice.Photo) withRow(com.example.ui.theme.LuminaThemes.default) else this
+        return base.with(
+            prefs = base.p.copy(
+                wallpaperImagePath = "",
+                look = base.p.look.copy(photoAdjusted = false, photoTintHex = "")
             )
-        }
+        )
     }
 
-    /** Xóa hẳn bộ màu tự chọn ("Của bạn") và quay về giao diện mặc định. */
+    /**
+     * Xóa bộ màu tự chọn ("Của bạn"):
+     * - Nếu đang dùng bộ màu tự chọn thì quay về giao diện mặc định ([LuminaThemes.default] = a_luc).
+     * - Nếu đang dùng giao diện khác (ví dụ ảnh riêng hoặc preset) thì giữ nguyên giao diện đó, chỉ dọn màu tùy chỉnh cũ.
+     */
     fun withDeletedOwnColors(): KeyboardLook {
-        val fallbackRow = com.example.ui.theme.LuminaThemes.all.first()
-        return withRow(fallbackRow).let {
-            it.with(
-                settings = it.s.copy(customAccentHex = KeyboardSettings().customAccentHex),
-                prefs = it.p.copy(
-                    wallpaperTintHex = "",
-                    customKeyFillHex = "",
-                    customKeyTextHex = "",
-                    customThemeDarkSurface = false,
-                    look = it.p.look.withoutColors()
-                )
+        val base = if (choice == ThemeChoice.Custom) withRow(com.example.ui.theme.LuminaThemes.default) else this
+        return base.with(
+            settings = base.s.copy(customAccentHex = KeyboardSettings().customAccentHex),
+            prefs = base.p.copy(
+                wallpaperTintHex = "",
+                customKeyFillHex = "",
+                customKeyTextHex = "",
+                customThemeDarkSurface = false,
+                look = base.p.look.withoutColors()
             )
-        }
+        )
     }
 
     /** Chuẩn hóa màu thực tế khi đăng lên cộng đồng để thẻ xem trước khớp đúng bàn phím đang chọn. */
@@ -232,3 +236,221 @@ internal data class LookHistory(
 /** Bản xem thử nằm đúng chỗ bàn phím thật nên bỏ các kiểu đặt khác. */
 internal fun GboardFeaturePrefs.docked() = copy(floatingKeyboardMode = false, splitKeyboardMode = false, bottomLiftDp = 0)
 internal fun KeyboardSettings.docked() = copy(oneHandedMode = OneHandedMode.NONE.name, hapticFeedback = false)
+
+private fun KeyboardLook.sameVisualPhotoAs(other: KeyboardLook): Boolean =
+    choice == ThemeChoice.Photo &&
+        other.choice == ThemeChoice.Photo &&
+        p.wallpaperImagePath.isNotBlank() &&
+        p.wallpaperImagePath == other.p.wallpaperImagePath &&
+        p.wallpaperDimAlpha == other.p.wallpaperDimAlpha &&
+        p.keyShapeStyle == other.p.keyShapeStyle &&
+        p.keyMaterialStyle == other.p.keyMaterialStyle &&
+        p.keyFontStyle == other.p.keyFontStyle &&
+        p.customFontPath == other.p.customFontPath &&
+        p.showKeyBorders == other.p.showKeyBorders &&
+        p.look == other.p.look &&
+        s.keyCornerRadiusDp == other.s.keyCornerRadiusDp
+
+private fun KeyboardLook.sameVisualCustomAs(other: KeyboardLook): Boolean =
+    choice == ThemeChoice.Custom &&
+        other.choice == ThemeChoice.Custom &&
+        p.wallpaperTintHex.equals(other.p.wallpaperTintHex, ignoreCase = true) &&
+        s.customAccentHex.equals(other.s.customAccentHex, ignoreCase = true) &&
+        p.customKeyFillHex.equals(other.p.customKeyFillHex, ignoreCase = true) &&
+        p.customKeyTextHex.equals(other.p.customKeyTextHex, ignoreCase = true) &&
+        p.customThemeDarkSurface == other.p.customThemeDarkSurface &&
+        p.keyShapeStyle == other.p.keyShapeStyle &&
+        p.keyMaterialStyle == other.p.keyMaterialStyle &&
+        p.keyFontStyle == other.p.keyFontStyle &&
+        p.customFontPath == other.p.customFontPath &&
+        p.showKeyBorders == other.p.showKeyBorders &&
+        p.look == other.p.look &&
+        s.keyCornerRadiusDp == other.s.keyCornerRadiusDp
+
+/**
+ * Tạo danh sách thẻ cho carousel Giao diện, loại bỏ hoàn toàn tình trạng nhân đôi
+ * giữa thẻ tạm ("Ảnh riêng" / "Của bạn") và thẻ đã lưu ("saved:<id>").
+ */
+internal fun buildLookCards(
+    look: KeyboardLook,
+    savedLooks: List<SavedLook>,
+    dark: Boolean,
+    dynamic: LuminaTokens?
+): List<LookCard> = buildList {
+    fun put(key: String, name: String, next: KeyboardLook, spoken: String = name) =
+        add(LookCard(key, name, spoken, next, next.tokens(dark, dynamic)))
+
+    val choice = look.choice
+    com.example.ui.theme.LuminaThemes.all.forEach { row ->
+        val same = com.example.ui.theme.LuminaThemes.all.filter { it.name == row.name }
+        val at = same.indexOf(row)
+        val next = if (choice == ThemeChoice.Row(row)) look else look.withRow(row)
+        put(row.id, row.name, next, if (at == 0) row.name else "${row.name} ${at + 1}")
+    }
+    if (dynamic != null) put("system", "Theo máy", if (choice == ThemeChoice.System) look else look.withSystem())
+
+    val uniqueSaved = savedLooks.distinctBy { it.id }
+    val savedEntries = uniqueSaved.map { saved -> saved to look.withSaved(saved) }
+
+    val photoPath = look.p.wallpaperImagePath
+    if (photoPath.isNotBlank()) {
+        val photoCandidate = if (choice == ThemeChoice.Photo) look else look.withPhoto()
+        val photoAlreadySaved = savedEntries.any { (saved, savedLook) ->
+            savedLook == photoCandidate ||
+                savedLook.sameVisualPhotoAs(photoCandidate) ||
+                (choice != ThemeChoice.Photo &&
+                    saved.prefs.visualStyle == KeyboardVisualStyle.CUSTOM_WALLPAPER.name &&
+                    saved.prefs.wallpaperImagePath == photoPath)
+        }
+        if (!photoAlreadySaved) {
+            put("photo", "Ảnh riêng", photoCandidate)
+        }
+    }
+
+    if (choice == ThemeChoice.Custom || look.hasOwnColors) {
+        val ownCandidate = if (choice == ThemeChoice.Custom) look else look.withOwnColors()
+        val ownAlreadySaved = savedEntries.any { (saved, savedLook) ->
+            savedLook == ownCandidate ||
+                savedLook.sameVisualCustomAs(ownCandidate) ||
+                (choice != ThemeChoice.Custom &&
+                    themeChoice(saved.settings, saved.prefs) == ThemeChoice.Custom &&
+                    saved.prefs.wallpaperTintHex.equals(look.p.wallpaperTintHex, ignoreCase = true) &&
+                    saved.settings.customAccentHex.equals(look.s.customAccentHex, ignoreCase = true))
+        }
+        if (!ownAlreadySaved) {
+            put("own", "Của bạn", ownCandidate)
+        }
+    }
+
+    savedEntries.forEach { (saved, savedLook) ->
+        put("saved:${saved.id}", saved.name, savedLook)
+    }
+}
+
+/** Tìm vị trí thẻ khớp với [look] (ưu tiên khớp chính xác, rồi khớp trực quan theo ảnh/màu tùy chỉnh). */
+internal fun findSelectedLookCardIndex(cards: List<LookCard>, look: KeyboardLook): Int {
+    if (cards.isEmpty()) return 0
+    val exact = cards.indexOfFirst { it.look == look }
+    if (exact in cards.indices) return exact
+    val visual = when (look.choice) {
+        ThemeChoice.Photo -> cards.indexOfFirst { it.look.sameVisualPhotoAs(look) }
+            .takeIf { it in cards.indices }
+            ?: cards.indexOfFirst {
+                it.look.choice == ThemeChoice.Photo && it.look.p.wallpaperImagePath == look.p.wallpaperImagePath
+            }
+        ThemeChoice.Custom -> cards.indexOfFirst { it.look.sameVisualCustomAs(look) }
+            .takeIf { it in cards.indices }
+            ?: cards.indexOfFirst {
+                it.look.choice == ThemeChoice.Custom &&
+                    it.look.p.wallpaperTintHex.equals(look.p.wallpaperTintHex, ignoreCase = true) &&
+                    it.look.s.customAccentHex.equals(look.s.customAccentHex, ignoreCase = true)
+            }
+        else -> -1
+    }
+    return if (visual in cards.indices) visual else 0
+}
+
+internal data class LookDeleteOutcome(
+    val nextPreview: KeyboardLook,
+    val nextActive: KeyboardLook?,
+    val filePathToDelete: String?
+)
+
+/**
+ * Xử lý xóa một thẻ giao diện an toàn:
+ * - Xóa thẻ KHÔNG đang dùng -> giữ nguyên giao diện đang hoạt động, chỉ dọn dữ liệu thừa của thẻ bị xóa.
+ * - Xóa thẻ ĐANG dùng -> chuyển về [LuminaThemes.default] (a_luc), không rơi về c_den và không tự sinh lại thẻ ảo.
+ * - Chỉ xóa tệp ảnh trên đĩa khi không còn giao diện nào khác tham chiếu tới tệp đó.
+ */
+internal fun resolveDeleteLookCard(
+    cardKey: String,
+    cardLook: KeyboardLook,
+    preview: KeyboardLook,
+    active: KeyboardLook,
+    savedLooks: List<SavedLook>
+): LookDeleteOutcome = when {
+    cardKey == "photo" -> {
+        val oldPath = cardLook.p.wallpaperImagePath
+            .ifBlank { preview.p.wallpaperImagePath }
+            .ifBlank { active.p.wallpaperImagePath }
+        val nextActive = active.withDeletedPhoto()
+        val nextPreview = if (preview == cardLook || preview.choice == ThemeChoice.Photo) {
+            nextActive
+        } else {
+            preview.withDeletedPhoto()
+        }
+        val canDeleteFile = oldPath.isNotBlank() &&
+            savedLooks.none { it.prefs.wallpaperImagePath == oldPath } &&
+            nextActive.p.wallpaperImagePath != oldPath
+        LookDeleteOutcome(
+            nextPreview = nextPreview,
+            nextActive = nextActive.takeIf { it != active },
+            filePathToDelete = oldPath.takeIf { canDeleteFile }
+        )
+    }
+    cardKey == "own" -> {
+        val nextActive = active.withDeletedOwnColors()
+        val nextPreview = if (preview == cardLook || preview.choice == ThemeChoice.Custom) {
+            nextActive
+        } else {
+            preview.withDeletedOwnColors()
+        }
+        LookDeleteOutcome(
+            nextPreview = nextPreview,
+            nextActive = nextActive.takeIf { it != active },
+            filePathToDelete = null
+        )
+    }
+    cardKey.startsWith("saved:") -> {
+        val savedId = cardKey.removePrefix("saved:")
+        val deleted = savedLooks.firstOrNull { it.id == savedId }
+        val remaining = savedLooks.filterNot { it.id == savedId }
+        val deletedPath = deleted?.prefs?.wallpaperImagePath.orEmpty()
+        val wasActive = active == cardLook ||
+            (deleted != null && active.wears(deleted)) ||
+            active.sameVisualPhotoAs(cardLook) ||
+            active.sameVisualCustomAs(cardLook)
+        if (wasActive) {
+            var fallback = active.withRow(com.example.ui.theme.LuminaThemes.default)
+            if (deletedPath.isNotBlank() &&
+                fallback.p.wallpaperImagePath == deletedPath &&
+                remaining.none { it.prefs.wallpaperImagePath == deletedPath }
+            ) {
+                fallback = fallback.withDeletedPhoto()
+            }
+            if (deleted != null &&
+                themeChoice(deleted.settings, deleted.prefs) == ThemeChoice.Custom &&
+                fallback.p.wallpaperTintHex.equals(deleted.prefs.wallpaperTintHex, ignoreCase = true) &&
+                remaining.none { it.prefs.wallpaperTintHex.equals(deleted.prefs.wallpaperTintHex, ignoreCase = true) }
+            ) {
+                fallback = fallback.withDeletedOwnColors()
+            }
+            val canDeleteFile = deletedPath.isNotBlank() &&
+                remaining.none { it.prefs.wallpaperImagePath == deletedPath } &&
+                fallback.p.wallpaperImagePath != deletedPath
+            LookDeleteOutcome(
+                nextPreview = fallback,
+                nextActive = fallback,
+                filePathToDelete = deletedPath.takeIf { canDeleteFile }
+            )
+        } else {
+            var cleanedActive = active
+            if (cleanedActive.choice != ThemeChoice.Photo &&
+                deletedPath.isNotBlank() &&
+                cleanedActive.p.wallpaperImagePath == deletedPath &&
+                remaining.none { it.prefs.wallpaperImagePath == deletedPath }
+            ) {
+                cleanedActive = cleanedActive.withDeletedPhoto()
+            }
+            val canDeleteFile = deletedPath.isNotBlank() &&
+                remaining.none { it.prefs.wallpaperImagePath == deletedPath } &&
+                cleanedActive.p.wallpaperImagePath != deletedPath
+            LookDeleteOutcome(
+                nextPreview = cleanedActive,
+                nextActive = cleanedActive.takeIf { it != active },
+                filePathToDelete = deletedPath.takeIf { canDeleteFile }
+            )
+        }
+    }
+    else -> LookDeleteOutcome(nextPreview = preview, nextActive = null, filePathToDelete = null)
+}

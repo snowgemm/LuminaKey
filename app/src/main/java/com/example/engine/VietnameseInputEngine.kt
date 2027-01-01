@@ -83,10 +83,15 @@ object VietnameseInputEngine {
         "t", "th", "tr", "v", "x"
     )
 
+    // Extended onsets for always-on free-form Vietnamese chat slang (zậy, dzậy, zui, fải, júp, wá)
+    private val freeFormOnsets: Set<String> = validOnsets + setOf("z", "dz", "f", "j", "w")
 
     private val validCodas: Set<String> = setOf(
         "", "c", "ch", "m", "n", "ng", "nh", "p", "t"
     )
+
+    // Extended codas for everyday Vietnamese chat slang (bík, thík, họk, khôg, mìh)
+    private val freeFormCodas: Set<String> = validCodas + setOf("k", "g", "h")
 
     private val stoppedCodas: Set<String> = setOf("c", "ch", "p", "t")
 
@@ -207,6 +212,8 @@ object VietnameseInputEngine {
         }
         val parts = parseSyllable(candidate) ?: return false
         if (parts.hasTrailingLettersAfterCoda) return false
+        // Allow in-progress "qu" (including early inline tone like "qú" before 'y'/'a'/'o' arrives -> "quý")
+        if (parts.onset == "q" && parts.vowelBases == "u" && parts.coda.isEmpty()) return true
         if (parts.onset !in validOnsets) return false
         if (parts.vowelBases.isEmpty()) return true // valid onset prefix like "ch", "ng", "ngh"
 
@@ -246,6 +253,79 @@ object VietnameseInputEngine {
     }
 
     /**
+     * Tier-2 structural check for free-form Vietnamese chat slang (always enabled, no toggle):
+     * permits z/dz/f/j/w onsets, relaxed k/c/g/ng vowel pairing (kó, kũng), and slang codas k/g/h
+     * (bík, thík, họk, khôg, mìh), while strictly rejecting multi-syllable words and English consonant clusters.
+     */
+    fun isValidFreeFormVietnameseSyllable(candidate: String): Boolean {
+        if (candidate.isEmpty()) return true
+        val parts = parseSyllable(candidate) ?: return false
+        if (parts.hasTrailingLettersAfterCoda) return false
+        if (parts.onset !in freeFormOnsets) return false
+        if (parts.vowelBases.isEmpty()) return true
+        if (parts.vowelBases !in validVowelNuclei) return false
+        if (parts.coda !in freeFormCodas) return false
+        if (parts.coda.isNotEmpty() && parts.vowelBases in strictlyOpenVowelNuclei) return false
+        // Stopped-coda tone check on standard codas (c, ch, p, t) still applies
+        if (parts.coda in stoppedCodas) {
+            for (k in parts.vowelStart until parts.vowelEndExclusive) {
+                val t = toneOf(candidate[k])
+                if (t != Tone.NONE && t != Tone.ACUTE && t != Tone.DOT) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    private fun isCommonEnglishWord(lower: String): Boolean {
+        if (lower.isEmpty()) return false
+        return lower in VietnameseDictionary.englishWordSet || OfflineLexiconStore.isCommonEnglishWord(lower)
+    }
+
+    /** True when [literalLower] is a stronger English match than [escapedLower] (e.g. carry vs cary). */
+    private fun prefersLiteralEnglish(literalLower: String, escapedLower: String): Boolean {
+        if (literalLower in VietnameseDictionary.englishWordSet && escapedLower !in VietnameseDictionary.englishWordSet) {
+            return true
+        }
+        if (!isCommonEnglishWord(literalLower)) return false
+        if (!isCommonEnglishWord(escapedLower)) return true
+        val litRank = OfflineLexiconStore.englishCommonRank(literalLower)
+        val escRank = OfflineLexiconStore.englishCommonRank(escapedLower)
+        return litRank < escRank
+    }
+
+    /**
+     * When auto-restore keeps a short ambiguous English word (e.g. "was", "fair", "zoo"),
+     * computes its free-form Vietnamese diacritic alternative ("wá", "fải", "zô") so the
+     * suggestion strip can offer it as a 1-tap chip without breaking English typing.
+     */
+    fun freeFormVietnameseAlternative(
+        rawKeys: String,
+        mode: InputMethodMode = InputMethodMode.TELEX,
+        modernTonePlacement: Boolean = true
+    ): String? {
+        if (rawKeys.length !in 2..8) return null
+        if (!rawKeys.all { it.isLetter() || it.isDigit() }) return null
+        var replay = VietnameseCompositionState()
+        for (ch in rawKeys) {
+            replay = processKey(
+                state = replay,
+                typedChar = ch,
+                mode = mode,
+                languageMode = LanguageMode.VI_EN,
+                modernTonePlacement = modernTonePlacement,
+                autoRestoreEnglish = false
+            )
+        }
+        val candidate = replay.displayText
+        if (candidate.equals(rawKeys, ignoreCase = true)) return null
+        val hasDiacritic = candidate.any { it.code > 127 }
+        if (!hasDiacritic) return null
+        return candidate.takeIf { isValidFreeFormVietnameseSyllable(it) }
+    }
+
+    /**
      * Stateful key processor with raw-key English auto-restore and configurable tone placement.
      */
     fun processKey(
@@ -275,13 +355,46 @@ object VietnameseInputEngine {
             if (nextLiteralRaw != null) {
                 val literalLower = nextLiteralRaw.lowercase(Locale.ROOT)
                 val escapedLower = nextRaw.lowercase(Locale.ROOT)
-                if (literalLower in VietnameseDictionary.englishWordSet &&
-                    escapedLower !in VietnameseDictionary.englishWordSet
-                ) {
+                if (prefersLiteralEnglish(literalLower, escapedLower)) {
                     return VietnameseCompositionState(
                         rawKeys = nextLiteralRaw,
                         displayText = nextLiteralRaw,
                         autoRestored = true,
+                        literalRawKeys = null
+                    )
+                }
+            }
+            // Recover tone-early Vietnamese syllables whose prefix happened to match a short English word
+            // on an intermediate nucleus (e.g. "ties" -> "tiese" -> "tiế" -> "tiếng", "hues" -> "huese" -> "huế"),
+            // while immediately falling back to English if a later non-Vietnamese char arrives (e.g. "diesel").
+            val nextRawLower = nextRaw.lowercase(Locale.ROOT)
+            if (nextLiteralRaw == null &&
+                nextRaw.length <= 8 &&
+                typedChar.isLetter() &&
+                !isCommonEnglishWord(nextRawLower)
+            ) {
+                var replay = VietnameseCompositionState()
+                for (ch in nextRaw) {
+                    replay = processKey(
+                        state = replay,
+                        typedChar = ch,
+                        mode = mode,
+                        languageMode = languageMode,
+                        modernTonePlacement = modernTonePlacement,
+                        autoRestoreEnglish = false,
+                        telexAdvancedEnabled = telexAdvancedEnabled,
+                        consonantShorthandEnabled = consonantShorthandEnabled
+                    )
+                }
+                val replayed = replay.displayText
+                if (!replayed.equals(nextRaw, ignoreCase = true) &&
+                    isValidVietnameseSyllable(replayed) &&
+                    !hasToneOnIntermediateOnlyNucleus(replayed)
+                ) {
+                    return VietnameseCompositionState(
+                        rawKeys = nextRaw,
+                        displayText = replayed,
+                        autoRestored = false,
                         literalRawKeys = null
                     )
                 }
@@ -348,9 +461,7 @@ object VietnameseInputEngine {
         // 0. Dual-buffer recovery for natural double-letter English words after an earlier repeat-undo
         if (nextLiteralRaw != null) {
             val literalLower = nextLiteralRaw.lowercase(Locale.ROOT)
-            if (literalLower in VietnameseDictionary.englishWordSet &&
-                rawLower !in VietnameseDictionary.englishWordSet
-            ) {
+            if (prefersLiteralEnglish(literalLower, rawLower)) {
                 return VietnameseCompositionState(
                     rawKeys = nextLiteralRaw,
                     displayText = nextLiteralRaw,
@@ -360,11 +471,18 @@ object VietnameseInputEngine {
             }
         }
 
-        // 1. High-confidence English word check (e.g., "pass", "good", "water", "word", "free", "text", "fix", "window", "cursor", "sure")
-        if (rawLower.length >= 4 &&
+        val validStandardVi = isValidVietnameseSyllable(transformed)
+        val validFreeFormVi = validStandardVi || isValidFreeFormVietnameseSyllable(transformed)
+        val startsWithForeign = rawLower.isNotEmpty() && rawLower[0].let { it == 'f' || it == 'j' || it == 'w' || it == 'z' }
+
+        // 1. High-confidence English word check (connected to both core English vocab and 160K O(1) OfflineLexiconStore):
+        // Restores real English words (water, free, just, fair, forest, profile, discord, minecraft...)
+        // plus 3-letter foreign-onset English words (was, zoo, for) without interrupting 3-letter Vietnamese
+        // intermediate prefixes like "use" before "usee -> uế".
+        if ((rawLower.length >= 4 || (rawLower.length == 3 && startsWithForeign)) &&
             isTransformDifferentFromRaw &&
-            rawLower in VietnameseDictionary.englishWordSet &&
-            (!isValidVietnameseSyllable(transformed) || hasToneOnIntermediateOnlyNucleus(transformed))
+            isCommonEnglishWord(rawLower) &&
+            (!validStandardVi || hasToneOnIntermediateOnlyNucleus(transformed))
         ) {
             return VietnameseCompositionState(
                 rawKeys = nextRaw,
@@ -384,13 +502,12 @@ object VietnameseInputEngine {
             rawLower = rawLower
         )
 
-        // 2. Structural Vietnamese syllable violation -> auto-restore raw English keystrokes
-        if (!isValidVietnameseSyllable(transformed) &&
+        // 2. Structural violation outside BOTH standard Vietnamese AND free-form Vietnamese slang ->
+        // auto-restore raw English keystrokes (e.g. "fr" in "free", "wate" in "water", "windo" in "window").
+        if (!validFreeFormVi &&
             !isPendingConsonantShorthandPrefix &&
             !isProtectedVietnameseShorthand
         ) {
-            // Only auto-restore when a Telex/VNI transform occurred, a tracked repeat-undo escaped earlier,
-            // or non-Vietnamese letters (f,j,w,z) are present.
             val hasForeignLetter = transformed.any { c ->
                 val lc = c.lowercaseChar()
                 lc == 'f' || lc == 'j' || lc == 'w' || lc == 'z'
@@ -430,7 +547,7 @@ object VietnameseInputEngine {
      * English dictionary so they continue to auto-restore normally.
      */
     private fun isProtectedVietnameseShorthand(transformed: String, rawLower: String): Boolean {
-        if (transformed.isEmpty() || rawLower in VietnameseDictionary.englishWordSet) return false
+        if (transformed.isEmpty() || isCommonEnglishWord(rawLower)) return false
         val lower = transformed.lowercase(Locale.ROOT)
         // Viết tắt bỏ chữ n cuối: đag, khôg, cũg, ôg. "org", "arg" là chữ tiếng Anh, không giữ.
         if (lower.endsWith("g") && lower.any { it.code > 127 } && rawLower !in protectedShorthandExceptions &&
@@ -750,8 +867,9 @@ object VietnameseInputEngine {
             }
             return KeyTransform.Literal(word + rawChar)
         }
-        // If typing deferred d on an already-invalid English word (e.g. "download", "dead"), keep raw
-        if (word.length > 1 && !isValidVietnameseSyllable(word)) {
+        // If typing deferred d on an already-invalid English word (e.g. "download", "dead", "dad"), keep raw
+        val lowerCandidate = (word + rawChar).lowercase(Locale.ROOT)
+        if (word.length > 1 && (!isValidFreeFormVietnameseSyllable(word) || isCommonEnglishWord(lowerCandidate))) {
             return KeyTransform.Literal(word + rawChar)
         }
         val chars = word.toCharArray()

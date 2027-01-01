@@ -197,6 +197,7 @@ internal fun TextEditingPanel(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Vùng Trackpad + D-pad 4 chiều: luôn hiện đủ 9 nút cố định, mờ riêng từng nút chưa khả dụng.
+                // Lưu ý: các nút mũi tên con tự consume sự kiện chạm để không bị drag gesture cha cướp cú chạm mép trái.
                 Box(
                     modifier = Modifier
                         .weight(1.35f)
@@ -540,10 +541,12 @@ internal fun EditPanelKey(
             color = bg,
             modifier = modifier
                 .height(height)
-                .pointerInput(touchResetEpoch, enabled) {
+                .pointerInput(touchResetEpoch) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitFirstDown(requireUnconsumed = false)
                         if (!currentEnabled) return@awaitEachGesture
+                        // Consume down immediately so parent trackpad drag never hijacks edge taps (especially ◀)
+                        down.consume()
                         isPressed = true
                         currentClick()
                         val repeatJob = scope.launch {
@@ -556,7 +559,16 @@ internal fun EditPanelKey(
                             }
                         }
                         try {
-                            waitForUpOrCancellation()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                // Keep ownership of the pointer while finger rests on this D-pad key
+                                change.consume()
+                            }
                         } finally {
                             repeatJob.cancel()
                             isPressed = false

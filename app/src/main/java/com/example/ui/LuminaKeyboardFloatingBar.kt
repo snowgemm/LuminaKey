@@ -105,17 +105,19 @@ internal fun LuminaKeyboardFloatingBar(
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        var lastWindowPos = dragBarCoords?.localToWindow(down.position)
+                        var lastWindowPos = dragBarCoords?.takeIf { it.isAttached }?.localToWindow(down.position)
+                        var dragged = false
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!change.pressed) break
-                                val curWin = dragBarCoords?.localToWindow(change.position)
+                                val curWin = dragBarCoords?.takeIf { it.isAttached }?.localToWindow(change.position)
                                 if (curWin != null && lastWindowPos != null) {
                                     val dx = curWin.x - lastWindowPos.x
                                     val dy = curWin.y - lastWindowPos.y
                                     if (abs(dx) > 0.25f || abs(dy) > 0.25f) {
+                                        dragged = true
                                         change.consume()
                                         curDragDelta(dx, dy)
                                         lastWindowPos = curWin
@@ -125,7 +127,7 @@ internal fun LuminaKeyboardFloatingBar(
                                 }
                             }
                         } finally {
-                            curDragEnd()
+                            if (dragged) curDragEnd()
                         }
                     }
                 }
@@ -307,14 +309,14 @@ private fun BoxScope.CornerArcHandle(
             .pointerInput(tag) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    var lastWin = handleCoords?.localToWindow(down.position)
+                    var lastWin = handleCoords?.takeIf { it.isAttached }?.localToWindow(down.position)
                     var started = false
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
-                            val curWin = handleCoords?.localToWindow(change.position)
+                            val curWin = handleCoords?.takeIf { it.isAttached }?.localToWindow(change.position)
                             if (curWin != null && lastWin != null) {
                                 val dx = curWin.x - lastWin.x
                                 val dy = curWin.y - lastWin.y
